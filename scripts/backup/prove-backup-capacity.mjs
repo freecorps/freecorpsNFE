@@ -194,6 +194,7 @@ try {
     assert.equal(health.appEnv, "development");
     assert.equal(health.fiscalEnv, "disabled");
     assert.equal(health.captureFiscal, "disabled");
+    assert.equal(health.nfseCaptureFiscal, "disabled");
     assert.deepEqual(await call(target, "query", "_system/frontend/listCronJobs"), []);
     const inventory = await readSystemInventory(
       (path, args, componentPath) => call(target, "query", path, args, componentPath),

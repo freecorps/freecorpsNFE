@@ -7,6 +7,8 @@ export const OPERATION_SOURCES = [
   "nfe-distribution",
   /** The CT-e distribution of the taker (#542), sandbox only for now. */
   "cte-distribution",
+  /** The NFS-e distribution of the ADN (ADR 0018). */
+  "nfse-distribution",
   "opencnpj",
   "nfse-issuance",
   "xml-processing",

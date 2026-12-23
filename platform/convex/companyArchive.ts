@@ -45,7 +45,7 @@ function offByArchive(events: { released?: boolean; production?: boolean; reason
  * What the two dialogs name: on an active company, what archiving turns off; on an archived one,
  * what it turned off and reactivating does not bring back. An archived company's releases go by
  * their history, because a Freecorps block meanwhile rewrites the current reason. `streams` leaves
- * out the production NF-e capture, which belongs to `capture`.
+ * out the production NF-e and NFS-e captures, which belong to `capture` and `nfseCapture`.
  */
 export const effects = query({
   args: { ...scope, contextKey: v.string() },
@@ -105,9 +105,9 @@ export const effects = query({
           ? stream.code === "COMPANY_ARCHIVED"
           : stream.state !== "paused" &&
             !(
-              captureOn &&
               stream.environment === "production" &&
-              stream.service === "nfe-distribution"
+              ((captureOn && stream.service === "nfe-distribution") ||
+                (nfseCaptureOn && stream.service === "nfse-distribution"))
             ),
       ).length,
       monitors: monitors.filter((monitor) =>

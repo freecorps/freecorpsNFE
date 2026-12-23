@@ -1,6 +1,12 @@
 import type { Doc, Id } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
-import { captureTask, isCaptureKey, isCaptureProcessing } from "./captureValues";
+import {
+  captureTask,
+  isCaptureKey,
+  isCaptureProcessing,
+  isNfseCapture,
+  type CaptureService,
+} from "./captureValues";
 import { certificateHead, certificateUsable } from "./certificateAccess";
 import { baseEnvironment } from "./environmentAccess";
 import {
@@ -12,6 +18,11 @@ import {
   captureReleaseState,
   ownCertificate,
 } from "./fiscalCaptureRelease";
+import {
+  nfseCaptureFiscalHalted,
+  nfseCaptureRelease,
+  nfseCaptureReleaseState,
+} from "./nfseCaptureRelease";
 import { requirePlatformEnvironment } from "../environment";
 import { closureOf } from "./organizationClosure";
 import { isConsoleProject } from "./projectAccess";
@@ -30,10 +41,20 @@ import { isConsoleProject } from "./projectAccess";
  *
  * Every query is authorized again by the release, the company's own A1 and the hourly ceiling,
  * in `prepare` before any reservation and in `certificateUse.authorize` before the vault opens.
+ *
+ * The NFS-e capture (ADR 0018, §2) passes the same gates with its own switches
+ * (`FNFE_CAPTURE_NFSE_FISCAL`, `FNFE_CAPTURE_NFSE_TRANSPORT=adn`), stop, release, vault action and
+ * ceiling, chosen by the operation's task: nothing of one capture opens or closes the other.
  */
 export const SITE_CAPTURE_ACTION = "capture-production";
 /** Authorized queries per company in any hour, a ceiling above the source windows (1 s / 1 h). */
 export const SITE_CAPTURE_HOURLY_LIMIT = 120;
+export const NFSE_SITE_CAPTURE_ACTION = "nfse-capture-production";
+/**
+ * The NFS-e ceiling: 50 records per query, so 3,000 an hour while the first cycle reads the whole
+ * history. Ours, not the ADN's, whose limit was not seen yet (#918).
+ */
+export const NFSE_SITE_CAPTURE_HOURLY_LIMIT = 60;
 const HOUR = 3_600_000;
 
 /**
@@ -43,15 +64,23 @@ const HOUR = 3_600_000;
 export function siteCaptureProfile() {
   return requirePlatformEnvironment().captureFiscal === "enabled";
 }
+/** The same for the NFS-e capture. */
+export function nfseSiteCaptureProfile() {
+  return requirePlatformEnvironment().nfseCaptureFiscal === "enabled";
+}
+/** Both switches of the capture of `service` are on. */
+export const siteProfileOf = (service: CaptureService) =>
+  service === "nfse-distribution" ? nfseSiteCaptureProfile() : siteCaptureProfile();
 
 /** A production capture operation of the hosted site, whatever the switches say now. */
 export function isSiteCapture(op: Doc<"operations">) {
   return (
     requirePlatformEnvironment().installation &&
     op.environment === "production" &&
-    op.task.name === captureTask.name &&
-    op.task.executor === captureTask.executor &&
-    op.task.reconciler === captureTask.reconciler
+    ((op.task.name === captureTask.name &&
+      op.task.executor === captureTask.executor &&
+      op.task.reconciler === captureTask.reconciler) ||
+      isNfseCapture(op.task))
   );
 }
 
@@ -100,6 +129,8 @@ export async function siteCompanyRefusal(
   certificateId: Id<"certificates"> | undefined,
   /** `null` in a query (`clockOf`): the deadlines are then left to the mutation that acts. */
   now: number | null,
+  /** Under the NFS-e capture release, with its own stop; its terms have no re-acceptance yet. */
+  nfse = false,
 ) {
   const company = await ctx.db.get("companies", scope.companyId);
   if (
@@ -107,14 +138,16 @@ export async function siteCompanyRefusal(
     company.organizationId !== scope.organizationId ||
     company.kind !== "declared" ||
     (await closureOf(ctx, scope.organizationId)) ||
-    (await captureReleaseState(ctx, company)) !== "released"
+    (await (nfse ? nfseCaptureReleaseState : captureReleaseState)(ctx, company)) !== "released"
   )
     return "CAPTURE_FISCAL_DENIED" as const;
   const cert = certificateId ? await ctx.db.get("certificates", certificateId) : null;
   if (!cert || !ownCertificate(company, cert, now)) return "CAPTURE_FISCAL_DENIED" as const;
   // After the company's own refusals, which are real and pause a capture: the stop only postpones.
-  if (await captureFiscalHalted(ctx)) return CAPTURE_FISCAL_HALTED;
-  if (now !== null && (await captureTermsExpired(ctx, company, now))) return CAPTURE_TERMS_PENDING;
+  if (await (nfse ? nfseCaptureFiscalHalted : captureFiscalHalted)(ctx))
+    return CAPTURE_FISCAL_HALTED;
+  if (!nfse && now !== null && (await captureTermsExpired(ctx, company, now)))
+    return CAPTURE_TERMS_PENDING;
   return null;
 }
 
@@ -132,7 +165,9 @@ export async function siteCaptureDecision(
   certificateId: Id<"certificates"> | undefined,
   now = Date.now(),
 ): Promise<SiteCaptureDecision> {
-  if (!isSiteCaptureQuery(op) || baseEnvironment() !== "sandbox" || !siteCaptureProfile())
+  const nfse = isNfseCapture(op.task);
+  const service = nfse ? "nfse-distribution" : "nfe-distribution";
+  if (!isSiteCaptureQuery(op) || baseEnvironment() !== "sandbox" || !siteProfileOf(service))
     return { allowed: false, code: "FISCAL_TRANSPORT_DISABLED" };
   const company = await ctx.db.get("companies", op.companyId);
   let streamId: Id<"captureStreams"> | undefined;
@@ -149,10 +184,10 @@ export async function siteCaptureDecision(
     stream.companyId !== company._id ||
     stream.identity !== company.cnpj ||
     stream.environment !== "production" ||
-    stream.service !== "nfe-distribution"
+    stream.service !== service
   )
     return { allowed: false, code: "CAPTURE_FISCAL_DENIED" };
-  const refused = await siteCompanyRefusal(ctx, op, certificateId, now);
+  const refused = await siteCompanyRefusal(ctx, op, certificateId, now, nfse);
   if (refused === "CAPTURE_FISCAL_DENIED") return { allowed: false, code: refused };
   if (refused)
     return {
@@ -161,15 +196,17 @@ export async function siteCaptureDecision(
       deferUntil: now + HALT_RECHECK_MS,
       audit: refused === CAPTURE_FISCAL_HALTED ? "fiscal_halt_deferred" : "terms_deferred",
     };
+  const action = nfse ? NFSE_SITE_CAPTURE_ACTION : SITE_CAPTURE_ACTION;
+  const limit = nfse ? NFSE_SITE_CAPTURE_HOURLY_LIMIT : SITE_CAPTURE_HOURLY_LIMIT;
   const recent = await ctx.db
     .query("certificateAudit")
     .withIndex("by_companyId_and_action_and_result", (q) =>
-      q.eq("companyId", company._id).eq("action", SITE_CAPTURE_ACTION).eq("result", "authorized"),
+      q.eq("companyId", company._id).eq("action", action).eq("result", "authorized"),
     )
     .order("desc")
-    .take(SITE_CAPTURE_HOURLY_LIMIT);
+    .take(limit);
   const inWindow = recent.filter((row) => row.createdAt > now - HOUR);
-  if (inWindow.length >= SITE_CAPTURE_HOURLY_LIMIT)
+  if (inWindow.length >= limit)
     return {
       allowed: false,
       code: "SITE_CAPTURE_HOURLY_LIMIT",
@@ -192,8 +229,9 @@ export async function siteCaptureDecision(
  * `releaseSourceAllowed`). Keys and Stripe connections keep their own source, which their
  * integration revokes.
  */
-export const releaseAccessVersion = (release: Doc<"captureReleases">) =>
-  `release:${release.version}`;
+export const releaseAccessVersion = (
+  release: Doc<"captureReleases"> | Doc<"nfseCaptureReleases">,
+) => `release:${release.version}`;
 
 /**
  * The release source of the continuations of `parent`, or null when it keeps its own source.
@@ -208,6 +246,15 @@ export async function releaseSourceFor(ctx: QueryCtx, parent: Doc<"operations">)
   if (!project || project.organizationId !== parent.organizationId || !isConsoleProject(project))
     return null;
   const company = await ctx.db.get("companies", parent.companyId);
+  if (isNfseCapture(parent.task)) {
+    const nfse = company ? await nfseCaptureRelease(ctx, company) : null;
+    if (!company || !nfse || (await nfseCaptureReleaseState(ctx, company)) !== "released")
+      return null;
+    return {
+      sourceNfseCaptureReleaseId: nfse._id,
+      sourceAccessVersion: releaseAccessVersion(nfse),
+    };
+  }
   const release = company ? await captureRelease(ctx, company) : null;
   if (!company || !release || (await captureReleaseState(ctx, company)) !== "released") return null;
   return {
@@ -228,8 +275,9 @@ export async function releaseSourceFor(ctx: QueryCtx, parent: Doc<"operations">)
  * stored XML, so nothing here reaches the source or the vault.
  */
 export async function releaseSourceAllowed(ctx: QueryCtx, op: Doc<"operations">) {
+  const source = op.sourceCaptureReleaseId ?? op.sourceNfseCaptureReleaseId;
   if (
-    !op.sourceCaptureReleaseId ||
+    !source ||
     !requirePlatformEnvironment().installation ||
     op.environment !== "production" ||
     baseEnvironment() !== "sandbox"
@@ -238,13 +286,15 @@ export async function releaseSourceAllowed(ctx: QueryCtx, op: Doc<"operations">)
   const company = await ctx.db.get("companies", op.companyId);
   if (!company || company.organizationId !== op.organizationId || company.kind !== "declared")
     return false;
-  const release = await captureRelease(ctx, company);
-  if (isCaptureProcessing(op.task))
-    return release?._id === op.sourceCaptureReleaseId && release.releasedBefore && !op.certificate;
+  const nfse = op.sourceNfseCaptureReleaseId !== undefined;
+  const release = await (nfse ? nfseCaptureRelease : captureRelease)(ctx, company);
+  if (!release || release._id !== source) return false;
+  if (isCaptureProcessing(op.task)) return release.releasedBefore && !op.certificate;
+  // Each release runs only its own capture.
   return (
-    release?._id === op.sourceCaptureReleaseId &&
+    isNfseCapture(op.task) === nfse &&
     releaseAccessVersion(release) === op.sourceAccessVersion &&
-    (await captureReleaseState(ctx, company)) === "released"
+    (await (nfse ? nfseCaptureReleaseState : captureReleaseState)(ctx, company)) === "released"
   );
 }
 

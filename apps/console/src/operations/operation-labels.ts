@@ -133,6 +133,7 @@ const actions: Record<string, string> = {
   "capture.reconciliation_started": "Reconciliação da captura iniciada",
   "capture.query_refused": "Consulta da captura recusada",
   "capture.query_deferred": "Consulta da captura adiada",
+  "capture.source_postponed": "Consulta adiada a pedido ou por falha do Ambiente Nacional da NFS-e",
   "capture.budget_deferred": "Consulta adiada pelo limite por hora",
   "capture.fiscal_halt_deferred": "Consulta adiada pela parada geral da Freecorps",
   "capture.blocked_cursor_cleared": "Ponto de leitura bloqueado liberado",

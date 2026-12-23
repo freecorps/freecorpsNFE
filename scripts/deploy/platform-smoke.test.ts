@@ -21,6 +21,7 @@ const deployment = (change: object = {}) => ({
   fiscalEnv: "disabled",
   issuanceFiscal: "disabled",
   captureFiscal: "disabled",
+  nfseCaptureFiscal: "disabled",
   ...change,
 });
 function fixture(frontendRevisions = [sha]) {

@@ -33,12 +33,10 @@ import {
   type CustodyOption,
 } from "./lib/organizationAccess";
 import { closureOf } from "./lib/organizationClosure";
-import { pauseStream } from "./lib/captureStop";
+import { stopProductionStream } from "./lib/captureStop";
 import { activeOwnCertificate, captureAudit } from "./lib/captureCore";
 import { CAPTURE_HOUR, releaseIntervalHours } from "./lib/captureValues";
 import { superviseCompany } from "./lib/captureSupervision";
-import { RELEASE_WITHDRAWN_EVENT } from "./lib/webhookAccess";
-import { emitEvent } from "./lib/webhookOutbox";
 
 const MAX_PROJECTS = 200;
 const MAX_KEYS_PER_PROJECT = 500;
@@ -78,57 +76,6 @@ async function revokeProductionKeys(ctx: MutationCtx, company: Doc<"companies">,
   return revoked;
 }
 
-/**
- * Stops the company's production stream when its release is withdrawn: the operation pauses
- * (an IO already sent stays uncertain, for the reconciliation) and the stream pauses with the
- * code, so nothing is scheduled again. Resuming needs a new release.
- *
- * `withdrawn` names the release version that held until now (a released company losing it): the
- * stream then emits its last event, `connection.release_withdrawn`, also when it was already
- * paused (its version moves then too), keyed by that version. It is emitted here, before the release changes, and its
- * delivery keeps the permission the withdrawal takes away from the other events
- * (`endpointAllowed`), so the integration hears of it after losing production (#422).
- */
-async function stopProductionStream(
-  ctx: MutationCtx,
-  company: Doc<"companies">,
-  code: string,
-  withdrawn: number | null,
-) {
-  const stream = await ctx.db
-    .query("captureStreams")
-    .withIndex("by_companyId_and_environment_and_service", (q) =>
-      q
-        .eq("companyId", company._id)
-        .eq("environment", "production")
-        .eq("service", "nfe-distribution"),
-    )
-    .first();
-  if (!stream || stream.organizationId !== company.organizationId) return;
-  if (stream.state !== "paused") {
-    await pauseStream(ctx, stream, code);
-    await captureAudit(ctx, stream, "release_withdrawn");
-  } else if (withdrawn !== null)
-    // Already paused (by the company, or since an earlier withdrawal): the event is still a new
-    // fact of the stream, so its version moves and a receiver keeping the last version per
-    // resource does not drop it as a repeat. The code the stream had stays.
-    await ctx.db.patch("captureStreams", stream._id, { version: stream.version + 1 });
-  if (withdrawn === null) return;
-  const current = (await ctx.db.get("captureStreams", stream._id))!;
-  await emitEvent(ctx, {
-    organizationId: current.organizationId,
-    companyId: current.companyId,
-    projectId: current.projectId,
-    environment: "production",
-    type: RELEASE_WITHDRAWN_EVENT,
-    resourceType: "connection",
-    resourceId: current._id,
-    resourceVersion: current.version,
-    logicalKey: `connection:${current._id}:release_withdrawn:${withdrawn}`,
-    operationIds: current.operationId ? [current.operationId] : [],
-  });
-}
-
 type Change = {
   kind: Doc<"captureReleaseEvents">["kind"];
   released: boolean;
@@ -160,7 +107,7 @@ async function record(
     await stopProductionStream(
       ctx,
       company,
-      "CAPTURE_RELEASE_WITHDRAWN",
+      "nfe-distribution",
       current?.released ? current.version : null,
     );
   const last = await ctx.db

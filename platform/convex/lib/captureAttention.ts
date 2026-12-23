@@ -3,8 +3,14 @@ import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { internal } from "../_generated/api";
 import { emitEvent } from "./webhookOutbox";
-import { attentionSignal, siteProductionStream, superviseCompany } from "./captureSupervision";
-import { siteCaptureProfile } from "./siteCapture";
+import {
+  attentionSignal,
+  siteProductionStream,
+  superviseCompany,
+  supervisedStream,
+} from "./captureSupervision";
+import { siteProfileOf } from "./siteCapture";
+import type { CaptureService } from "./captureValues";
 import { requirePlatformEnvironment } from "../environment";
 
 /**
@@ -45,7 +51,7 @@ export async function captureAudit(
   });
   // Every audited transition of a site production stream rearms the company's check when its
   // chain is gone (#422): one read while a run is scheduled, which is nearly always.
-  if (siteProductionStream(stream))
+  if (supervisedStream(stream))
     await superviseCompany(ctx, { _id: stream.companyId, organizationId: stream.organizationId });
 }
 
@@ -58,14 +64,22 @@ export async function captureAudit(
  * variables present, those codes are a real loss of access or a misconfigured deployment, never
  * the cut. A real revocation during the cut is marked as the cut too: the console then offers
  * "Retomar captura", which a revoked access needed anyway, and the resume checks everything again.
+ * An NFS-e stream reads its own two variables (ADR 0018, §2).
  */
-export function cutByVariable(stream: Pick<Doc<"captureStreams">, "environment">, code: string) {
+export function cutByVariable(
+  stream: { environment: Doc<"captureStreams">["environment"]; service: CaptureService },
+  code: string,
+) {
   const platform = requirePlatformEnvironment();
   if (!platform.installation || !siteProductionStream(stream)) return false;
-  const fiscalCut = platform.captureSwitch !== "enabled";
+  const nfse = stream.service === "nfse-distribution";
+  const fiscalCut = (nfse ? platform.nfseCaptureSwitch : platform.captureSwitch) !== "enabled";
   if (code === "ACCESS_REVOKED") return fiscalCut;
   if (code === "FISCAL_TRANSPORT_DISABLED")
-    return fiscalCut || platform.captureTransport !== "sefaz";
+    return (
+      fiscalCut ||
+      (nfse ? platform.nfseCaptureTransport !== "adn" : platform.captureTransport !== "sefaz")
+    );
   return false;
 }
 
@@ -95,7 +109,7 @@ export function stoppedByCut(stream: Doc<"captureStreams">) {
     stream.state === "attention" &&
     stream.freecorpsCut === true &&
     (stream.code === "ACCESS_REVOKED" || stream.code === "FISCAL_TRANSPORT_DISABLED") &&
-    siteCaptureProfile()
+    siteProfileOf(stream.service)
   );
 }
 
@@ -196,23 +210,24 @@ export async function scheduleResume(ctx: MutationCtx, stream: Doc<"captureStrea
   });
 }
 
-/** A production stream of the company in attention for one of `codes` is checked again now. */
+/** The services with a production release on the site; the CT-e has none (#542). */
+const SITE_SERVICES: readonly CaptureService[] = ["nfe-distribution", "nfse-distribution"];
+/** The company's production streams in attention for one of `codes` are checked again now. */
 export async function resumeCompanyCapture(
   ctx: MutationCtx,
   companyId: Id<"companies">,
   codes: readonly string[],
 ) {
-  const stream = await ctx.db
-    .query("captureStreams")
-    .withIndex("by_companyId_and_environment_and_service", (q) =>
-      q
-        .eq("companyId", companyId)
-        .eq("environment", "production")
-        .eq("service", "nfe-distribution"),
-    )
-    .unique();
-  if (stream?.state === "attention" && stream.code && codes.includes(stream.code))
-    await scheduleResume(ctx, stream, Date.now());
+  for (const service of SITE_SERVICES) {
+    const stream = await ctx.db
+      .query("captureStreams")
+      .withIndex("by_companyId_and_environment_and_service", (q) =>
+        q.eq("companyId", companyId).eq("environment", "production").eq("service", service),
+      )
+      .unique();
+    if (stream?.state === "attention" && stream.code && codes.includes(stream.code))
+      await scheduleResume(ctx, stream, Date.now());
+  }
 }
 
 /** Upper bound of production streams read when a plan changes, far above real use. */
@@ -233,7 +248,7 @@ export async function resumeOrganizationCaptures(
     .take(ORGANIZATION_STREAMS);
   for (const stream of streams)
     if (
-      stream.service === "nfe-distribution" &&
+      SITE_SERVICES.includes(stream.service) &&
       stream.state === "attention" &&
       stream.code &&
       codes.includes(stream.code)

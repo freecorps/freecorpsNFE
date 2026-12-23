@@ -4,7 +4,7 @@ import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { keyAccess, memberAccess, READ_ROLES } from "./operationAccess";
 import { deny } from "./organizationAccess";
 import { activeClaim, executionAllowed, type Claim } from "./operationCore";
-import { captureTask, type CaptureService } from "./captureValues";
+import { isStreamQuery, streamTaskOf, type CaptureService } from "./captureValues";
 import { certificateHead } from "./certificateAccess";
 import { clockOf } from "./clock";
 import { requirePlatformEnvironment } from "../environment";
@@ -16,6 +16,7 @@ import {
   captureTermsDeadline,
   ownCertificate,
 } from "./fiscalCaptureRelease";
+import { nfseCaptureFiscalHalted } from "./nfseCaptureRelease";
 
 /** The source confirms that the probed next NSU does not exist. A known
  * missing range or a regressed/incomplete boundary must never be discarded.
@@ -75,9 +76,10 @@ export async function captureAccess(
   scope: StreamScope,
   write: boolean,
   keyHash?: string,
+  service: CaptureService = "nfe-distribution",
 ) {
   const task = {
-    ...captureTask,
+    ...streamTaskOf(service),
     scope: write ? ("connections:write" as const) : ("connections:read" as const),
   };
   if (keyHash) {
@@ -91,7 +93,7 @@ export async function captureAccess(
 export { captureAttention, captureAudit } from "./captureAttention";
 export async function captureClaim(ctx: MutationCtx, claim: Claim) {
   const op = await activeClaim(ctx, claim);
-  if (!op || op.task.name !== captureTask.name || !(await executionAllowed(ctx, op))) return null;
+  if (!op || !isStreamQuery(op.task) || !(await executionAllowed(ctx, op))) return null;
   const request = JSON.parse(op.request) as { streamId: Id<"captureStreams">; version: number };
   const stream = await ctx.db.get("captureStreams", request.streamId);
   if (
@@ -103,6 +105,7 @@ export async function captureClaim(ctx: MutationCtx, claim: Claim) {
     stream.companyId !== op.companyId ||
     stream.projectId !== op.projectId ||
     stream.environment !== op.environment ||
+    streamTaskOf(stream.service).name !== op.task.name ||
     !captureServiceOpen(stream)
   )
     return null;
@@ -142,13 +145,15 @@ export async function streamSituation(ctx: QueryCtx, stream: Doc<"captureStreams
       ? ("attention" as const)
       : stream.state;
   const { installation } = requirePlatformEnvironment();
+  const nfse = stream.service === "nfse-distribution";
   const halted =
     state === "active" &&
     stream.environment === "production" &&
     installation &&
-    (await captureFiscalHalted(ctx));
+    (await (nfse ? nfseCaptureFiscalHalted : captureFiscalHalted)(ctx));
+  // The NFS-e capture has its own terms, without a re-acceptance deadline yet (ADR 0018, §6).
   const termsDeadline =
-    !halted && state === "active" && stream.environment === "production" && installation
+    !nfse && !halted && state === "active" && stream.environment === "production" && installation
       ? await termsDeadlineFor(ctx, stream)
       : null;
   const now = clockOf(ctx);
@@ -200,7 +205,7 @@ export async function captureView(
 }
 /**
  * Without a project (the console), the company's stream of `service`; with one, only that
- * project's. NF-e unless the caller names the CT-e (#542).
+ * project's. NF-e unless the caller names another service (#542, ADR 0018).
  */
 export async function scopedStream(
   ctx: QueryCtx,

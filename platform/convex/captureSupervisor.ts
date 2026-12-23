@@ -21,6 +21,7 @@ import {
   captureAlertKind,
   captureBatchMode,
   captureMode,
+  captureService,
   captureState,
 } from "./lib/captureValues";
 import { currentBatch, sourceEnd } from "./lib/captureCore";
@@ -431,6 +432,7 @@ export const survey = internalMutation({
  * NSUs and dates, never the CNPJ.
  */
 const mailStream = v.object({
+  service: captureService,
   checkpoint: v.string(),
   mode: captureMode,
   nextAllowedAt: v.number(),
@@ -527,6 +529,7 @@ export const claimAlert = internalMutation({
       attempt,
       stream: own
         ? {
+            service: stream.service,
             checkpoint: stream.checkpoint,
             mode: stream.mode,
             nextAllowedAt: stream.nextAllowedAt,
@@ -713,12 +716,16 @@ export function alertMail(alert: Infer<typeof mailAlert>) {
   const opensAt = stream?.nextAllowedAt ?? null;
   const later = opensAt !== null && opensAt > alert.createdAt;
   const lastAnswer = stream?.lastSuccessAt ?? null;
+  // The ADN's queue (ADR 0018) has no known deadline: none of the NF-e's is said of it.
+  const nfse = stream?.service === "nfse-distribution";
+  const of = nfse ? "o ADN" : "a Receita";
   const keeps =
     "A captura guarda o ponto em que parou, e nada recebido se perde. A Receita guarda cada documento por 90 dias depois de recebê-lo";
   // Only a stream that had received everything at its last answered query bounds the risk by
   // that date: a queue or a gap still at the source may hold older documents (#274).
-  const defaultRisk =
-    lastAnswer !== null && stream?.caughtUp
+  const defaultRisk = nfse
+    ? "Ainda não. A captura guarda o ponto em que parou, e nada recebido se perde. Não se conhece prazo de guarda da fila do ADN."
+    : lastAnswer !== null && stream?.caughtUp
       ? `Ainda não. ${keeps}; a captura estava em dia na última consulta respondida, em ${brasilia(lastAnswer)}, então nenhum documento ainda não recebido sai dela antes de ${brasilia(lastAnswer + 90 * DAY)}.`
       : `Talvez. ${keeps}, e pode haver documentos nela que a captura ainda não recebeu, numa fila ou numa lacuna. Os mais antigos podem sair antes da retomada: veja a lista.`;
   let what: string, risk: string, who: string, todo: string, when: string | null, title: string;
@@ -729,9 +736,12 @@ export function alertMail(alert: Infer<typeof mailAlert>) {
     when = null;
     title = kindTitle[alert.kind];
   } else {
-    const known = alert.code !== null && knownCaptureCode(alert.code, true);
+    const known = alert.code !== null && knownCaptureCode(alert.code, true, stream?.service);
     const message =
-      stopMessage({ code: alert.code, sourceEnd: stream?.sourceEnd }, true) ?? UNEXPLAINED_STOP;
+      stopMessage(
+        { code: alert.code, sourceEnd: stream?.sourceEnd, service: stream?.service },
+        true,
+      ) ?? UNEXPLAINED_STOP;
     what = known
       ? message.reason
       : "A captura parou com um código que o catálogo ainda não descreve.";
@@ -755,14 +765,14 @@ export function alertMail(alert: Infer<typeof mailAlert>) {
             : "a captura já pode consultar."
           : message.action === "resume"
             ? later
-              ? `pode retomar a partir de ${brasilia(opensAt)}, quando termina a espera da Receita.`
+              ? `pode retomar a partir de ${brasilia(opensAt)}, quando termina a espera ${nfse ? "do ADN" : "da Receita"}.`
               : "já pode retomar."
             : later
-              ? `a Receita aceita a próxima consulta a partir de ${brasilia(opensAt)}.`
-              : "a Receita já aceita a próxima consulta.";
+              ? `${of} aceita a próxima consulta a partir de ${brasilia(opensAt)}.`
+              : `${of} já aceita a próxima consulta.`;
     title = `${kindTitle.attention}${known ? `: ${headline(message.reason)}` : ""}`;
   }
-  const subject = `[Freecorps Fiscal] ${title}${alert.code ? ` (${alert.code})` : ""}`;
+  const subject = `[Freecorps Fiscal] ${nfse ? "NFS-e: " : ""}${title}${alert.code ? ` (${alert.code})` : ""}`;
   const runbook = encodeURI(
     `${REPOSITORY}/blob/main/${runbookFile(alert)}#${runbookAnchor(alert)}`,
   );
@@ -784,7 +794,7 @@ export function alertMail(alert: Infer<typeof mailAlert>) {
     `Situação do stream: ${alert.streamState ?? "-"}`,
     `Organização: ${alert.organizationId}`,
     `Empresa: ${alert.companyId}`,
-    `Stream: ${alert.streamId ?? "-"}`,
+    `Stream: ${alert.streamId ?? "-"}${nfse ? " (NFS-e)" : ""}`,
     ...(alert.operationId ? [`Operação: ${alert.operationId}`] : []),
     `Registrado em: ${brasilia(alert.createdAt)}`,
     ...(stream

@@ -17,7 +17,13 @@ import { requirePlatformEnvironment } from "./environment";
 import { baseEnvironment } from "./lib/environmentAccess";
 import { issuanceReleaseState } from "./lib/issuanceRelease";
 import { fiscalProofAllowed } from "./lib/fiscalProof";
-import { attemptUsageKey, captureTask, deferralAudit, isCaptureKey } from "./lib/captureValues";
+import {
+  attemptUsageKey,
+  deferralAudit,
+  isCaptureKey,
+  isNfseCapture,
+  isStreamQuery,
+} from "./lib/captureValues";
 import { requireActivePlan, requireCapturePlan, usageError } from "./lib/usageCore";
 import { cancelEventTask, cancelTask, issueTask } from "./lib/issuanceValues";
 import { issuanceCertificateAllowed, restrictedTransportAllowed } from "./lib/issuanceCore";
@@ -28,6 +34,7 @@ import { MANIFEST_ACTION, answeredSend, manifestRefusal } from "./lib/manifestat
 import { isManifestTask } from "./lib/manifestationValues";
 import { cutByVariable } from "./lib/captureAttention";
 import {
+  NFSE_SITE_CAPTURE_ACTION,
   SITE_CAPTURE_ACTION,
   isSiteCaptureQuery,
   siteCaptureDecision,
@@ -49,10 +56,13 @@ const nfseAction = (op: Doc<"operations">) =>
 
 /** The site capture counts its ceiling over its own action; the #50 budget stays on `transport`. */
 const captureAction = (op: Doc<"operations">) =>
-  isSiteCaptureQuery(op) ? SITE_CAPTURE_ACTION : "transport";
+  isSiteCaptureQuery(op)
+    ? isNfseCapture(op.task)
+      ? NFSE_SITE_CAPTURE_ACTION
+      : SITE_CAPTURE_ACTION
+    : "transport";
 /** A query of the distribution: the stream's or a key recovery's (#548). */
-const isCaptureQuery = (op: Doc<"operations">) =>
-  op.task.name === captureTask.name || isCaptureKey(op.task);
+const isCaptureQuery = (op: Doc<"operations">) => isStreamQuery(op.task) || isCaptureKey(op.task);
 
 const isNfseTask = (op: Doc<"operations">) =>
   [issueTask, cancelTask, cancelEventTask].some(
@@ -78,8 +88,8 @@ const actorOf = (op: Doc<"operations">) =>
     ? `key:${op.sourceKeyId}`
     : op.sourceStripeConnectionId
       ? `stripe:${op.sourceStripeConnectionId}`
-      : op.sourceCaptureReleaseId
-        ? `release:${op.sourceCaptureReleaseId}`
+      : (op.sourceCaptureReleaseId ?? op.sourceNfseCaptureReleaseId)
+        ? `release:${op.sourceCaptureReleaseId ?? op.sourceNfseCaptureReleaseId}`
         : `membership:${op.sourceMembershipId}`;
 
 /**
@@ -193,7 +203,12 @@ async function authorizeUse(
   // back what it charged. One reconciling an uncertain query was admitted under that query's key.
   if (!refused && isCaptureQuery(op) && op.usageCaptureKey === attemptUsageKey(op))
     refused = await capturePlanRefusal(ctx, op);
-  if (refused) refused = { ...refused, cut: cutByVariable(op, refused.refused) };
+  const service = isNfseCapture(op.task) ? "nfse-distribution" : "nfe-distribution";
+  if (refused)
+    refused = {
+      ...refused,
+      cut: cutByVariable({ environment: op.environment, service }, refused.refused),
+    };
   await certificateAudit(
     ctx,
     cert,

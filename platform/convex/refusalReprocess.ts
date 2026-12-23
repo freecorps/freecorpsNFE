@@ -85,7 +85,8 @@ async function sourceAllowed(ctx: QueryCtx, op: Doc<"operations">) {
     if (error instanceof ConvexError && error.data?.code === "NOT_FOUND") return false;
     throw error;
   }
-  if (op.sourceCaptureReleaseId || !op.sourceMembershipId) return op.code !== "ACCESS_REVOKED";
+  if (op.sourceCaptureReleaseId || op.sourceNfseCaptureReleaseId || !op.sourceMembershipId)
+    return op.code !== "ACCESS_REVOKED";
   const membership = await ctx.db.get("memberships", op.sourceMembershipId);
   if (
     !membership ||

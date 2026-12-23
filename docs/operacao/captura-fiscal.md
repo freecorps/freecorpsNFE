@@ -578,14 +578,24 @@ edite cursor, modo nem `recovery`.
 
 A captura NFS-e ([ADR 0018](../adr/0018-captura-nfse-no-site.md)) tem
 liberação, corte e parada próprios. Nada do que está acima a liga ou desliga,
-e nada daqui toca a captura de NF-e. Por enquanto só existe a liberação: o
-stream que consulta o ADN chega com a
-[#1004](https://github.com/freecorps/freecorpsNFE/issues/1004) e os termos,
-com a [#982](https://github.com/freecorps/freecorpsNFE/issues/982). Até lá,
-nenhuma empresa consegue ligar.
+e nada daqui toca a captura de NF-e. O backend que consulta o ADN existe, mas
+os termos chegam com a
+[#982](https://github.com/freecorps/freecorpsNFE/issues/982). Até lá, nenhuma
+empresa consegue ligar.
 
 - **Corte geral:** `FNFE_CAPTURE_NFSE_FISCAL=enabled`. Sem o valor, nenhuma
   empresa liga e as ligadas valem como desligadas. Não está gravado no site.
+- **Transporte:** `FNFE_CAPTURE_NFSE_TRANSPORT=adn`. Sem o valor, nenhuma
+  consulta sai, e a captura cuja vez chega entra em atenção
+  (`FISCAL_TRANSPORT_DISABLED`) até alguém retomar, como no corte por variável
+  da NF-e. Não está gravado no site. Qualquer valor além de `adn` e `disabled`
+  é recusado na publicação.
+- **Conferir:** `nfseCaptureFiscal` no resumo do deployment é `enabled` só com as
+  duas variáveis, e `halted` durante a parada.
+- **Salto de NSU, XML ilegível ou resposta desconhecida:** não edite o cursor.
+  A resposta bruta está no último lote do stream; abra uma issue com os ids e o
+  código, sem o conteúdo. Retomar antes da correção pede a mesma página e para
+  de novo.
 - **Uma empresa:** `nfse_emergency_withdraw` desliga e bloqueia, e
   `nfse_unblock` só tira o bloqueio, recusado
   (`NFSE_CAPTURE_RELEASE_NOT_BLOCKED`) para empresa não bloqueada. As

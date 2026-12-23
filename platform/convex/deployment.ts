@@ -3,6 +3,7 @@ import { query } from "./_generated/server";
 import { baseEnvironment } from "./lib/environmentAccess";
 import { fiscalCaptureEnabled } from "./lib/fiscalCaptureRelease";
 import { fiscalIssuanceEnabled } from "./lib/issuanceRelease";
+import { fiscalNfseCaptureEnabled } from "./lib/nfseCaptureRelease";
 import { denialCode, requireMembership, requireUser } from "./lib/organizationAccess";
 import { environment } from "./lib/projectValues";
 
@@ -25,9 +26,10 @@ export const current = query({
 /**
  * The environments the console's selector offers for the organization (ADR 0007, §1 and §2, and
  * ADR 0013): the deployment's own always; Produção beside the Sandbox once a company of the
- * organization had its fiscal capture or its fiscal issuance released, even if withdrawn later,
+ * organization had its fiscal capture, its fiscal issuance or its NFS-e capture (ADR 0018)
+ * released, even if withdrawn later,
  * since its documents and notes stay for reading. Before that, only to an owner or admin while the
- * deployment offers the fiscal capture or the fiscal issuance: each release is made inside
+ * deployment offers one of the three: each release is made inside
  * Produção, never from the Sandbox. Only a view: every function checks
  * the environment against the company again.
  *
@@ -75,8 +77,18 @@ export const environments = query({
             q.eq("organizationId", args.organizationId).eq("releasedBefore", true),
           )
           .first();
+    const captured =
+      released || issued
+        ? null
+        : await ctx.db
+            .query("nfseCaptureReleases")
+            .withIndex("by_organizationId_and_releasedBefore", (q) =>
+              q.eq("organizationId", args.organizationId).eq("releasedBefore", true),
+            )
+            .first();
+    const offered = fiscalCaptureEnabled() || fiscalIssuanceEnabled() || fiscalNfseCaptureEnabled();
     const manager = membership.role === "owner" || membership.role === "admin";
-    return released || issued || (manager && (fiscalCaptureEnabled() || fiscalIssuanceEnabled()))
+    return released || issued || captured || (manager && offered)
       ? ["sandbox" as const, "production" as const]
       : ["sandbox" as const];
   },

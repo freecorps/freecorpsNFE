@@ -122,7 +122,8 @@ saiu (ADR 0013), e `FNFE_FISCAL_PROOF`, com qualquer valor, e aceita
 `FNFE_CAPTURE_TRANSPORT` só ausente, `disabled` ou `sefaz`, o adaptador da
 [captura fiscal no site](../plataforma/CAPTURE.md#liberação-fiscal-no-site).
 Publicar preserva `FNFE_CAPTURE_FISCAL`, `FNFE_CAPTURE_NFSE_FISCAL` (o corte
-da [captura NFS-e](captura-fiscal.md#captura-nfs-e), ainda não gravado), `FNFE_CAPTURE_TRANSPORT`,
+da [captura NFS-e](captura-fiscal.md#captura-nfs-e), ainda não gravado),
+`FNFE_CAPTURE_NFSE_TRANSPORT` (só ausente, `disabled` ou `adn`, também não gravado), `FNFE_CAPTURE_TRANSPORT`,
 `FNFE_MANIFEST_FISCAL` ([ciência](captura-fiscal.md#ciência-da-operação)) e
 `FNFE_CAPTURE_ALERT_EMAIL`, o endereço dos
 [alertas da captura](../plataforma/CAPTURE.md#supervisão-e-alertas-422) e dos

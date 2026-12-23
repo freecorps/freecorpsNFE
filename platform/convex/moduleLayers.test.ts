@@ -24,6 +24,7 @@ const domains: [name: string, modules: string[]][] = [
       "lib/fiscalProof",
       "lib/issuanceRelease",
       "lib/issuanceTerms",
+      "lib/nfseCaptureRelease",
       "lib/manifestationTerms",
       "lib/publicAddress",
       "lib/publicErrors",
@@ -145,7 +146,10 @@ const domains: [name: string, modules: string[]][] = [
     ],
   ],
   // The NFS-e capture (ADR 0018) is its own connector over the same infrastructure.
-  ["capture", ["capture*", "nfseCapture*", "lib/capture*", "lib/nfseCapture*", "lib/siteCapture"]],
+  [
+    "capture",
+    ["capture*", "nfseCapture*", "lib/capture*", "lib/nfseCaptureTerms", "lib/siteCapture"],
+  ],
   [
     "issuance",
     [
@@ -268,6 +272,8 @@ const upward: Record<string, string> = {
     "em desenvolvimento com o fisco desligado, o worker lê o lote sintético da prova local",
   "captureKeyWorker -> testing/captureProof":
     "a recuperação por chave (#548) lê a mesma resposta sintética da prova local, como o worker da captura",
+  "nfseCaptureWorker -> testing/captureProof":
+    "a captura NFS-e (ADR 0018) lê a mesma resposta sintética da prova local, como o worker da NF-e",
 };
 
 /**

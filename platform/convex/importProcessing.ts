@@ -524,6 +524,14 @@ async function publishVersion(
         (artifact.entrySha256 ?? artifact.sha256)
       )
         code = "DUPLICATE";
+      // The ADN may serialize again the NFS-e the site issued: other bytes with the same reading
+      // are one more original of the note, not a conflict (ADR 0018, §5).
+      else if (
+        version.kind === "service-invoice" &&
+        version.fiscalFingerprint !== undefined &&
+        version.fiscalFingerprint === current.fiscalFingerprint
+      )
+        code = "DUPLICATE";
       else if (
         version.completeness === doc.completeness &&
         (version.kind === "invoice" ||

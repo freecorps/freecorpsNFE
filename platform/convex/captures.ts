@@ -14,12 +14,13 @@ import { refuseArchived } from "./lib/companyArchive";
 import { companyScopeFields } from "./lib/operationValues";
 import {
   captureKeyTask,
-  captureTask,
   captureSummary,
   captureControl,
   captureService,
+  ANSWERED_STATUSES,
   cteCompanySupported,
   isCaptureProcessing,
+  streamTaskOf,
   ZERO_NSU,
   type CaptureService,
 } from "./lib/captureValues";
@@ -76,20 +77,23 @@ export async function startCapture(
     companyId: scope.companyId,
     environment: scope.environment,
   };
-  const actor = await captureAccess(ctx, scope, true, keyHash);
+  const actor = await captureAccess(ctx, scope, true, keyHash, service);
+  const nfse = service === "nfse-distribution";
   // The CT-e has no production release yet (#542): its stream never exists in production, so no
   // gate of the NF-e (release, vault, supervisor) is ever asked about it. Refused before any write,
   // even when the company released the NF-e capture.
   if (service === "cte-distribution" && scope.environment !== "sandbox")
     return deny("ENVIRONMENT_DENIED");
   // Nor does it change hands between organizations: the transfer is the NF-e capture's only.
-  if (service === "cte-distribution" && transferToken !== undefined) return deny("STREAM_CONFLICT");
+  if (service !== "nfe-distribution" && transferToken !== undefined) return deny("STREAM_CONFLICT");
   const company = (await ctx.db.get("companies", scope.companyId))!;
   if (company.kind !== "declared") return deny("CAPTURE_DEMONSTRATION_DENIED");
   // The CT-e query names the author's state (`cUFAutor`), from the company's address, and its
   // schema takes only a numeric CNPJ: an alphanumeric one cannot be asked (`cteDistributionRequest`).
   if (service === "cte-distribution" && !cteCompanySupported(company))
     return deny("CAPTURE_COMPANY_UNSUPPORTED");
+  // `cnpjConsulta` takes only a numeric CNPJ (`distributionPath`).
+  if (nfse && !/^\d{14}$/.test(company.cnpj)) return deny("CAPTURE_COMPANY_UNSUPPORTED");
   const head = await certificateHead(ctx, company._id);
   const cert = head?.activeId ? await ctx.db.get("certificates", head.activeId) : null;
   if (
@@ -97,12 +101,19 @@ export async function startCapture(
     !(await certificateUsable(ctx, scope, { id: cert._id, version: cert.version }, Date.now()))
   )
     return deny("CERTIFICATE_UNAVAILABLE");
-  const existing = await ctx.db
-    .query("captureStreams")
-    .withIndex("by_identity_environment_service", (q) =>
-      q.eq("identity", company.cnpj).eq("environment", scope.environment).eq("service", service),
-    )
-    .unique();
+  // Reading the ADN's queue does not consume it, so two organizations with the same CNPJ, each
+  // with its own A1, read it apart: an NFS-e stream is the company's, never the CNPJ's.
+  const existing = nfse
+    ? await scopedStream(ctx, { ...scope, projectId: undefined }, service)
+    : await ctx.db
+        .query("captureStreams")
+        .withIndex("by_identity_environment_service", (q) =>
+          q
+            .eq("identity", company.cnpj)
+            .eq("environment", scope.environment)
+            .eq("service", service),
+        )
+        .unique();
   if (
     existing &&
     (existing.organizationId !== scope.organizationId ||
@@ -185,7 +196,7 @@ export async function controlCapture(
     companyId: scope.companyId,
     environment: scope.environment,
   };
-  const actor = await captureAccess(ctx, scope, true, keyHash);
+  const actor = await captureAccess(ctx, scope, true, keyHash, service);
   const stream = await scopedStream(
     ctx,
     keyHash !== undefined ? scope : { ...scope, projectId: undefined },
@@ -235,7 +246,8 @@ async function startQuery(
   op: Doc<"operations"> | null,
   keyHash?: string,
 ) {
-  let mode = op?.uncertain ? ("consNSU" as const) : stream.mode;
+  let mode =
+    op?.uncertain && stream.service !== "nfse-distribution" ? ("consNSU" as const) : stream.mode;
   // Resume also repairs streams whose 589 was committed before this policy
   // existed. Reuse durable evidence instead of spending another source call.
   if (mode === "consNSU" && op?.state === "succeeded" && !op.uncertain) {
@@ -259,7 +271,7 @@ async function startQuery(
       ...(keyHash ? { keyHash } : {}),
       certificate: pin,
       key: `stream:${stream._id}:${version}`,
-      task: captureTask,
+      task: streamTaskOf(stream.service),
       request: JSON.stringify({
         streamId: stream._id,
         version,
@@ -513,7 +525,7 @@ export const get = query({
     v.null(),
   ),
   handler: async (ctx, { service, ...scope }) => {
-    await captureAccess(ctx, scope, false);
+    await captureAccess(ctx, scope, false, undefined, service);
     const stream = await scopedStream(ctx, scope, service);
     if (!stream) return null;
     const situation = await streamSituation(ctx, stream);
@@ -549,7 +561,7 @@ const historyEntry = v.object({
   /** `recovery`: a query for one record missing in the sequence, or the check of a lost answer. */
   kind: v.union(v.literal("query"), v.literal("recovery")),
   /**
-   * `answered`: the source answered with documents (138) or none (137); `refused`: it answered
+   * `answered`: the source answered with documents (138) or none (137), or the ADN's two; `refused`: it answered
    * with another code (`status`: 656, 108, …); `not-sent`: refused before leaving (the vault),
    * and the quota given back; `stopped`: the capture stopped with `code` and no answer kept;
    * `unanswered`: no answer was kept and the capture went on; `running`: the newest, still out.
@@ -578,7 +590,7 @@ export const history = query({
   args: { ...companyScopeFields, ...serviceArg },
   returns: v.array(historyEntry),
   handler: async (ctx, { service, ...scope }) => {
-    await captureAccess(ctx, scope, false);
+    await captureAccess(ctx, scope, false, undefined, service);
     const stream = await scopedStream(ctx, scope, service);
     if (!stream) return [];
     // Newest first, back to the `HISTORY_SHOWN`th query start (#571): every row read belongs to
@@ -640,7 +652,7 @@ export const history = query({
         const batch = entry.batchId ? await ctx.db.get("captureBatches", entry.batchId) : null;
         const answer = batch?.streamId === stream._id && batch.status ? batch : null;
         const outcome = answer
-          ? ["137", "138"].includes(answer.status!)
+          ? ANSWERED_STATUSES.includes(answer.status!)
             ? ("answered" as const)
             : ("refused" as const)
           : entry.refused
@@ -746,7 +758,7 @@ export const acceptGap = mutation({
     requireOwner(membership);
     const reason = gapReason(given);
     const actor = `member:${membership._id}`;
-    await captureAccess(ctx, args, false);
+    await captureAccess(ctx, args, false, undefined, service);
     const stream = await scopedStream(ctx, args, service);
     if (
       stream &&
@@ -754,7 +766,7 @@ export const acceptGap = mutation({
       (await acceptedAlready(ctx, stream, { from, to, confirmedVersion: expectedVersion }))
     )
       return captureView(ctx, stream);
-    await captureAccess(ctx, args, true);
+    await captureAccess(ctx, args, true, undefined, service);
     if (!stream) return deny("NOT_FOUND");
     // Accepting a loss restarts the stream: never a CT-e one outside the Sandbox (#542).
     if (!captureServiceOpen(stream)) return deny("ENVIRONMENT_DENIED");
@@ -785,7 +797,7 @@ export const acceptGap = mutation({
       operationId = await continueOperation(
         ctx,
         parent,
-        captureTask,
+        streamTaskOf(stream.service),
         JSON.stringify({ streamId: stream._id, version, previousOperationId: parent._id }),
         Math.max(Date.now(), stream.nextAllowedAt),
       );
@@ -998,15 +1010,16 @@ export const pausedStoredDocuments = internalQuery({
         organizationId: op.organizationId,
         companyId: op.companyId,
         code: op.code ?? null,
-        source: op.sourceCaptureReleaseId
-          ? ("release" as const)
-          : op.sourceMembershipId
-            ? ("membership" as const)
-            : op.sourceKeyId
-              ? ("key" as const)
-              : op.sourceStripeConnectionId
-                ? ("stripe" as const)
-                : ("none" as const),
+        source:
+          (op.sourceCaptureReleaseId ?? op.sourceNfseCaptureReleaseId)
+            ? ("release" as const)
+            : op.sourceMembershipId
+              ? ("membership" as const)
+              : op.sourceKeyId
+                ? ("key" as const)
+                : op.sourceStripeConnectionId
+                  ? ("stripe" as const)
+                  : ("none" as const),
       });
     }
     return { page, continueCursor: envelopes.continueCursor, isDone: envelopes.isDone };

@@ -1,6 +1,7 @@
 import type { MutationCtx, QueryCtx } from "../_generated/server";
-import { CAPTURE_HOUR, releaseIntervalHours } from "./captureValues";
+import { CAPTURE_HOUR, captureService, releaseIntervalHours } from "./captureValues";
 import { captureRelease } from "./fiscalCaptureRelease";
+import { nfseCaptureRelease } from "./nfseCaptureRelease";
 import type { Doc } from "../_generated/dataModel";
 import type { Infer } from "convex/values";
 import { metric } from "./observabilitySchema";
@@ -30,10 +31,14 @@ export async function effectiveThresholds(
 ): Promise<Doc<"operationalMonitors">["thresholds"]> {
   if (scope.environment !== "production") return scope.thresholds;
   const company = await ctx.db.get("companies", scope.companyId);
-  const release =
-    company?.organizationId === scope.organizationId ? await captureRelease(ctx, company) : null;
-  if (!release) return scope.thresholds;
-  const floor = (releaseIntervalHours(release.minIntervalHours) + 1) * CAPTURE_HOUR;
+  if (company?.organizationId !== scope.organizationId) return scope.thresholds;
+  // The metric follows the stream that lags most, of either capture: the longer interval counts.
+  const releases = [await captureRelease(ctx, company), await nfseCaptureRelease(ctx, company)];
+  const intervals = releases.flatMap((release) =>
+    release ? [releaseIntervalHours(release.minIntervalHours)] : [],
+  );
+  if (!intervals.length) return scope.thresholds;
+  const floor = (Math.max(...intervals) + 1) * CAPTURE_HOUR;
   return { ...scope.thresholds, cursor: Math.max(scope.thresholds.cursor, floor) };
 }
 export async function operationalMetrics(
@@ -96,13 +101,13 @@ export async function operationalMetrics(
     }),
   );
   const worstSource = [...sources].sort((a, b) => b.count - a.count)[0]!;
-  // One stream per service (NF-e and CT-e, #542): the cursor that lags most is the target.
+  // One stream per service: the cursor that lags most is the target.
   const streams = await ctx.db
     .query("captureStreams")
     .withIndex("by_companyId_and_environment_and_service", (q) =>
       q.eq("companyId", scope.companyId).eq("environment", scope.environment),
     )
-    .take(2);
+    .take(captureService.members.length);
   const ownedStream =
     streams
       .filter(

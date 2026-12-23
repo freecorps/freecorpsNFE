@@ -30,6 +30,7 @@ import { internal } from "./_generated/api";
 import { claimFields, outcome } from "./lib/operationValues";
 import { ITEM_BYTES_PER_WRITE, ITEMS_PER_WRITE } from "./lib/importValues";
 import { originalSourceOf, readOriginal } from "./lib/documentOriginalRead";
+import type { CaptureService } from "./lib/captureValues";
 import { declaredOf, scannedTpAmb } from "./lib/documentValues";
 
 export const execute = internalAction({
@@ -53,15 +54,17 @@ export const execute = internalAction({
       return { kind: "definitive" as const, code: "ORIGINAL_HASH_MISMATCH" };
     if (!["xml-import/1", "xml-import/2", "xml-import/3"].includes(input.processorVersion))
       return { kind: "definitive" as const, code: "PROCESSOR_UNSUPPORTED" };
-    // The national NFS-e the site issued (ADR 0018, §5). Only `issued-xml`: the manual import
-    // of NFS-e stays closed, and the capture (#981) brings its own path for `distribution-xml`.
-    if (input.artifact.source === "issued-xml") {
+    // The national NFS-e the site issued or the ADN distributed (ADR 0018, §5); the manual import
+    // of NFS-e stays closed.
+    const captured = input.captureService === "nfse-distribution";
+    if (input.artifact.source === "issued-xml" || captured) {
       const nfse = parseNfse(bytes, input.company.cnpj);
       if (nfse.ok || nfse.code !== "XML_NAMESPACE_UNSUPPORTED")
         return importNfse(ctx, claim, input, bytes, nfse);
       // The registered event of a cancellation the site asked for (#986).
       const event = parseNfseEvent(bytes);
-      if (event.ok || event.code !== "XML_NAMESPACE_UNSUPPORTED")
+      // Nothing else belongs to the ADN's queue: no other parser reads its records.
+      if (captured || event.ok || event.code !== "XML_NAMESPACE_UNSUPPORTED")
         return importNfse(ctx, claim, input, bytes, event);
     }
     const options = { source: input.artifact.source, evaluatedAt: input.evaluatedAt };
@@ -293,11 +296,13 @@ async function importCte(
   };
 }
 /**
- * The national NFS-e issued by the site and its registered events (ADR 0018, §5), staged without
+ * The national NFS-e issued by the site or captured from the ADN, and its registered events (ADR 0018, §5), staged without
  * items: `service-invoice` and `service-invoice-event`, each with its evidence for the situation
  * (`nfse-status/1`). The company must be the issuer (`emit`) of the NFS-e, or the author of the
  * event or hold its NFS-e; the XML must declare the `tpAmb` of the transport that sent it, recorded
- * on the original. Any other XML is refused and stays preserved.
+ * on the original. A captured record came through the queue of the company's own A1, so it concerns
+ * the company whoever issued it, and declares the `tpAmb` of the stream's environment. Any other
+ * XML is refused and stays preserved.
  */
 async function importNfse(
   ctx: ActionCtx,
@@ -306,6 +311,7 @@ async function importNfse(
     artifact: Doc<"documentArtifacts">;
     company: Doc<"companies">;
     processorVersion: string;
+    captureService: CaptureService | null;
   },
   bytes: Uint8Array,
   parsed: ParsedNfse | ParsedNfseEvent,
@@ -317,20 +323,29 @@ async function importNfse(
       : parsed.ok && "tpAmb" in parsed
         ? parsed.tpAmb
         : null;
+  const captured = input.captureService === "nfse-distribution";
+  const expected = captured
+    ? input.artifact.environment === "production"
+      ? "1"
+      : "2"
+    : input.artifact.tpAmb;
+  const role = !parsed.ok || !("roles" in parsed) ? null : captured ? parsed.roles[0] : "issuer";
   const concerns = !parsed.ok
     ? false
-    : "roles" in parsed
-      ? parsed.roles.includes("issuer")
-      : parsed.document.author.document === input.company.cnpj ||
-        (await ctx.runMutation(internal.importProcessing.holdsDocument, {
-          ...claim,
-          fiscalKey: parsed.document.key,
-        }));
+    : captured
+      ? true
+      : "roles" in parsed
+        ? parsed.roles.includes("issuer")
+        : parsed.document.author.document === input.company.cnpj ||
+          (await ctx.runMutation(internal.importProcessing.holdsDocument, {
+            ...claim,
+            fiscalKey: parsed.document.key,
+          }));
   const code = !parsed.ok
     ? parsed.code
     : !concerns
       ? "COMPANY_MISMATCH"
-      : tpAmb !== input.artifact.tpAmb
+      : tpAmb !== expected
         ? "IDENTITY_INVALID"
         : "IMPORTED";
   const accepted = document !== null && code === "IMPORTED";
@@ -343,7 +358,7 @@ async function importNfse(
     },
     document: accepted ? document : null,
     // The role is the invoice's: an event carries none of its own.
-    ...(accepted && document.kind === "service-invoice" ? { companyRole: "issuer" as const } : {}),
+    ...(accepted && role ? { companyRole: role } : {}),
     ...(accepted ? { tpAmb } : {}),
   });
   if (Buffer.byteLength(result) > 128_000)

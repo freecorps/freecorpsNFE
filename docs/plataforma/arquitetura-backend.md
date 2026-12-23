@@ -244,7 +244,7 @@ cofre usam os campos do perfil validado (`fiscalTarget`, `issuanceFiscal`,
 the validated profile, with no variable read of their own"). O console também
 os usa, e uma combinação parcial é recusada em vez de passar por uma leitura solta
 (convenção, sem verificação). A captura faz o mesmo com as chaves do site
-(`FNFE_CAPTURE_FISCAL` e `FNFE_CAPTURE_TRANSPORT`), a política da prova #50
+(`FNFE_CAPTURE_FISCAL` e `FNFE_CAPTURE_TRANSPORT`, e as duas `FNFE_CAPTURE_NFSE_*`), a política da prova #50
 (`FNFE_FISCAL_PROOF`) e o destino dos alertas: lê `captureSwitch`,
 `captureTransport`, `captureFiscal`, `fiscalProof`, `webhookMode` e
 `captureAlertEmail` do perfil (prova:

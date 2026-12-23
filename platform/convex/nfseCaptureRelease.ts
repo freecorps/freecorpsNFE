@@ -13,6 +13,7 @@ import { findCompany } from "./lib/companyAccess";
 import { refuseArchived } from "./lib/companyArchive";
 import { baseEnvironment } from "./lib/environmentAccess";
 import { activeOwnCertificate } from "./lib/captureCore";
+import { stopProductionStream } from "./lib/captureStop";
 import { FREECORPS_OPERATOR, gateRequest } from "./lib/issuanceGate";
 import {
   fiscalNfseCaptureEnabled,
@@ -38,8 +39,7 @@ import { closureOf } from "./lib/organizationClosure";
  * `captureReleases` or `issuanceGates`: the three fiscal releases stay independent both ways.
  *
  * Unlike the NF-e capture, releasing revokes no API key (§2): the company's NFS-e issuance
- * integration keeps working. The production stream that queries the ADN, and the reading it
- * opens, come with #1004; here the release only records and reads.
+ * integration keeps working.
  */
 
 const scope = { organizationId: v.id("organizations"), companyId: v.id("companies") };
@@ -63,6 +63,9 @@ type Change = {
  * Appends the history row, with the state before it, and rewrites the current state in the same
  * transaction, plus the operational audit. A block of a company never released creates the state
  * with `releasedBefore: false`, which keeps production closed.
+ *
+ * Every change that leaves the company without the release stops its production NFS-e stream here,
+ * whatever the caller, and never the NF-e one (`stopProductionStream`).
  */
 async function record(
   ctx: MutationCtx,
@@ -70,6 +73,13 @@ async function record(
   current: Doc<"nfseCaptureReleases"> | null,
   change: Change,
 ) {
+  if (!change.released)
+    await stopProductionStream(
+      ctx,
+      company,
+      "nfse-distribution",
+      current?.released ? current.version : null,
+    );
   const last = await ctx.db
     .query("nfseCaptureReleaseEvents")
     .withIndex("by_companyId_and_version", (q) => q.eq("companyId", company._id))

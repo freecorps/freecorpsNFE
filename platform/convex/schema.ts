@@ -116,6 +116,8 @@ export default defineSchema({
      * documents (#418). Its version is pinned in `sourceAccessVersion` as `release:<version>`.
      */
     sourceCaptureReleaseId: v.optional(v.id("captureReleases")),
+    /** The same for the NFS-e capture (ADR 0018): never both on one operation. */
+    sourceNfseCaptureReleaseId: v.optional(v.id("nfseCaptureReleases")),
     /**
      * The issuance whose own XML the operation publishes (#985): the source only of the
      * publications `issuanceDocumentBackfill` asks for, whose key, member or grant may be gone.

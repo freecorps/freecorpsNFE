@@ -497,6 +497,60 @@ export const UNEXPLAINED_STOP: CaptureMessage = {
 };
 
 /**
+ * The codes of an NFS-e stream (ADR 0018) whose words differ from the NF-e's: the source is the
+ * ADN, whose queue has no known deadline, no query limit known and no recovery one by one.
+ */
+const nfseMessages: Record<string, CaptureMessage> = {
+  ADN_RATE_LIMITED: {
+    action: "wait",
+    reason: "O Ambiente Nacional da NFS-e pediu uma pausa nas consultas.",
+    todo: "Nada: a captura consulta de novo sozinha.",
+  },
+  ADN_UNAVAILABLE: {
+    action: "wait",
+    reason: "O Ambiente Nacional da NFS-e está fora do ar ou em manutenção.",
+    todo: "Nada: a captura consulta de novo sozinha.",
+  },
+  ADN_ACCESS_DENIED: {
+    action: "resume",
+    reason:
+      "O Ambiente Nacional da NFS-e recusou três vezes seguidas o acesso com o certificado da empresa.",
+    todo: `Confira o certificado A1 da empresa e retome a captura. ${AGAIN}`,
+    beforeResume: "Confira o certificado A1 da empresa.",
+    afterResume: AGAIN,
+  },
+  ADN_XML_UNREADABLE: {
+    action: "support",
+    reason:
+      "O Ambiente Nacional da NFS-e entregou um registro sem XML legível. A captura parou antes dele, sem pulá-lo.",
+    todo: SUPPORT,
+  },
+  NSU_GAP: {
+    action: "support",
+    reason:
+      "Faltam registros na sequência recebida do Ambiente Nacional da NFS-e. A captura parou antes da falta, sem pulá-la.",
+    todo: SUPPORT,
+  },
+  REPEATED_NSU: {
+    action: "resume",
+    reason: "O Ambiente Nacional da NFS-e devolveu só documentos que a captura já tinha recebido.",
+    ...AGAIN_OR_SUPPORT,
+  },
+  NSU_CONTENT_CONFLICT: {
+    action: "support",
+    reason:
+      "O Ambiente Nacional da NFS-e devolveu outro conteúdo para um registro já recebido. O original recebido foi mantido.",
+    todo: SUPPORT,
+  },
+  SOURCE_RESPONSE_INVALID: {
+    action: "support",
+    reason:
+      "A resposta do Ambiente Nacional da NFS-e veio num formato que a captura não reconhece. Ela foi guardada para conferência.",
+    todo: SUPPORT,
+  },
+};
+
+/**
  * The words for a stopped capture: the Freecorps cut when the server says so, the harmless 589
  * when it says the source has nothing after the checkpoint (`sourceEnd`), else its code.
  */
@@ -507,10 +561,17 @@ export function stopMessage(
     sourceEnd?: boolean | undefined;
     notesQuota?: boolean | undefined;
     countsNotes?: boolean | undefined;
+    service?: string | undefined;
   },
   production: boolean,
 ): CaptureMessage | null {
   if (production && stream.freecorpsCut) return FREECORPS_CUT;
+  if (
+    stream.service === "nfse-distribution" &&
+    stream.code &&
+    Object.hasOwn(nfseMessages, stream.code)
+  )
+    return nfseMessages[stream.code]!;
   if (stream.sourceEnd && stream.code === "SOURCE_589") return sourceEndMessage(production);
   return captureMessage(stream.code, production, captureQuota(stream));
 }
@@ -551,8 +612,10 @@ export function forOrigin(message: CaptureMessage, origin: CaptureOrigin): Captu
 }
 
 /** Whether `code` is one the panel knows by name (unknown ones get the generic words). */
-export const knownCaptureCode = (code: string, production: boolean) =>
-  Object.hasOwn(messages(production), code) || /^SOURCE_\d{3}$/.test(code);
+export const knownCaptureCode = (code: string, production: boolean, service?: string) =>
+  Object.hasOwn(messages(production), code) ||
+  /^SOURCE_\d{3}$/.test(code) ||
+  (service === "nfse-distribution" && Object.hasOwn(nfseMessages, code));
 
 /** A refused action in one sentence or two: why, then what to do. */
 export function captureFailureText(code: string, production: boolean): string | null {
