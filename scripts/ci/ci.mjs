@@ -65,6 +65,9 @@ function runVitest(args, timeout) {
         "run",
         ...args,
         `--testTimeout=${timeout}`,
+        // Só o teste reprovado mostra o que imprimiu: a auditoria em JSON dos
+        // aprovados era quase um terço do log do job (#1036).
+        "--silent=passed-only",
         "--reporter=default",
         "--reporter=json",
         `--outputFile.json=${rawFile}`,
