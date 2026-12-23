@@ -359,9 +359,10 @@ falha fica `DUPLICATE_CHARGE`.
 O mesmo pagamento também chega a cada conexão cujo endpoint o recebe: duas
 conexões da empresa e do ambiente na mesma conta Stripe, sem escopo por produto,
 recebem as mesmas cobranças, inclusive em projetos diferentes. Antes de emitir,
-a conexão confere as outras conexões da empresa e do ambiente; se uma delas já
-emitiu a cobrança, pelo mesmo id, pelo mesmo PaymentIntent ou pela fatura que
-o Checkout criou, a linha fica `ignored` com `DUPLICATE_CHARGE` e o reembolso
+a conexão procura a cobrança já emitida na empresa e no ambiente, pelo mesmo id,
+pelo mesmo PaymentIntent ou pela fatura que o Checkout criou. A busca é pelo
+índice da cobrança, não pela lista de conexões, para não depender de quantas o
+plano permite (#1014). Se outra conexão já a emitiu, a linha fica `ignored` com `DUPLICATE_CHARGE` e o reembolso
 segue só a conexão que emitiu.
 A primeira a emitir fica com a nota; se o fisco rejeitar essa NFS-e, ela
 deixa de contar, e a próxima conexão que emitir, em outro projeto, fica com o

@@ -10,6 +10,9 @@ import type { Connection, StripeEvent } from "./stripe-shared";
 
 const state = vi.hoisted(() => ({
   queries: {} as Record<string, unknown>,
+  connections: [] as unknown[],
+  connectionStatus: "Exhausted",
+  loadMore: vi.fn(),
   events: [] as unknown[],
   /** The status of the events of each situation; "" is the list without a filter. */
   eventStatus: {} as Record<string, string>,
@@ -21,11 +24,14 @@ vi.mock("convex/react", () => ({
     args === "skip" ? undefined : state.queries[getFunctionName(fn)],
   useMutation: (fn: Parameters<typeof getFunctionName>[0]) => (args: unknown) =>
     state.mutate(getFunctionName(fn), args),
-  usePaginatedQuery: (_fn: unknown, args: { state?: string }) => ({
-    results: state.events,
-    status: state.eventStatus[args.state ?? ""] ?? "Exhausted",
-    loadMore: vi.fn(),
-  }),
+  usePaginatedQuery: (fn: Parameters<typeof getFunctionName>[0], args: { state?: string }) =>
+    getFunctionName(fn) === "stripe:listConnections"
+      ? { results: state.connections, status: state.connectionStatus, loadMore: state.loadMore }
+      : {
+          results: state.events,
+          status: state.eventStatus[args.state ?? ""] ?? "Exhausted",
+          loadMore: vi.fn(),
+        },
 }));
 vi.mock("@tanstack/react-router", () => ({
   Link: ({
@@ -48,6 +54,8 @@ afterEach(() => {
   cleanup();
   vi.resetAllMocks();
   state.queries = {};
+  state.connections = [];
+  state.connectionStatus = "Exhausted";
   state.events = [];
   state.eventStatus = {};
 });
@@ -116,10 +124,8 @@ function page(
   listed: Connection | null = connection,
   granted = grants,
 ) {
-  state.queries = {
-    "stripe:listConnections": listed ? [listed] : [],
-    "nfseProfiles:get": profile,
-  };
+  state.queries = { "nfseProfiles:get": profile };
+  state.connections = listed ? [listed] : [];
   state.events = events;
   return render(
     <StripeConnections
@@ -130,6 +136,20 @@ function page(
     />,
   );
 }
+describe("lista de conexões", () => {
+  it("carrega mais conexões e segue lendo quando a página vem vazia", () => {
+    state.connectionStatus = "CanLoadMore";
+    page();
+    fireEvent.click(screen.getByRole("button", { name: "Carregar mais conexões" }));
+    expect(state.loadMore).toHaveBeenCalledTimes(1);
+    cleanup();
+    // The server left out the connections of companies the member does not reach.
+    page([], org, null);
+    expect(state.loadMore).toHaveBeenCalledTimes(2);
+    expect(screen.queryByText("Nenhuma conexão Stripe neste projeto")).toBeNull();
+  });
+});
+
 const archivedGrants = grants.map((g) => ({ ...g, archived: true as const }));
 
 describe("passo a passo do Stripe", () => {

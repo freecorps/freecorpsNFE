@@ -8,7 +8,7 @@ import type { Tone } from "../ui/layout";
 // What the parts of the Stripe connection share: the types read from the server, the error
 // messages and the live state of the endpoint.
 
-export type Connection = FunctionReturnType<typeof api.stripe.listConnections>[number];
+export type Connection = FunctionReturnType<typeof api.stripe.listConnections>["page"][number];
 export type Config = Connection["config"];
 export type StripeEvent = FunctionReturnType<typeof api.stripe.listEvents>["page"][number];
 export type EventState = StripeEvent["state"];

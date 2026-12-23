@@ -47,6 +47,8 @@ export const stripeTables = {
     createdAt: v.number(),
     updatedAt: v.number(),
   })
+    // The project's list, by creation: the next index would order it by company.
+    .index("by_projectId", ["projectId"])
     .index("by_projectId_and_companyId_and_environment", ["projectId", "companyId", "environment"])
     .index("by_companyId_and_environment", ["companyId", "environment"]),
   /**
@@ -103,8 +105,26 @@ export const stripeTables = {
       "state",
       "reversal.total",
     ])
-    // A checkout row by the invoice its session created: the same payment under `in_…` (#811).
-    .index("by_connectionId_and_charge_invoiceId", ["connectionId", "charge.invoiceId"])
+    // The payment's NFS-e in any connection of the company and environment, whatever their number
+    // (#1014): by its id, its PaymentIntent, or the invoice a checkout session created (#811).
+    .index("by_companyId_and_environment_and_chargeId_and_state", [
+      "companyId",
+      "environment",
+      "chargeId",
+      "state",
+    ])
+    .index("by_companyId_and_environment_and_paymentIntentId_and_state", [
+      "companyId",
+      "environment",
+      "paymentIntentId",
+      "state",
+    ])
+    .index("by_companyId_and_environment_and_charge_invoiceId_and_state", [
+      "companyId",
+      "environment",
+      "charge.invoiceId",
+      "state",
+    ])
     .index("by_connectionId_and_receivedAt", ["connectionId", "receivedAt"])
     .index("by_connectionId_and_state_and_receivedAt", ["connectionId", "state", "receivedAt"])
     .index("by_issuanceId", ["issuanceId"])

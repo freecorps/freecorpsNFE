@@ -1,8 +1,9 @@
 import { useState } from "react";
 import { useMutation } from "convex/react";
 import { ErrorBoundary } from "../lib/route-errors";
-import { useQuery } from "../lib/convex-query";
-import { stripeConnectionsArgs } from "../lib/page-queries";
+import { usePaginatedQuery } from "../lib/convex-query";
+import { More, useFilledPage } from "../lib/load-more";
+import { STRIPE_CONNECTIONS_PAGE_SIZE, stripeConnectionsArgs } from "../lib/page-queries";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "../../../../platform/convex/_generated/api";
 import type { Id } from "../../../../platform/convex/_generated/dataModel";
@@ -63,10 +64,12 @@ export function StripeConnections({
   contextKey: string;
   grants: Grant[];
 }) {
-  const connections = useQuery(
-    api.stripe.listConnections,
-    stripeConnectionsArgs({ org }, projectId),
+  const list = useFilledPage(
+    usePaginatedQuery(api.stripe.listConnections, stripeConnectionsArgs({ org }, projectId), {
+      initialNumItems: STRIPE_CONNECTIONS_PAGE_SIZE,
+    }),
   );
+  const connections = list.results;
   const [selectedId, setSelectedId] = useState<string>(),
     [creating, setCreating] = useState(false);
   const manager = MANAGERS.includes(org.role);
@@ -79,7 +82,7 @@ export function StripeConnections({
       : "";
   const selected = creating
     ? undefined
-    : (connections?.find((c) => c.id === selectedId) ?? connections?.[0]);
+    : (connections.find((c) => c.id === selectedId) ?? connections[0]);
   const company = (id: string) =>
     grants.find((g) => g.companyId === id)?.name ?? "Empresa sem concessão";
   const columns: Array<Column<Connection>> = [
@@ -143,7 +146,7 @@ export function StripeConnections({
             </DisabledReason>
           </div>
         ) : null}
-        {connections === undefined ? (
+        {list.status === "LoadingFirstPage" ? (
           <div className="gestao-body">
             <SkeletonBlock label="Carregando conexões…" />
           </div>
@@ -163,6 +166,9 @@ export function StripeConnections({
             }
           />
         )}
+        <div className="gestao-footer">
+          <More list="conexões" {...list} />
+        </div>
       </Card>
       {creating ? (
         <ErrorBoundary
