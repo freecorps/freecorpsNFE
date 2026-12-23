@@ -489,6 +489,11 @@ describe("arquivar e reativar (#1040)", () => {
         .getAllByText(/^O que /, { selector: "strong" })
         .map((title) => title.textContent),
     ).toEqual(["O que para", "O que continua", "O que não volta sozinho"]);
+    // The capture alone has its own exception: an unsent awareness never goes out.
+    state.effects = { ...nothing, capture: true };
+    rerender(page());
+    expect(dialog().textContent).toMatch(/ciência já pedida e ainda não enviada não sai/);
+    expect(dialog().textContent).not.toMatch(/O que já foi aceito termina/);
   });
 
   it("arquiva com a versão lida; a recusa fica no diálogo, e o foco vai para o aviso", async () => {

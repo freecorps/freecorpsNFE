@@ -86,7 +86,7 @@ const signatureHints: Record<string, string> = {
 /** Why a connection in `needs_confirmation` stopped. */
 export const stopReason = (c: Pick<Connection, "reactivated">) =>
   c.reactivated
-    ? "A empresa foi reativada. Pagamentos ficam registrados em espera, e reembolsos continuam valendo."
+    ? "A conexão espera confirmação desde que a empresa foi reativada. Pagamentos ficam registrados em espera, e reembolsos continuam valendo."
     : "O acesso do projeto a esta empresa foi revogado e concedido de novo, ou o projeto foi desativado e reativado.";
 
 /** Live state of the endpoint, from the connection's last event and last signature failure. */
@@ -125,7 +125,7 @@ export function connectionStatus(
     return {
       tone: "warning",
       label: "Precisa confirmar",
-      detail: `${stopReason(c)} Nenhuma nota nova sai até um proprietário ou administrador salvar a configuração de novo.`,
+      detail: `${stopReason(c)} Nenhuma nota nova sai até um proprietário ou administrador salvar a configuração de novo, com a empresa ativa.`,
     };
   if (!c.secretSet)
     return {

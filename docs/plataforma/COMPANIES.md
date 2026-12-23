@@ -102,8 +102,9 @@ e o que continua está em
   arquivamento desligou (prova: `platform/convex/companyArchive.test.ts` ›
   "bloqueio e desbloqueio da Freecorps enquanto arquivada não escondem o que ela desligou").
 - **Nem todo aceito termina.** A NFS-e de Produção ainda não enviada é recusada
-  com `ISSUANCE_TRANSPORT_DISABLED`, porque a liberação sai junto; é preciso um
-  pedido novo.
+  com `ISSUANCE_TRANSPORT_DISABLED`, porque a liberação sai junto, e a ciência
+  ainda não enviada termina em `ACCESS_REVOKED`, sem envio. As duas precisam de
+  um pedido novo.
 - **A vaga do plano continua ocupada.** Por isso reativar não confere limite nem
   plano ativo, e nunca fica impossível por causa deles.
 - **Ligar de novo custa caro.** Uma parada longa pode perder notas, e liberar de

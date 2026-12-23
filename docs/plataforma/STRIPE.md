@@ -328,7 +328,14 @@ devolvida. Até a confirmação:
 Confirmar é um Proprietário ou Administrador salvar a conexão ativa; em
 `production`, com a emissão liberada antes. Arquivar e reativar de novo mantém a
 espera, e salvar com a empresa arquivada só edita. Desligar à mão continua
-descartando os pagamentos seguintes, com `CONNECTION_DISABLED`.
+descartando os eventos seguintes, inclusive reembolsos, com
+`CONNECTION_DISABLED` (#1087).
+
+Reverter o código que criou `awaitingConfirmationAt` pede cuidado depois da
+primeira reativação com conexão ligada. O schema antigo recusa o campo, e o
+deploy para; manter só o campo no schema publica, mas o código antigo ignora a
+espera e volta a emitir sozinho. Mantenha o campo e a trava, ou desligue as
+conexões em espera e limpe o campo antes de reverter.
 
 Completar e tentar de novo são recusados com `COMPANY_ARCHIVED` antes de mexer
 no evento. Se a recusa viesse só da emissão, a nova tentativa de uma nota

@@ -99,7 +99,8 @@ export function ArchiveCompany(props: Props & { onDone: (on: Effects) => void })
                 title="O que para"
                 items={[
                   "Importações, emissões e consultas novas",
-                  on.capture && "A captura de NF-e em Produção",
+                  on.capture &&
+                    "A captura de NF-e em Produção. A ciência já pedida e ainda não enviada não sai e precisa de um novo pedido",
                   on.nfseCapture && "A captura de NFS-e em Produção",
                   on.issuance &&
                     "A emissão de NFS-e em Produção. A nota já pedida e ainda não enviada é recusada e precisa de um novo pedido",
@@ -112,7 +113,9 @@ export function ArchiveCompany(props: Props & { onDone: (on: Effects) => void })
               <Group
                 title="O que continua"
                 items={[
-                  on.issuance ? "O resto já aceito termina" : "O que já foi aceito termina",
+                  on.issuance || on.capture
+                    ? "O resto já aceito termina"
+                    : "O que já foi aceito termina",
                   "Consulta, download e exportação do histórico",
                   "Cancelar notas e inutilizar números",
                   on.connections > 0 &&
