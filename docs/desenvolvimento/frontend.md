@@ -304,8 +304,9 @@ abaixo da linha por um botão com `aria-expanded`.
 O Início (`organization-home.tsx`) lê duas queries: `consoleHome.summary`, com
 as contagens do mês e a prontidão das tarefas, e `consoleHome.alerts`, a do
 sino (#569). `summary` não lê arquivo de importação, operação nem captura em
-atenção, porque os arquivos de uma importação em curso mudam a cada passo e só
-`alerts` precisa deles; `consoleHome.invalidation.benchmark.test.ts` conta
+atenção. `alerts` procura as operações pelo estado parado, e nunca lê a que
+está andando: uma leitura por id faria o sino rodar de novo a cada etapa
+(#1015). `consoleHome.invalidation.benchmark.test.ts` conta
 quantas vezes cada uma roda de novo durante uma importação. A consulta é
 limitada em empresas e registros para caber numa transação Convex (#285); ao
 atingir um limite, a contagem aparece com "+". Uma importação com falha segue a

@@ -17,7 +17,8 @@ import { benchmarkLimits } from "../../scripts/lib/budget.mjs";
  * one that only marks `truncated`), 101 issuances and 101 received documents of the month and
  * 6 imports of 20 files per company. The rows are clones of records produced by the real
  * importer and by `buildSnapshot`, so their sizes are those of production rows. The ceilings in
- * `budget.json` are the "tudo no limite" reads measured in #569 plus 10%.
+ * `budget.json` are the "tudo no limite" reads plus 10%: of `summary` as measured in #569, of
+ * `alerts` as measured in #1015. "emissões pausadas" is the most the bell reads of issuances.
  */
 const DAY = 86_400_000;
 const NOW = Date.UTC(2026, 9, 15, 15);
@@ -34,6 +35,7 @@ const LIMITS = benchmarkLimits("consoleHome", [
   "alertsBytesRead",
   "alertsDocumentsRead",
   "alertsDatabaseQueries",
+  "pausedAlertsBytesRead",
 ] as const);
 
 beforeEach(() => {
@@ -67,7 +69,8 @@ type Metrics = {
   ms: number;
 };
 type Shape = {
-  issuances?: "authorized" | "processing";
+  /** `paused`: in processing, with the operation paused, a pending item each (#1015). */
+  issuances?: "authorized" | "processing" | "paused";
   documents?: boolean;
   /** State of every import file's operation. */
   imports?: "succeeded" | "failed";
@@ -265,14 +268,19 @@ async function scenario(shape: Shape) {
               executor: "issuance",
             },
             request: JSON.stringify(request),
-            state: shape.issuances === "processing" ? "running" : "succeeded",
+            state:
+              shape.issuances === "processing"
+                ? "running"
+                : shape.issuances === "paused"
+                  ? "paused"
+                  : "succeeded",
           });
           const dpsId = `DPS${String(n).padStart(42, "0")}`;
           const frozen = JSON.stringify({ ...snapshot, series: "1", number: n, dpsId });
           await ctx.db.insert("issuances", {
             ...where,
             operationId,
-            state: shape.issuances,
+            state: shape.issuances === "authorized" ? "authorized" : "processing",
             transport: "simulated",
             target: snapshot.target,
             series: "1",
@@ -427,6 +435,7 @@ it("measures the Início summary at the limits it allows", async () => {
     "só a preparação": await scenario({}),
     "emissões autorizadas": await scenario({ issuances: "authorized" }),
     "emissões em processamento": await scenario({ issuances: "processing" }),
+    "emissões pausadas": await scenario({ issuances: "paused" }),
     "documentos recebidos": await scenario({ documents: true }),
     importações: await scenario({ imports: "succeeded" }),
     "importações com falha": await scenario({ imports: "failed" }),
@@ -443,9 +452,8 @@ it("measures the Início summary at the limits it allows", async () => {
     writeFileSync(".ci-results/285/summary.json", JSON.stringify(results, null, 2) + "\n");
   }
   const { summary, alerts } = results["tudo no limite"]!;
-  // As operações das emissões, uma empresa por vez (o teto de 1000 IO concorrentes do Convex):
-  // um grupo por empresa. Os lotes de todas as empresas leem juntos: um grupo por posição.
-  expect(alerts.operationReadGroups).toBeLessThanOrEqual(10 + FILES);
+  // Nenhuma operação em andamento ou concluída é lida pelo sino (#1015).
+  expect(alerts.operationReadGroups).toBe(0);
   expect(results["importações com falha"]!.alerts.operationReadGroups).toBe(1);
   expect(summary.bytesRead).toBeLessThan(LIMITS.bytesRead);
   expect(summary.documentsRead).toBeLessThan(LIMITS.documentsRead);
@@ -453,4 +461,5 @@ it("measures the Início summary at the limits it allows", async () => {
   expect(alerts.bytesRead).toBeLessThan(LIMITS.alertsBytesRead);
   expect(alerts.documentsRead).toBeLessThan(LIMITS.alertsDocumentsRead);
   expect(alerts.databaseQueries).toBeLessThan(LIMITS.alertsDatabaseQueries);
+  expect(results["emissões pausadas"]!.alerts.bytesRead).toBeLessThan(LIMITS.pausedAlertsBytesRead);
 });

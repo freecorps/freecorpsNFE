@@ -1,5 +1,6 @@
 import { ConvexError, v, type Infer } from "convex/values";
 import { refuseArchived } from "./lib/companyArchive";
+import { moveFileOperation } from "./lib/importCore";
 import { syncNfseBatch } from "./lib/unclassifiedArtifacts";
 import { internalAction, internalMutation, mutation, query } from "./_generated/server";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
@@ -241,7 +242,7 @@ async function reprocessRefusal(
   );
   // The import panel follows the file's current operation, of the batch's own project only.
   if (artifact.fileId && artifact.projectId === op.projectId) {
-    await ctx.db.patch("importFiles", artifact.fileId, { processingOperationId: child });
+    await moveFileOperation(ctx, artifact.fileId, child);
     await syncNfseBatch(ctx, artifact._id);
   }
   await upsertRecord(ctx, op, `${firstId(op)}:${firstId(artifact)}`, child);

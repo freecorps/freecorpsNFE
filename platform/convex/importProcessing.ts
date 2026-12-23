@@ -25,7 +25,13 @@ import schema from "./schema";
 import { requestProjection, recordEvidence } from "./documentProjection";
 import { documentEvent } from "./lib/webhookOutbox";
 import { recordUsage } from "./lib/usageCore";
-import { releaseBatchNotes, releasePendingNote, scheduleImportCompletion } from "./lib/importCore";
+import {
+  markRefusal,
+  moveFileOperation,
+  releaseBatchNotes,
+  releasePendingNote,
+  scheduleImportCompletion,
+} from "./lib/importCore";
 import { firstId } from "./lib/coldArchiveOrigin";
 import { syncNfseBatch } from "./lib/unclassifiedArtifacts";
 import {
@@ -391,6 +397,7 @@ export const published = internalMutation({
       const file = (await ctx.db.get("importFiles", artifact.fileId))!;
       // The published versions above counted the file's real notes; the provisional one ends, and
       // so do the notes held by an NFS-e batch staged before that import was retired.
+      await markRefusal(ctx, file, operation._id, published.code ?? null);
       await releasePendingNote(ctx, operation.organizationId, file._id);
       await releaseBatchNotes(ctx, operation.organizationId, operation._id);
       await scheduleImportCompletion(ctx, file.importId);
@@ -447,7 +454,7 @@ export async function reprocessArtifact(
   );
   // The batch shows only work of its own project: an integration never sees a console operation.
   if (!result.reused && projectId === batch.projectId) {
-    await ctx.db.patch("importFiles", file._id, { processingOperationId: result.operationId });
+    await moveFileOperation(ctx, file._id, result.operationId);
     // A moved pointer can take a batch out of its accepted outcome (`lib/unclassifiedArtifacts`).
     await syncNfseBatch(ctx, artifact._id);
   }

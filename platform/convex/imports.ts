@@ -173,6 +173,7 @@ export async function reserveImport(
     environment: args.environment,
     key: args.key,
     requestHash,
+    marksRefusals: true,
     createdAt: Date.now(),
   });
   const fileIds = [];

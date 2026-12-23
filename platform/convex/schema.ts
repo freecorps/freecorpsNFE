@@ -152,6 +152,14 @@ export default defineSchema({
       "state",
       "leaseUntil",
     ])
+    // The bell (`consoleHome.alerts`, #1015): the company's stopped work, without reading the
+    // operations that are still advancing.
+    .index("by_companyId_and_environment_and_task_workload_and_state", [
+      "companyId",
+      "environment",
+      "task.workload",
+      "state",
+    ])
     .index("by_recoveryAt", ["recoveryAt"])
     .index("by_organizationId_and_state", ["organizationId", "state"])
     .index("by_organizationId_and_uncertain", ["organizationId", "uncertain"])

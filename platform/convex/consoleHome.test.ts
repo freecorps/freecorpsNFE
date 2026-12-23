@@ -385,6 +385,48 @@ describe("Início do console", () => {
     expect(summary).not.toHaveProperty("readiness");
     expect(summary.tasks.issue?.complete).toBe(true);
   });
+
+  it("lista a emissão pela operação parada, deste mês e desta organização (#1015)", async () => {
+    const s = await setup();
+    const kinds = async (actor: Actor, organizationId: Id<"organizations">) =>
+      (await actor.client.query(api.consoleHome.alerts, args(organizationId))).pending
+        .filter((item) => item.recordId === s.records.reconciling)
+        .map((item) => item.kind);
+    const operationId = await s.t.run(
+      async (ctx) => (await ctx.db.get("issuances", s.records.reconciling))!.operationId,
+    );
+    const set = (state: "running" | "paused" | "retry_wait" | "reconciling") =>
+      s.t.run((ctx) => ctx.db.patch("operations", operationId, { state }));
+    expect(await kinds(s.operator, s.a.organizationId)).toEqual(["issuance-reconciling"]);
+    await set("paused");
+    expect(await kinds(s.owner, s.a.organizationId)).toEqual(["issuance-paused"]);
+    expect(await kinds(s.otherOwner, s.b.organizationId)).toEqual([]);
+    expect(await kinds(s.outsider, s.a.organizationId)).toEqual([]);
+    expect(await kinds(s.developer, s.a.organizationId)).toEqual([]);
+    for (const state of ["running", "retry_wait"] as const) {
+      await set(state);
+      expect(await kinds(s.owner, s.a.organizationId)).toEqual([]);
+    }
+    // A paused cancellation shares the workload, and its issuance is authorized: no item.
+    const everything = () => s.owner.client.query(api.consoleHome.alerts, args(s.a.organizationId));
+    const before = await everything();
+    await s.t.run(async (ctx) => {
+      const { _id, _creationTime, ...row } = (await ctx.db.get("operations", operationId))!;
+      void [_id, _creationTime];
+      await ctx.db.insert("operations", {
+        ...row,
+        task: { ...row.task, name: "nfse.cancel" },
+        state: "paused",
+      });
+    });
+    expect(await everything()).toEqual(before);
+    // Paused again, but of an issuance of last month: the operation's date does not decide.
+    await set("paused");
+    await s.t.run((ctx) =>
+      ctx.db.patch("issuances", s.records.reconciling, { createdAt: MONTH_START - DAY }),
+    );
+    expect(await kinds(s.owner, s.a.organizationId)).toEqual([]);
+  });
 });
 
 describe("documentos do mês depois de uma reprojeção (#572)", () => {

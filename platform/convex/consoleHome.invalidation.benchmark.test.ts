@@ -29,8 +29,8 @@ import { benchmarkLimits } from "../../scripts/lib/budget.mjs";
  * way before and after. The deployment may coalesce close transactions into one run.
  *
  * Measured in #569, before → after: `summary` 42 → 10 runs (only the documents it counts),
- * `alerts` 41 → 41 (the files and operations it watches for attention, #507); the release read
- * 3 → 1 times. The ceilings in `budget.json` are the runs after plus 10%, and one release read.
+ * `alerts` 41 → 41; the release read 3 → 1 times. In #1015, `alerts` 41 → 6: the batch and each
+ * file's confirmation, never the steps of its operation. The ceilings in `budget.json` are the runs after plus 10%, and one release read.
  */
 const NOW = Date.UTC(2026, 9, 15, 15);
 const MONTH_START = Date.UTC(2026, 9, 1, 3);
