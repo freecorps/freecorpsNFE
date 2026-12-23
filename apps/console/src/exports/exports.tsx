@@ -508,10 +508,14 @@ function usePartsDownload() {
     setError("");
     setNotice("");
     let outcome = { error: "", notice: "" };
-    const onWait = (waiting: boolean) => {
+    // Parts wait side by side: the notice stays while any of them still does.
+    const held = new Set<string>();
+    const onWait = (part: PartFile, waiting: boolean) => {
+      if (waiting) held.add(part.id);
+      else held.delete(part.id);
       if (current.current === controller && !controller.signal.aborted)
         setNotice(
-          waiting
+          held.size
             ? "Limite de downloads por minuto atingido. O download continua sozinho em até um minuto."
             : "",
         );
@@ -519,7 +523,7 @@ function usePartsDownload() {
     try {
       const place = await downloadParts({
         parts,
-        load: (part, signal) => fetchPart(ticket, part, signal, onWait),
+        load: (part, signal) => fetchPart(ticket, part, signal, (waiting) => onWait(part, waiting)),
         controller,
         type,
         name,
