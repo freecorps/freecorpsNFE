@@ -11,10 +11,20 @@ desde o login (`SESSION_MAX_AGE`); depois disso, pede login de novo. Logout,
 revogação e recuperação de senha invalidam a sessão no servidor. Sessões já
 vencidas exigem novo login; uma mudança de prazo não as reativa.
 
-Ativar a emissão real, criar ou rotacionar uma chave de API e enviar um
-certificado A1 exigem um login por senha recente (`requireRecentLogin`, em
-`platform/convex/lib/organizationAccess.ts`). A renovação da sessão não conta
-como login. Sem isso, o servidor recusa com `RECENT_LOGIN_REQUIRED`, depois da
+As ações que deixam acesso ou confiança depois do fim da sessão exigem um login
+por senha recente (`requireRecentLogin`, em
+`platform/convex/lib/organizationAccess.ts`):
+
+- ativar a emissão real, a captura fiscal de NF-e ou a captura NFS-e;
+- criar ou rotacionar uma chave de API e enviar um certificado A1;
+- pedir e confirmar a troca do e-mail da conta;
+- convidar proprietário ou administrador e promover alguém a esses papéis;
+- salvar o segredo de assinatura de uma conexão Stripe;
+- cadastrar um destino de webhook pelo Painel ou trocar o endereço dele.
+
+Desfazer nunca pede: desativar, revogar, remover e rebaixar seguem imediatos.
+Uma chave de API não tem login e cadastra destinos de webhook só com o escopo
+dela. A renovação da sessão não conta como login. Sem isso, o servidor recusa com `RECENT_LOGIN_REQUIRED`, depois da
 checagem de papel, e não grava nada; o console pede a senha, entra de novo e
 repete a ação uma vez (`apps/console/src/session/recent-login.tsx`).
 

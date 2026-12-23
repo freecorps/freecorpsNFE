@@ -14,7 +14,15 @@ import { fixture as xmlFixture } from "../../tests/helpers/nfe-corpus";
 import { processNfe } from "../../packages/fiscal-nfe/src/index";
 import type { Id } from "./_generated/dataModel";
 import { modules } from "../../tests/helpers/convex-modules";
-import { archiveCompany, companyCommand, person, platformTest } from "../../tests/helpers/platform";
+import {
+  archiveCompany,
+  companyCommand,
+  loginAgain,
+  membership,
+  person,
+  platformTest,
+  signedIn,
+} from "../../tests/helpers/platform";
 const post = vi.hoisted(() => vi.fn());
 vi.mock("./lib/webhookNetwork", () => ({
   postWebhook: post,
@@ -1902,4 +1910,51 @@ it("a métrica de webhook do monitor vê o destino ativo mesmo atrás de muitos 
     value: 60_000,
     capped: false,
   });
+});
+it("cadastrar destino ou trocar o endereço pelo Painel pede login recente; por chave de API, não", async () => {
+  const f = await fixture();
+  const { user, client } = await signedIn(f.t, { sessionExpiresAt: Date.now() + 3600_000 });
+  await membership(f.t, f.scope.organizationId, user, "owner");
+  const input = {
+    name: "Destino sintético",
+    url: "https://receiver.example.com/webhook",
+    events: ["document.received" as const],
+  };
+  const where = {
+    organizationId: f.scope.organizationId,
+    projectId: f.scope.projectId,
+    companyId: f.scope.companyId,
+    environment: "sandbox" as const,
+  };
+  vi.setSystemTime(Date.now() + 16 * 60_000);
+  await expect(client.mutation(api.webhooks.create, { ...where, ...input })).rejects.toThrow(
+    "RECENT_LOGIN_REQUIRED",
+  );
+  expect(await client.query(api.webhooks.list, where)).toEqual([]);
+  const { endpoint } = await f.create();
+  const edit = { ...input, endpointId: endpoint.id, active: true };
+  const moved = "https://other.example.com/webhook";
+  await expect(
+    client.mutation(api.webhooks.update, { ...edit, url: moved, expectedVersion: 1 }),
+  ).rejects.toThrow("RECENT_LOGIN_REQUIRED");
+  // The same address, or turning the destination off, needs nothing more.
+  await client.mutation(api.webhooks.update, { ...edit, name: "Outro nome", expectedVersion: 1 });
+  await client.mutation(api.webhooks.update, {
+    ...edit,
+    name: "Outro nome",
+    active: false,
+    expectedVersion: 2,
+  });
+  const patched = await f.rest(`/v1/webhook-endpoints/${endpoint.id}`, "PATCH", {
+    ...input,
+    url: "https://third.example.com/webhook",
+    active: true,
+    expectedVersion: 3,
+  });
+  expect(patched.status).toBe(200);
+  const again = await loginAgain(f.t, user._id);
+  await again.mutation(api.webhooks.create, { ...where, ...input });
+  expect(
+    await again.mutation(api.webhooks.update, { ...edit, url: moved, expectedVersion: 4 }),
+  ).toMatchObject({ url: moved });
 });

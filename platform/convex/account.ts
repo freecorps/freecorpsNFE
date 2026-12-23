@@ -5,13 +5,18 @@ import { components, internal } from "./_generated/api";
 import type { Doc } from "./_generated/dataModel";
 import { eraseAdConversion } from "./adConversions";
 import { requirePlatformEnvironment } from "./environment";
-import { accountSenderName, createAccountMailProvider } from "./lib/accountMail";
+import {
+  accountSenderName,
+  createAccountMailProvider,
+  type AccountMessage,
+} from "./lib/accountMail";
 import { limitAccountMail } from "./lib/authRequest";
 import {
   audit,
   deny,
   limitOrganizationAction,
   normalizeEmail,
+  requireRecentLogin,
   requireUser,
   sessionUser,
   withdrawMembership,
@@ -205,12 +210,20 @@ export const reserveEmailChange = internalMutation({
   },
 });
 
+/**
+ * Sends the code to the new address and a notice, without it, to the current one. The notice goes
+ * out also when the new address is taken: only the holder reads it, and the caller's answer stays
+ * the same. It does not spend the current address's budget, which anyone can exhaust from outside
+ * to silence it; `reserveEmailChange` already limits the requests of the account.
+ */
 export const requestEmailChange = action({
   args: { email: v.string() },
   returns: v.object({ requestAccepted: v.literal(true) }),
   handler: async (ctx, args): Promise<{ requestAccepted: true }> => {
-    const { local, installation, accounts } = requirePlatformEnvironment();
-    await requireUser(ctx);
+    const { local, installation, accounts, siteUrl } = requirePlatformEnvironment();
+    const user = await requireUser(ctx);
+    // Before the budget: the console repeats the call after the login.
+    await requireRecentLogin(ctx);
     const email = normalizeEmail(args.email);
     // The recipient budget comes first, for every address, as in the account routes.
     if (!(await limitAccountMail(ctx, email)).ok) deny("RATE_LIMITED");
@@ -219,7 +232,7 @@ export const requestEmailChange = action({
       email,
       codeHash: await sha256Hex(`${email}:${code}`),
     });
-    if (send)
+    const deliver = async (message: AccountMessage) => {
       try {
         const provider = createAccountMailProvider(
           local
@@ -234,14 +247,18 @@ export const requestEmailChange = action({
                   from: accounts.from,
                   senderName: accountSenderName(installation),
                   allowedRecipients: accounts.allowedRecipients,
+                  siteUrl,
                 }
               : { provider: "disabled" },
         );
-        await provider.send({ email, otp: code, type: "email-change" });
+        await provider.send(message);
       } catch {
         // Never log the code or the provider response. The person asks for a new code.
         console.warn("ACCOUNT_EMAIL_UNAVAILABLE");
       }
+    };
+    await deliver({ email: user.email, otp: "", type: "email-change-notice" });
+    if (send) await deliver({ email, otp: code, type: "email-change" });
     return { requestAccepted: true as const };
   },
 });
@@ -262,6 +279,7 @@ export const confirmEmailChange = mutation({
   ),
   handler: async (ctx, { code }) => {
     const user = await requireUser(ctx);
+    await requireRecentLogin(ctx);
     const pending = await ctx.db
       .query("emailChanges")
       .withIndex("by_authUserId", (q) => q.eq("authUserId", user._id))

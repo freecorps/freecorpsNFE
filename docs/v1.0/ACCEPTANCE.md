@@ -51,9 +51,12 @@ com banco em memória e relógio controlado. Isso não comprova a publicação
 da regra no site hospedado. O contrato está em
 [Organizações](../plataforma/ORGANIZATIONS.md).
 
-Ativar a emissão real ou a captura NFS-e, criar ou rotacionar chave de API e
-enviar A1 exigem login por senha nos últimos 15 minutos; `keys.test.ts`,
-`certificates.test.ts`, `issuanceFiscal.test.ts` e `nfseCaptureRelease.test.ts` provam a recusa sem efeito, e
+As ações que deixam acesso ou confiança duradouros, listadas em
+[Organizações](../plataforma/ORGANIZATIONS.md), exigem login por senha nos
+últimos 15 minutos; `keys.test.ts`, `certificates.test.ts`,
+`issuanceFiscal.test.ts`, `nfseCaptureRelease.test.ts`,
+`captureRelease.test.ts`, `accountRights.test.ts`, `organizations.test.ts`,
+`stripe.test.ts` e `webhooks.test.ts` provam a recusa sem efeito, e
 `apps/console/src/session/recent-login.test.tsx` prova o pedido de senha e a
 repetição no console. `recent-login.browser.test.tsx`, no Chromium do CI, prova
 que a criação da chave só se repete com o token da sessão nova, uma única vez, e

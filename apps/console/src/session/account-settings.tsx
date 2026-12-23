@@ -11,6 +11,7 @@ import { FormField, Input, invalidFields, useFieldErrors } from "../ui/form";
 import { checkFields } from "./account-validation";
 import { Callout, Card, Page, PageHeader, SkeletonBlock } from "../ui/layout";
 import { discardDrafts } from "../lib/form-drafts";
+import { useRecentLogin } from "./recent-login";
 import { TwoFactorCard } from "./two-factor";
 
 const messages: Record<string, string> = {
@@ -181,6 +182,7 @@ function EmailCard({ email }: { email: string }) {
   const request = useAction(api.account.requestEmailChange),
     confirm = useMutation(api.account.confirmEmailChange),
     leave = useLeave();
+  const { guard, dialog } = useRecentLogin();
   const [next, setNext] = useState(""),
     [sent, setSent] = useState(false),
     [code, setCode] = useState("");
@@ -201,7 +203,7 @@ function EmailCard({ email }: { email: string }) {
       return;
     setBusy(true);
     try {
-      await request({ email: next });
+      await guard(() => request({ email: next }));
       setSent(true);
       setCode("");
       setMessage(
@@ -228,7 +230,7 @@ function EmailCard({ email }: { email: string }) {
     if (fields.refuse(refused ? { "account-email-code": refused } : {})) return;
     setBusy(true);
     try {
-      const outcome = await confirm({ code });
+      const outcome = await guard(() => confirm({ code }));
       if (outcome === "changed") {
         await leave(next.trim().toLowerCase());
         return;
@@ -250,7 +252,7 @@ function EmailCard({ email }: { email: string }) {
         invitationEmail === false
           ? "É o seu login."
           : "É o seu login e o endereço que recebe os convites."
-      }${emailChange ? " A troca exige um código enviado ao novo endereço e encerra as sessões abertas." : ""}`}
+      }${emailChange ? " A troca exige um código enviado ao novo endereço, avisa o e-mail atual e encerra as sessões abertas." : ""}`}
     >
       <div className="ui-stack">
         <dl className="ui-field">
@@ -327,6 +329,7 @@ function EmailCard({ email }: { email: string }) {
             </div>
           </form>
         )}
+        {dialog}
       </div>
     </Card>
   );

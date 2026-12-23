@@ -11,6 +11,7 @@ import {
   organizationName,
   requireManager,
   requireMembership,
+  requireRecentLogin,
   requireRoleGrant,
   requireUser,
   withdrawMembership,
@@ -296,6 +297,9 @@ export const changeRole = mutation({
     requireRoleGrant(membership, role);
     if (target.version !== expectedVersion) deny("MEMBERSHIP_CHANGED");
     if (target.role === role) return null;
+    // Promoting to a manager; lowering an owner to admin gives nobody more access.
+    if (role === "owner" || (role === "admin" && target.role !== "owner"))
+      await requireRecentLogin(ctx);
     const ownerDelta = Number(role === "owner") - Number(target.role === "owner");
     if (organization.ownerCount + ownerDelta < 1) deny("LAST_OWNER");
     await ctx.db.patch("memberships", membershipId, {

@@ -1,6 +1,11 @@
 import { beforeEach, afterEach, expect, it, vi } from "vite-plus/test";
 import { api, components, internal } from "./_generated/api";
-import { platformTest, type PlatformTest, signedIn } from "../../tests/helpers/platform";
+import {
+  loginAgain,
+  platformTest,
+  type PlatformTest,
+  signedIn,
+} from "../../tests/helpers/platform";
 
 const contextKey = "isolated-test";
 beforeEach(() => {
@@ -188,6 +193,35 @@ it("changes the e-mail only with the code sent to the new address and ends the s
   expect(await t.run((ctx) => ctx.db.query("emailChanges").collect())).toEqual([]);
 });
 
+it("asks for a recent login to request and to confirm the change, and tells the current address", async () => {
+  vi.useFakeTimers({ toFake: ["Date"], now: Date.UTC(2026, 5, 15, 15) });
+  const t = platformTest();
+  const person = await actor(t);
+  const next = `next-${crypto.randomUUID()}@development.invalid`;
+  const notices = async () =>
+    (await t.query(internal.mail.inbox, { email: person.email })).filter(
+      (m) => m.type === "email-change-notice",
+    );
+  vi.setSystemTime(Date.now() + 16 * 60_000);
+  // Four refusals: none spends the budget of three requests a minute.
+  for (let i = 0; i < 4; i++)
+    await expect(
+      person.client.action(api.account.requestEmailChange, { email: next }),
+    ).rejects.toThrow("RECENT_LOGIN_REQUIRED");
+  expect(await emailCode(t, next)).toBeUndefined();
+  expect(await notices()).toEqual([]);
+
+  const again = await loginAgain(t, person.userId);
+  await again.action(api.account.requestEmailChange, { email: next });
+  const code = (await emailCode(t, next))!;
+  expect(await notices()).toMatchObject([{ email: person.email, otp: "" }]);
+  await expect(person.client.mutation(api.account.confirmEmailChange, { code })).rejects.toThrow(
+    "RECENT_LOGIN_REQUIRED",
+  );
+  expect(await findUser(t, person.userId)).toMatchObject({ email: person.email });
+  expect(await again.mutation(api.account.confirmEmailChange, { code })).toBe("changed");
+});
+
 it("refuses an address of another account and an unverified or unchanged request", async () => {
   const t = platformTest();
   const person = await actor(t),
@@ -207,6 +241,10 @@ it("refuses an address of another account and an unverified or unchanged request
     requestAccepted: true,
   });
   expect(await emailCode(t, taken.email)).toBeUndefined();
+  // The holder is told of the attempt all the same.
+  expect((await t.query(internal.mail.inbox, { email: person.email })).map((m) => m.type)).toEqual([
+    "email-change-notice",
+  ]);
   expect(await person.client.mutation(api.account.confirmEmailChange, { code: "12345678" })).toBe(
     "invalid",
   );

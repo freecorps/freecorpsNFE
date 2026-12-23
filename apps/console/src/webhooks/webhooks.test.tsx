@@ -77,6 +77,15 @@ it("mostra a recusa da URL no próprio campo e leva o foco a ele, no cadastro (#
   expect(screen.queryByRole("alert")).toBeNull();
 });
 
+it("sem login recente, cadastrar e trocar o endereço pedem a senha da conta (#1045)", async () => {
+  server.refusal = { code: "RECENT_LOGIN_REQUIRED" };
+  for (const existing of [undefined, endpoint]) {
+    await submit("https://other.example.com/webhook", existing);
+    expect(screen.getByLabelText("Senha da conta")).toBeTruthy();
+    cleanup();
+  }
+});
+
 it("recusa sem o campo url continua no aviso geral", async () => {
   server.refusal = { code: "INVALID_REQUEST" };
   const field = await submit("https://receiver.example.com/webhook");

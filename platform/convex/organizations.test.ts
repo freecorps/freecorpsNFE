@@ -5,7 +5,13 @@ import {
   type MembershipRole,
 } from "../../packages/contracts/src/organizations";
 import { api, components, internal } from "./_generated/api";
-import { platformTest, type PlatformTest, signedIn } from "../../tests/helpers/platform";
+import type { Id } from "./_generated/dataModel";
+import {
+  loginAgain,
+  platformTest,
+  type PlatformTest,
+  signedIn,
+} from "../../tests/helpers/platform";
 const paginationOpts = { numItems: 50, cursor: null };
 const contextKey = "isolated-test";
 beforeEach(() => {
@@ -410,4 +416,44 @@ it("paginates every owned organization without leaking another account's members
   expect(
     (await outsider.client.query(api.organizations.listMine, { paginationOpts, contextKey })).page,
   ).toEqual([]);
+});
+it("asks for a recent login only to make someone a manager", async () => {
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-06-15T15:00:00Z") });
+  const t = platformTest(),
+    org = await organization(t),
+    viewer = await join(t, org, "viewer"),
+    second = await join(t, org, "owner");
+  const guests = await Promise.all(Array.from({ length: 3 }, () => actor(t)));
+  const { organizationId } = org;
+  type Client = typeof org.owner.client;
+  const send = (client: Client, email: string, role: MembershipRole) =>
+    client.action(api.invitations.send, { organizationId, email, role });
+  const change = (
+    client: Client,
+    target: { membershipId: Id<"memberships"> },
+    role: MembershipRole,
+    expectedVersion: number,
+  ) =>
+    client.mutation(api.organizations.changeRole, {
+      organizationId,
+      membershipId: target.membershipId,
+      role,
+      expectedVersion,
+    });
+  vi.setSystemTime(Date.now() + 16 * 60_000);
+  const { client } = org.owner;
+  for (const role of ["owner", "admin"] as const) {
+    await expect(send(client, guests[0]!.email, role)).rejects.toThrow("RECENT_LOGIN_REQUIRED");
+    await expect(change(client, viewer.member, role, 1)).rejects.toThrow("RECENT_LOGIN_REQUIRED");
+  }
+  // Without the role the answer stays the one about the role.
+  await expect(send(viewer.client, guests[0]!.email, "admin")).rejects.toThrow("ACCESS_DENIED");
+  expect((await send(client, guests[1]!.email, "operator")).delivered).toBe(true);
+  await change(client, viewer.member, "developer", 1);
+  await change(client, second.member, "admin", 1);
+
+  const again = await loginAgain(t, org.owner.userId);
+  expect((await send(again, guests[0]!.email, "admin")).delivered).toBe(true);
+  await change(again, viewer.member, "admin", 2);
+  await change(again, second.member, "owner", 2);
 });

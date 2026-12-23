@@ -152,6 +152,13 @@ describe("Captura fiscal (Produção): a liberação", () => {
     expect((await screen.findByText(/certificado A1 da própria empresa/)).textContent).toBeTruthy();
     expect(onEnabled).not.toHaveBeenCalled();
   });
+  it("sem login recente, pede a senha da conta (#1045)", async () => {
+    state.mutate.mockRejectedValue(new ConvexError({ code: "RECENT_LOGIN_REQUIRED" }));
+    show();
+    fireEvent.click(screen.getByLabelText("Li e aceito os termos da captura fiscal"));
+    fireEvent.click(screen.getByRole("button", { name: "Ativar captura fiscal" }));
+    expect(await screen.findByLabelText("Senha da conta")).toBeTruthy();
+  });
   it("termos que o servidor não aceita mais: a recusa aparece na caixa do aceite", async () => {
     state.mutate.mockRejectedValue(new ConvexError({ code: "CAPTURE_RELEASE_TERMS_REQUIRED" }));
     const { rerender, props } = show();

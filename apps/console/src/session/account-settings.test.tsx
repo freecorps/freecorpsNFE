@@ -11,7 +11,7 @@ vi.mock("@tanstack/react-router", () => ({
 vi.mock("./auth", () => ({
   authClient: {
     signOut: vi.fn(),
-    useSession: () => ({ data: { user: { twoFactorEnabled: false } } }),
+    useSession: () => ({ data: { session: { id: "s1" }, user: { twoFactorEnabled: false } } }),
   },
 }));
 vi.mock("convex/react", () => ({

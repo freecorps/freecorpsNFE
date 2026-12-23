@@ -513,6 +513,7 @@ export default defineSchema({
       v.literal("forget-password"),
       v.literal("organization-invitation"),
       v.literal("email-change"),
+      v.literal("email-change-notice"),
       v.literal("terms-of-use"),
       v.literal("privacy-policy"),
       v.literal("archive-notice"),

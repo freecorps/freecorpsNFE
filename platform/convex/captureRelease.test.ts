@@ -16,8 +16,11 @@ import {
 import { fiscalCaptureOf } from "./lib/captureCore";
 import {
   archiveCompany,
+  loginAgain,
+  membership,
   person,
   platformTest,
+  signedIn,
   syntheticApiKey,
   usePlatformEnvironment,
   type Role,
@@ -209,6 +212,26 @@ describe("captura fiscal pelo console", () => {
       expect.arrayContaining(["capture.fiscal_released", "capture.fiscal_withdrawn"]),
     );
   });
+  it("ativar pede login recente; sem ele nada muda, e desativar não pede", async () => {
+    const f = await scope();
+    const ids = { organizationId: f.organizationId, companyId: f.companyId };
+    const { user, client } = await signedIn(f.t);
+    await membership(f.t, f.organizationId, user, "owner");
+    const enable = (who: typeof client) =>
+      who.mutation(api.captureRelease.enable, {
+        ...ids,
+        minIntervalHours: 2,
+        terms: CAPTURE_TERMS_VERSION,
+      });
+    vi.setSystemTime(Date.now() + 16 * 60_000);
+    await expect(enable(client)).rejects.toThrow("RECENT_LOGIN_REQUIRED");
+    expect((await f.status()).state).toBe("none");
+    await enable(await loginAgain(f.t, user._id));
+    expect((await f.status()).state).toBe("released");
+    await client.mutation(api.captureRelease.disable, ids);
+    expect((await f.status()).state).toBe("withdrawn");
+  });
+
   it("a versão aceita segue a liberação: o intervalo a mantém, o corte e a retirada a tiram", async () => {
     const s = await scope();
     await s.enable();

@@ -10,6 +10,7 @@ import { formatBrasiliaInstant, formatDateTime } from "../lib/format";
 import { Button } from "../ui/button";
 import { Disclosure } from "../ui/disclosure";
 import { errorCode } from "../lib/errors";
+import { useRecentLogin } from "../session/recent-login";
 import { Checkbox, errorText, FormField, Input, invalidFields, useFieldErrors } from "../ui/form";
 import { Callout, Card, StatusBadge } from "../ui/layout";
 import {
@@ -189,6 +190,7 @@ function SecretForm({ connection, manager }: { connection: Connection; manager: 
   // The secret alone never re-pins the access: a connection stopped by it stays stopped (#1008).
   const activating = production && connection.state === "active" && !connection.secretSet;
   const setSecret = useMutation(api.stripe.setSigningSecret);
+  const { guard, dialog } = useRecentLogin();
   const [value, setValue] = useState(""),
     [notice, setNotice] = useState("");
   const secretId = `stripe-secret-${connection.id}`,
@@ -208,7 +210,7 @@ function SecretForm({ connection, manager }: { connection: Connection; manager: 
       [secretId]: errorMessages.STRIPE_SECRET_INVALID!,
     };
     if (fields.refuse(invalidFields(event.currentTarget, missing))) return;
-    await run(() => setSecret({ connectionId: connection.id, secret: value }), {
+    await run(() => guard(() => setSecret({ connectionId: connection.id, secret: value })), {
       done: () => {
         setValue("");
         setNotice(
@@ -231,54 +233,62 @@ function SecretForm({ connection, manager }: { connection: Connection; manager: 
       <p className="gestao-help">{state} Só proprietários e administradores trocam o segredo.</p>
     );
   return (
-    <form className="ui-form" onSubmit={submit} aria-busy={busy} {...fields.props}>
-      {activating ? (
-        <Callout tone="warning" title="Antes de ativar em Produção">
-          <p>
-            Teste primeiro no Sandbox. Confira a empresa, os produtos do modo real e a data de
-            início. Verifique se outro sistema já emite essas notas.
-          </p>
-          <div className="ui-field">
-            <Checkbox
-              {...fields.control(acceptId)}
+    <>
+      {dialog}
+      <form className="ui-form" onSubmit={submit} aria-busy={busy} {...fields.props}>
+        {activating ? (
+          <Callout tone="warning" title="Antes de ativar em Produção">
+            <p>
+              Teste primeiro no Sandbox. Confira a empresa, os produtos do modo real e a data de
+              início. Verifique se outro sistema já emite essas notas.
+            </p>
+            <div className="ui-field">
+              <Checkbox
+                {...fields.control(acceptId)}
+                required
+                disabled={busy}
+                label="Entendo que, ao salvar o segredo, cobranças reais poderão gerar NFS-e automaticamente."
+              />
+              {errorText(acceptId, fields.errors[acceptId])}
+            </div>
+          </Callout>
+        ) : null}
+        <FormField
+          id={secretId}
+          label="Signing secret"
+          help={state}
+          error={fields.errors[secretId]}
+        >
+          <div className="gestao-secret">
+            <Input
+              {...fields.control(secretId, true)}
+              name="secret"
+              type="password"
+              autoComplete="off"
+              spellCheck={false}
+              placeholder="whsec_…"
               required
+              value={value}
+              onChange={(e) => setValue(e.target.value)}
               disabled={busy}
-              label="Entendo que, ao salvar o segredo, cobranças reais poderão gerar NFS-e automaticamente."
             />
-            {errorText(acceptId, fields.errors[acceptId])}
+            <Button type="submit" variant="primary" loading={busy} loadingLabel="Salvando…">
+              {connection.secretSet
+                ? "Trocar segredo"
+                : activating
+                  ? "Salvar e ativar"
+                  : "Salvar segredo"}
+            </Button>
           </div>
-        </Callout>
-      ) : null}
-      <FormField id={secretId} label="Signing secret" help={state} error={fields.errors[secretId]}>
-        <div className="gestao-secret">
-          <Input
-            {...fields.control(secretId, true)}
-            name="secret"
-            type="password"
-            autoComplete="off"
-            spellCheck={false}
-            placeholder="whsec_…"
-            required
-            value={value}
-            onChange={(e) => setValue(e.target.value)}
-            disabled={busy}
-          />
-          <Button type="submit" variant="primary" loading={busy} loadingLabel="Salvando…">
-            {connection.secretSet
-              ? "Trocar segredo"
-              : activating
-                ? "Salvar e ativar"
-                : "Salvar segredo"}
-          </Button>
-        </div>
-      </FormField>
-      <Feedback error={error} />
-      {notice ? (
-        <Callout tone="success" role="status">
-          {notice}
-        </Callout>
-      ) : null}
-    </form>
+        </FormField>
+        <Feedback error={error} />
+        {notice ? (
+          <Callout tone="success" role="status">
+            {notice}
+          </Callout>
+        ) : null}
+      </form>
+    </>
   );
 }
 

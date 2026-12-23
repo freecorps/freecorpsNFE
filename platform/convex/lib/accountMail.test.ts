@@ -63,6 +63,22 @@ it("links the invitation with the code in the fragment, never in the query", asy
   await provider.send(message);
   expect(JSON.parse(fetch.mock.calls[1]?.[1].body).text).not.toContain("accept-invitation");
 });
+it("tells the current address about an e-mail change without a code, and where to react", async () => {
+  const fetch = vi.fn().mockImplementation(async () => accepted());
+  vi.stubGlobal("fetch", fetch);
+  await remote({ siteUrl: "https://console.development.invalid" }).send({
+    ...message,
+    otp: "",
+    type: "email-change-notice",
+  });
+  const body = JSON.parse(fetch.mock.calls[0]?.[1].body);
+  expect(body).toMatchObject({
+    to: [message.email],
+    subject: "Pedido de troca do e-mail da sua conta na Freecorps Fiscal",
+  });
+  expect(body.text).toContain("https://console.development.invalid/forgot-password");
+  expect(body.text).not.toMatch(/\d{8}/);
+});
 it("posts to the mail service with the deployment's key and explicit recipients", async () => {
   const fetch = vi.fn().mockImplementation(async () => accepted());
   vi.stubGlobal("fetch", fetch);

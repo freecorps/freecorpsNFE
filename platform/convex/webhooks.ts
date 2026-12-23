@@ -32,7 +32,12 @@ import {
   projectAccess,
 } from "./lib/operationAccess";
 import { integrationAudit } from "./lib/projectAccess";
-import { deny, limitOrganizationAction, boundedPagination } from "./lib/organizationAccess";
+import {
+  boundedPagination,
+  deny,
+  limitOrganizationAction,
+  requireRecentLogin,
+} from "./lib/organizationAccess";
 import { decryptSecret, encryptSecret, newWebhookSecret } from "./lib/webhookSecrets";
 import { hashApiKey } from "./lib/apiKeyCrypto";
 import { emitEvent } from "./lib/webhookOutbox";
@@ -131,6 +136,8 @@ export async function createEndpoint(
     };
   }
   refuseArchived((await ctx.db.get("companies", scope.companyId))!);
+  // A person confirms where the fiscal events go; a key has no login (#1045).
+  if (!keyHash) await requireRecentLogin(ctx);
   await limitOrganizationAction(ctx, "webhook-create", scope.projectId);
   if ((await activeEndpoints(ctx, scope)).length >= MAX_ENDPOINTS) return deny("ENDPOINT_LIMIT");
   const kept = await ctx.db
@@ -274,6 +281,8 @@ export async function editEndpoint(ctx: MutationCtx, args: EndpointEdit, keyHash
       (await integrationStateOf(ctx, endpoint, "webhooks:manage")) !== "active")
   )
     refuseArchived((await ctx.db.get("companies", endpoint.companyId))!);
+  // Another address is a new destination for the same events.
+  if (!keyHash && fields.url !== endpoint.url) await requireRecentLogin(ctx);
   await limitOrganizationAction(ctx, "webhook-edit", endpoint._id);
   // Reactivating takes a place among the active destinations, as a creation does.
   if (
