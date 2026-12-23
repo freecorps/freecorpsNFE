@@ -18,7 +18,7 @@ function routeName(request: Request) {
     return null;
   }
 }
-import { admitRestRequest, countTicketMiss, ticketMissWait } from "./restLimits";
+import { admitRestRequest, countMiss, missWait, type MissBudget } from "./restLimits";
 import { apiProxyHeaders, verifyApiRequest } from "../../auth-transport";
 import { requirePlatformEnvironment } from "../environment";
 import { deny } from "./organizationAccess";
@@ -330,6 +330,19 @@ async function ticketMissed(response: Response) {
   }
 }
 
+/** A counter that is down must not change the answer of the call. */
+async function noteMiss(
+  ctx: ActionCtx,
+  { budget, ip }: { budget: MissBudget; ip: string },
+  requestId: string,
+) {
+  try {
+    await countMiss(ctx, budget, ip);
+  } catch {
+    console.warn(JSON.stringify({ type: "miss_limit_unavailable", budget, requestId }));
+  }
+}
+
 const ticketTransport = (transport: string | undefined) =>
   transport === "documentDownload" ||
   transport === "exportDownload" ||
@@ -349,8 +362,8 @@ export function observedAction(
     headers.set("X-Request-Id", requestId);
     const request = new Request(original, { headers });
     let observed: Observed;
-    // The signed client address of a ticket call: its unknown tickets count against it.
-    let ticketIp: string | null = null;
+    // Set for a ticket or key call with a signed address: what is unknown counts against it.
+    let misses: { budget: MissBudget; ip: string } | null = null;
     // The admitted API key and the signed address: `recordRequest` writes the access record
     // and the telemetry together after the route (#568, #641).
     let admittedKey: { keyId: Id<"apiKeys">; organizationId: Id<"organizations"> } | null = null;
@@ -366,18 +379,25 @@ export function observedAction(
         ip = proxied && accounts.proxy ? await verifyApiRequest(original, accounts.secret) : null;
         if (!ip) return errorJson(requestId, refusal("INVALID_REQUEST"));
       }
-      // The tickets are anonymous: an address that keeps presenting unknown ones waits before any
-      // lookup. Only the installation has a trusted address; elsewhere direct calls carry none and
-      // stay unlimited here, as before. Preflights carry no ticket.
-      if (ip && ticketTransport(transport) && request.method !== "OPTIONS") {
-        const wait = await ticketMissWait(ctx, ip);
+      const bearer = request.headers.get("Authorization") ?? "";
+      // An address that keeps presenting unknown tickets or keys waits before any lookup, valid
+      // ones included: telling them apart is the lookup being saved. Only the installation has a
+      // trusted address; elsewhere direct calls carry none and stay unlimited here. Preflights
+      // carry neither.
+      const budget: MissBudget | null = ticketTransport(transport)
+        ? "ticket-miss"
+        : !transport && apiKey.test(bearer)
+          ? "key-miss"
+          : null;
+      if (ip && budget && request.method !== "OPTIONS") {
+        const wait = await missWait(ctx, budget, ip);
         if (wait > 0) {
           // Refused before the shared log below: keep the refusals of this abuse visible.
           console.info(
             JSON.stringify({
               type: "http",
               requestId,
-              route: transport,
+              route: transport ?? "api-key",
               status: 429,
               durationMs: Date.now() - started,
             }),
@@ -394,20 +414,20 @@ export function observedAction(
               : {}),
           });
         }
-        ticketIp = ip;
+        misses = { budget, ip };
       }
       clientIp = ip;
       let actor: string | undefined;
       // Admission precedes parsing, domain IO and per-request telemetry.
-      const bearer = request.headers.get("Authorization") ?? "";
       const downloadToken = request.headers.get("X-Download-Token") ?? "";
       let retryAfter = 0;
       if (!transport && apiKey.test(bearer)) {
         const admission = await ctx.runQuery(internal.usage.restAdmissionScope, {
           keyHash: await hashApiKey(bearer.slice(7)),
         });
+        if (admission === "unknown" && misses) await noteMiss(ctx, misses, requestId);
         // A cached admission may outlive the key: the clock here decides the expiry.
-        if (admission === null || admission.expiresAt <= Date.now())
+        if (typeof admission === "string" || admission.expiresAt <= Date.now())
           return errorJson(requestId, refusal("INVALID_API_KEY"));
         actor = admission.actor;
         admittedKey = { keyId: admission.keyId, organizationId: admission.organizationId };
@@ -480,12 +500,8 @@ export function observedAction(
     } catch {
       /* Do not copy paths or parser errors into logs. */
     }
-    if (ticketIp && (await ticketMissed(response)))
-      try {
-        await countTicketMiss(ctx, ticketIp);
-      } catch {
-        console.warn(JSON.stringify({ type: "ticket_limit_unavailable", requestId }));
-      }
+    if (misses?.budget === "ticket-miss" && (await ticketMissed(response)))
+      await noteMiss(ctx, misses, requestId);
     if (unexpected)
       await recordPlatformError(
         ctx,

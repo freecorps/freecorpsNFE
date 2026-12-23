@@ -55,6 +55,12 @@ endereço recebe 429 `RATE_LIMITED` antes de qualquer busca. Outras recusas não
 contam. Fora da instalação, chamada direta não tem endereço confiável e não
 entra nesse limite: um balde único deixaria qualquer um travar todos.
 
+A chave de API que não existe segue a mesma regra, com orçamento próprio, em
+toda a REST (#1047). Chave revogada ou vencida não conta: um sistema que ainda
+a usa travaria os vizinhos do mesmo endereço. Esgotado o orçamento, a chave
+válida daquele endereço também espera a janela seguinte, porque distingui-la
+exigiria a busca que o limite evita.
+
 Depois da reativação de uma organização do arquivo econômico, as rotas de
 documento aceitam o ID anterior do documento, da versão (`versionId`) e do
 original, e respondem o recurso atual com o `id` novo

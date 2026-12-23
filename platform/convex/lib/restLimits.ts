@@ -70,22 +70,30 @@ export async function recordRestRefusal(
 
 /** Unknown or expired tickets (download or upload) one client address may present per minute. */
 export const TICKET_MISSES_PER_MINUTE = 30;
-const ticketMisses = (ip: string) => ({
+/** API keys that do not exist one client address may present per minute (#1047). */
+export const KEY_MISSES_PER_MINUTE = 30;
+const missesPerMinute = {
+  "ticket-miss": TICKET_MISSES_PER_MINUTE,
+  "key-miss": KEY_MISSES_PER_MINUTE,
+};
+/** The two budgets are apart: a wrong key never blocks the downloads of the same address. */
+export type MissBudget = keyof typeof missesPerMinute;
+const misses = (budget: MissBudget, ip: string) => ({
   key: ipBucket(ip),
   config: {
     kind: "fixed window" as const,
-    rate: TICKET_MISSES_PER_MINUTE,
-    capacity: TICKET_MISSES_PER_MINUTE,
+    rate: missesPerMinute[budget],
+    capacity: missesPerMinute[budget],
     period: 60_000,
     start: 0,
   },
 });
 /** Seconds the address waits because it spent its misses, or 0; reads without spending. */
-export async function ticketMissWait(ctx: ActionCtx, ip: string) {
-  const result = await limiter.check(ctx, "ticket-miss", ticketMisses(ip));
+export async function missWait(ctx: ActionCtx, budget: MissBudget, ip: string) {
+  const result = await limiter.check(ctx, budget, misses(budget, ip));
   return result.ok ? 0 : Math.max(1, Math.ceil(result.retryAfter / 1000));
 }
-/** Counts one unknown or expired ticket for the address. Valid tickets never come here. */
-export async function countTicketMiss(ctx: ActionCtx, ip: string) {
-  await limiter.limit(ctx, "ticket-miss", ticketMisses(ip));
+/** Counts one unknown ticket or key for the address. Valid ones never come here. */
+export async function countMiss(ctx: ActionCtx, budget: MissBudget, ip: string) {
+  await limiter.limit(ctx, budget, misses(budget, ip));
 }

@@ -240,6 +240,9 @@ tabela não tem consulta pública: o acesso é pelo painel do deployment,
 restrito a quem opera a instalação. Encerrar a conta não apaga esses
 registros antes do prazo. Falha na gravação não bloqueia o login; gera o aviso
 `ACCESS_RECORD_UNAVAILABLE` no log.
+A recuperação de senha concluída também grava, e o login consulta esses
+registros quando o teto da conta se esgota
+([limites de login](ORGANIZATIONS.md#limites-de-login)).
 
 A API REST tem endereço público próprio, `https://api.nfe.freecorps.com.br`.
 O Worker repassa a chamada ao `convex.site` com o IP de borda assinado pelo

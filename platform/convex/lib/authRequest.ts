@@ -1,7 +1,7 @@
 import { RateLimiter } from "@freecorps/convex-rate-limiter";
 import type { GenericCtx } from "@convex-dev/better-auth";
 import type { DataModel } from "../_generated/dataModel";
-import { components } from "../_generated/api";
+import { components, internal } from "../_generated/api";
 import {
   authProxyHeaders,
   boundedAuthBody,
@@ -84,7 +84,7 @@ export const SIGN_IN_PER_ACCOUNT_IP = 10;
 export const SIGN_IN_PER_ACCOUNT = 100;
 
 /** The normalized `email` of a JSON body, or null; Better Auth answers a malformed body itself. */
-function emailOf(body: Uint8Array) {
+export function emailOf(body: Uint8Array) {
   try {
     const input: unknown = JSON.parse(new TextDecoder().decode(body));
     return input && typeof input === "object" && "email" in input && typeof input.email === "string"
@@ -160,7 +160,8 @@ export async function prepareAuthRequest(
   }
   // The IP window above cannot see an attack spread over many addresses against one account.
   // One range spends only its own share of the account, so it cannot lock the owner out alone;
-  // the account-wide ceiling holds a guess spread over many ranges.
+  // the account-wide ceiling holds a guess spread over many ranges. Spent by someone else, the
+  // ceiling still lets in a range the account already got in from, within that range's share (#1048).
   if (request.method === "POST" && route === "/sign-in/email") {
     const email = emailOf(body);
     if (email) {
@@ -173,7 +174,14 @@ export async function prepareAuthRequest(
           key: await digest(key),
           config: { kind: "fixed window", rate, capacity: rate, period: 15 * 60_000, start: 0 },
         });
-        if (!account.ok) {
+        if (
+          !account.ok &&
+          !(
+            name === "sign-in-account" &&
+            ip &&
+            (await ctx.runQuery(internal.accessRecords.knownRange, { email, ip }))
+          )
+        ) {
           const retryAfter = String(Math.max(1, Math.ceil(account.retryAfter / 1000)));
           return Response.json(
             { code: "TOO_MANY_REQUESTS" },
