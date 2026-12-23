@@ -12,7 +12,8 @@
  * que quiser; o dele nunca é usado.
  */
 
-export const TASK_CACHE_ARTIFACT = "vite-task-cache";
+/** Cada metade do grafo guarda o próprio cache. @param {string} part */
+export const taskCacheArtifact = (part) => `vite-task-cache-${part}`;
 export const CI_WORKFLOW = ".github/workflows/ci.yml";
 
 /**
@@ -20,10 +21,12 @@ export const CI_WORKFLOW = ".github/workflows/ci.yml";
  *   get: (path: string) => Promise<any>,
  *   sha: string,
  *   repository: string,
+ *   part: string,
  * }} options `get(path)` devolve o JSON de `GET /repos/<repository><path>` ou lança.
  * @returns {Promise<{ runId: string | null, reason: string }>}
  */
-export async function findPullRequestTaskCache({ get, sha, repository }) {
+export async function findPullRequestTaskCache({ get, sha, repository, part }) {
+  const name = taskCacheArtifact(part);
   const pulls = await get(`/commits/${sha}/pulls`);
   const pull = (Array.isArray(pulls) ? pulls : []).find(
     (candidate) => candidate.merge_commit_sha === sha,
@@ -57,15 +60,13 @@ export async function findPullRequestTaskCache({ get, sha, repository }) {
       reason: `#${pull.number}: nenhum CI aprovado da ponta ${head.slice(0, 12)}`,
     };
   const { artifacts = [] } = await get(
-    `/actions/runs/${run.id}/artifacts?name=${TASK_CACHE_ARTIFACT}&per_page=100`,
+    `/actions/runs/${run.id}/artifacts?name=${name}&per_page=100`,
   );
-  const artifact = artifacts.find(
-    (candidate) => candidate.name === TASK_CACHE_ARTIFACT && !candidate.expired,
-  );
+  const artifact = artifacts.find((candidate) => candidate.name === name && !candidate.expired);
   if (!artifact)
     return {
       runId: null,
-      reason: `#${pull.number}: o run ${run.id} não tem ${TASK_CACHE_ARTIFACT} válido (só documentação ou expirado)`,
+      reason: `#${pull.number}: o run ${run.id} não tem ${name} válido (só documentação ou expirado)`,
     };
   return {
     runId: String(run.id),

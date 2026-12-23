@@ -246,13 +246,14 @@ it("keeps the writer serialized and secret-free PR validation separate from depl
   // CI runs on push to main only to replay the merged PR's results and save the
   // task cache; nothing in it publishes, and deploy.yml does not wait for it.
   expect(ci.on.push).toEqual({ branches: ["main"] });
-  // The call grants exactly what ci.yml's Validate declares: read only.
-  expect(workflow.jobs.validate!.permissions).toEqual(ci.jobs.validate!.permissions);
+  // The call grants exactly what ci.yml's graph jobs declare: read only.
+  expect(workflow.jobs.validate!.permissions).toEqual(ci.jobs.graph!.permissions);
   expect(workflow.jobs.validate!.permissions).toEqual({
     contents: "read",
     actions: "read",
     "pull-requests": "read",
   });
+  expect(ci.jobs.validate!.permissions).toEqual({ contents: "read" });
   expect(Object.keys(ci.on)).toContain("pull_request");
 });
 

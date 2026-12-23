@@ -47,9 +47,9 @@ describe("hasAge", () => {
   });
 });
 
-it("o validate do ci.yml instala no PATH o age fixado do backup antes dos testes", () => {
+it("o grafo do ci.yml instala no PATH o age fixado do backup antes dos testes", () => {
   const backup = workflow("offsite-backup.yml").env!;
-  const steps = workflow("ci.yml").jobs.validate!.steps;
+  const steps = workflow("ci.yml").jobs.graph!.steps;
   const install = steps.findIndex((step) => step.name === "Install pinned age");
   const graph = steps.findIndex((step) => step.name === "Build, check and test");
   expect(install).toBeGreaterThanOrEqual(0);

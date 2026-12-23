@@ -71,21 +71,21 @@ it("checks the real workspaces and connects the blocking command before CI appro
     entryPoints: 5,
   });
   const workflow = parse(readFileSync(".github/workflows/ci.yml", "utf8")) as {
-    jobs: Record<string, { steps?: Array<{ run?: string; if?: string }> }>;
+    jobs: Record<string, { needs?: string; steps?: Array<{ run?: string; if?: string }> }>;
   };
-  // The boundary check is a step of the job that approves the revision,
-  // before the approval and whenever the approval runs: it runs with any graph,
-  // whole or reduced, and the approval only after the whole one. A
-  // documentation-only change skips both, and issues no SHA.
-  const steps = workflow.jobs.validate!.steps!;
-  const step = (run: string) => steps.findIndex((s) => s.run?.trim() === run);
-  const command = step("vp run ci:boundaries");
-  const approve = step("node scripts/ci/ci.mjs approve");
-  expect(command).toBeGreaterThanOrEqual(0);
-  expect(command).toBeLessThan(approve);
-  expect(steps[command]!.if).toBe("steps.changes.outputs.mode != 'docs'");
-  expect(steps[approve]!.if).toBe("steps.changes.outputs.mode == 'graph'");
-  expect(steps[command]).not.toHaveProperty("continue-on-error");
+  // The boundary check is a step of the `rest` half, with any graph, whole or
+  // reduced, and the job that approves the revision needs both halves. The
+  // approval comes only after the whole graph. A documentation-only change
+  // skips both, and issues no SHA.
+  const step = (job: string, run: string) =>
+    workflow.jobs[job]!.steps!.find((s) => s.run?.trim() === run)!;
+  const command = step("graph", "vp run ci:boundaries");
+  expect(command.if).toBe("steps.changes.outputs.mode != 'docs' && matrix.part == 'rest'");
+  expect(command).not.toHaveProperty("continue-on-error");
+  expect(workflow.jobs.validate!.needs).toBe("graph");
+  expect(step("validate", "node scripts/ci/ci.mjs approve").if).toBe(
+    "steps.changes.outputs.mode == 'graph'",
+  );
 });
 
 it.each(['import { query } from "convex/server";', 'const client = import("cloudflare:workers");'])(

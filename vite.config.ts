@@ -2,7 +2,7 @@ import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite-plus";
 import { playwright } from "vite-plus/test/browser-playwright";
 import { consoleReact } from "./apps/console/react-compiler";
-import { finishedAreas, validateSkip } from "./scripts/lib/ci-changes.mjs";
+import { finishedAreas, graphPart, testsPart, validateSkip } from "./scripts/lib/ci-changes.mjs";
 import {
   areaCommand,
   areaInputs,
@@ -126,16 +126,24 @@ function requestedProjects(argv: string[]) {
  * ci:prove, o grafo é o inteiro. `finished` são as áreas de testes que já
  * gravaram recibo quando o grafo falhou (CI_TESTS_FINISHED), ou `null` fora do
  * passo que completa as interrompidas. Nesse passo, `ci:tests` não espera as
- * de `finished`, e as outras rodam até o fim mesmo quando uma reprova. Exportada
+ * de `finished`, e as outras rodam até o fim mesmo quando uma reprova. `part` é a
+ * metade do grafo que o job executa (CI_GRAPH_PART), ou `null` para o inteiro:
+ * nela, `ci:areas` roda as áreas da metade, e quem junta os recibos é o job
+ * Validate, não `ci:tests`. Exportada
  * para tests/ci.changes.test.ts montar o grafo de cada lista sem recarregar a
  * configuração.
  */
-export function runTasks(skipped: string[], finished: string[] | null = null) {
+export function runTasks(
+  skipped: string[],
+  finished: string[] | null = null,
+  part: "tests" | "rest" | null = null,
+) {
   const skippedAreas = areasIn(skipped);
   const unlessSkipped = (tasks: string[]) => tasks.filter((task) => !skipped.includes(task));
   // Quem lê packages/sdk/dist espera ci:sdk, que o compila antes de provar. Sem
   // ci:sdk, no grafo reduzido, espera ci:sdk:build, que só compila, com cache.
   const sdkBuild = skipped.includes("ci:sdk") ? "ci:sdk:build" : "ci:sdk";
+  const collect = part ? "ci:areas" : "ci:tests";
   return {
     // Testes por área para o ciclo local (`vp run test:<área>`). O Vite Task
     // registra cada arquivo que a execução leu (código importado, fixtures e
@@ -310,6 +318,21 @@ export function runTasks(skipped: string[], finished: string[] | null = null) {
       ),
       cache: false,
     },
+    // As áreas de uma metade do grafo, sem juntar os recibos.
+    ...(part
+      ? {
+          "ci:areas": {
+            command: "echo ci:areas: ok",
+            dependsOn: unlessSkipped(
+              testProjects
+                .filter(({ name }) => testsPart.includes(name) === (part === "tests"))
+                .filter(({ name }) => !finished?.includes(name))
+                .map(({ name }) => `ci:test:${name}`),
+            ),
+            cache: false,
+          },
+        }
+      : {}),
     // O Miniflare regrava o cache de request.cf em node_modules/.mf (em
     // `generated`).
     "ci:tooling": {
@@ -390,21 +413,24 @@ export function runTasks(skipped: string[], finished: string[] | null = null) {
     validate: {
       command: "echo validate: ok",
       cache: false,
-      dependsOn: unlessSkipped([
-        "ci:sdk",
-        "ci:contracts",
-        "ci:xml-prove",
-        "ci:distribution",
-        "ci:check",
-        "ci:secrets",
-        "ci:first-party-licenses",
-        "ci:knip",
-        "ci:tests",
-        "ci:tooling",
-        "ci:console",
-        "ci:budget",
-        "ci:auth-worker",
-      ]),
+      dependsOn:
+        part === "tests"
+          ? [collect]
+          : unlessSkipped([
+              "ci:sdk",
+              "ci:contracts",
+              "ci:xml-prove",
+              "ci:distribution",
+              "ci:check",
+              "ci:secrets",
+              "ci:first-party-licenses",
+              "ci:knip",
+              collect,
+              "ci:tooling",
+              "ci:console",
+              "ci:budget",
+              "ci:auth-worker",
+            ]),
     },
   };
 }
@@ -540,6 +566,7 @@ export default defineConfig({
           tasks: runTasks(
             validateSkip(process.env.CI_VALIDATE_SKIP),
             finishedAreas(process.env.CI_TESTS_FINISHED),
+            graphPart(process.env.CI_GRAPH_PART),
           ),
         },
       }),

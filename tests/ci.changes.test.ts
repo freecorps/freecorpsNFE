@@ -7,11 +7,12 @@ import {
   changeMode,
   consumedDocumentation,
   documentationOnly,
+  graphPart,
   documentationTests,
   optionalTasks,
   validateSkip,
 } from "../scripts/lib/ci-changes.mjs";
-import { findPullRequestTaskCache, TASK_CACHE_ARTIFACT } from "../scripts/lib/ci-task-cache.mjs";
+import { findPullRequestTaskCache, taskCacheArtifact } from "../scripts/lib/ci-task-cache.mjs";
 import { areaFiles, testProjects } from "../scripts/lib/test-projects.mjs";
 import config, { runTasks } from "../vite.config";
 
@@ -357,7 +358,7 @@ const run = (overrides: Record<string, unknown> = {}) => ({
   created_at: "2026-11-03T10:00:00Z",
   ...overrides,
 });
-const artifact = { name: TASK_CACHE_ARTIFACT, expired: false };
+const artifact = { name: taskCacheArtifact("tests"), expired: false };
 
 it("replays on main the task cache of the merged pull request's latest passing run", async () => {
   const found = await findPullRequestTaskCache({
@@ -374,6 +375,7 @@ it("replays on main the task cache of the merged pull request's latest passing r
     }),
     sha,
     repository,
+    part: "tests",
   });
   expect(found.runId).toBe("41");
 });
@@ -420,10 +422,20 @@ it("never replays a fork's, another workflow's or an expired cache", async () =>
         "/actions/runs/41/artifacts": { artifacts: [{ ...artifact, expired: true }] },
       },
     ],
+    [
+      "the other half's artifact",
+      {
+        [`/commits/${sha}/pulls`]: [pull()],
+        "/actions/runs?": { workflow_runs: [run()] },
+        "/actions/runs/41/artifacts": {
+          artifacts: [{ name: taskCacheArtifact("rest"), expired: false }],
+        },
+      },
+    ],
   ];
   for (const [name, routes] of cases)
     expect(
-      (await findPullRequestTaskCache({ get: api(routes), sha, repository })).runId,
+      (await findPullRequestTaskCache({ get: api(routes), sha, repository, part: "tests" })).runId,
       name,
     ).toBe(null);
 });
@@ -443,16 +455,24 @@ const workflow = parse(readFileSync(".github/workflows/ci.yml", "utf8")) as {
   on: Record<string, unknown>;
   jobs: Record<
     string,
-    { steps: Step[]; permissions: Record<string, string>; "timeout-minutes": number }
+    {
+      name: string;
+      needs?: string;
+      if?: string;
+      strategy?: { "fail-fast": boolean; matrix: { part: string[] } };
+      steps: Step[];
+      permissions: Record<string, string>;
+      "timeout-minutes": number;
+    }
   >;
 };
-const steps = workflow.jobs.validate!.steps;
+const steps = workflow.jobs.graph!.steps;
 const expression = (value: unknown) =>
   String(value)
     .replace(/^\$\{\{([\s\S]*)\}\}$/, "$1")
     .replace(/\s+/g, "");
-const named = (name: string) => {
-  const step = steps.find((candidate) => candidate.name === name);
+const named = (name: string, among = steps) => {
+  const step = among.find((candidate) => candidate.name === name);
   if (!step) throw new Error(`No step ${name}`);
   return step;
 };
@@ -460,36 +480,43 @@ const named = (name: string) => {
 it("issues a tested SHA only after the whole graph, never in documentation or affected mode", () => {
   const graph = "steps.changes.outputs.mode=='graph'";
   const anyGraph = "steps.changes.outputs.mode!='docs'";
+  const rest = "&&matrix.part=='rest'";
   expect(named("Classify the change").run).toBe("node scripts/ci/ci-changes.mjs");
   expect(named("Classify the change")).not.toHaveProperty("if");
   for (const [name, condition] of [
     ["Install pinned age", anyGraph],
-    ["Install Chromium for the browser tests", anyGraph],
+    ["Install Chromium for the browser tests", anyGraph + rest],
     ["Build, check and test", anyGraph],
-    ["Check independent package boundaries", anyGraph],
-    // The SDK package exists only when ci:sdk ran, and the approval needs
-    // every test area.
-    ["Locate the current SDK validation package", graph],
-    ["Approve the checked revision", graph],
-    ["Require successful checks for the same commit", graph],
+    ["Check independent package boundaries", anyGraph + rest],
+    // The SDK package exists only when ci:sdk ran.
+    ["Locate the current SDK validation package", graph + rest],
   ] as const) {
     expect(expression(named(name).if), name).toBe(condition);
     expect(named(name), name).not.toHaveProperty("continue-on-error");
   }
-  // The affected mode's skip list reaches the graph and the summary.
-  for (const name of ["Build, check and test", "Summarize suites and pending coverage"])
-    expect(expression(named(name).env!.CI_VALIDATE_SKIP), name).toBe("steps.changes.outputs.skip");
+  // The approval needs every test area.
+  const gate = workflow.jobs.validate!.steps;
+  for (const name of [
+    "Approve the checked revision",
+    "Require successful checks for the same commit",
+  ])
+    expect(expression(named(name, gate).if), name).toBe(graph);
+  // The affected mode's skip list reaches the graph, the collection and the summary.
+  for (const step of [
+    named("Build, check and test"),
+    named("Collect the test receipts", gate),
+    named("Summarize suites and pending coverage", gate),
+  ])
+    expect(expression(step.env!.CI_VALIDATE_SKIP), step.name).toBe("steps.changes.outputs.skip");
   const docs = named("Check documentation");
-  expect(expression(docs.if)).toBe("steps.changes.outputs.mode=='docs'");
+  expect(expression(docs.if)).toBe("steps.changes.outputs.mode=='docs'" + rest);
   expect(docs.run!.trim().split("\n")).toEqual([
     "vp fmt --check",
     "node scripts/public-copy/check-secrets.mjs",
     `vp test run ${documentationTests.join(" ")}`,
   ]);
   for (const file of documentationTests) expect(existsSync(file), file).toBe(true);
-  // Every check comes before the approval.
   const at = (name: string) => steps.findIndex((step) => step.name === name);
-  expect(at("Build, check and test")).toBeLessThan(at("Approve the checked revision"));
   // The console-browser area finds Chromium, installed by the locked
   // playwright, without system packages from apt (#342).
   expect(named("Install Chromium for the browser tests").run).toBe(
@@ -499,9 +526,6 @@ it("issues a tested SHA only after the whole graph, never in documentation or af
     at("Install Chromium for the browser tests"),
   );
   expect(at("Install Chromium for the browser tests")).toBeLessThan(at("Build, check and test"));
-  expect(at("Approve the checked revision")).toBeLessThan(
-    at("Require successful checks for the same commit"),
-  );
 });
 
 it("finishes the test areas a failed graph interrupted, in the same run (#343)", () => {
@@ -511,18 +535,18 @@ it("finishes the test areas a failed graph interrupted, in the same run (#343)",
   expect(expression(finish.if)).toBe("!cancelled()&&steps.graph.outcome=='failure'");
   expect(finish).not.toHaveProperty("continue-on-error");
   // Same affected skip list and cache mode as the graph it completes.
-  for (const variable of ["CI_VALIDATE_SKIP", "TASK_CACHE"])
+  for (const variable of ["CI_GRAPH_PART", "CI_VALIDATE_SKIP", "TASK_CACHE"])
     expect(finish.env![variable], variable).toBe(graph.env![variable]);
   expect(finish.run!.trim().split("\n")).toEqual([
     "CI_TESTS_FINISHED=$(node scripts/ci/ci.mjs finished-areas)",
     "export CI_TESTS_FINISHED",
     'echo "Areas with a receipt: ${CI_TESTS_FINISHED:-none}"',
-    "vp run $TASK_CACHE --verbose --log grouped ci:tests",
+    "vp run $TASK_CACHE --verbose --log grouped ci:areas",
   ]);
-  // Right after the graph, before the cache is saved and the report summarized.
+  // Right after the graph, before the cache is saved and the receipts uploaded.
   const at = (name: string) => steps.findIndex((step) => step.name === name);
   expect(at("Finish the test areas the failure interrupted")).toBe(at("Build, check and test") + 1);
-  for (const later of ["Save the task cache", "Summarize suites and pending coverage"])
+  for (const later of ["Save the task cache", "Upload this half's receipts"])
     expect(at("Finish the test areas the failure interrupted"), later).toBeLessThan(at(later));
 });
 
@@ -532,25 +556,22 @@ it("bounds the step that finishes the test areas, so a failure ends as failed an
   // 15 minutes for the setup, the graph and the always() steps.
   const finish = named("Finish the test areas the failure interrupted")["timeout-minutes"];
   expect(finish).toBe(10);
-  expect(workflow.jobs.validate!["timeout-minutes"] - finish!).toBeGreaterThanOrEqual(15);
+  expect(workflow.jobs.graph!["timeout-minutes"] - finish!).toBeGreaterThanOrEqual(15);
   // The summary names the graph's failure as the original one.
-  const summary = named("Summarize suites and pending coverage");
+  const summary = named("Summarize suites and pending coverage", workflow.jobs.validate!.steps);
   expect(expression(summary.if)).toBe("always()");
-  expect(expression(summary.env!.CI_GRAPH_OUTCOME)).toBe("steps.graph.outcome");
+  expect(expression(summary.env!.CI_GRAPH_OUTCOME)).toBe("needs.graph.result");
   expect(named("Build, check and test").id).toBe("graph");
 });
 
 it("gates every pull request on budget.json against the base it merges into", () => {
   const gate = named("Require the label for a budget increase");
-  expect(expression(gate.if)).toBe("github.event_name=='pull_request'");
+  expect(expression(gate.if)).toBe("github.event_name=='pull_request'&&matrix.part=='rest'");
   expect(gate.run).toBe("node scripts/ci/budget.mjs compare --base HEAD^1");
   expect(gate).not.toHaveProperty("continue-on-error");
   expect(expression(gate.env!.PR_NUMBER)).toBe("github.event.pull_request.number");
   const at = (name: string) => steps.findIndex((step) => step.name === name);
   expect(at("Build, check and test")).toBeLessThan(at("Require the label for a budget increase"));
-  expect(at("Require the label for a budget increase")).toBeLessThan(
-    at("Approve the checked revision"),
-  );
 });
 
 it("keys the task cache by runner and run, and passes the token only to push steps and the budget gate", () => {
@@ -559,11 +580,11 @@ it("keys the task cache by runner and run, and passes the token only to push ste
   expect(restore.with!.path).toBe("node_modules/.vite/task-cache");
   // Vite+ guide: OS, architecture and run, never a hash of sources or the lockfile.
   expect(restore.with!.key).toBe(
-    "vite-task-${{ runner.os }}-${{ runner.arch }}-${{ github.run_id }}-${{ github.run_attempt }}",
+    "vite-task-${{ matrix.part }}-${{ runner.os }}-${{ runner.arch }}-${{ github.run_id }}-${{ github.run_attempt }}",
   );
   expect(String(restore.with!.key)).not.toContain("hashFiles");
   expect(String(restore.with!["restore-keys"]).trim()).toBe(
-    "vite-task-${{ runner.os }}-${{ runner.arch }}-",
+    "vite-task-${{ matrix.part }}-${{ runner.os }}-${{ runner.arch }}-",
   );
   // The restore follows the install, which could recreate node_modules.
   const at = (name: string) => steps.findIndex((step) => step.name === name);
@@ -590,19 +611,82 @@ it("keys the task cache by runner and run, and passes the token only to push ste
   expect(expression(upload.if)).toBe(
     "steps.changes.outputs.cache=='true'&&github.event_name=='pull_request'",
   );
-  expect(upload.with!.name).toBe(TASK_CACHE_ARTIFACT);
+  expect(upload.with!.name).toBe(taskCacheArtifact("${{ matrix.part }}"));
   expect(named("Download the merged pull request's task cache").with!.name).toBe(
-    TASK_CACHE_ARTIFACT,
+    taskCacheArtifact("${{ matrix.part }}"),
   );
   // Actions treats '' as false: with '' as the truthy branch the graph would
   // always run --no-cache, as the first run of #87 did.
   expect(expression(named("Build, check and test").env!.TASK_CACHE)).toBe(
     "steps.changes.outputs.cache!='true'&&'--no-cache'||''",
   );
-  expect(workflow.jobs.validate!.permissions).toEqual({
+  expect(workflow.jobs.graph!.permissions).toEqual({
     contents: "read",
     actions: "read",
     "pull-requests": "read",
+  });
+});
+
+it("runs each task of the graph in exactly one half, and the same areas in the step that finishes them (#1034)", () => {
+  for (const skip of [[], everyOptional]) {
+    const half = (part: "tests" | "rest", finished: string[] | null = null) =>
+      runTasks(validateSkip(skip.join(",")), finished, part) as Record<string, Task>;
+    const whole = reached(runTasks(validateSkip(skip.join(","))) as Record<string, Task>);
+    const tests = reached(half("tests"));
+    const rest = reached(half("rest"));
+    // Both compile the fiscal packages the areas wait for; nothing else runs twice.
+    expect([...tests].filter((task) => rest.has(task)).sort()).toEqual([
+      "ci:areas",
+      "ci:packages",
+      "validate",
+    ]);
+    // Together they are the whole graph; the Validate job does what ci:tests does.
+    expect([...new Set([...tests, ...rest])].filter((task) => task !== "ci:areas").sort()).toEqual(
+      [...whole].filter((task) => task !== "ci:tests").sort(),
+    );
+    expect(half("tests")["ci:areas"]!.dependsOn).toEqual(["ci:test:platform", "ci:test:console"]);
+    expect(half("tests", ["platform"])["ci:areas"]!.dependsOn).toEqual(["ci:test:console"]);
+    expect(half("rest", ["tooling"])["ci:areas"]!.dependsOn).not.toContain("ci:test:tooling");
+  }
+  expect(graphPart(undefined)).toBeNull();
+  for (const value of ["", "test", "platform"]) expect(() => graphPart(value)).toThrow("metade");
+});
+
+it("fails the required check whenever a half did not pass (#1034)", () => {
+  const { graph, validate } = workflow.jobs;
+  expect(graph!.strategy).toEqual({ "fail-fast": false, matrix: { part: ["tests", "rest"] } });
+  // Without always(), a failed half would skip Validate, and a skipped required
+  // check lets the pull request merge.
+  expect([validate!.name, validate!.needs, validate!.if]).toEqual([
+    "Validate",
+    "graph",
+    "always()",
+  ]);
+  const require = named("Require both halves of the graph", validate!.steps);
+  expect(require.if).toBe("always()");
+  expect(expression(require.env!.GRAPH_RESULT)).toBe("needs.graph.result");
+  expect(require.run).toContain('[ "$GRAPH_RESULT" = success ]');
+  for (const step of validate!.steps) expect(step).not.toHaveProperty("continue-on-error");
+  const at = (name: string) => validate!.steps.findIndex((step) => step.name === name);
+  const order = [
+    "Classify the change",
+    // Clears the receipts, so it never runs after they arrive.
+    "Record exact checkout and PR head",
+    "Download the receipts of both halves",
+    "Collect the test receipts",
+    "Require both halves of the graph",
+    "Approve the checked revision",
+    "Require successful checks for the same commit",
+  ].map(at);
+  expect(order).not.toContain(-1);
+  expect(order).toEqual([...order].sort((a, b) => a - b));
+  // A rerun of one half keeps the other's receipts: the name has no attempt.
+  const upload = named("Upload this half's receipts").with!;
+  expect(upload.name).toBe("ci-graph-${{ matrix.part }}");
+  expect(upload.overwrite).toBe(true);
+  expect(named("Download the receipts of both halves", validate!.steps).with).toMatchObject({
+    pattern: "ci-graph-*",
+    "merge-multiple": true,
   });
 });
 
