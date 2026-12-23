@@ -398,6 +398,20 @@ uma das três cadeias tem limites próprios (`CHAIN_LIMITS`, metade dos de uma
 mutation): uma execução que os estoura é desfeita sozinha e ainda deixa folga
 para agendar a seguinte.
 
+**Por que o expurgo ainda segue linha a linha (#1016).** A retenção de
+telemetria acorda no vencimento da próxima linha e troca a linha de controle
+que toda auditoria da organização lê; `accessRetention` e `operationRecovery`
+também são linhas lidas por muitas escritas. Medido na produção em 22/12/2026,
+isso não custa nada hoje: nenhum conflito nessas três tabelas nos insights de
+72 horas e, em 7 dias, 14 rodadas de `telemetryRetention.sweep` (10 no dia mais
+cheio), uma de `accessRecords.sweep` e as 288 por dia que a varredura de
+recuperação faz por desenho. O tráfego era baixo, então a medição não vale para
+escrita contínua. Refaça-a antes de mexer nas cadeias, com
+`bunx convex insights` e a contagem por função de `_scheduled_functions`, que
+guarda 7 dias. Se aparecer conflito em `operationalRetention`, arredonde a
+próxima rodada para um intervalo grosso; isso soma o intervalo ao prazo de
+expurgo de [RETENTION.md](RETENTION.md).
+
 **Alertas para a Freecorps.** Dois casos viram alerta da Freecorps, na mesma
 tabela `captureAlerts` e no mesmo e-mail operacional da
 [supervisão da captura](../operacao/captura-fiscal.md#alertas-da-captura),
