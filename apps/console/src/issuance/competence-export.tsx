@@ -3,7 +3,7 @@ import { useMutation } from "convex/react";
 import { useParams } from "@tanstack/react-router";
 import { api } from "../../../../platform/convex/_generated/api";
 import type { Id } from "../../../../platform/convex/_generated/dataModel";
-import { DocumentExportFeedback, exportError } from "../exports/exports";
+import { DocumentExportFeedback, exportError } from "../exports/export-request";
 import { formatCompetenceLong, todayInBrasilia } from "../lib/format";
 import { environmentNames } from "../lib/deployment";
 import { Button } from "../ui/button";

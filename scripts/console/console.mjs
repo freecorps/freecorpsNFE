@@ -62,7 +62,12 @@ try {
     run("scripts/build/typecheck.mjs", ["--project", "tsconfig.json"], env);
     run("scripts/build/typecheck.mjs", ["--project", "tsconfig.worker.json"], env);
     run("scripts/build/typecheck.mjs", ["--project", "../docs/tsconfig.json"], env);
-    run("node_modules/vite-plus/bin/vp", ["build"], env);
+    // ci:budget soma as rotas pelo manifesto; `build` e `deploy`, que são publicados, vão sem ele.
+    run(
+      "node_modules/vite-plus/bin/vp",
+      ["build", ...(command === "package" ? ["--manifest"] : [])],
+      env,
+    );
     writeFileSync(
       `${cwd}/dist/build.json`,
       `${JSON.stringify({ environment: "validation", sha, publicSiteOrigin: origin })}\n`,

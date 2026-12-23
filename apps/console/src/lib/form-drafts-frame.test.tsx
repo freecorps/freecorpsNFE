@@ -48,9 +48,11 @@ const server = vi.hoisted(() => {
     mutate: vi.fn(),
   };
 });
-vi.mock("@tanstack/react-router", async () => {
+vi.mock("@tanstack/react-router", async (importOriginal) => {
   const { useSyncExternalStore } = await import("react");
   return {
+    lazyRouteComponent: (await importOriginal<typeof import("@tanstack/react-router")>())
+      .lazyRouteComponent,
     useNavigate: () => vi.fn(),
     useSearch: () => ({}),
     useParams: () => useSyncExternalStore(server.subscribe, () => server.get().params),

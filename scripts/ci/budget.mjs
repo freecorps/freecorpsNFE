@@ -49,6 +49,7 @@ function buildConsole() {
       "--outDir",
       out,
       "--emptyOutDir",
+      "--manifest",
       "--logLevel",
       "warn",
     ],

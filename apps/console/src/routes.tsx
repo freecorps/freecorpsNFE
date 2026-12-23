@@ -4,7 +4,6 @@ import {
   createRootRoute,
   createRoute,
   createRouter,
-  lazyRouteComponent,
   Navigate,
   useNavigate,
   useParams,
@@ -53,12 +52,13 @@ import {
 import { hourClock } from "./organizations/pending-items";
 import { Notice } from "./lib/route-errors";
 import { HomeLink } from "./organizations/home-link";
-import { Frame, PagePending, RouteError, SessionMessage } from "./session/session-layout";
+import { RouteError } from "./session/route-error";
+import { Frame, PagePending, SessionMessage } from "./session/session-layout";
 import { reportError } from "./lib/error-report";
 import { Login } from "./session/login";
 import { buttonClass } from "./ui/button";
 import { SandboxOnly } from "./lib/sandbox-only";
-import { offlineAware } from "./lib/connection";
+import { routeComponent } from "./lib/route-component";
 import { notFoundTitle } from "./lib/screen";
 import { projectSections } from "./projects/project-section-names";
 import {
@@ -75,14 +75,6 @@ const Prototype = import.meta.env.DEV
 const ComponentReference = import.meta.env.DEV
   ? lazy(() => import("./dev/component-reference").then((m) => ({ default: m.ComponentReference })))
   : null;
-
-/**
- * A route's code in its own chunk. Offline, a download that fails stays in the console as the
- * route's error, which retries when the network comes back, instead of the router's reload that
- * would end on the browser's error page (#664).
- */
-const routeComponent: typeof lazyRouteComponent = (importer, exportName) =>
-  lazyRouteComponent(offlineAware(importer), exportName);
 
 /**
  * A page of an organization, in its own chunk. The router downloads it together with the

@@ -1,14 +1,10 @@
-import { useRef, useState, type FormEvent } from "react";
+import { Suspense, useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useMutation } from "convex/react";
 import { usePaginatedQuery, useQuery } from "../lib/convex-query";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "../../../../platform/convex/_generated/api";
 import type { Organization } from "../organizations/organizations";
-import { Webhooks } from "../webhooks/webhooks";
-import { StripeConnections } from "../stripe/stripe";
-import { DeveloperQuickstart } from "./developer-quickstart";
-import { ConnectSystem } from "./connect-system";
 import { Feedback, projectSections } from "./project-sections";
 import { More } from "../lib/load-more";
 import { Button, buttonClass } from "../ui/button";
@@ -18,7 +14,8 @@ import { FormField, Input, invalidFields, useFieldErrors } from "../ui/form";
 import { Card, EmptyState, Page, PageHeader, StatusBadge } from "../ui/layout";
 import { TabNav, tabLinkClass } from "../ui/tabs";
 import { CompanyGrants, type GrantSelection } from "./project-grants";
-import { Keys } from "./project-keys";
+import { pageSection } from "../lib/route-component";
+import { preloadInTurn } from "../lib/when-idle";
 import { useAsyncAction } from "../lib/async-action";
 import { errorCode } from "../lib/errors";
 import {
@@ -42,6 +39,33 @@ import {
 } from "../lib/page-queries";
 import { usePrewarm } from "../lib/prewarm";
 
+// The list opens without the code of the guided setup and of a project's sections (#1022); each one
+// travels with the first query of the page that shows it, or once the browser is idle.
+const sectionCode = {
+  connect: () => import("./connect-system"),
+  keys: () => import("./project-keys"),
+  webhooks: () => import("../webhooks/webhooks"),
+  stripe: () => import("../stripe/stripe"),
+  quickstart: () => import("./developer-quickstart"),
+};
+const ConnectSystem = pageSection(sectionCode.connect, "ConnectSystem");
+const Keys = pageSection(sectionCode.keys, "Keys");
+const Webhooks = pageSection(sectionCode.webhooks, "Webhooks");
+const StripeConnections = pageSection(sectionCode.stripe, "StripeConnections");
+const DeveloperQuickstart = pageSection(sectionCode.quickstart, "DeveloperQuickstart");
+function useSectionCode(section: string, project: boolean) {
+  // A failure shows when the section renders.
+  useEffect(() => {
+    // The section comes from the address: `in` would also find `toString`.
+    if (Object.hasOwn(sectionCode, section))
+      sectionCode[section as keyof typeof sectionCode]().catch(() => undefined);
+  }, [section]);
+  useEffect(() => {
+    const { connect, ...sections } = sectionCode;
+    return preloadInTurn(project ? Object.values(sections) : [connect]);
+  }, [project]);
+}
+
 type ProjectRow = FunctionReturnType<typeof api.projects.list>["page"][number];
 export function Projects({
   org,
@@ -49,6 +73,7 @@ export function Projects({
   projectId,
   section = "projects",
 }: Props & { projectId?: string; section?: string }) {
+  useSectionCode(section, projectId !== undefined);
   // An unknown section is a missing page, not a permission matter.
   if (!(section === "connect" || projectSections.some(([target]) => target === section)))
     return (
@@ -82,12 +107,20 @@ export function Projects({
     );
   if (section === "connect")
     return (
-      <ConnectSystem
-        key={projectId ?? "new"}
-        org={org}
-        contextKey={contextKey}
-        projectId={projectId}
-      />
+      <Suspense
+        fallback={
+          <Page>
+            <Loading label="Carregando a configuração…" />
+          </Page>
+        }
+      >
+        <ConnectSystem
+          key={projectId ?? "new"}
+          org={org}
+          contextKey={contextKey}
+          projectId={projectId}
+        />
+      </Suspense>
     );
   return projectId ? (
     <ProjectContext
@@ -424,44 +457,46 @@ function ProjectDetail({
       />
       <div className="gestao-stack">
         <ProjectTabs org={org} projectId={project.id} section={section} />
-        {grants.status === "LoadingFirstPage" ? (
-          <Loading />
-        ) : section === "projects" ? (
-          <>
-            <CompanyGrants
+        <Suspense key={section} fallback={<Loading />}>
+          {grants.status === "LoadingFirstPage" ? (
+            <Loading />
+          ) : section === "projects" ? (
+            <>
+              <CompanyGrants
+                org={org}
+                contextKey={contextKey}
+                project={project}
+                grants={grants.results}
+                selection={selection}
+              />
+              <ProjectSettings org={org} project={project} />
+            </>
+          ) : section === "keys" ? (
+            <Keys org={org} contextKey={contextKey} project={project} grants={grants.results} />
+          ) : section === "webhooks" ? (
+            <Webhooks
               org={org}
+              projectId={project.id}
+              projectActive={active}
+              grants={grants.results}
+            />
+          ) : section === "stripe" ? (
+            <StripeConnections
+              org={org}
+              projectId={project.id}
               contextKey={contextKey}
+              grants={grants.results}
+            />
+          ) : (
+            <DeveloperQuickstart
+              key={project.id}
+              org={org}
               project={project}
               grants={grants.results}
-              selection={selection}
+              complete={grants.status === "Exhausted"}
             />
-            <ProjectSettings org={org} project={project} />
-          </>
-        ) : section === "keys" ? (
-          <Keys org={org} contextKey={contextKey} project={project} grants={grants.results} />
-        ) : section === "webhooks" ? (
-          <Webhooks
-            org={org}
-            projectId={project.id}
-            projectActive={active}
-            grants={grants.results}
-          />
-        ) : section === "stripe" ? (
-          <StripeConnections
-            org={org}
-            projectId={project.id}
-            contextKey={contextKey}
-            grants={grants.results}
-          />
-        ) : (
-          <DeveloperQuickstart
-            key={project.id}
-            org={org}
-            project={project}
-            grants={grants.results}
-            complete={grants.status === "Exhausted"}
-          />
-        )}
+          )}
+        </Suspense>
         <More list="empresas concedidas" {...grants} />
       </div>
     </Page>

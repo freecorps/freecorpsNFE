@@ -111,7 +111,12 @@ esperar `organizations.context`; passar o mouse ou o foco num link baixa o
 chunk (`defaultPreload: "intent"`), e no toque o shell baixa com o navegador
 ocioso as páginas do menu do papel, sem rodar os `loader`s, que pedem consultas
 (#605). Os módulos pequenos usados por mais de uma página saem num chunk só,
-`console-shared`. As fontes não têm `preload`: em 4G lento, ele atrasou a
+`console-shared`. Uma seção que só parte das pessoas abre pode ter seu próprio
+chunk com `pageSection` (`lib/route-component.ts`, #1022), dentro de um
+`Suspense` local: a página pede o código junto com a primeira consulta, sem
+esperar a resposta, e o das outras seções com o navegador ocioso. Só vale onde
+a medição por rota do orçamento paga o arquivo a mais
+([ci.md](ci.md#orçamento-de-bundle-e-benchmarks)). As fontes não têm `preload`: em 4G lento, ele atrasou a
 primeira pintura sem tirar deslocamento
 ([evidência](../v1.0/evidence/605/README.md)).
 

@@ -32,6 +32,27 @@ export const PRINCIPAL_CHUNKS = [
   "assets/landing-below.css",
 ];
 
+// Chaves do manifesto do Vite que a carga a frio de cada rota pede. `console-entry.ts` pede as de
+// `boot` em toda página; uma chave que começa por `_` é um chunk comum, sem o hash.
+const boot = ["console.html", "_console-shared.js", "src/main.tsx"];
+const organization = [
+  ...boot,
+  "src/session/protected-layout.tsx",
+  "src/organizations/organization-layout.tsx",
+];
+/**
+ * Rotas com teto próprio (#1022): o que `console-entry.ts` pede para o endereço mais o
+ * componente preguiçoso da rota. A seção que uma página só baixa quando a pessoa a abre não
+ * entra. Mudou o que uma delas pede, mude aqui.
+ */
+export const BUDGET_ROUTES = {
+  "/login": boot,
+  "/app/:org": [...organization, "src/organizations/organization-home.tsx"],
+  "/app/:org/documents": [...organization, "src/documents/documents.tsx"],
+  "/app/:org/companies": [...organization, "src/companies/companies.tsx"],
+  "/app/:org/developer/projects": [...organization, "src/projects/projects.tsx"],
+};
+
 /** Nome do asset sem o hash de conteúdo do Rolldown (`main-Dq3xLm8f.js` vira `main.js`). */
 export function stableName(file) {
   return file.replace(/-[\w-]{8}(\.\w+)$/, "$1");
@@ -56,14 +77,13 @@ export function withoutRevision(text, sha) {
  * depois de trocar no texto o nome com hash de cada asset pelo nome estável:
  * `main.js` importa as rotas pelo nome, e o hash novo de uma rota mudaria o
  * gzip dele em alguns bytes, para mais ou para menos, sem que ele mudasse.
- * `total` soma todo JS e CSS de `assets/`, inclusive os chunks preguiçosos,
- * mais `theme.js`. Com `sha`, mede o pacote carimbado com esse commit como se
- * fosse o build de SHA em zeros (`withoutRevision`).
+ * Com `sha`, mede o pacote carimbado com esse commit como se fosse o build de
+ * SHA em zeros (`withoutRevision`).
  * @param {string} dist
  * @param {string} [sha]
- * @returns {Record<string, number>}
+ * @returns {Map<string, number>}
  */
-export function measureConsole(dist, sha) {
+function gzipSizes(dist, sha) {
   if (sha !== undefined && !/^[a-f0-9]{40}$/.test(sha))
     throw new Error("O pacote do console não registra o commit do build");
   const all = readdirSync(join(dist, "assets"));
@@ -82,6 +102,53 @@ export function measureConsole(dist, sha) {
     if (sha) text = withoutRevision(text, sha);
     sizes.set(path, gzipSync(Buffer.from(text, "latin1"), { level: 9 }).length);
   }
+  return sizes;
+}
+
+/**
+ * O JS que cada rota de BUDGET_ROUTES baixa a frio: o fechamento por import estático das chaves
+ * dela no manifesto do Vite (`vp build --manifest`), cada arquivo uma vez. O CSS fica de fora: é
+ * o mesmo em todas e `main.css` já tem teto.
+ * @param {string} dist
+ * @param {Map<string, number>} sizes
+ */
+function measureRoutes(dist, sizes) {
+  const manifest = JSON.parse(readFileSync(join(dist, ".vite/manifest.json"), "utf8"));
+  const chunk = (key) => {
+    const matches = manifest[key]
+      ? [key]
+      : Object.keys(manifest).filter((candidate) => stableName(candidate) === key);
+    if (matches.length !== 1)
+      throw new Error(
+        `O manifesto do console tem ${matches.length} chunk(s) ${key}; atualize BUDGET_ROUTES em scripts/lib/budget.mjs`,
+      );
+    return manifest[matches[0]];
+  };
+  return Object.fromEntries(
+    Object.entries(BUDGET_ROUTES).map(([route, keys]) => {
+      const files = new Set();
+      const visit = (key) => {
+        const { file, imports = [] } = chunk(key);
+        if (files.has(file)) return;
+        files.add(file);
+        imports.forEach(visit);
+      };
+      keys.forEach(visit);
+      return [route, [...files].reduce((sum, file) => sum + sizes.get(file), 0)];
+    }),
+  );
+}
+
+/**
+ * O gzip dos chunks principais, `total` (todo JS e CSS de `assets/`, inclusive os chunks
+ * preguiçosos, mais `theme.js`) e o JS de cada rota de BUDGET_ROUTES.
+ * @param {string} dist
+ * @param {string} [sha]
+ * @returns {Record<string, number>}
+ */
+export function measureConsole(dist, sha) {
+  const sizes = gzipSizes(dist, sha);
+  const files = [...sizes.keys()];
   const measured = {};
   for (const name of PRINCIPAL_CHUNKS) {
     // Só os principais precisam de nome único; os demais entram no total pelo nome real.
@@ -93,7 +160,7 @@ export function measureConsole(dist, sha) {
     measured[name] = sizes.get(matches[0]);
   }
   measured.total = [...sizes.values()].reduce((sum, size) => sum + size, 0);
-  return measured;
+  return { ...measured, ...measureRoutes(dist, sizes) };
 }
 
 /** Folga mínima, em bytes, de um teto do console: protege os chunks pequenos. */
@@ -186,7 +253,7 @@ export function violationSummary(violations, ceilings, measured) {
   return [
     `### O bundle medido saiu da faixa de ${BUDGET_FILE}`,
     "",
-    "| Arquivo | Teto | Medido | Situação |",
+    "| Arquivo ou rota | Teto | Medido | Situação |",
     "| --- | ---: | ---: | --- |",
     ...violations.map(
       (row) =>

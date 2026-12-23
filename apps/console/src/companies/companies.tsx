@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { Suspense, useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { useMutation } from "convex/react";
 import { useRecordTitle } from "../lib/screen";
@@ -8,10 +8,6 @@ import { formatCnpj, type CompanyAddress } from "@freecorps/contracts/companies"
 import { api } from "../../../../platform/convex/_generated/api";
 import type { Organization } from "../organizations/organizations";
 import { Registry } from "./registry";
-import { CreateCompany } from "./company-create";
-import { Certificates } from "./certificates";
-import { Captures, CteCaptures } from "../captures/captures";
-import { NfseProfile } from "../issuance/nfse-profile";
 import { ErrorSummary, focusField } from "../lib/field";
 import {
   Button,
@@ -34,6 +30,8 @@ import { captureSituation } from "../../../../platform/convex/lib/captureMessage
 import { useNow } from "../lib/product-components";
 import { useFilledPage } from "../lib/load-more";
 import { TabNav, tabLinkClass } from "../ui/tabs";
+import { pageSection } from "../lib/route-component";
+import { preloadInTurn } from "../lib/when-idle";
 import { ArchivedBadge, ArchivedNotice } from "./archived-notice";
 import { ArchiveCompany, Arrival, Reactivated, ReactivateCompany } from "./company-archive";
 import { Feedback, Loading, More, errorText } from "./company-feedback";
@@ -61,6 +59,21 @@ import {
   type DraftScope,
 } from "../lib/form-drafts";
 import { DraftConflictNotice, DraftRecovered } from "./draft-notices";
+
+// The list opens without the code of the registration form and of the company's tabs (#1022); each
+// one travels with the first query of the page that shows it, or once the browser is idle.
+const createCode = () => import("./company-create");
+const CreateCompany = pageSection(createCode, "CreateCompany");
+const tabCode = {
+  fiscal: () => import("../issuance/nfse-profile"),
+  certificado: () => import("./certificates"),
+  captura: () => import("../captures/captures"),
+};
+const NfseProfile = pageSection(tabCode.fiscal, "NfseProfile");
+const Certificates = pageSection(tabCode.certificado, "Certificates");
+const Captures = pageSection(tabCode.captura, "Captures");
+const CteCaptures = pageSection(tabCode.captura, "CteCaptures");
+const codeOf = (tab: string) => Object.entries(tabCode).find(([id]) => id === tab)?.[1];
 
 type Company = NonNullable<FunctionReturnType<typeof api.companies.get>>;
 type ScopeProps = { org: Organization; contextKey: string };
@@ -107,6 +120,7 @@ function CompanyList({ org, contextKey }: ScopeProps) {
   const fiscal = results.some((company) => company.fiscalCapture);
   // Arriving from the first steps ("Cadastrar minha empresa") opens the form.
   const [creating, setCreating] = useState(() => window.location.hash === `#${CREATE_ANCHOR}`);
+  useEffect(() => (manager ? preloadInTurn([createCode]) : undefined), [manager]);
   return (
     <Page>
       <PageHeader
@@ -128,14 +142,22 @@ function CompanyList({ org, contextKey }: ScopeProps) {
         }
       />
       {manager && creating && (
-        <CreateCompany
-          org={org}
-          headingRef={createRef}
-          onCancel={() => {
-            setCreating(false);
-            requestAnimationFrame(() => openRef.current?.focus());
-          }}
-        />
+        <Suspense
+          fallback={
+            <Card label="Cadastrar empresa">
+              <Loading label="Carregando o formulário…" />
+            </Card>
+          }
+        >
+          <CreateCompany
+            org={org}
+            headingRef={createRef}
+            onCancel={() => {
+              setCreating(false);
+              requestAnimationFrame(() => openRef.current?.focus());
+            }}
+          />
+        </Suspense>
       )}
       {archived || kept.results.length || kept.status.endsWith("More") ? (
         <TabNav label="Situação das empresas">
@@ -252,6 +274,11 @@ export function Companies({ org, contextKey, companyId }: ScopeProps & { company
 }
 function CompanyContext({ org, contextKey, companyId }: ScopeProps & { companyId: string }) {
   const company = useQuery(api.companies.get, companyArgs({ org, contextKey }, companyId));
+  const { aba }: { aba?: unknown } = useSearch({ strict: false });
+  // With the company's own query, not after its answer; a failure shows when the tab renders.
+  useEffect(() => {
+    if (typeof aba === "string") codeOf(aba)?.().catch(() => undefined);
+  }, [aba]);
   // The server no longer opens this company to the person: unsaved edits of it go too.
   useEffect(() => {
     if (company === null) discardCompanyDrafts(companyId);
@@ -737,6 +764,8 @@ function CompanyDetail({ org, company, contextKey }: ScopeProps & { company: Com
   const search: { aba?: unknown; recuperacao?: unknown } = useSearch({ strict: false });
   const tabs = companyTabs(company, org.role);
   const active = resolveTab(search.aba, tabs);
+  const shown = tabs.map(({ id }) => id).join();
+  useEffect(() => preloadInTurn(shown.split(",").flatMap((tab) => codeOf(tab) ?? [])), [shown]);
   const tablistRef = useRef<HTMLDivElement>(null),
     panelRef = useRef<HTMLDivElement>(null),
     previous = useRef(active);
@@ -949,7 +978,16 @@ function CompanyDetail({ org, company, contextKey }: ScopeProps & { company: Com
           aria-labelledby={tabs.length > 1 ? `empresa-aba-${active}` : undefined}
           tabIndex={tabs.length > 1 ? 0 : undefined}
         >
-          {panel}
+          <Suspense
+            key={active}
+            fallback={
+              <Card label="Seção da empresa">
+                <Loading label="Carregando a seção…" />
+              </Card>
+            }
+          >
+            {panel}
+          </Suspense>
         </div>
       </div>
     </Page>

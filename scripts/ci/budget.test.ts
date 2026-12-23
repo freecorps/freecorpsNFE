@@ -6,6 +6,7 @@ import { gzipSync } from "node:zlib";
 import { afterEach, describe, expect, it } from "vite-plus/test";
 import {
   BUDGET_LABEL,
+  BUDGET_ROUTES,
   PRINCIPAL_CHUNKS,
   compareBudget,
   consoleViolations,
@@ -28,7 +29,9 @@ describe("medição do console", () => {
     const dist = mkdtempSync(join(tmpdir(), "fnfe-budget-"));
     dirs.push(dist);
     mkdirSync(join(dist, "assets"));
-    for (const [path, content] of Object.entries(files)) writeFileSync(join(dist, path), content);
+    mkdirSync(join(dist, ".vite"));
+    for (const [path, content] of Object.entries({ ...routes, ...files }))
+      writeFileSync(join(dist, path), content);
     return dist;
   }
   const gz = (text: string) => gzipSync(Buffer.from(text), { level: 9 }).length;
@@ -39,6 +42,57 @@ describe("medição do console", () => {
       `/* ${name} */`.repeat(20),
     ]),
   );
+
+  // Cada chave de rota com seu chunk, todos importando o chunk comum; o manifesto traz os hashes.
+  const keys = [...new Set(Object.values(BUDGET_ROUTES).flat())];
+  const file = (key: string) => `assets/r${keys.indexOf(key)}-Ab1_-Xy9.js`;
+  const manifest = (dynamic: Record<string, string[]> = {}) =>
+    JSON.stringify({
+      ...Object.fromEntries(
+        keys.map((key) => [
+          key.replace(/^(_.*)(\.js)$/, "$1-Ab1_-Xy9$2"),
+          { file: file(key), imports: ["_comum-Ab1_-Xy9.js"], dynamicImports: dynamic[key] ?? [] },
+        ]),
+      ),
+      "_comum-Ab1_-Xy9.js": { file: "assets/comum-Ab1_-Xy9.js" },
+      "src/secao.tsx": { file: "assets/secao-Ab1_-Xy9.js" },
+    });
+  const routes = {
+    ".vite/manifest.json": manifest(),
+    "assets/comum-Ab1_-Xy9.js": "comum",
+    ...Object.fromEntries(keys.map((key) => [file(key), key])),
+  };
+
+  it("soma em cada rota o fechamento por import estático, uma vez cada arquivo", () => {
+    const dist = build({
+      ...principal,
+      "assets/secao-Ab1_-Xy9.js": "seção que a página só baixa quando aberta",
+      ".vite/manifest.json": manifest({ "src/companies/companies.tsx": ["src/secao.tsx"] }),
+    });
+    const measured = measureConsole(dist);
+    for (const [route, own] of Object.entries(BUDGET_ROUTES))
+      expect(measured[route], route).toBe(gz("comum") + own.reduce((sum, key) => sum + gz(key), 0));
+  });
+
+  it("reprova a rota que cresce acima do teto, mesmo com o resto na faixa", () => {
+    const measured = measureConsole(build(principal));
+    const ceilings = { ...updatedCeilings(undefined, measured), total: 1e6 };
+    const grown = "src/companies/companies.tsx";
+    const text = Array.from({ length: 600 }, (_, index) => index.toString(36)).join();
+    const after = measureConsole(build({ ...principal, [file(grown)]: text }));
+    expect(
+      consoleViolations({ ...ceilings, total: after.total! }, after).map(
+        ({ name, problem }) => `${name}: ${problem}`,
+      ),
+    ).toEqual(["/app/:org/companies: acima"]);
+  });
+
+  it("recusa rota cuja chave saiu do manifesto", () => {
+    const { "src/documents/documents.tsx": _, ...rest } = JSON.parse(manifest());
+    expect(() =>
+      measureConsole(build({ ...principal, ".vite/manifest.json": JSON.stringify(rest) })),
+    ).toThrow("src/documents/documents.tsx");
+  });
 
   it("mede o pacote carimbado com um commit como o build de SHA em zeros", () => {
     const stamped = (sha: string) =>
@@ -67,7 +121,8 @@ describe("medição do console", () => {
       build({ ...principal, "assets/client-Qw3rTy12.js": "a", "assets/client-Zx9-_Kp4.js": "b" }),
     );
     const principalSum = PRINCIPAL_CHUNKS.reduce((sum, name) => sum + twins[name]!, 0);
-    expect(twins.total).toBe(principalSum + gz("a") + gz("b"));
+    const routeSum = keys.reduce((sum, key) => sum + gz(key), gz("comum"));
+    expect(twins.total).toBe(principalSum + routeSum + gz("a") + gz("b"));
   });
 });
 
