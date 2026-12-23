@@ -14,6 +14,7 @@ import {
   accountRequestAccepted,
   localPublicKeys,
   localSessionRoute,
+  emailOf,
   prepareAuthRequest,
 } from "./lib/authRequest";
 import { authProxyHeaders } from "../auth-transport";
@@ -224,8 +225,10 @@ export function createAuth(ctx: GenericCtx<DataModel>, provision = false) {
     handler: async (request: Request) => {
       const prepared = await prepareAuthRequest(ctx, request);
       if (prepared instanceof Response) return prepared;
-      const response = await auth.handler(prepared);
       const path = new URL(request.url).pathname.replace(/^\/api\/auth/, "");
+      // Better Auth consumes the body, and its answer to a password reset names no account.
+      const recovering = path === "/email-otp/reset-password" ? prepared.clone() : null;
+      const response = await auth.handler(prepared);
       // The proxy header is only present after signature verification in prepareAuthRequest.
       const ip = local ? null : prepared.headers.get(authProxyHeaders.ip);
       if (ip && response.ok && accessRoutes.has(path) && "runMutation" in ctx) {
@@ -238,6 +241,14 @@ export function createAuth(ctx: GenericCtx<DataModel>, provision = false) {
             !(await ctx.runQuery(internal.accessRecords.recorded, { userId, ip, hour }))
           )
             await ctx.runMutation(internal.accessRecords.record, { userId, ip });
+        } catch {
+          console.warn("ACCESS_RECORD_UNAVAILABLE");
+        }
+      }
+      if (ip && response.ok && recovering && "runMutation" in ctx) {
+        try {
+          const email = emailOf(new Uint8Array(await recovering.arrayBuffer()));
+          if (email) await ctx.runMutation(internal.accessRecords.recordRecovery, { email, ip });
         } catch {
           console.warn("ACCESS_RECORD_UNAVAILABLE");
         }

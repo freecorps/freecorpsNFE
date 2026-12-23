@@ -1,7 +1,7 @@
 import { v } from "convex/values";
 import { internalMutation, internalQuery, type MutationCtx } from "./_generated/server";
-import { internal } from "./_generated/api";
-import { clientIp } from "../auth-transport";
+import { components, internal } from "./_generated/api";
+import { clientIp, ipBucket } from "../auth-transport";
 import { DAY } from "./lib/operationalAudit";
 
 const HOUR = 3_600_000;
@@ -43,23 +43,83 @@ export const recorded = internalQuery({
   },
 });
 
+/** Bounds of an IPv6 /64 in the text order of the index; null for an IPv4, matched whole. */
+function rangeOf(ip: string) {
+  if (!ip.includes(":")) return null;
+  const groups = ipBucket(ip)
+    .slice(0, -"::/64".length)
+    .split(":")
+    .map((group) => group.replace(/^0+(?=.)/, ""));
+  // A stored address compresses the zeros that end its /64 together with those that follow.
+  while (groups.length > 1 && groups.at(-1) === "0") groups.pop();
+  const prefix = groups.join(":");
+  return { from: `${prefix}:`, to: `${prefix};` };
+}
+/**
+ * Whether the account of `email` already got in from the address's range (an IPv6 /64), within
+ * the retention of the records. The sign-in asks it only once the account-wide ceiling is spent
+ * (#1048). An address it cannot match reads as unknown: the ceiling holds.
+ */
+export const knownRange = internalQuery({
+  args: { email: v.string(), ip: v.string() },
+  returns: v.boolean(),
+  handler: async (ctx, args) => {
+    const ip = clientIp(args.ip);
+    const user: { _id: string } | null = await ctx.runQuery(components.betterAuth.adapter.findOne, {
+      model: "user",
+      where: [{ field: "email", value: args.email }],
+    });
+    if (!ip || !user) return false;
+    const range = rangeOf(ip);
+    const rows = await ctx.db
+      .query("accessRecords")
+      .withIndex("by_userId_and_ip_and_hour", (q) => {
+        const own = q.eq("userId", user._id);
+        return range ? own.gte("ip", range.from).lt("ip", range.to) : own.eq("ip", ip);
+      })
+      .take(100);
+    return rows.some((row) => ipBucket(row.ip) === ipBucket(ip));
+  },
+});
+
+/**
+ * The holder who reset the password with the code of the mailbox: an access of the account, which
+ * also makes the range known, so a spent ceiling does not keep them out after recovering (#1048).
+ */
+export const recordRecovery = internalMutation({
+  args: { email: v.string(), ip: v.string() },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const user: { _id: string } | null = await ctx.runQuery(components.betterAuth.adapter.findOne, {
+      model: "user",
+      where: [{ field: "email", value: args.email }],
+    });
+    if (user) await recordUserAccess(ctx, user._id, args.ip);
+    return null;
+  },
+});
+
 export const record = internalMutation({
   args: { userId: v.string(), ip: v.string() },
   returns: v.null(),
   handler: async (ctx, args) => {
-    const ip = clientIp(args.ip);
-    if (!ip || !args.userId || args.userId.length > 64) return null;
-    const hour = accessHour(Date.now());
-    const existing = await ctx.db
-      .query("accessRecords")
-      .withIndex("by_userId_and_ip_and_hour", (q) =>
-        q.eq("userId", args.userId).eq("ip", ip).eq("hour", hour),
-      )
-      .first();
-    if (!existing) await insert(ctx, { userId: args.userId, ip, hour });
+    await recordUserAccess(ctx, args.userId, args.ip);
     return null;
   },
 });
+
+async function recordUserAccess(ctx: MutationCtx, userId: string, address: string) {
+  const ip = clientIp(address);
+  if (!ip || !userId || userId.length > 64) return;
+  const hour = accessHour(Date.now());
+  const existing = await ctx.db
+    .query("accessRecords")
+    .withIndex("by_userId_and_ip_and_hour", (q) =>
+      q.eq("userId", userId).eq("ip", ip).eq("hour", hour),
+    )
+    .first();
+  if (!existing) await insert(ctx, { userId, ip, hour });
+}
 
 export const recordActor = internalMutation({
   args: { actor: v.string(), ip: v.string() },

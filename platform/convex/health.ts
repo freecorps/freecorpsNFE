@@ -10,7 +10,9 @@ import { buildSha } from "./buildInfo";
  * result may come from the cache while the table does not change, and a mutation always runs a
  * transaction at the latest snapshot. It reads at most one row of `validationProbes`, a table
  * without customer data, writes nothing (so it never conflicts with anything) and returns
- * nothing: the anonymous answer says only that the read worked.
+ * nothing: the anonymous answer says only that the read worked. It has no rate limit on purpose
+ * (#1047): counting a call writes to the database, which costs more than this read, and a shared
+ * ceiling would let anyone make the monitor see an outage.
  */
 export const database = internalMutation({
   args: {},

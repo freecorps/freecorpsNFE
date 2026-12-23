@@ -63,7 +63,8 @@ export const chargeRestRead = internalMutation({
 export const restAdmissionScope = internalQuery({
   args: { keyHash: v.string() },
   returns: v.union(
-    v.null(),
+    v.literal("unknown"),
+    v.literal("refused"),
     v.object({
       organizationId: v.id("organizations"),
       keyId: v.id("apiKeys"),
@@ -78,7 +79,13 @@ export const restAdmissionScope = internalQuery({
       // Admission is not access: in cold custody the route refuses what the key no longer reaches.
       key = await authenticateKey(ctx, args.keyHash, { archived: "allowed" });
     } catch (error) {
-      if (error instanceof ConvexError && error.data?.code === "INVALID_API_KEY") return null;
+      if (error instanceof ConvexError && error.data?.code === "INVALID_API_KEY") {
+        const known = await ctx.db
+          .query("apiKeys")
+          .withIndex("by_keyHash", (q) => q.eq("keyHash", args.keyHash))
+          .first();
+        return known ? "refused" : "unknown";
+      }
       throw error;
     }
     return {

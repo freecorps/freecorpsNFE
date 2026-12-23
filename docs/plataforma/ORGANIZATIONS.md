@@ -30,6 +30,18 @@ recente. Código por e-mail não é segundo fator aqui: o servidor recusa
 os códigos de recuperação não recupera a conta sozinho pelo e-mail: a
 recuperação de senha não desliga o segundo fator.
 
+### Limites de login
+
+As tentativas de senha contam por conta e faixa de endereço (/64 no IPv6) e
+por conta inteira, os dois em janelas de 15 minutos (`lib/authRequest.ts`). O
+teto da conta segura a tentativa espalhada por muitas faixas, mas quem a
+espalha de propósito o esgota e travaria o titular. Por isso, com o teto
+esgotado, ainda entra a faixa de onde a conta já teve acesso nos registros de
+[RETENTION.md](RETENTION.md), dentro do limite da própria faixa (#1048). Faixa
+desconhecida continua recusada, mesmo com a senha certa: aceitá-la diria ao
+atacante que acertou. O titular numa rede nova sai do bloqueio recuperando a
+senha por e-mail, o que registra a faixa, ou esperando a janela.
+
 ## Papéis
 
 O que cada papel faz está em `canManageRole` (`@freecorps/contracts`) e nos

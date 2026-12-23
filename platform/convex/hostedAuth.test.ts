@@ -288,6 +288,47 @@ it("limits password sign-ins per account and IP range, under an account-wide cei
   }
 }, 60_000);
 
+it("a spent account ceiling still lets in the ranges the holder already used", async () => {
+  vi.setSystemTime(Date.UTC(2026, 11, 10, 3));
+  const t = platformTest();
+  const otp = await signup(t);
+  expect((await request(t, "/email-otp/verify-email", { email, otp })).status).toBe(200);
+  const signIn = async (ip: string, secretWord = password) =>
+    (await request(t, "/sign-in/email", { email, password: secretWord }, ip)).status;
+  const wrong = "wrong-password-1";
+  expect(await signIn("203.0.113.7")).toBe(200);
+  expect(await signIn("2001:db8:5:0:a::1")).toBe(200);
+  // Another day: the budgets are new, the access records stay.
+  vi.setSystemTime(Date.UTC(2026, 11, 11, 3));
+  for (let range = 1; range <= SIGN_IN_PER_ACCOUNT; range++)
+    expect(await signIn(`2001:db8:a:${range.toString(16)}::1`, wrong)).toBe(401);
+  // An unknown range is refused, even with the right password.
+  expect(await signIn("198.51.100.9")).toBe(429);
+  expect(await signIn("203.0.113.8")).toBe(429);
+  // The holder's IPv4, and another address of the holder's IPv6 /64.
+  expect(await signIn("203.0.113.7")).toBe(200);
+  expect(await signIn("2001:db8:5::b")).toBe(200);
+  expect(await signIn("2001:db8:5:1::b")).toBe(429);
+  // The known range keeps its own share: guesses from it stop as before.
+  for (let i = 2; i <= SIGN_IN_PER_ACCOUNT_IP; i++) {
+    if (i % 5 === 1) vi.setSystemTime(Date.now() + 61_000);
+    expect(await signIn("203.0.113.7", wrong)).toBe(401);
+  }
+  vi.setSystemTime(Date.now() + 61_000);
+  expect(await signIn("203.0.113.7")).toBe(429);
+  // Recovering the password with the code of the mailbox makes a new range known.
+  const recovered = "synthetic-recovered-password";
+  const fresh = "192.0.2.44";
+  await request(t, "/email-otp/request-password-reset", { email }, fresh);
+  const reset = (value: string) =>
+    request(t, "/email-otp/reset-password", { email, otp: value, password: recovered }, fresh);
+  const good = code();
+  expect((await reset(good === "00000000" ? "11111111" : "00000000")).ok).toBe(false);
+  expect(await signIn(fresh, recovered)).toBe(429);
+  expect((await reset(good)).status).toBe(200);
+  expect(await signIn(fresh, recovered)).toBe(200);
+}, 60_000);
+
 it("atomically limits parallel clients and shares an IPv6 /64 bucket", async () => {
   const t = platformTest();
   const attempts = await Promise.all(

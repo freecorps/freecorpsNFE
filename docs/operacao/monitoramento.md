@@ -327,7 +327,9 @@ revisão, não lê nada.
   uma transação no banco respondem; funções agendadas e filas paradas
   aparecem em `bunx convex run operatorSummary:stopped`, não no monitor. Cada
   chamada anônima ao `/health` roda essa mutation; o monitor chama a cada 5
-  minutos, e não há limite de taxa próprio da rota.
+  minutos. A rota não tem limite de taxa de propósito: contar a chamada
+  gravaria no banco, mais caro que a leitura, e um teto comum deixaria
+  qualquer um simular uma queda para o monitor.
 - **Funções agendadas e filas.** Uma exceção numa mutation ou action agendada
   (importação, captura, webhooks) não passa pela REST nem pelo navegador e não
   é relatada; aparece no painel do Convex e no estado da operação. O Log
