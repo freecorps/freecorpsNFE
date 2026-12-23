@@ -1,5 +1,5 @@
 {
-  "reviewedCommit": "aba27e0ec10478ef289c9cb4f363e6a12ccff243",
+  "reviewedCommit": "e4f62302e6539f0022c35214bd5ceeb31e2ff315",
   "functions": [
     {
       "file": "platform/convex/operations.ts",
@@ -23,7 +23,7 @@
       "file": "platform/convex/operations.ts",
       "name": "recordOutcome",
       "actions": ["RecordOutcome"],
-      "sha256": "ee2494aab8a858c1728f784c687c97fa7086b79a95e77a0274a0360f668d35de"
+      "sha256": "f53fff2ead45294981227c0e2d4104a7dc1bb06db7254588090ecc7eab18f0eb"
     },
     {
       "file": "platform/convex/operations.ts",

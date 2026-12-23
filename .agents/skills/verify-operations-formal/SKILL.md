@@ -113,7 +113,9 @@ consulta mantendo a deduplicação e confere a regra da consulta em si.
   protocolo a aceita, e o código ainda a recusa por acesso revogado ou por
   empresa arquivada com a operação em `ready` sem incerteza, fora da carga
   `import` (#1040). A recusa
-  não grava nada: só tira caminhos dos que o modelo já percorre.
+  não grava nada: só tira caminhos dos que o modelo já percorre. Pelo mesmo
+  motivo, a emissão com a resposta guardada, que não pausa mais pelo A1
+  (#1066), não muda `RecordOutcome`.
 - **Contrato dos adaptadores**: no protocolo genérico, `transient` só quando
   o adaptador prova que a requisição não chegou (o modelo a descarta). A
   emissão classifica 429, 5xx, 401 e 403 como `transient`
