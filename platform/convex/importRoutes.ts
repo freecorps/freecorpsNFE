@@ -1,7 +1,7 @@
 import { internal } from "./_generated/api";
 import { requirePlatformEnvironment } from "./environment";
 import { hashApiKey } from "./lib/apiKeyCrypto";
-import { selectedPlan } from "./lib/documentContentPlan";
+import { handedSelection, selectedPlan } from "./lib/documentContentPlan";
 import { jsonRoute, observedAction, readLimited } from "./lib/externalHttp";
 import { retryImportAdmission } from "./lib/importAdmission";
 import { IMPORT_MIME, MAX_IMPORT_BYTES } from "./lib/importValues";
@@ -37,7 +37,10 @@ export const importRoute = jsonRoute(
       // Inline content comes rendered from the query; only a blob needs the Node reader (#640).
       let data = await input.ctx.runQuery(internal.importRest.read, readArgs);
       if (selectedPlan(data))
-        data = await input.ctx.runAction(internal.documentContentNode.importRead, readArgs);
+        data = await input.ctx.runAction(internal.documentContentNode.importRead, {
+          ...readArgs,
+          ...handedSelection(data),
+        });
       return { data: JSON.parse(data) as unknown };
     }
     const dispatch = () => input.ctx.runMutation(internal.importRest.dispatch, dispatchArgs);

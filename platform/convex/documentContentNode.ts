@@ -68,13 +68,17 @@ export const sameNeeds: Confirms = (selected, again) => {
  * Selects, reads, renders, then selects again: the response leaves only when the second selection
  * confirms the first (by default, the same text), so access, the version and its blob held from
  * the selection to the response.
+ *
+ * `first` is the selection a REST route already made and handed over. It proves nothing: what it
+ * says to read is released only if the selection made here, after the read, confirms it.
  */
 export async function readSelected(
   select: () => Promise<string>,
   storage: ContentStorage,
   confirms: Confirms = sameSelection,
+  first?: string,
 ) {
-  let selected = await select();
+  let selected = first ?? (await select());
   for (let attempt = 1; ; attempt++) {
     const plan = unwrap(selected);
     if (!plan) return selected;
@@ -93,12 +97,19 @@ const restArgs = {
   path: v.string(),
   search: v.string(),
 };
+/** The route's own selection (`handedSelection`), absent when it is too large to hand over. */
+const selected = v.optional(v.string());
 /** REST reads of `documentRest.dispatch` whose selection needs a blob (`lib/documentRender.ts`). */
 export const restRead = internalAction({
-  args: restArgs,
+  args: { ...restArgs, selected },
   returns: v.string(),
-  handler: async (ctx, args): Promise<string> =>
-    readSelected(() => ctx.runQuery(internal.documentRest.dispatch, args), ctx.storage),
+  handler: async (ctx, { selected, ...args }): Promise<string> =>
+    readSelected(
+      () => ctx.runQuery(internal.documentRest.dispatch, args),
+      ctx.storage,
+      undefined,
+      selected,
+    ),
 });
 
 /**
@@ -107,13 +118,14 @@ export const restRead = internalAction({
  * read (`sameNeeds`); the history of one file keeps the same selection.
  */
 export const importRead = internalAction({
-  args: { keyHash: v.string(), environment: v.string(), path: v.string() },
+  args: { keyHash: v.string(), environment: v.string(), path: v.string(), selected },
   returns: v.string(),
-  handler: async (ctx, args): Promise<string> =>
+  handler: async (ctx, { selected, ...args }): Promise<string> =>
     readSelected(
       () => ctx.runQuery(internal.importRest.read, args),
       ctx.storage,
       importConfirms(args.path),
+      selected,
     ),
 });
 
