@@ -8,6 +8,7 @@ import { planFor } from "./lib/usageCore";
 import { certificateState } from "./lib/certificateValues";
 import { companyKind } from "./lib/companyValues";
 import { captureFiscalHalted } from "./lib/fiscalCaptureRelease";
+import { nfseCaptureFiscalHalted } from "./lib/nfseCaptureRelease";
 import { issuanceRelease, issuanceReleaseState } from "./lib/issuanceRelease";
 import { dpsSequencesOf, nfseProfileOf, sequenceView } from "./lib/nfseProfile";
 import {
@@ -197,14 +198,24 @@ export const deployment = internalQuery({
     issuanceFiscal: v.union(v.literal("enabled"), v.literal("disabled")),
     // `halted`: both variables open the capture, but the persisted general stop closes it (#424).
     captureFiscal: v.union(v.literal("enabled"), v.literal("disabled"), v.literal("halted")),
+    // The NFS-e capture's own two variables and stop (ADR 0018, §2).
+    nfseCaptureFiscal: v.union(v.literal("enabled"), v.literal("disabled"), v.literal("halted")),
     // The switch of the awareness event (#590); the general stop closes it too, so it also halts.
     manifestFiscal: v.union(v.literal("enabled"), v.literal("disabled"), v.literal("halted")),
     sha: v.union(v.string(), v.null()),
   }),
   handler: async (ctx) => {
-    const { appEnv, productEnv, fiscalEnv, issuanceFiscal, captureFiscal, manifestFiscal } =
-      requirePlatformEnvironment();
+    const {
+      appEnv,
+      productEnv,
+      fiscalEnv,
+      issuanceFiscal,
+      captureFiscal,
+      nfseCaptureFiscal,
+      manifestFiscal,
+    } = requirePlatformEnvironment();
     const halted = captureFiscal === "enabled" && (await captureFiscalHalted(ctx));
+    const nfseHalted = nfseCaptureFiscal === "enabled" && (await nfseCaptureFiscalHalted(ctx));
     return {
       status: "ok" as const,
       appEnv,
@@ -212,6 +223,7 @@ export const deployment = internalQuery({
       fiscalEnv,
       issuanceFiscal,
       captureFiscal: halted ? ("halted" as const) : captureFiscal,
+      nfseCaptureFiscal: nfseHalted ? ("halted" as const) : nfseCaptureFiscal,
       manifestFiscal: halted && manifestFiscal === "enabled" ? ("halted" as const) : manifestFiscal,
       sha: buildSha,
     };

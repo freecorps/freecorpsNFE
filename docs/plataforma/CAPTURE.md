@@ -691,13 +691,44 @@ da NF-e. O que um mantenedor precisa saber e o código não mostra:
   (`lib/nfseCaptureTerms.ts`) começa vazio e `enable` recusa com
   `NFSE_CAPTURE_TERMS_UNAVAILABLE` até o texto entrar, com a aprovação do
   dono, na [#982](https://github.com/freecorps/freecorpsNFE/issues/982).
-- **Ainda não abre Produção.** A liberação só registra e informa. O stream que
-  consulta o ADN, a leitura dos documentos capturados em `production` e o
-  efeito da parada chegam com a
-  [#1004](https://github.com/freecorps/freecorpsNFE/issues/1004).
+- **Liberar não basta para consultar.** A consulta sai só com
+  `FNFE_CAPTURE_NFSE_TRANSPORT=adn` além do corte, sob as mesmas portas da
+  NF-e (`lib/siteCapture.ts`), com finalidade do cofre e teto por hora
+  próprios.
 
 A emergência, o desbloqueio e a parada saem do mesmo workflow da NF-e, nas
 operações `nfse_*` ([runbook](../operacao/captura-fiscal.md#captura-nfs-e)).
+
+### Fila do ADN (ADR 0018, §4)
+
+O stream NFS-e (`service: "nfse-distribution"`) usa a tabela, as operações e o
+uso da captura de NF-e, com tarefa, worker e checkpoint próprios
+(`nfseCaptureWorker.ts`, `nfseCaptureProcessing.ts`). As diferenças vêm da
+fonte, e nenhuma regra da NF-e vale por analogia:
+
+- **Ler não consome a fila.** Por isso não há `consNSU`: um desfecho incerto
+  relê a mesma página, e duas organizações com o mesmo CNPJ têm streams
+  separados, cada uma com o seu A1, sem `STREAM_CONFLICT` nem transferência.
+- **O cursor nunca pula.** Salto de NSU (`NSU_GAP`), registro sem XML legível
+  (`ADN_XML_UNREADABLE`) e resposta fora da forma conhecida param em atenção no
+  último registro contíguo; retomar pede a mesma página. A perda aceita da
+  ADR 0008 não se aplica (prova: `platform/convex/capturesNfse.test.ts` ›
+  "salto entre páginas e página repetida também param sem avançar"). O primeiro
+  registro de um stream novo é o início do histórico, não um salto.
+- **401, 403, 429 e 5xx não são resposta da fila.** A consulta espera
+  `Retry-After`, ou 15 minutos, sem gastar tentativa nem outra unidade de
+  `captures`. O terceiro 401 ou 403 seguido para em atenção
+  (`ADN_ACCESS_DENIED`).
+- **A fila autentica a empresa.** Um registro capturado vira documento mesmo
+  quando o CNPJ dela não aparece no XML; o papel (`companyRole`) só sai quando o
+  XML o diz. O `tpAmb` precisa ser o do ambiente do stream.
+- **A nota emitida no site e depois capturada** é o mesmo documento. O XML do
+  ADN entra como mais um original, e outra serialização da mesma nota é
+  `DUPLICATE`, não `ARTIFACT_CONFLICT`.
+
+O painel, a rota `/v1/connections/nfse` e os termos entram na
+[#982](https://github.com/freecorps/freecorpsNFE/issues/982). A supervisão
+periódica e a página de status ainda só acompanham a NF-e.
 
 ### Ciência da Operação (#590)
 

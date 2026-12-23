@@ -32,6 +32,9 @@ export function releaseEnvironment(actual, target, operation) {
   // The site capture adapter (ADR 0007, phase 4): off, or the real one for released companies.
   if (![undefined, "", "disabled", "sefaz"].includes(actual.FNFE_CAPTURE_TRANSPORT))
     throw new Error("Unexpected backend variable: FNFE_CAPTURE_TRANSPORT");
+  // The NFS-e capture adapter (ADR 0018), under the same rule.
+  if (![undefined, "", "disabled", "adn"].includes(actual.FNFE_CAPTURE_NFSE_TRANSPORT))
+    throw new Error("Unexpected backend variable: FNFE_CAPTURE_NFSE_TRANSPORT");
 }
 
 export function legacyEnvironmentNames(names) {

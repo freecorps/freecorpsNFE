@@ -1,18 +1,20 @@
 /// <reference types="vite/client" />
 import { describe, expect, it, vi } from "vite-plus/test";
-import { internal } from "./_generated/api";
+import { gzipSync } from "node:zlib";
+import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import {
   companyCommand,
   ISSUANCE_SCOPES,
   issuerScope,
   nfseProfile,
+  person,
   platformTest,
   syntheticApiKey,
   usePlatformEnvironment,
   type PlatformTest,
 } from "../../tests/helpers/platform";
-import { claimOperation } from "../../tests/helpers/issuance";
+import { claimOperation, installCertificate } from "../../tests/helpers/issuance";
 import { hashApiKey } from "./lib/apiKeyCrypto";
 import { cancelTask } from "./lib/issuanceValues";
 import { routes } from "../../packages/contracts/src/external";
@@ -907,4 +909,47 @@ describe("migração das NFS-e emitidas sem versão (#985)", () => {
     expect((await drive(t, operationId)).code).toBe("ACCESS_REVOKED");
     expect(await t.run((ctx) => ctx.db.query("documentVersions").collect())).toEqual([]);
   });
+});
+
+it("a nota emitida e depois capturada do ADN é o mesmo documento, com mais um original", async () => {
+  const t = platformTest();
+  const f = await issuer(t);
+  const { issuance, artifact } = await issueAndPublish(f);
+  const { organizationId, companyId } = f.scope;
+  await installCertificate({ t, where: { organizationId, companyId } } as never);
+  const owner = await person(t, organizationId, "owner");
+  const scope = { organizationId, companyId, environment: "sandbox" as const };
+  await owner.mutation(api.captures.activate, { ...scope, service: "nfse-distribution" });
+  const stream = (await t.run((ctx) => ctx.db.query("captureStreams").first()))!;
+  const xml = await t.run(async (ctx) => (await ctx.storage.get(artifact.storageId!))!.text());
+  // The ADN hands the note back in other bytes, and then exactly as issued.
+  const entries = [xml.replace(/<\/NFSe>\s*$/, "\n</NFSe>"), xml];
+  expect(entries[0]).not.toBe(xml);
+  await t.mutation(internal.testing.captureProof.set, {
+    streamId: stream._id,
+    xml: JSON.stringify({
+      status: 200,
+      body: JSON.stringify({
+        LoteDFe: entries.map((entry, index) => ({
+          NSU: index + 1,
+          TipoDocumento: "NFSE",
+          ArquivoXml: gzipSync(Buffer.from(entry)).toString("base64"),
+        })),
+      }),
+    }),
+  });
+  expect((await drive(t, stream.operationId!)).state).toBe("succeeded");
+  const envelopes = await t.run((ctx) => ctx.db.query("captureEnvelopes").collect());
+  const codes: unknown[] = [];
+  for (const envelope of envelopes)
+    codes.push(JSON.parse((await drive(t, envelope.operationId!)).response!).code);
+  expect(codes).toEqual(["DUPLICATE", "DUPLICATE"]);
+  const documents = await t.run((ctx) => ctx.db.query("fiscalDocuments").collect());
+  expect(documents.map((doc) => doc._id)).toEqual([issuance.documentId]);
+  const preserved = await originals(t, documents[0]!._id);
+  expect(preserved.map((row) => row.source).sort()).toEqual([
+    "distribution-xml",
+    "distribution-xml",
+    "issued-xml",
+  ]);
 });

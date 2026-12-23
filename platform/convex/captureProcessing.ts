@@ -26,8 +26,10 @@ import {
 import {
   CAPTURE_ENVELOPE_SLICE,
   CAPTURE_HOUR,
-  captureTask,
+  ADN_RETRY_MS,
   deferralAudit,
+  isStreamQuery,
+  streamTaskOf,
   releaseIntervalHours,
   ZERO_NSU,
   attemptUsageKey,
@@ -176,7 +178,7 @@ export const prepare = internalMutation({
       batch: v.union(schema.doc("captureBatches"), v.null()),
       nsu: v.string(),
       mode: v.union(v.literal("distNSU"), v.literal("consNSU")),
-      /** `cUFAutor` of a CT-e stream (#542); null for the NF-e. */
+      /** `cUFAutor` of a CT-e stream (#542); null for the other services. */
       uf: v.union(v.string(), v.null()),
       waitUntil: v.number(),
     }),
@@ -224,7 +226,10 @@ export const prepare = internalMutation({
     }
     // A key recovery's batch answers another operation (#548); never this stream's query.
     if (batch?.mode === "consChNFe") return deny("OPERATION_CONFLICT");
-    const mode = batch?.mode ?? (op.uncertain ? "consNSU" : stream.mode);
+    // The ADN has no `consNSU`: reading does not consume the queue, so an uncertain NFS-e query is
+    // reconciled by asking for the same page (ADR 0018, §4).
+    const nfse = stream.service === "nfse-distribution";
+    const mode = batch?.mode ?? (op.uncertain && !nfse ? "consNSU" : stream.mode);
     const probe = stream.recovery?.probe;
     const nsu =
       batch?.requestNsu ??
@@ -244,9 +249,11 @@ export const prepare = internalMutation({
       // The CT-e has only the local synthetic answer (#542): elsewhere (the hosted sandbox, the
       // #50 proof) it stops here, before the quota, the window or the vault, and never meets the
       // NF-e's fiscal proof policy.
+      // The NFS-e also has the site's production, and nothing else (ADR 0018, §1).
       if (
-        stream.service === "cte-distribution" &&
-        !(platform.local && platform.fiscalEnv === "disabled")
+        stream.service !== "nfe-distribution" &&
+        !(platform.local && platform.fiscalEnv === "disabled") &&
+        !(nfse && isSiteCapture(op))
       ) {
         await abandonBeforeEffect(ctx, op, "FISCAL_TRANSPORT_DISABLED");
         return null;
@@ -334,7 +341,7 @@ export const prepare = internalMutation({
       });
       // Reserve the worst-case source window before IO. A lost response cannot clear it.
       await ctx.db.patch("captureStreams", stream._id, {
-        nextAllowedAt: Date.now() + CAPTURE_HOUR,
+        nextAllowedAt: Date.now() + (nfse ? ADN_RETRY_MS : CAPTURE_HOUR),
         lastAttemptAt: Date.now(),
         mode,
       });
@@ -372,7 +379,7 @@ export const refusedBeforeSend = internalMutation({
   returns: v.union(v.number(), v.null()),
   handler: async (ctx, args) => {
     const op = await activeClaim(ctx, args);
-    if (!op || op.stage !== "calling" || op.task.name !== captureTask.name) return null;
+    if (!op || op.stage !== "calling" || !isStreamQuery(op.task)) return null;
     const batch = await ctx.db
       .query("captureBatches")
       .withIndex("by_operationId", (q) => q.eq("operationId", op._id))
@@ -427,6 +434,7 @@ export const raw = internalMutation({
     rawHash: v.string(),
     nsu: v.string(),
     mode: v.union(v.literal("distNSU"), v.literal("consNSU")),
+    httpStatus: v.optional(v.number()),
   },
   returns: v.union(v.id("captureBatches"), v.null()),
   handler: async (ctx, args) => {
@@ -458,6 +466,7 @@ export const raw = internalMutation({
       mode: args.mode,
       rawId: args.rawId,
       rawHash: args.rawHash,
+      ...(args.httpStatus !== undefined ? { httpStatus: args.httpStatus } : {}),
       saved: 0,
       committed: false,
       createdAt: Date.now(),
@@ -672,7 +681,14 @@ export const envelopes = internalMutation({
 });
 export const failed = internalMutation({
   // `cut`: the worker's reading of the Freecorps cut, made with the reading that gave the code.
-  args: { ...claimFields, code: v.string(), cut: v.optional(v.boolean()) },
+  // `discard`: the stored answer stays only as evidence, and the next query asks the source again
+  // instead of reading it (the ADN, whose queue a read does not consume).
+  args: {
+    ...claimFields,
+    code: v.string(),
+    cut: v.optional(v.boolean()),
+    discard: v.optional(v.boolean()),
+  },
   returns: v.null(),
   handler: async (ctx, args) => {
     const current = await captureClaim(ctx, args);
@@ -681,6 +697,8 @@ export const failed = internalMutation({
         .query("captureBatches")
         .withIndex("by_operationId", (q) => q.eq("operationId", current.op._id))
         .unique();
+      if (batch && args.discard)
+        await ctx.db.patch("captureBatches", batch._id, { committed: true });
       if (batch?.usageKey)
         await commitUsage(
           ctx,
@@ -960,7 +978,7 @@ export const published = internalMutation({
     const operationId = await continueOperation(
       ctx,
       op,
-      captureTask,
+      streamTaskOf(stream.service),
       JSON.stringify({ streamId: stream._id, version: stream.version }),
       stream.nextAllowedAt,
     );
@@ -1062,7 +1080,7 @@ export const resumeEligible = internalMutation({
     const operationId = await continueOperation(
       ctx,
       parent,
-      captureTask,
+      streamTaskOf(stream.service),
       JSON.stringify({ streamId: stream._id, version: next, previousOperationId: op._id }),
       Math.max(Date.now(), stream.nextAllowedAt),
     );
@@ -1072,7 +1090,7 @@ export const resumeEligible = internalMutation({
       version: next,
       operationId,
       code: undefined,
-      mode: op.uncertain ? "consNSU" : stream.mode,
+      mode: op.uncertain && stream.service !== "nfse-distribution" ? "consNSU" : stream.mode,
     });
     await captureAudit(ctx, (await ctx.db.get("captureStreams", stream._id))!, "resumed");
     return null;

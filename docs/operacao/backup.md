@@ -293,15 +293,16 @@ Para restaurar em um deployment novo:
 2. Configure as variáveis conforme [instalacao-propria.md](instalacao-propria.md) e
    [deploy-producao.md](deploy-producao.md), com as chaves do cofre, `FNFE_CRONS=off` e
    `WEBHOOK_MODE=disabled`. Não grave `FNFE_CAPTURE_FISCAL`,
-   `FNFE_CAPTURE_TRANSPORT` nem `FNFE_MANIFEST_FISCAL`, mesmo que a custódia ou o deployment de origem
+   `FNFE_CAPTURE_TRANSPORT`, `FNFE_CAPTURE_NFSE_FISCAL`, `FNFE_CAPTURE_NFSE_TRANSPORT`
+   nem `FNFE_MANIFEST_FISCAL`, mesmo que a custódia ou o deployment de origem
    as tenham (veja o motivo abaixo).
-3. Confira que as três estão ausentes, com a chave de deploy do deployment
+3. Confira que as cinco estão ausentes, com a chave de deploy do deployment
    restaurado só na sessão (Git Bash):
 
    ```sh
    cd platform
    export CONVEX_DEPLOY_KEY='<deployment restaurado>|…'   # colar, sem gravar em arquivo
-   bunx convex env list | grep -E '^FNFE_(CAPTURE_(FISCAL|TRANSPORT)|MANIFEST_FISCAL)='
+   bunx convex env list | grep -E '^FNFE_(CAPTURE_(NFSE_)?(FISCAL|TRANSPORT)|MANIFEST_FISCAL)='
    ```
 
    Esperado: nenhuma linha, e o `grep` termina com código 1. Se aparecer
@@ -310,7 +311,7 @@ Para restaurar em um deployment novo:
 4. Importe com `convex import --replace <snapshot.zip>`, conferindo o alvo.
 5. Antes de abrir o acesso, confira de novo, com a deploy key do passo 3:
    `bunx convex run operatorSummary:deployment` no deployment restaurado
-   responde `captureFiscal: "disabled"`. Qualquer outro valor
+   responde `captureFiscal` e `nfseCaptureFiscal` em `"disabled"`. Qualquer outro valor
    (`enabled`, `halted`) quer dizer que uma das variáveis voltou; volte ao
    passo 3.
 6. Siga o [roteiro de D05](../plataforma/RETENTION.md#prova-de-d05) antes de liberar o acesso.

@@ -3,15 +3,24 @@ import type { Doc, Id } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
 import { requirePlatformEnvironment } from "../environment";
 import { captureReleaseState, captureReleaseStateOf } from "./fiscalCaptureRelease";
+import { nfseCaptureReleaseState } from "./nfseCaptureRelease";
 import { issuanceReleaseState } from "./issuanceRelease";
 
 export type ProductEnvironment = "sandbox" | "production";
 /**
- * What a request does in an environment: an integration scope, a monitor of the company, or the
+ * What a request does in an environment: an integration scope, a monitor of the company, the
  * processing of a document the capture already stored (`capture-processing`, only the
- * `documents.capture` continuation: it reads the stored XML, never the source nor a certificate).
+ * `documents.capture` continuation: it reads the stored XML, never the source nor a certificate),
+ * or the NFS-e connection. The NFS-e connection uses the `connections:*` scopes for grants and
+ * keys, but production opens it by its own release (ADR 0018, §2), so `connections:*` here is
+ * always the NF-e's: neither release opens the other capture.
  */
-export type EnvironmentPurpose = IntegrationScope | "observability" | "capture-processing";
+export type EnvironmentPurpose =
+  | IntegrationScope
+  | "observability"
+  | "capture-processing"
+  | "nfse-connections:read"
+  | "nfse-connections:write";
 
 /**
  * The environment every record of this deployment may use without a company release: its
@@ -42,6 +51,23 @@ const withdrawnPurposes: ReadonlySet<EnvironmentPurpose> = new Set([
   "companies:read",
   "documents:read",
   "connections:read",
+  "capture-processing",
+]);
+
+/** The same two sets for the NFS-e capture release (ADR 0018, §§1 and 3). */
+const nfseReleasedPurposes: ReadonlySet<EnvironmentPurpose> = new Set<EnvironmentPurpose>([
+  "companies:read",
+  "documents:read",
+  "nfse-connections:read",
+  "nfse-connections:write",
+  "webhooks:manage",
+  "observability",
+  "capture-processing",
+]);
+const nfseWithdrawnPurposes: ReadonlySet<EnvironmentPurpose> = new Set<EnvironmentPurpose>([
+  "companies:read",
+  "documents:read",
+  "nfse-connections:read",
   "capture-processing",
 ]);
 
@@ -95,21 +121,27 @@ export async function environmentServed(
   if (base === "production") return false;
   if (issuancePurposes.has(purpose) && (await issuanceReleaseState(ctx, company)) !== "none")
     return true;
-  if (!releasedPurposes.has(purpose)) return false;
-  // A row of another company is never taken for this one's: it is read again.
-  const release =
-    captureReleaseRow === null ||
-    (captureReleaseRow?.companyId === company._id &&
-      captureReleaseRow.organizationId === company.organizationId)
-      ? captureReleaseStateOf(captureReleaseRow)
-      : await captureReleaseState(ctx, company);
-  return release === "released" || (release === "withdrawn" && withdrawnPurposes.has(purpose));
+  if (releasedPurposes.has(purpose)) {
+    // A row of another company is never taken for this one's: it is read again.
+    const release =
+      captureReleaseRow === null ||
+      (captureReleaseRow?.companyId === company._id &&
+        captureReleaseRow.organizationId === company.organizationId)
+        ? captureReleaseStateOf(captureReleaseRow)
+        : await captureReleaseState(ctx, company);
+    if (release === "released" || (release === "withdrawn" && withdrawnPurposes.has(purpose)))
+      return true;
+  }
+  // Last, so a company served by the NF-e capture costs no other read.
+  if (!nfseReleasedPurposes.has(purpose)) return false;
+  const nfse = await nfseCaptureReleaseState(ctx, company);
+  return nfse === "released" || (nfse === "withdrawn" && nfseWithdrawnPurposes.has(purpose));
 }
 
 /**
  * Whether a new project grant or API key may name `environment` for the company. On the hosted
- * sandbox, production only while the company's fiscal capture (ADR 0007) or fiscal issuance
- * (ADR 0013) is released: the grant or key then reaches what each release serves, never imports.
+ * sandbox, production only while the company's fiscal capture (ADR 0007), fiscal issuance
+ * (ADR 0013) or NFS-e capture (ADR 0018) is released: the grant or key then reaches what each release serves, never imports.
  * Other deployments keep their own rule.
  */
 export async function environmentOffered(
@@ -120,8 +152,15 @@ export async function environmentOffered(
   if (environment !== "production" || baseEnvironment() !== "sandbox") return true;
   if (company.kind === "demonstration") return false;
   if ((await issuanceReleaseState(ctx, company)) === "released") return true;
+  if ((await nfseCaptureReleaseState(ctx, company)) === "released") return true;
   return (await captureReleaseState(ctx, company)) === "released";
 }
+
+/** Whether some release may open production for `purpose`, before any company is read. */
+const opensByRelease = (purpose: EnvironmentPurpose) =>
+  releasedPurposes.has(purpose) ||
+  nfseReleasedPurposes.has(purpose) ||
+  issuancePurposes.has(purpose);
 
 /**
  * Whether the deployment serves `environment` to some company of the organization, for an
@@ -137,7 +176,7 @@ export async function organizationEnvironmentServed(
   const base = baseEnvironment();
   if (environment === base) return true;
   if (base === "production") return false;
-  if (!releasedPurposes.has(purpose) && !issuancePurposes.has(purpose)) return false;
+  if (!opensByRelease(purpose)) return false;
   const releases = [
     ...(await ctx.db
       .query("captureReleases")
@@ -145,6 +184,10 @@ export async function organizationEnvironmentServed(
       .take(100)),
     ...(await ctx.db
       .query("issuanceGates")
+      .withIndex("by_organizationId", (q) => q.eq("organizationId", organizationId))
+      .take(100)),
+    ...(await ctx.db
+      .query("nfseCaptureReleases")
       .withIndex("by_organizationId", (q) => q.eq("organizationId", organizationId))
       .take(100)),
   ];
@@ -171,7 +214,7 @@ export async function keyEnvironmentServed(
   const base = baseEnvironment();
   if (key.environment === base) return true;
   if (base === "production") return false;
-  if (!releasedPurposes.has(purpose) && !issuancePurposes.has(purpose)) return false;
+  if (!opensByRelease(purpose)) return false;
   for (const id of key.companyIds) {
     const company = await ctx.db.get("companies", id);
     if (

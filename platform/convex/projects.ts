@@ -15,6 +15,7 @@ import {
   captureReleaseState,
   captureReleaseStateOf,
 } from "./lib/fiscalCaptureRelease";
+import { nfseCaptureReleaseState } from "./lib/nfseCaptureRelease";
 import { issuanceReleaseState } from "./lib/issuanceRelease";
 import {
   canManageProject,
@@ -223,7 +224,10 @@ async function webhookProductionOf(
   if (await environmentServed(ctx, company, "production", "webhooks:manage", release))
     return "served";
   if (company.kind === "demonstration") return "demonstration";
-  return captureReleaseStateOf(release) === "withdrawn" ? "capture_withdrawn" : "never_released";
+  return captureReleaseStateOf(release) === "withdrawn" ||
+    (await nfseCaptureReleaseState(ctx, company)) === "withdrawn"
+    ? "capture_withdrawn"
+    : "never_released";
 }
 export const companyGrant = query({
   args: { ...scope, companyId: v.id("companies"), contextKey: v.string() },

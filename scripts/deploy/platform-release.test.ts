@@ -88,6 +88,13 @@ it("preserva HTTPS no release autorizado e mantém o bootstrap sem envio externo
   expect(() =>
     releaseEnvironment({ ...actual, FNFE_CAPTURE_TRANSPORT: "simulated" }, target, "release"),
   ).toThrow("FNFE_CAPTURE_TRANSPORT");
+  for (const value of ["", "disabled", "adn"])
+    expect(() =>
+      releaseEnvironment({ ...actual, FNFE_CAPTURE_NFSE_TRANSPORT: value }, target, "release"),
+    ).not.toThrow();
+  expect(() =>
+    releaseEnvironment({ ...actual, FNFE_CAPTURE_NFSE_TRANSPORT: "sefaz" }, target, "release"),
+  ).toThrow("FNFE_CAPTURE_NFSE_TRANSPORT");
   for (const key of Object.keys(actual)) {
     for (const invalid of [undefined, "unexpected"]) {
       expect(() => releaseEnvironment({ ...actual, [key]: invalid }, target, "release")).toThrow(

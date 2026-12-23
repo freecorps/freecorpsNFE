@@ -1,7 +1,7 @@
 import { ConvexError } from "convex/values";
 import type { QueryCtx } from "../_generated/server";
 import type { Doc, Id } from "../_generated/dataModel";
-import { authenticateKey, keyAccess, projectAccess } from "./operationAccess";
+import { authenticateKey, keyAccess, projectAccess, SWITCH_OFF } from "./operationAccess";
 import { inCustody } from "./coldArchiveCore";
 import { environmentServed, type EnvironmentPurpose } from "./environmentAccess";
 import {
@@ -154,7 +154,7 @@ export async function subscribedAccess(
 /**
  * The last event of a production capture whose release was withdrawn (#422). Withdrawing takes
  * `webhooks:manage` away from production (`environmentServed`), so this event alone is checked
- * with the reading the withdrawn release keeps (`connections:read`), plus the grant's own
+ * with the reading either withdrawn release keeps (`SWITCH_OFF`), plus the grant's own
  * `webhooks:manage`: it reaches, and is retried to, the endpoints that subscribed to it while the
  * release held. Every other check (active endpoint, project, grant, epochs, closure) stays.
  */
@@ -168,10 +168,11 @@ export async function endpointAllowed(
   if (!endpoint.active || endpoint.deletedAt !== undefined) return false;
   try {
     const notice = type === RELEASE_WITHDRAWN_EVENT;
-    const { project, grant } = await projectAccess(ctx, {
-      ...endpoint,
-      task: { scope: notice ? "connections:read" : "webhooks:manage" },
-    });
+    const { project, grant } = await projectAccess(
+      ctx,
+      { ...endpoint, task: { scope: notice ? "connections:read" : "webhooks:manage" } },
+      notice ? SWITCH_OFF : undefined,
+    );
     if (endpoint.projectEpoch !== project.accessEpoch || endpoint.grantEpoch !== grant.accessEpoch)
       return false;
     if (notice && !isConsoleProject(project)) {

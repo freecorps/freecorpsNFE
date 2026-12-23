@@ -1,6 +1,6 @@
 "use node";
 import { sha256HexSync } from "./lib/sha256Node";
-import { ConvexError, v, type Infer } from "convex/values";
+import { v, type Infer } from "convex/values";
 import { distributionRequest, parseDistribution } from "@freecorps/fiscal-nfe/distribution";
 import {
   cteDistributionRequest,
@@ -17,8 +17,7 @@ import { requirePlatformEnvironment } from "./environment";
 import { productEnvironmentOf } from "./lib/fiscalProof";
 import { siteCaptureProfile } from "./lib/siteCapture";
 import { cutByVariable } from "./lib/captureAttention";
-import { CAPTURE_ENVELOPE_SLICE } from "./lib/captureValues";
-import { deleteFiles, storeEnvelopes } from "./lib/captureFiles";
+import { persistEnvelopes } from "./lib/captureFiles";
 
 export const execute = internalAction({
   args: { ...claimFields, request: v.string() },
@@ -202,44 +201,8 @@ export const execute = internalAction({
       }))
     )
       return { kind: "uncertain", code: "CAPTURE_CHANGED" };
-    // One transaction per slice, not per envelope (#163). A retry resumes at the batch's
-    // `saved`: the slices before it find their entries and only delete the repeated files.
-    for (let from = 0; from < result.envelopes.length; from += CAPTURE_ENVELOPE_SLICE) {
-      const slice = result.envelopes.slice(from, from + CAPTURE_ENVELOPE_SLICE);
-      const storageIds = await storeEnvelopes(
-        ctx,
-        slice.map((envelope) => envelope.xml),
-      );
-      let saved: { saved: number; stop: "changed" | "conflict" | null };
-      try {
-        saved = await ctx.runMutation(internal.captureProcessing.envelopes, {
-          ...claim,
-          batchId,
-          from,
-          items: slice.map((envelope, index) => ({
-            nsu: envelope.nsu,
-            schema: envelope.schema,
-            sha256: envelope.sha256,
-            eventType: envelope.eventType,
-            size: envelope.xml.length,
-            storageId: storageIds[index]!,
-          })),
-        });
-      } catch (error) {
-        // A refusal (`deny`) rolled the whole slice back, so none of its files is attached, and
-        // the storage sweep (`importUpload.sweepPage`) only collects the import, content and
-        // export types, not `application/xml`. Any other error may come after the commit: the
-        // files stay, and the operation watchdog retains the uncertain effect.
-        if (error instanceof ConvexError) await deleteFiles(ctx, storageIds);
-        throw error;
-      }
-      if (saved.stop !== null) {
-        // `changed`: nothing of the slice was written. `conflict`: the items before `saved` were,
-        // with the stream's attention; the rest keep no record.
-        await deleteFiles(ctx, storageIds.slice(saved.saved));
-        return { kind: "uncertain", code: "CAPTURE_CHANGED" };
-      }
-    }
+    if (!(await persistEnvelopes(ctx, claim, batchId, result.envelopes)))
+      return { kind: "uncertain", code: "CAPTURE_CHANGED" };
     return {
       kind: "success",
       response: JSON.stringify({ status: result.status, count: result.envelopes.length }),

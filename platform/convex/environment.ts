@@ -65,6 +65,8 @@ export function requirePlatformEnvironment() {
       throw new Error("Invalid platform configuration: FNFE_FISCAL_PROOF");
     if (![undefined, "", "disabled", "sefaz"].includes(process.env.FNFE_CAPTURE_TRANSPORT))
       throw new Error("Invalid platform configuration: FNFE_CAPTURE_TRANSPORT");
+    if (![undefined, "", "disabled", "adn"].includes(process.env.FNFE_CAPTURE_NFSE_TRANSPORT))
+      throw new Error("Invalid platform configuration: FNFE_CAPTURE_NFSE_TRANSPORT");
   }
   // The capture reads the production on the dedicated #50 target, marked at publish, where the
   // platform environment is production too; the site reaches it per released company
@@ -185,6 +187,20 @@ export function requirePlatformEnvironment() {
       process.env.FNFE_CAPTURE_NFSE_FISCAL === "enabled"
         ? ("enabled" as const)
         : ("disabled" as const),
+    /** `FNFE_CAPTURE_NFSE_TRANSPORT=adn`: the real ADN adapter answers; anything else refuses. */
+    nfseCaptureTransport:
+      process.env.FNFE_CAPTURE_NFSE_TRANSPORT === "adn" ? ("adn" as const) : ("disabled" as const),
+    /**
+     * `enabled` when the hosted site may query the ADN for released companies (ADR 0018, §2): both
+     * NFS-e capture switches on. The NF-e capture's switches never open nor close it.
+     */
+    nfseCaptureFiscal:
+      installation &&
+      expected.PRODUCT_ENV === "sandbox" &&
+      process.env.FNFE_CAPTURE_NFSE_FISCAL === "enabled" &&
+      process.env.FNFE_CAPTURE_NFSE_TRANSPORT === "adn"
+        ? ("enabled" as const)
+        : ("disabled" as const),
     /** `FNFE_CAPTURE_TRANSPORT=sefaz`: the real capture adapter answers; anything else refuses. */
     captureTransport:
       process.env.FNFE_CAPTURE_TRANSPORT === "sefaz" ? ("sefaz" as const) : ("disabled" as const),
@@ -235,8 +251,10 @@ export function deploymentSwitches() {
     cronsOff: process.env.FNFE_CRONS === "off",
     /** `FISCAL_ENV=disabled`: no real fiscal transport on the deployment. */
     fiscalDisabled: process.env.FISCAL_ENV === "disabled",
-    /** `FNFE_CAPTURE_FISCAL=enabled`: the site capture switch, for the isolation checks only. */
-    captureFiscal: process.env.FNFE_CAPTURE_FISCAL === "enabled",
+    /** The switch of either site capture, NF-e or NFS-e, for the isolation checks only. */
+    captureFiscal:
+      process.env.FNFE_CAPTURE_FISCAL === "enabled" ||
+      process.env.FNFE_CAPTURE_NFSE_FISCAL === "enabled",
     /** `FNFE_COLD_TIER=enabled`, the cold tier's gate (`coldTier.ts`). */
     coldTier: process.env.FNFE_COLD_TIER === "enabled",
     /** `FNFE_COLD_LOCKED_THROUGH` as written; `coldTier.lockedThrough` validates it. */

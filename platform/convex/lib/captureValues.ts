@@ -1,4 +1,4 @@
-import { v } from "convex/values";
+import { v, type Infer } from "convex/values";
 import { accessKeyStates } from "@freecorps/fiscal-core";
 import type { Doc } from "../_generated/dataModel";
 import { importTask } from "./importValues";
@@ -21,12 +21,16 @@ export const CAPTURE_STORE_PARALLELISM = 8;
 export const releaseIntervalHours = (minIntervalHours: number | undefined) =>
   Math.min(24, Math.max(1, Math.trunc(minIntervalHours ?? 1) || 1));
 /**
- * The distribution a stream reads (#542): NF-e 55 or the CT-e and CT-e OS of the taker. Each
- * service is its own stream, cursor and identity (CNPJ + environment + service); a CT-e stream
+ * The distribution a stream reads (#542): NF-e 55, the CT-e and CT-e OS of the taker, or the
+ * national NFS-e of the ADN (ADR 0018). Each service is its own stream and cursor; a CT-e stream
  * has no production release yet, so it only runs in the sandbox.
  */
-export const captureService = v.union(v.literal("nfe-distribution"), v.literal("cte-distribution"));
-export type CaptureService = "nfe-distribution" | "cte-distribution";
+export const captureService = v.union(
+  v.literal("nfe-distribution"),
+  v.literal("cte-distribution"),
+  v.literal("nfse-distribution"),
+);
+export type CaptureService = Infer<typeof captureService>;
 /**
  * `cUFAutor` of a CT-e distribution query (NT 2015.002): the IBGE code of the company's state,
  * from the address it declared, or null when the address has no valid state.
@@ -108,6 +112,41 @@ export const captureTask = {
   checkpoint: "captureProcessing:checkpoint",
   onSucceeded: "captureProcessing:published",
 } as const;
+/**
+ * One query of the ADN distribution for a company's NFS-e stream (ADR 0018, §4). A task of its
+ * own, not `captureTask` with another service: the environment, the release, the switches and the
+ * vault's action are told from the task, before any stream is read.
+ */
+export const nfseCaptureTask = {
+  name: "connections.nfse",
+  workload: "capture",
+  scope: "connections:write",
+  executor: "nfseCaptureWorker:execute",
+  reconciler: "nfseCaptureWorker:execute",
+  checkpoint: "nfseCaptureProcessing:checkpoint",
+  onSucceeded: "captureProcessing:published",
+} as const;
+/** The task that queries for a stream of `service`. */
+export const streamTaskOf = (service: CaptureService) =>
+  service === "nfse-distribution" ? nfseCaptureTask : captureTask;
+/**
+ * How long an NFS-e stream waits to ask the ADN again after a query without a usable answer
+ * (timeout, 429 or 5xx without `Retry-After`): ours, as no window of the ADN is known (#918).
+ */
+export const ADN_RETRY_MS = 15 * 60_000;
+/** Whether `task` is the query of an NFS-e stream, by its executor too: a partial task never is. */
+export const isNfseCapture = (task: Partial<Doc<"operations">["task"]>) =>
+  task.name === nfseCaptureTask.name &&
+  task.executor === nfseCaptureTask.executor &&
+  task.reconciler === nfseCaptureTask.reconciler;
+/** Whether `task` names the query of a stream, of any service. */
+export const isStreamQuery = (task: Pick<Doc<"operations">["task"], "name">) =>
+  task.name === captureTask.name || task.name === nfseCaptureTask.name;
+/** `captureBatches.status` of an ADN answer: documents, or the end of the queue (404 `E2220`). */
+export const ADN_DOCUMENTS = "documents";
+export const ADN_EMPTY = "empty";
+/** Statuses of a batch the source answered: 137 and 138 of the SEFAZ, or the ADN's two. */
+export const ANSWERED_STATUSES: readonly string[] = ["137", "138", ADN_DOCUMENTS, ADN_EMPTY];
 /**
  * Recovery of one NF-e by its access key (#548): one `consChNFe` for the company's capture stream
  * in the environment, outside the queue. It never moves the stream's checkpoint, cursor, `maxNSU`

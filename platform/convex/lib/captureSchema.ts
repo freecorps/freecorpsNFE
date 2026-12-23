@@ -20,7 +20,7 @@ export const captureTables = {
   captureStreams: defineTable({
     ...scopeFields,
     identity: v.string(),
-    /** NF-e 55 (`NFeDistribuicaoDFe`) or CT-e of the taker (`CTeDistribuicaoDFe`, #542). */
+    /** NF-e 55, CT-e of the taker (#542) or national NFS-e (ADR 0018). */
     service: captureService,
     state: captureState,
     version: v.number(),
@@ -66,7 +66,8 @@ export const captureTables = {
     received: v.number(),
     /**
      * Consecutive 999 the stream is retrying (#195), 1 or 2; absent otherwise. The third stops
-     * the stream in attention with `SOURCE_999` (`captureProcessing.checkpoint`).
+     * the stream in attention with `SOURCE_999` (`captureProcessing.checkpoint`). On an NFS-e
+     * stream, the consecutive 401 or 403 of the ADN (`nfseCaptureProcessing.postponed`).
      */
     sourceErrors: v.optional(v.number()),
     transferHash: v.optional(v.string()),
@@ -95,6 +96,8 @@ export const captureTables = {
     rawId: v.id("_storage"),
     rawHash: v.string(),
     status: v.optional(v.string()),
+    /** HTTP status of an ADN answer (ADR 0018), which the reading of its body needs. */
+    httpStatus: v.optional(v.number()),
     lastNsu: v.optional(v.string()),
     maxNsu: v.optional(v.string()),
     envelopeCount: v.optional(v.number()),
@@ -332,7 +335,8 @@ export const captureTables = {
     eventId: v.id("nfseCaptureReleaseEvents"),
   })
     .index("by_companyId", ["companyId"])
-    .index("by_organizationId", ["organizationId"]),
+    .index("by_organizationId", ["organizationId"])
+    .index("by_organizationId_and_releasedBefore", ["organizationId", "releasedBefore"]),
   /**
    * Append-only history of the NFS-e capture release: the manager who released or withdrew it in
    * the console, with the accepted terms and the SHA-256 of their text, or the Freecorps person

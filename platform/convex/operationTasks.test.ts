@@ -76,6 +76,8 @@ const storedNames: Record<string, Role> = {
   "manifestationWorker:execute": "effect",
   "issuanceWorker:reconcileCancel": "effect",
   "issuanceWorker:reconcileIssue": "effect",
+  "nfseCaptureProcessing:checkpoint": "checkpoint",
+  "nfseCaptureWorker:execute": "effect",
   "nfeEventProcessing:checkpointCancel": "checkpoint",
   "nfeEventProcessing:checkpointVoid": "checkpoint",
   "nfeEventWorker:cancel": "effect",

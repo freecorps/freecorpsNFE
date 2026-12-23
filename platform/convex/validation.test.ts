@@ -53,6 +53,7 @@ it("limits the public HTTP interface to health and reports invalid configuration
     issuanceFiscal: "disabled",
     captureFiscal: "disabled",
     manifestFiscal: "disabled",
+    nfseCaptureFiscal: "disabled",
     sha: null,
   });
   expect((await t.fetch("/v1/issue", { method: "POST" })).status).toBe(404);

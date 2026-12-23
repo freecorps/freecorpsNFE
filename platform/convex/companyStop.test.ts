@@ -197,7 +197,8 @@ describe("retirada das liberações ao arquivar (#1040)", () => {
     const { f, owner, ids, production } = await everything();
     await f.t.run(async (ctx) => {
       const stream = (await ctx.db.get("captureStreams", production))!;
-      await ctx.db.insert("captureStreams", { ...pick(stream), state: "active" });
+      for (let extra = 0; extra < 4; extra++)
+        await ctx.db.insert("captureStreams", { ...pick(stream), state: "active" });
     });
     const before = await snapshot(f.t);
     await expect(stop(f.t, ids.companyId, owner.membershipId)).rejects.toThrow(

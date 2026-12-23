@@ -8,6 +8,10 @@ function requireSyntheticSource() {
   if (requirePlatformEnvironment().fiscalEnv !== "disabled")
     throw new Error("SYNTHETIC_FISCAL_ENV_REQUIRED");
 }
+/**
+ * The next answer of the source for the stream: the distribution's XML, or, for an NFS-e stream,
+ * the ADN's answer as JSON (`{ status, body, retryAfter? }`).
+ */
 export const set = internalMutation({
   args: { streamId: v.id("captureStreams"), xml: v.string() },
   returns: v.null(),

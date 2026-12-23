@@ -21,7 +21,7 @@ import { isConsoleProject } from "./projectAccess";
 import { isSiteCapture, releaseSourceAllowed, releaseSourceFor } from "./siteCapture";
 import { operationAttention } from "./captureAttention";
 import { originalId } from "./coldArchiveOrigin";
-import { isCaptureKey } from "./captureValues";
+import { isCaptureKey, isNfseCapture } from "./captureValues";
 import { isManifestTask } from "./manifestationValues";
 import type { OperationSource } from "./operationSources";
 import { armRecoverySweep, raiseOperationAlert, STOPPED_PAUSES } from "./operationRecovery";
@@ -67,6 +67,7 @@ export async function continueOperation(
     sourceMembershipId: parent.sourceMembershipId,
     sourceStripeConnectionId: parent.sourceStripeConnectionId,
     sourceCaptureReleaseId: parent.sourceCaptureReleaseId,
+    sourceNfseCaptureReleaseId: parent.sourceNfseCaptureReleaseId,
     sourceIssuanceId: parent.sourceIssuanceId,
     sourceAccessVersion: parent.sourceAccessVersion,
   };
@@ -105,6 +106,7 @@ async function insertContinuation(
       | "sourceMembershipId"
       | "sourceStripeConnectionId"
       | "sourceCaptureReleaseId"
+      | "sourceNfseCaptureReleaseId"
       | "sourceIssuanceId"
       | "sourceAccessVersion"
     >
@@ -229,7 +231,7 @@ export async function executionAllowed(ctx: MutationCtx, op: Doc<"operations">) 
     if (project.accessEpoch !== op.projectEpoch || grant.accessEpoch !== op.grantEpoch)
       return false;
     // Only continuations of a console capture carry the release as their source.
-    if (op.sourceCaptureReleaseId)
+    if (op.sourceCaptureReleaseId || op.sourceNfseCaptureReleaseId)
       return isConsoleProject(project) && (await releaseSourceAllowed(ctx, op));
     if (op.sourceMembershipId) {
       const membership = await ctx.db.get("memberships", op.sourceMembershipId);
@@ -366,6 +368,8 @@ const MIN_WAIT_MS = 1000;
  * attempt row keeps the code for the history, but a wait is not a failure: no
  * `operationalFailures` row, no recovery spent, and the attempt the claim counted is given back,
  * so no wait, however long or repeated, exhausts the operation. Uncertainty is kept as it was.
+ * The NFS-e capture also waits here after the ADN answered that it cannot serve now (429, 5xx):
+ * its query only reads, and `nfseCaptureProcessing.postponed` recorded the failure.
  */
 export async function waitOperation(
   ctx: MutationCtx,
@@ -407,13 +411,15 @@ export async function recordSourceFailure(ctx: MutationCtx, op: Doc<"operations"
       ? "cte-distribution"
       : op.task.name === "connections.sync" || isCaptureKey(op.task)
         ? "nfe-distribution"
-        : op.task.name === "registry.lookup"
-          ? "opencnpj"
-          : op.task.workload === "issuance"
-            ? "nfse-issuance"
-            : op.task.workload === "import"
-              ? "xml-processing"
-              : "other";
+        : isNfseCapture(op.task)
+          ? "nfse-distribution"
+          : op.task.name === "registry.lookup"
+            ? "opencnpj"
+            : op.task.workload === "issuance"
+              ? "nfse-issuance"
+              : op.task.workload === "import"
+                ? "xml-processing"
+                : "other";
   await ctx.db.insert("operationalFailures", {
     organizationId: op.organizationId,
     projectId: op.projectId,

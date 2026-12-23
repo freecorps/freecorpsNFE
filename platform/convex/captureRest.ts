@@ -16,7 +16,7 @@ export const dispatch = internalMutation({
       v.union(v.literal("activate"), v.literal("sync"), v.literal("pause"), v.literal("resume")),
     ),
     expectedVersion: v.optional(v.number()),
-    /** `/v1/connections/cte` (#542); absent, the NF-e of `/v1/connections/nfe`. */
+    /** The CT-e (#542) or the NFS-e (ADR 0018, whose route is #982); absent, the NF-e. */
     service: v.optional(captureService),
   },
   returns: v.string(),
@@ -31,7 +31,7 @@ export const dispatch = internalMutation({
       companyId,
       environment: key.environment,
     };
-    await captureAccess(ctx, scope, !!args.action, args.keyHash);
+    await captureAccess(ctx, scope, !!args.action, args.keyHash, args.service);
     if (args.action === "activate")
       return JSON.stringify(await startCapture(ctx, scope, args.keyHash, undefined, args.service));
     if (args.action) {

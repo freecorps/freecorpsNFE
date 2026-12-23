@@ -178,6 +178,14 @@ export function siteProductionStream(stream: Pick<Doc<"captureStreams">, "enviro
 }
 
 /**
+ * Whether the periodic check covers `stream`: the site's NF-e capture. Its thresholds (60 days
+ * without a query, 90 days of a gap) are the SEFAZ's, and no limit of the NF-e holds for the ADN
+ * by analogy (ADR 0018, §4). An NFS-e stream still alerts on every attention.
+ */
+export const supervisedStream = (stream: Pick<Doc<"captureStreams">, "environment" | "service">) =>
+  siteProductionStream(stream) && stream.service === "nfe-distribution";
+
+/**
  * The Freecorps signal of an attention (#422): the stream just moved to attention with `code`,
  * at `version`. Only production streams of the site; sandbox and the #50 target have no release.
  * The audit of the transition (`captureAudit`) has already rearmed the company's check.

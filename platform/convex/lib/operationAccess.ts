@@ -6,7 +6,7 @@ import { findCompany } from "./companyAccess";
 import { canManageProject, isConsoleProject, projectGrant } from "./projectAccess";
 import { requirePlatformEnvironment } from "../environment";
 import { environmentServed, type EnvironmentPurpose } from "./environmentAccess";
-import { isCaptureProcessing } from "./captureValues";
+import { isCaptureProcessing, nfseCaptureTask } from "./captureValues";
 import { isCapturedReprocess, isRefusalReprocess } from "./importValues";
 import { closureOf } from "./organizationClosure";
 import { clockOf } from "./clock";
@@ -54,9 +54,13 @@ export function requiredScope(task: Scope["task"]): Task["scope"] {
  * (`captureProcessingTask`, without a certificate) is `capture-processing`, which a withdrawn or
  * cut release still serves (#420): it reads the stored XML and never queries the source nor opens
  * the vault. The same task carrying a certificate is not that processing and keeps its scope.
- * Every other task uses its scope.
+ * The NFS-e connection is told by its task (`nfseCaptureTask`): production opens it by its own
+ * release. Every other task uses its scope.
  */
 export function environmentPurpose(op: TaskScope): EnvironmentPurpose {
+  const scope = requiredScope(op.task);
+  if (op.task.name === nfseCaptureTask.name)
+    return scope === "connections:read" ? "nfse-connections:read" : "nfse-connections:write";
   // The reprocessing of technical refusals (#499) and of a captured document (#962) are the same
   // kind of work: stored originals only, so they follow what was received after a withdrawal.
   return (isCaptureProcessing(op.task) ||
@@ -64,7 +68,7 @@ export function environmentPurpose(op: TaskScope): EnvironmentPurpose {
     isCapturedReprocess(op.task)) &&
     !op.certificate
     ? "capture-processing"
-    : requiredScope(op.task);
+    : scope;
 }
 /**
  * What the environment is checked for when a call only switches off something that already exists

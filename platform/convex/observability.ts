@@ -26,6 +26,7 @@ import { addRestRead } from "./lib/restReadTotals";
 import { projectGrant } from "./lib/projectAccess";
 import { baseEnvironment, environmentServed } from "./lib/environmentAccess";
 import { captureReleaseState } from "./lib/fiscalCaptureRelease";
+import { nfseCaptureReleaseState } from "./lib/nfseCaptureRelease";
 import { SWITCH_OFF, humanAccess, keyInForce } from "./lib/operationAccess";
 import { operationSummary } from "./lib/operationValues";
 import { summary } from "./lib/operationCore";
@@ -597,7 +598,8 @@ export const evaluateMonitor = internalMutation({
         : company &&
             monitor.environment === "production" &&
             baseEnvironment() === "sandbox" &&
-            (await captureReleaseState(ctx, company)) !== "released"
+            (await captureReleaseState(ctx, company)) !== "released" &&
+            (await nfseCaptureReleaseState(ctx, company)) !== "released"
           ? "CAPTURE_RELEASE_WITHDRAWN"
           : "ACCESS_REVOKED";
       await stopMonitor(ctx, monitor, code, "system");

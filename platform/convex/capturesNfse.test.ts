@@ -1,0 +1,716 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import { gzipSync } from "node:zlib";
+import { api, internal } from "./_generated/api";
+import type { Doc, Id } from "./_generated/dataModel";
+import {
+  CHAVE,
+  PRESTADOR_CNPJ,
+  eventXml,
+  nationalInput,
+  nfseXml,
+} from "../../packages/fiscal-nfse/tests/inputs";
+import { nsu } from "../../tests/helpers/distribution";
+import { person, stubBuildSha } from "../../tests/helpers/platform";
+import { claim, expireAndRerun, fixture, human } from "../../tests/helpers/captures";
+import { hashApiKey } from "./lib/apiKeyCrypto";
+import { development, foreignKey, site, siteFixture, stub } from "../../tests/helpers/siteCapture";
+import * as certificateRuntime from "./lib/certificateRuntime";
+import { NFSE_SITE_CAPTURE_ACTION, NFSE_SITE_CAPTURE_HOURLY_LIMIT } from "./lib/siteCapture";
+import { retryDelay } from "./nfseCaptureProcessing";
+
+/**
+ * NFS-e capture of the ADN (ADR 0018, §4): its own stream beside the NF-e, the page through the
+ * real worker in the sandbox and, on the hosted site, the release, the switches, the stop and the
+ * vault's own purpose. Companies, keys and documents are synthetic; nothing here reaches a tax
+ * authority.
+ */
+stubBuildSha("c".repeat(40));
+vi.mock("./lib/nfseCaptureTerms", () => ({
+  NFSE_CAPTURE_TERMS_ARCHIVE: {
+    "captura-nfse-sintetica": { sha256: "d".repeat(64), since: "2026-12-22" },
+  },
+  NFSE_CAPTURE_TERMS_VERSION: "captura-nfse-sintetica",
+}));
+const HOUR = 3_600_000;
+const SERVICE = "nfse-distribution" as const;
+beforeEach(() => {
+  vi.useFakeTimers();
+  stub(development);
+});
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+  vi.unstubAllEnvs();
+});
+
+type Action = "activate" | "sync" | "pause" | "resume";
+type View = {
+  id: Id<"captureStreams">;
+  version: number;
+  operationId: Id<"operations">;
+  checkpoint: string;
+  state: string;
+  code: string | null;
+  nextAllowedAt: number;
+};
+type Backend = Awaited<ReturnType<typeof fixture>>["t"];
+
+const keyOf = (n: number) => CHAVE.slice(0, 48) + String(n).padStart(2, "0");
+/** NFS-e of the synthetic issuer, one key per `n`; `tpAmb` as the environment of the queue. */
+const invoice = (n: number, tpAmb: "1" | "2" = "2") =>
+  nfseXml(nationalInput)
+    .replaceAll(CHAVE, keyOf(n))
+    .replaceAll("<tpAmb>2</tpAmb>", `<tpAmb>${tpAmb}</tpAmb>`);
+type Entry = { nsu: number; xml?: string; type?: string; payload?: string | null };
+/** A page of the ADN in the shape `readDistribution` reads. */
+const page = (entries: Entry[]) => ({
+  status: 200,
+  body: JSON.stringify({
+    StatusProcessamento: "DOCUMENTOS_LOCALIZADOS",
+    LoteDFe: entries.map((entry) => ({
+      NSU: entry.nsu,
+      TipoDocumento: entry.type ?? "NFSE",
+      ArquivoXml:
+        entry.payload !== undefined
+          ? entry.payload
+          : gzipSync(Buffer.from(entry.xml ?? invoice(entry.nsu))).toString("base64"),
+    })),
+    Erros: [],
+  }),
+});
+const empty = {
+  status: 404,
+  body: JSON.stringify({
+    StatusProcessamento: "NENHUM_DOCUMENTO_LOCALIZADO",
+    Erros: [{ Codigo: "E2220" }],
+  }),
+};
+const pages = (from: number, to: number) =>
+  page(Array.from({ length: to - from + 1 }, (_, i) => ({ nsu: from + i })));
+
+const operation = async (t: Backend, id: Id<"operations">) =>
+  (await t.run((ctx) => ctx.db.get("operations", id)))!;
+/** Runs an operation through the real worker when it is due, as the pool would. */
+async function run(t: Backend, id: Id<"operations">) {
+  const op = await operation(t, id);
+  vi.setSystemTime(Math.max(Date.now(), op.nextAttemptAt));
+  await t.action(internal.operationWorker.run, { operationId: id, generation: op.generation });
+  return operation(t, id);
+}
+/** Processes every captured envelope not yet processed; the codes, in the queue's order. */
+async function processEnvelopes(t: Backend) {
+  const envelopes = await t.run((ctx) => ctx.db.query("captureEnvelopes").take(200));
+  const codes: string[] = [];
+  for (const envelope of envelopes) {
+    if (!envelope.operationId) continue;
+    let op = await operation(t, envelope.operationId);
+    if (op.state !== "succeeded") op = await run(t, op._id);
+    codes.push((JSON.parse(op.response ?? "{}") as { code?: string }).code ?? op.code ?? op.state);
+  }
+  return codes;
+}
+const documents = (t: Backend) => t.run((ctx) => ctx.db.query("fiscalDocuments").take(100));
+const usageOf = async (t: Backend, metric: string) =>
+  (await t.run((ctx) => ctx.db.query("usageEvents").take(200))).filter(
+    (event) => event.metric === metric && event.quantity > 0 && String(event.state) !== "released",
+  );
+
+async function sandbox() {
+  const f = await fixture();
+  await f.t.run((ctx) => ctx.db.patch("companies", f.scope.companyId, { cnpj: PRESTADOR_CNPJ }));
+  const nfse = async (action?: Action, version?: number) =>
+    JSON.parse(
+      await f.t.mutation(internal.captureRest.dispatch, {
+        ...f.args,
+        service: SERVICE,
+        ...(action ? { action } : {}),
+        ...(version ? { expectedVersion: version } : {}),
+      }),
+    ) as View;
+  const view = await nfse("activate");
+  const answer = (value: { status: number; body: string; retryAfter?: string }) =>
+    f.t.mutation(internal.testing.captureProof.set, {
+      streamId: view.id,
+      xml: JSON.stringify(value),
+    });
+  /** Runs the stream's operation once its window opens. */
+  const step = async () => {
+    const { operationId, nextAllowedAt } = await nfse();
+    vi.setSystemTime(Math.max(Date.now(), nextAllowedAt));
+    return run(f.t, operationId);
+  };
+  const resume = async () => {
+    await nfse("resume", (await nfse()).version);
+    return step();
+  };
+  return { ...f, nfse, view, answer, step, resume };
+}
+
+describe("fila no sandbox", () => {
+  it("lê lote cheio, parcial e fim da fila, com um cursor só dela", async () => {
+    const f = await sandbox();
+    const nfe = await f.command("activate");
+    expect(nfe.id).not.toBe(f.view.id);
+    await f.answer(pages(1, 50));
+    await f.step();
+    const full = await f.nfse();
+    expect(full).toMatchObject({ checkpoint: nsu(50), state: "active", code: null });
+    expect(full.nextAllowedAt - Date.now()).toBeLessThan(5000);
+    await f.answer(pages(51, 62));
+    await f.step();
+    const partial = await f.nfse();
+    expect(partial).toMatchObject({ checkpoint: nsu(62), state: "active" });
+    expect(partial.nextAllowedAt - Date.now()).toBeGreaterThan(HOUR - 1000);
+    await f.answer(empty);
+    await f.step();
+    expect(await f.nfse()).toMatchObject({ checkpoint: nsu(62), code: "NO_DOCUMENTS" });
+    // Each query asked for the checkpoint of the moment, since the route is exclusive.
+    const batches = await f.t.run((ctx) => ctx.db.query("captureBatches").take(10));
+    expect(batches.map((b) => [b.requestNsu, b.mode, b.status, b.committed])).toEqual([
+      [nsu(0), "distNSU", "documents", true],
+      [nsu(50), "distNSU", "documents", true],
+      [nsu(62), "distNSU", "empty", true],
+    ]);
+    expect(await usageOf(f.t, "captures")).toHaveLength(3);
+    expect((await f.command()).checkpoint).toBe(nsu(0));
+  });
+
+  it("publica nota e evento da fila, e a mesma nota noutro NSU converge", async () => {
+    const f = await sandbox();
+    await f.answer(
+      page([
+        { nsu: 1, xml: nfseXml(nationalInput) },
+        { nsu: 2, xml: eventXml(), type: "EVENTO" },
+        { nsu: 3, xml: nfseXml(nationalInput) },
+        // The same reading in other bytes: one more original of the note, not a conflict.
+        { nsu: 4, xml: nfseXml(nationalInput).replace("?><", "?>\n<") },
+      ]),
+    );
+    await f.step();
+    expect(await processEnvelopes(f.t)).toEqual(["IMPORTED", "IMPORTED", "DUPLICATE", "DUPLICATE"]);
+    const docs = await documents(f.t);
+    expect(docs.map((d) => [d.model, d.fiscalKey, d.environment])).toEqual([
+      ["nfse", CHAVE, "sandbox"],
+    ]);
+    const version = await f.t.run((ctx) =>
+      ctx.db.get("documentVersions", docs[0]!.publishedVersionId!),
+    );
+    expect(JSON.parse(version!.result!)).toMatchObject({
+      companyRole: "issuer",
+      tpAmb: "2",
+      document: { kind: "service-invoice", key: CHAVE },
+    });
+    const originals = await f.t.run((ctx) => ctx.db.query("documentArtifacts").take(10));
+    expect(originals.map((a) => a.source)).toEqual(Array(4).fill("distribution-xml"));
+    expect(await usageOf(f.t, "documents")).toHaveLength(1);
+  });
+
+  it("guarda sem publicar o que não é da fila: outro namespace e outro ambiente", async () => {
+    const f = await sandbox();
+    await f.answer(
+      page([
+        { nsu: 1, xml: `<nfeProc xmlns="http://www.portalfiscal.inf.br/nfe"/>` },
+        { nsu: 2, xml: invoice(2, "1") },
+      ]),
+    );
+    await f.step();
+    expect(await processEnvelopes(f.t)).toEqual(["XML_NAMESPACE_UNSUPPORTED", "IDENTITY_INVALID"]);
+    expect(await documents(f.t)).toEqual([]);
+    expect((await f.nfse()).checkpoint).toBe(nsu(2));
+  });
+
+  it.each([
+    ["salto de NSU", page([{ nsu: 1 }, { nsu: 2 }, { nsu: 4 }]), "NSU_GAP", 2],
+    [
+      "registro sem XML legível",
+      page([{ nsu: 1 }, { nsu: 2, payload: "AAAA" }, { nsu: 3 }]),
+      "ADN_XML_UNREADABLE",
+      1,
+    ],
+  ])(
+    "%s para em atenção no último contíguo, e retomar pede a mesma página",
+    async (_, bad, code, at) => {
+      const f = await sandbox();
+      await f.answer(bad);
+      await f.step();
+      const stopped = await f.nfse();
+      expect(stopped).toMatchObject({ state: "attention", code, checkpoint: nsu(at) });
+      await f.answer(pages(at + 1, 5));
+      await f.resume();
+      expect(await f.nfse()).toMatchObject({ state: "active", checkpoint: nsu(5) });
+      const batches = await f.t.run((ctx) => ctx.db.query("captureBatches").take(10));
+      expect(batches.map((b) => [b.requestNsu, b.mode])).toEqual([
+        [nsu(0), "distNSU"],
+        [nsu(at), "distNSU"],
+      ]);
+    },
+  );
+
+  it("salto entre páginas e página repetida também param sem avançar", async () => {
+    const f = await sandbox();
+    await f.answer(pages(1, 2));
+    await f.step();
+    await f.answer(page([{ nsu: 4 }]));
+    await f.step();
+    expect(await f.nfse()).toMatchObject({
+      state: "attention",
+      code: "NSU_GAP",
+      checkpoint: nsu(2),
+    });
+    await f.answer(pages(1, 2));
+    await f.resume();
+    expect(await f.nfse()).toMatchObject({
+      state: "attention",
+      code: "REPEATED_NSU",
+      checkpoint: nsu(2),
+    });
+  });
+
+  it("resposta ilegível fica guardada e para; retomar consulta de novo", async () => {
+    const f = await sandbox();
+    await f.answer({ status: 404, body: "<html>Not Found</html>" });
+    await f.step();
+    const stopped = await f.nfse();
+    expect(stopped).toMatchObject({ state: "attention", code: "SOURCE_RESPONSE_INVALID" });
+    expect(await f.t.run((ctx) => ctx.db.query("captureBatches").take(5))).toHaveLength(1);
+    await f.answer(pages(1, 1));
+    await f.resume();
+    expect(await f.nfse()).toMatchObject({ state: "active", checkpoint: nsu(1) });
+  });
+
+  it.each([
+    [429, "120", 120_000, "ADN_RATE_LIMITED"],
+    [503, undefined, 15 * 60_000, "ADN_UNAVAILABLE"],
+  ])(
+    "%s espera sem avançar, sem gastar tentativa nem outra consulta",
+    async (status, retryAfter, wait, code) => {
+      const f = await sandbox();
+      // More rounds than an operation has attempts: none of them exhausts it.
+      for (let round = 0; round < 8; round++) {
+        await f.answer({ status, body: "", ...(retryAfter ? { retryAfter } : {}) });
+        const op = await f.step();
+        expect(op).toMatchObject({ state: "retry_wait", code, uncertain: false });
+        expect(op.nextAttemptAt - Date.now()).toBeGreaterThan(wait - 1000);
+      }
+      expect(await f.nfse()).toMatchObject({ checkpoint: nsu(0), state: "active", code });
+      expect(await f.t.run((ctx) => ctx.db.query("captureBatches").take(5))).toEqual([]);
+      const failures = await f.t.run((ctx) => ctx.db.query("operationalFailures").take(20));
+      expect(new Set(failures.map((row) => row.source))).toEqual(new Set([SERVICE]));
+      await f.answer(pages(1, 3));
+      await f.step();
+      expect(await f.nfse()).toMatchObject({ checkpoint: nsu(3), code: null });
+      expect(await usageOf(f.t, "captures")).toHaveLength(1);
+    },
+  );
+
+  it("o terceiro 401 ou 403 seguido para em atenção e devolve os bytes reservados", async () => {
+    const f = await sandbox();
+    for (const status of [401, 403]) {
+      await f.answer({ status, body: "" });
+      expect((await f.step()).state).toBe("retry_wait");
+    }
+    await f.answer({ status: 401, body: "" });
+    await f.step();
+    const stopped = await f.nfse();
+    expect(stopped).toMatchObject({ state: "attention", code: "ADN_ACCESS_DENIED" });
+    expect(await usageOf(f.t, "bytes")).toEqual([]);
+    await f.answer(pages(1, 1));
+    await f.resume();
+    expect(await f.nfse()).toMatchObject({ state: "active", checkpoint: nsu(1) });
+  });
+
+  it("desfecho incerto relê a mesma página, com distNSU", async () => {
+    const f = await sandbox();
+    const token = await claim({ ...f, command: f.nfse as never });
+    await f.t.mutation(internal.captureProcessing.prepare, token);
+    await f.t.mutation(internal.operations.recordOutcome, {
+      ...token,
+      outcome: { kind: "uncertain", code: "SOURCE_RESULT_UNCERTAIN" },
+    });
+    expect(await operation(f.t, token.operationId)).toMatchObject({ uncertain: true });
+    await f.answer(pages(1, 2));
+    await f.t.mutation(internal.testing.captureProof.allowNow, { streamId: f.view.id });
+    await run(f.t, token.operationId);
+    expect(await f.nfse()).toMatchObject({ checkpoint: nsu(2), state: "active" });
+    const [batch] = await f.t.run((ctx) => ctx.db.query("captureBatches").take(5));
+    expect([batch!.mode, batch!.requestNsu]).toEqual(["distNSU", nsu(0)]);
+    expect(await usageOf(f.t, "captures")).toHaveLength(1);
+  });
+
+  it("retoma da resposta guardada depois de uma queda, e workers concorrentes convergem", async () => {
+    const f = await sandbox();
+    await f.answer(pages(1, 3));
+    const op = await operation(f.t, f.view.operationId);
+    vi.setSystemTime(Math.max(Date.now(), op.nextAttemptAt));
+    const attempt = { operationId: op._id, generation: op.generation };
+    await Promise.all([
+      f.t.action(internal.operationWorker.run, attempt),
+      f.t.action(internal.operationWorker.run, attempt),
+    ]);
+    const proof = () => f.t.query(internal.testing.captureProof.inspect, { streamId: f.view.id });
+    expect((await proof()).calls).toBe(1);
+    expect((await proof()).envelopes.map((e) => e.nsu)).toEqual([nsu(1), nsu(2), nsu(3)]);
+    // The next query stores its answer and the worker dies before reading it.
+    const token = await claim({ ...f, command: f.nfse as never });
+    const input = (await f.t.mutation(internal.captureProcessing.prepare, token))!;
+    const { body } = pages(4, 5);
+    const rawId = await f.t.run((ctx) => ctx.storage.store(new Blob([body])));
+    const { sha256HexSync } = await import("./lib/sha256Node");
+    await f.t.mutation(internal.captureProcessing.raw, {
+      ...token,
+      rawId,
+      rawHash: sha256HexSync(new TextEncoder().encode(body)),
+      nsu: input.nsu,
+      mode: input.mode,
+      httpStatus: 200,
+    });
+    await expireAndRerun(f, token);
+    expect((await f.nfse()).checkpoint).toBe(nsu(5));
+    expect((await proof()).calls).toBe(1);
+  });
+
+  it("recusa CNPJ que o ADN não consulta e transferência entre organizações", async () => {
+    const f = await fixture();
+    const owner = await human(f.t, f.scope.organizationId, "owner");
+    const args = {
+      organizationId: f.scope.organizationId,
+      companyId: f.scope.companyId,
+      environment: "sandbox" as const,
+      service: SERVICE,
+    };
+    await expect(
+      owner.client.mutation(api.captures.activate, { ...args, transferToken: "x".repeat(32) }),
+    ).rejects.toThrow("STREAM_CONFLICT");
+    await f.t.run((ctx) =>
+      ctx.db.patch("companies", f.scope.companyId, { cnpj: "12ABC34501DE35" }),
+    );
+    await expect(owner.client.mutation(api.captures.activate, args)).rejects.toThrow(
+      "CAPTURE_COMPANY_UNSUPPORTED",
+    );
+    expect(await f.t.run((ctx) => ctx.db.query("captureStreams").take(5))).toEqual([]);
+  });
+});
+
+it("Retry-After aceita segundos e data, com piso, teto e padrão", () => {
+  const now = Date.UTC(2026, 11, 23, 12);
+  expect(retryDelay("120", now)).toBe(120_000);
+  expect(retryDelay(new Date(now + 2 * HOUR).toUTCString(), now)).toBe(2 * HOUR);
+  expect(retryDelay("0", now)).toBe(60_000);
+  expect(retryDelay("999999", now)).toBe(24 * HOUR);
+  for (const value of [null, "", "depois"]) expect(retryDelay(value, now)).toBe(15 * 60_000);
+});
+
+const nfseSite = {
+  ...site,
+  FNFE_CAPTURE_FISCAL: undefined,
+  FNFE_CAPTURE_TRANSPORT: undefined,
+  FNFE_CAPTURE_NFSE_FISCAL: "enabled",
+  FNFE_CAPTURE_NFSE_TRANSPORT: "adn",
+};
+/** The hosted site with only the NFS-e switches, and the company's owner in the console. */
+async function hosted(options: { plan?: boolean } = {}) {
+  const f = await siteFixture({ released: false, ...options });
+  vi.unstubAllEnvs();
+  stub(nfseSite);
+  const owner = await human(f.t, f.scope.organizationId, "owner");
+  const ids = { organizationId: f.scope.organizationId, companyId: f.scope.companyId };
+  const args = { ...ids, environment: "production" as const, service: SERVICE };
+  const enable = (minIntervalHours = 6) =>
+    owner.client.mutation(api.nfseCaptureRelease.enable, {
+      ...ids,
+      minIntervalHours,
+      terms: "captura-nfse-sintetica",
+    });
+  const disable = () => owner.client.mutation(api.nfseCaptureRelease.disable, ids);
+  const get = async () => (await owner.client.query(api.captures.get, args))!;
+  const activate = () => owner.client.mutation(api.captures.activate, args);
+  const control = async (action: "sync" | "pause" | "resume") =>
+    owner.client.mutation(api.captures.control, {
+      ...args,
+      action,
+      expectedVersion: (await get()).version,
+    });
+  const stream = () =>
+    f.t.run(async (ctx) =>
+      (await ctx.db.query("captureStreams").take(10)).find((row) => row.service === SERVICE),
+    );
+  const step = async () => {
+    const { operationId, nextAllowedAt } = (await stream())!;
+    vi.setSystemTime(Math.max(Date.now(), nextAllowedAt));
+    return run(f.t, operationId!);
+  };
+  const transport = vi.spyOn(certificateRuntime, "transportWithCertificate");
+  const answer = (value: { status: number; body: string; retryAfter?: string }) =>
+    transport.mockResolvedValue({ ...value, body: Buffer.from(value.body) });
+  return {
+    ...f,
+    owner,
+    args,
+    enable,
+    disable,
+    get,
+    activate,
+    control,
+    stream,
+    step,
+    transport,
+    answer,
+  };
+}
+const production = (from: number, to: number) =>
+  page(
+    Array.from({ length: to - from + 1 }, (_, i) => ({
+      nsu: from + i,
+      xml: invoice(from + i, "1"),
+    })),
+  );
+
+describe("produção no site", () => {
+  it("só a empresa liberada consulta, pela rota, CNPJ e intervalo dela", async () => {
+    const f = await hosted();
+    await expect(f.activate()).rejects.toThrow();
+    expect(await f.stream()).toBeFalsy();
+    await f.enable();
+    await f.activate();
+    f.answer(production(1, 2));
+    await f.step();
+    expect(f.transport.mock.calls[0]![2]).toMatchObject({
+      url: "https://adn.nfse.gov.br/contribuintes/DFe/0?cnpjConsulta=00000000000191",
+      allowedOrigins: ["https://adn.nfse.gov.br"],
+    });
+    const stream = (await f.stream())!;
+    expect(stream).toMatchObject({ checkpoint: nsu(2), state: "active" });
+    expect(stream.nextAllowedAt - Date.now()).toBeGreaterThan(6 * HOUR - 1000);
+    // The person started it; from here on the company's release authorizes it.
+    const next = await operation(f.t, stream.operationId!);
+    expect(next.sourceMembershipId).toBeUndefined();
+    expect(next.sourceNfseCaptureReleaseId).toBeDefined();
+    // The company is a party of none of them: the queue of its own A1 is what ties them to it.
+    expect(await processEnvelopes(f.t)).toEqual(["IMPORTED", "IMPORTED"]);
+    expect((await documents(f.t)).map((d) => [d.environment, d.tpAmb])).toEqual([
+      ["production", "1"],
+      ["production", "1"],
+    ]);
+  });
+
+  it("retirada barra a consulta, conserva a leitura e religar retoma do último NSU", async () => {
+    const f = await hosted();
+    await f.enable();
+    await f.activate();
+    f.answer(production(1, 2));
+    await f.step();
+    const queued = (await f.stream())!.operationId!;
+    await f.disable();
+    expect(await f.stream()).toMatchObject({
+      state: "paused",
+      code: "CAPTURE_RELEASE_WITHDRAWN",
+      checkpoint: nsu(2),
+    });
+    expect(["paused", "cancelled"]).toContain((await operation(f.t, queued)).state);
+    // What was received before the withdrawal still becomes a document and is still read.
+    expect(await processEnvelopes(f.t)).toEqual(["IMPORTED", "IMPORTED"]);
+    const { environment, organizationId, companyId } = f.args;
+    const listed = await f.owner.client.query(api.documents.list, {
+      organizationId,
+      companyId,
+      environment,
+      cursor: null,
+      limit: 10,
+    });
+    expect(listed.page).toHaveLength(2);
+    expect((await f.get()).checkpoint).toBe(nsu(2));
+    await expect(f.control("resume")).rejects.toThrow();
+    expect(f.transport).toHaveBeenCalledTimes(1);
+    await f.enable();
+    await f.control("resume");
+    f.answer(production(3, 3));
+    await f.step();
+    expect(f.transport.mock.calls[1]![2]).toMatchObject({
+      url: expect.stringContaining("/contribuintes/DFe/2?"),
+    });
+    expect((await f.stream())!.checkpoint).toBe(nsu(3));
+  });
+
+  it("sem a chave de transporte ou a do corte, para antes da cota, da janela e do cofre", async () => {
+    for (const name of ["FNFE_CAPTURE_NFSE_TRANSPORT", "FNFE_CAPTURE_NFSE_FISCAL"]) {
+      vi.unstubAllEnvs();
+      stub(development);
+      const f = await hosted();
+      await f.enable();
+      await f.activate();
+      vi.stubEnv(name, "disabled");
+      const op = await f.step();
+      expect(op.state, name).toBe("paused");
+      expect((await f.stream())!.lastAttemptAt, name).toBeUndefined();
+      expect(await usageOf(f.t, "captures"), name).toEqual([]);
+      expect(f.transport, name).not.toHaveBeenCalled();
+      f.transport.mockRestore();
+    }
+  });
+
+  it("a parada geral da NFS-e adia sem gastar cota nem tocar a captura da NF-e", async () => {
+    const f = await hosted();
+    await f.enable();
+    await f.activate();
+    const halt = (kind: "halt" | "resume") =>
+      f.t.mutation(internal.nfseCaptureRelease.setHalt, {
+        kind,
+        operator: "ana-freecorps",
+        reason: "Parada sintética",
+        runId: "1",
+        runAttempt: 1,
+      });
+    await halt("halt");
+    const waiting = await f.step();
+    expect(waiting).toMatchObject({ state: "retry_wait" });
+    expect(await usageOf(f.t, "captures")).toEqual([]);
+    expect(f.transport).not.toHaveBeenCalled();
+    await halt("resume");
+    f.answer(production(1, 1));
+    await f.step();
+    expect((await f.stream())!.checkpoint).toBe(nsu(1));
+  });
+
+  it("o cofre só abre com a finalidade da NFS-e, e o teto por hora é dela", async () => {
+    const f = await hosted();
+    await f.enable();
+    await f.activate();
+    const token = await f.claim((await f.stream())!.operationId!);
+    expect(await f.t.mutation(internal.captureProcessing.prepare, token)).not.toBeNull();
+    expect(await f.t.mutation(internal.certificateUse.authorize, token)).not.toBeNull();
+    const [use] = await f.t.run((ctx) => ctx.db.query("certificateAudit").take(5));
+    expect(use).toMatchObject({ action: NFSE_SITE_CAPTURE_ACTION, result: "authorized" });
+    const { _id, _creationTime, ...row } = use as Doc<"certificateAudit">;
+    await f.t.run(async (ctx) => {
+      for (let n = 1; n < NFSE_SITE_CAPTURE_HOURLY_LIMIT; n++)
+        await ctx.db.insert("certificateAudit", row);
+    });
+    const op = await operation(f.t, token.operationId);
+    const { siteCaptureDecision } = await import("./lib/siteCapture");
+    const decision = await f.t.run((ctx) => siteCaptureDecision(ctx, op, op.certificate?.id));
+    expect(decision).toMatchObject({ allowed: false, code: "SITE_CAPTURE_HOURLY_LIMIT" });
+  });
+
+  it("a liberação da NF-e não abre a NFS-e, nem o contrário", async () => {
+    const nfe = await siteFixture();
+    const owner = await human(nfe.t, nfe.scope.organizationId, "owner");
+    const args = {
+      organizationId: nfe.scope.organizationId,
+      companyId: nfe.scope.companyId,
+      environment: "production" as const,
+    };
+    stub({ FNFE_CAPTURE_NFSE_FISCAL: "enabled", FNFE_CAPTURE_NFSE_TRANSPORT: "adn" });
+    await expect(
+      owner.client.mutation(api.captures.activate, { ...args, service: SERVICE }),
+    ).rejects.toThrow(/ENVIRONMENT_DENIED|NOT_FOUND/);
+    vi.unstubAllEnvs();
+    stub(development);
+    const f = await hosted();
+    stub({ FNFE_CAPTURE_FISCAL: "enabled", FNFE_CAPTURE_TRANSPORT: "sefaz" });
+    await f.enable();
+    await expect(
+      f.owner.client.mutation(api.captures.activate, { ...f.args, service: undefined }),
+    ).rejects.toThrow(/ENVIRONMENT_DENIED|NOT_FOUND/);
+    // With both on, withdrawing one leaves the other's stream running.
+    await f.setRelease(true);
+    await f.owner.client.mutation(api.captures.activate, { ...f.args, service: undefined });
+    await f.activate();
+    await f.disable();
+    const streams = await f.t.run((ctx) => ctx.db.query("captureStreams").take(5));
+    expect(Object.fromEntries(streams.map((s) => [s.service, s.state]))).toEqual({
+      "nfe-distribution": "active",
+      [SERVICE]: "paused",
+    });
+  });
+
+  it("a chave de API em Produção controla só a conexão da empresa e do projeto dela", async () => {
+    const f = await hosted();
+    const call = (action?: Action, keyHash = f.keyHash) =>
+      f.t.mutation(internal.captureRest.dispatch, {
+        keyHash,
+        environment: "production",
+        companyId: f.scope.companyId,
+        service: SERVICE,
+        ...(action ? { action } : {}),
+      });
+    await expect(call("activate")).rejects.toThrow();
+    await f.enable();
+    const view = JSON.parse(await call("activate")) as View;
+    expect(view.state).toBe("active");
+    for (const owner of ["project", "organization"] as const) {
+      const keyHash = await hashApiKey(await foreignKey(f, owner));
+      vi.unstubAllEnvs();
+      stub(nfseSite);
+      await expect(call("pause", keyHash), owner).rejects.toThrow();
+      // The project granted the company sees that a stream exists only through its own reading.
+      if (owner === "organization") await expect(call(undefined, keyHash)).rejects.toThrow();
+    }
+    await f.disable();
+    await expect(call("sync")).rejects.toThrow();
+    // The withdrawal keeps the integration's reading of the connection.
+    expect(JSON.parse(await call())).toMatchObject({ id: view.id, state: "paused" });
+  });
+
+  it("cota de consultas esgotada pausa e volta sozinha no período seguinte", async () => {
+    vi.setSystemTime(Date.UTC(2026, 9, 23, 12));
+    const f = await hosted();
+    await f.t.mutation(internal.usage.assignPlan, {
+      organizationId: f.scope.organizationId,
+      name: "Plano sintético",
+      startsAt: Date.UTC(2026, 0, 1),
+      endsAt: null,
+      limits: { imports: null, bytes: 1e12, captures: 1, registry: null, deliveries: null },
+      concurrency: 2,
+      actor: "test",
+      reason: "cota sintética",
+      expectedVersion: 1,
+    });
+    await f.enable();
+    await f.activate();
+    f.answer(production(1, 1));
+    await f.step();
+    await f.step();
+    const paused = (await f.stream())!;
+    expect(paused).toMatchObject({ state: "attention", code: "QUOTA_EXCEEDED" });
+    const again = { streamId: paused._id, version: paused.version };
+    await f.t.mutation(internal.captureProcessing.resumeEligible, again);
+    expect(await f.stream()).toMatchObject({ state: "attention" });
+    vi.setSystemTime(Date.UTC(2026, 10, 1));
+    await f.t.mutation(internal.captureProcessing.resumeEligible, again);
+    f.answer(production(2, 2));
+    await f.step();
+    expect(await f.stream()).toMatchObject({ state: "active", checkpoint: nsu(2) });
+  });
+
+  it("papel sem escrita, outra organização e chave sem a empresa não controlam nem leem", async () => {
+    const f = await hosted();
+    await f.enable();
+    const viewer = await person(f.t, f.scope.organizationId, "viewer", {
+      companyId: f.scope.companyId,
+    });
+    await expect(viewer.mutation(api.captures.activate, f.args)).rejects.toThrow();
+    await f.activate();
+    expect(await viewer.query(api.captures.get, f.args)).toMatchObject({ state: "active" });
+    vi.unstubAllEnvs();
+    stub(development);
+    const other = await f.t.mutation(internal.testing.operationProof.prepare, {
+      keyHash: "e".repeat(64),
+      suffix: crypto.randomUUID(),
+    });
+    vi.unstubAllEnvs();
+    stub(nfseSite);
+    const stranger = await human(f.t, other.organizationId, "owner");
+    for (const organizationId of [f.args.organizationId, other.organizationId])
+      await expect(
+        stranger.client.query(api.captures.get, { ...f.args, organizationId }),
+      ).rejects.toThrow();
+    await expect(
+      f.t.mutation(internal.captureRest.dispatch, {
+        keyHash: "e".repeat(64),
+        environment: "production",
+        companyId: f.scope.companyId,
+        service: SERVICE,
+      }),
+    ).rejects.toThrow();
+  });
+});

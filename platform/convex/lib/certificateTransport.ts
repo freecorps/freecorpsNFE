@@ -22,7 +22,13 @@ export type TransportTarget = {
   maxBytes?: number;
 };
 /** `contentType` feeds only the diagnostics of unreadable answers, never a decision. */
-export type TransportReply = { status: number; body: Buffer; contentType?: string | null };
+export type TransportReply = {
+  status: number;
+  body: Buffer;
+  contentType?: string | null;
+  /** `Retry-After` as sent: seconds or an HTTP date. */
+  retryAfter?: string | null;
+};
 /**
  * Errors of `certificateRequest` thrown while the request provably had not left: before the
  * connection, or before its TLS handshake ended, when no byte of the request can be on the wire.
@@ -131,6 +137,7 @@ export async function certificateRequest(
               status,
               body: Buffer.concat(chunks),
               contentType: response.headers["content-type"] ?? null,
+              retryAfter: response.headers["retry-after"] ?? null,
             }),
           );
           response.on("error", reject);
