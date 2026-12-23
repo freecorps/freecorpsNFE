@@ -68,6 +68,11 @@
       "bigNoteItemTransactions": 4,
       "bigNoteItemBytesRead": 640000
     },
+    "restReads": {
+      "writesPerRead": 2,
+      "writesPerReadWithPolicy": 3,
+      "routesThatWrite": 2
+    },
     "captureEnvelopes": {
       "appTransactions": 6,
       "envelopeTransactions": 4,

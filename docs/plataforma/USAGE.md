@@ -534,6 +534,14 @@ se o formato mudar, a falha continua sendo propagada. Timeout, transporte,
 erro desconhecido e recusa de cota não são repetidos. Assim, a nova tentativa
 não trata uma resposta perdida após consumo como se o orçamento estivesse intacto.
 
+A cobrança da leitura (`usage.chargeRestRead`), o limitador e a telemetria
+(`observability.recordRequest`) ficam em transações separadas de propósito
+(#1019). Juntar a cobrança à telemetria, que roda depois da rota, entregaria o
+dado antes da recusa por cota, deixaria de cobrar a leitura recusada com 429 e
+perderia a cobrança quando a telemetria falha, porque a falha dela não muda a
+resposta. O recibo de `GET /v1/companies` fica na transação da consulta porque,
+na telemetria, se perderia com ela e nas organizações em custódia fria.
+
 Esse orçamento é independente de `usage-*`, das cotas e da vigência do plano.
 Ler e exportar continuam permitidos após o vencimento, sujeitos ao escopo e
 ao limite técnico. A admissão não substitui as verificações de autorização
