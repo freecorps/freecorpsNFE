@@ -539,8 +539,9 @@ A cobrança da leitura (`usage.chargeRestRead`), o limitador e a telemetria
 (#1019). Juntar a cobrança à telemetria, que roda depois da rota, entregaria o
 dado antes da recusa por cota, deixaria de cobrar a leitura recusada com 429 e
 perderia a cobrança quando a telemetria falha, porque a falha dela não muda a
-resposta. O recibo de `GET /v1/companies` fica na transação da consulta porque,
-na telemetria, se perderia com ela e nas organizações em custódia fria.
+resposta. O recibo de `GET /v1/companies` e de `GET /v1/companies/{id}` fica na
+transação da consulta porque, na telemetria, se perderia com ela e nas
+organizações em custódia fria.
 
 Esse orçamento é independente de `usage-*`, das cotas e da vigência do plano.
 Ler e exportar continuam permitidos após o vencimento, sujeitos ao escopo e

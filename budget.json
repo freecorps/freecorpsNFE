@@ -69,9 +69,10 @@
       "bigNoteItemBytesRead": 640000
     },
     "restReads": {
-      "writesPerRead": 2,
-      "writesPerReadWithPolicy": 3,
-      "routesThatWrite": 2
+      "rowsPerRead": 3,
+      "rowsPerReadWithPolicy": 7,
+      "rowsPerReceiptRead": 4,
+      "rowsPerReceiptReadWithPolicy": 8
     },
     "captureEnvelopes": {
       "appTransactions": 6,

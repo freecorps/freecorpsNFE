@@ -9,16 +9,17 @@ import { transactionLedger, type LedgerTransaction } from "../../tests/helpers/t
 import { PLATFORM_PLANS } from "./lib/planCatalog";
 
 /**
- * Functions each REST read runs, per route of the contract, with the capacity policy off and on
- * (#1019). The charge, the limiter and the telemetry stay three transactions on purpose
- * (docs/plataforma/USAGE.md, "Proteção das requisições REST"); this keeps a fourth from joining them unseen.
+ * Functions each REST read runs and rows it writes, per route of the contract, with the capacity
+ * policy off and on (#1019). The charge, the limiter and the telemetry stay three transactions on purpose
+ * (docs/plataforma/USAGE.md, "Proteção das requisições REST"); this keeps another write from joining them unseen, in a transaction of its own or inside one.
  * With FNFE_REST_READS_OUT=<file> each route appends its counts to it as a JSON line.
  */
 // Tetos em budget.json: aumentar um pede a label budget-increase na PR.
 const LIMITS = benchmarkLimits("restReads", [
-  "writesPerRead",
-  "writesPerReadWithPolicy",
-  "routesThatWrite",
+  "rowsPerRead",
+  "rowsPerReadWithPolicy",
+  "rowsPerReceiptRead",
+  "rowsPerReceiptReadWithPolicy",
 ] as const);
 usePlatformEnvironment({
   siteUrl: "http://localhost:5190",
@@ -30,13 +31,8 @@ usePlatformEnvironment({
 const reads = Object.entries(routes).filter(([, route]) => route.method === "GET");
 const nameOf = (tx: LedgerTransaction) =>
   tx.component === "" ? tx.functions[0]! : `component:${tx.component}`;
-/** The transactions every admitted read runs, whatever its route. */
-const SHARED = [
-  "usage:restAdmissionScope",
-  "usage:chargeRestRead",
-  "component:rateLimiter",
-  "observability:recordRequest",
-];
+/** The routes whose query also writes: the receipt of the consultation (`apiUsageEvents`). */
+const RECEIPT_ROUTES = ["listCompanies", "getCompany"];
 
 async function measure(policy: boolean) {
   const f = await documentsFixture();
@@ -94,6 +90,8 @@ async function measure(policy: boolean) {
     getCClassTrib: 6,
     getCCredPres: 2,
   };
+  // The organization's first charge also creates its totals, once; it is no route's own cost.
+  expect((await f.request("/v1/companies", "GET")).status).toBe(200);
   const results = [];
   for (const [name, route] of reads) {
     vi.setSystemTime(Date.now() + 60_000); // A full bucket for each route.
@@ -111,14 +109,15 @@ async function measure(policy: boolean) {
     try {
       const response = await f.request(`${path}${search.size ? `?${search}` : ""}`, "GET");
       const transactions = await ledger.finish(f.t);
-      const writes = transactions.filter((tx) => tx.writes.some((w) => !w.rolledBack)).map(nameOf);
+      const written = transactions.flatMap((tx) =>
+        tx.writes.filter((w) => !w.rolledBack).map((w) => ({ by: nameOf(tx), table: w.table })),
+      );
       results.push({
         policy,
         route: name,
         status: response.status,
         functions: transactions.map(nameOf),
-        writes,
-        ownWrites: writes.filter((fn) => !SHARED.includes(fn)),
+        written,
       });
     } finally {
       ledger.stop();
@@ -130,23 +129,19 @@ async function measure(policy: boolean) {
 }
 
 it.each([
-  [false, LIMITS.writesPerRead],
-  [true, LIMITS.writesPerReadWithPolicy],
+  [false, LIMITS.rowsPerRead, LIMITS.rowsPerReceiptRead],
+  [true, LIMITS.rowsPerReadWithPolicy, LIMITS.rowsPerReceiptReadWithPolicy],
 ])(
   "cada leitura REST grava só o que o contrato de admissão pede (cobrança ligada: %s)",
-  async (policy, limit) => {
+  async (policy, limit, receiptLimit) => {
     const results = await measure(policy);
     expect(results).toHaveLength(reads.length);
-    // Only the company routes write besides the shared ones: the receipt of the consultation.
-    expect(results.filter((r) => r.ownWrites.length).length).toBeLessThanOrEqual(
-      LIMITS.routesThatWrite,
+    // The whole read counts, with nothing set aside: admission, route and telemetry.
+    const over = results.filter(
+      ({ route, written }) =>
+        written.length > (RECEIPT_ROUTES.includes(route) ? receiptLimit : limit),
     );
-    for (const { route, writes, ownWrites } of results)
-      expect([route, writes.length - ownWrites.length <= limit, ownWrites.length <= 1]).toEqual([
-        route,
-        true,
-        true,
-      ]);
+    expect(over.map(({ route, written }) => ({ route, written }))).toEqual([]);
   },
   120_000,
 );
