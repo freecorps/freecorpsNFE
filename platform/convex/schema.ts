@@ -118,7 +118,7 @@ export default defineSchema({
     sourceCaptureReleaseId: v.optional(v.id("captureReleases")),
     /**
      * The issuance whose own XML the operation publishes (#985): the source only of the
-     * publications `issuedDocumentBackfill` asks for, whose key, member or grant may be gone.
+     * publications `issuanceDocumentBackfill` asks for, whose key, member or grant may be gone.
      */
     sourceIssuanceId: v.optional(v.id("issuances")),
     sourceAccessVersion: v.optional(v.string()),
