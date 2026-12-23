@@ -470,8 +470,10 @@ const nodeProject = (project: VitestProject) => ({
     // terms-of-use.ts: nos testes da plataforma, nenhuma versão dos termos de uso vigora;
     // as suítes dos termos usam a própria (tests/setup/terms-of-use.ts).
     // build-info.ts: permite stubBuildSha() sem vi.mock("./buildInfo") por arquivo.
+    // pending-timers.ts: nenhum timer do arquivo dispara depois dele, com o ambiente desmontado.
     // console-query-cache.ts: responde pelos mocks de `convex/react` só nos testes do console.
     setupFiles: [
+      "./tests/setup/pending-timers.ts",
       ...(project.isolate ? [] : ["./tests/setup/file-isolation.ts"]),
       ...(project.area === "platform" ? ["./tests/setup/terms-of-use.ts"] : []),
       ...(project.area === "platform" || project.area === "benchmark"

@@ -32,6 +32,7 @@ type Project = {
   include: string[];
   exclude?: string[];
   isolate?: boolean;
+  browser?: unknown;
   setupFiles?: string[];
 };
 const projects = (config.test!.projects as Array<{ test: Project }>).map(({ test }) => test);
@@ -76,7 +77,7 @@ it("shares workers only in shared areas, and isolates every file that mocks a mo
     testProjects.filter(({ shared }) => shared).map(({ name }) => name),
   );
   for (const project of shared) {
-    expect(project.setupFiles?.[0]).toBe("./tests/setup/file-isolation.ts");
+    expect(project.setupFiles).toContain("./tests/setup/file-isolation.ts");
     const files = testFiles.filter((file) => owners(file).includes(project.name));
     const mocked = files.filter((file) => mocks(file));
     const isolated = projects.find(({ name }) => name === `${project.name}-isolated`);
@@ -91,6 +92,14 @@ it("shares workers only in shared areas, and isolates every file that mocks a mo
       expect(isolated, project.name).toBeUndefined();
     }
   }
+});
+
+it("cancels the timers a file left pending in every Node project, isolated or not (#1086)", () => {
+  // An isolated worker outlives the file too: the timer would fire after jsdom is gone.
+  const node = projects.filter(({ browser }) => !browser);
+  expect(node.some(({ isolate }) => isolate)).toBe(true);
+  for (const project of node)
+    expect(project.setupFiles?.[0], project.name).toBe("./tests/setup/pending-timers.ts");
 });
 
 it("runs the platform tests without terms of use in effect, and only them", () => {

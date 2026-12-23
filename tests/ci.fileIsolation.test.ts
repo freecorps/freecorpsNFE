@@ -5,8 +5,8 @@ import { subprocessEnvironment } from "../scripts/lib/subprocess-environment.mjs
 
 /**
  * O projeto `platform` roda sem isolamento por arquivo, e
- * tests/setup/file-isolation.ts devolve ao arquivo seguinte o worker como um
- * worker novo o receberia. A fixture roda dois arquivos num worker só: o
+ * tests/setup/file-isolation.ts, com tests/setup/pending-timers.ts, devolve ao
+ * arquivo seguinte o worker como um worker novo o receberia. A fixture roda dois arquivos num worker só: o
  * primeiro deixa timers falsos, um timer real pendente, env, global e spy; o
  * segundo confere que nada disso chegou até ele.
  */
