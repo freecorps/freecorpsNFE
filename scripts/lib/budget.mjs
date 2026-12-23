@@ -38,16 +38,34 @@ export function stableName(file) {
 }
 
 /**
+ * Troca por zeros o commit que o build carimba no bundle, inteiro ou abreviado
+ * (7 caracteres ou mais): o gzip mudaria alguns bytes a cada commit. O
+ * resultado é o texto que o mesmo código daria compilado com o SHA em zeros.
+ * @param {string} text
+ * @param {string} sha
+ */
+export function withoutRevision(text, sha) {
+  const [head, tail] = [sha.slice(0, 7), sha.slice(7)];
+  let optional = "";
+  for (const digit of tail.split("").reverse()) optional = `(?:${digit}${optional})?`;
+  return text.replace(new RegExp(head + optional, "g"), (stamp) => "0".repeat(stamp.length));
+}
+
+/**
  * Gzip nível 9 de cada arquivo separadamente, como `measure-console-bundle.mjs`,
  * depois de trocar no texto o nome com hash de cada asset pelo nome estável:
  * `main.js` importa as rotas pelo nome, e o hash novo de uma rota mudaria o
  * gzip dele em alguns bytes, para mais ou para menos, sem que ele mudasse.
  * `total` soma todo JS e CSS de `assets/`, inclusive os chunks preguiçosos,
- * mais `theme.js`.
+ * mais `theme.js`. Com `sha`, mede o pacote carimbado com esse commit como se
+ * fosse o build de SHA em zeros (`withoutRevision`).
  * @param {string} dist
+ * @param {string} [sha]
  * @returns {Record<string, number>}
  */
-export function measureConsole(dist) {
+export function measureConsole(dist, sha) {
+  if (sha !== undefined && !/^[a-f0-9]{40}$/.test(sha))
+    throw new Error("O pacote do console não registra o commit do build");
   const all = readdirSync(join(dist, "assets"));
   const renames = all
     .filter((file) => stableName(file) !== file)
@@ -61,6 +79,7 @@ export function measureConsole(dist) {
     // latin1 preserva cada byte; só os nomes, em ASCII, mudam.
     let text = readFileSync(join(dist, path), "latin1");
     for (const [hashed, stable] of renames) text = text.replaceAll(hashed, stable);
+    if (sha) text = withoutRevision(text, sha);
     sizes.set(path, gzipSync(Buffer.from(text, "latin1"), { level: 9 }).length);
   }
   const measured = {};

@@ -40,6 +40,23 @@ describe("medição do console", () => {
     ]),
   );
 
+  it("mede o pacote carimbado com um commit como o build de SHA em zeros", () => {
+    const stamped = (sha: string) =>
+      build({
+        ...principal,
+        "assets/console-shared-Ab1_-Xy9.js": `v="${sha}",short="${sha.slice(0, 7)}",x=1`,
+      });
+    const zeros = measureConsole(stamped("0".repeat(40)));
+    for (const sha of [
+      "3f9c1e7ab2d4856097fedcba1234567890abcdef",
+      "24164526c0ffee00112233445566778899aabbcc",
+    ]) {
+      expect(measureConsole(stamped(sha), sha)).toEqual(zeros);
+      expect(measureConsole(stamped(sha))).not.toEqual(zeros);
+    }
+    expect(() => measureConsole(build(principal), "")).toThrow("commit do build");
+  });
+
   it("recusa chunk principal ausente ou repetido e aceita rotas com o mesmo nome estável", () => {
     const { "assets/console-shared-Ab1_-Xy9.js": _, ...withoutShared } = principal;
     expect(() => measureConsole(build(withoutShared))).toThrow("assets/console-shared.js");

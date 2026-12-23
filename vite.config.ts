@@ -66,11 +66,11 @@ const generated = [
   // ci:distribution compila packages/contracts/dist ao lado das outras tarefas;
   // os exports do pacote apontam para src/, e só a própria distribuição, sem
   // cache, lê esse dist. Pelo mesmo motivo, tsconfig.json o exclui do programa
-  // de ci:typecheck e ci:check.
+  // de ci:check.
   "!packages/contracts/dist",
   "!packages/contracts/dist/**",
   // Saídas temporárias de ci:docs e ci:console recriadas durante o grafo;
-  // apps/docs/dist fica fora desta lista porque ci:console e ci:budget o leem.
+  // apps/docs/dist fica fora desta lista porque ci:console e ci:budget:local o leem.
   "!apps/docs/build",
   "!apps/docs/build/**",
   "!apps/docs/.react-router",
@@ -231,7 +231,9 @@ export function runTasks(skipped: string[], finished: string[] | null = null) {
       dependsOn: ["ci:sdk", "ci:xml-prove"],
       cache: false,
     },
-    // Formatação (inclusive dos Markdown), lint e tipos de toda a árvore.
+    // Formatação (inclusive dos Markdown), lint e tipos de toda a árvore. Os tipos
+    // vêm do lint (`typeCheck`, abaixo), com o mesmo TypeScript 7 do
+    // `platform:check`: um tsc a mais no grafo repetia os mesmos diagnósticos (#1035).
     "ci:check": {
       command: "vp check",
       dependsOn: ["ci:packages", sdkBuild],
@@ -252,11 +254,6 @@ export function runTasks(skipped: string[], finished: string[] | null = null) {
     // Arquivos, dependências e exports de platform/convex/lib/ e packages/ sem uso (knip.jsonc). Lê
     // manifests e node_modules, que o Vite Task não rastreia como entrada.
     "ci:knip": { command: "bun run knip:check", cache: false },
-    "ci:typecheck": {
-      command: "node scripts/build/typecheck.mjs -p tsconfig.platform.json",
-      dependsOn: ["ci:packages", sdkBuild],
-      cache: { input: [{ auto: true }, ...generated] },
-    },
     // Uma tarefa por área de testes, com recibo em .ci-results/tests/<área>.json
     // (`ci.mjs test-area`). Uma área só repete o recibo aprovado enquanto nada
     // do que a execução leu mudou, e o Vite Task nunca guarda uma execução que
@@ -365,20 +362,17 @@ export function runTasks(skipped: string[], finished: string[] | null = null) {
       },
     },
     // O gzip dos chunks principais do console fica na faixa dos tetos de budget.json
-    // (scripts/ci/budget.mjs). Compila com o SHA fixo em zeros em
-    // node_modules/.vite/console-budget, fora das entradas e sem colidir com
-    // apps/console/dist, então roda em paralelo com ci:console.
+    // (scripts/ci/budget.mjs), medido no pacote de ci:console: o commit carimbado vira
+    // zeros antes do gzip. Sem cache: só lê o dist, em segundos.
     "ci:budget": {
-      command: "node scripts/ci/budget.mjs check",
-      dependsOn: ["ci:packages", "ci:docs"],
-      cache: {
-        input: [{ auto: true }, ...generated, "!apps/console/dist/**"],
-        output: [],
-      },
+      command: "node scripts/ci/budget.mjs check --dist apps/console/dist",
+      dependsOn: ["ci:console"],
+      cache: false,
     },
     // A mesma conferência antes do push (`bun run check:changed`), sem esperar
-    // o pacote inteiro de ci:console: o build do orçamento só precisa dos
-    // pacotes fiscais e da documentação. Repete do cache enquanto nada que o
+    // o pacote inteiro de ci:console: compila com o SHA em zeros, em
+    // node_modules/.vite/console-budget, e só precisa dos pacotes fiscais e da
+    // documentação. Repete do cache enquanto nada que o
     // build lê muda, então uma mudança que não alcança o bundle sai barata.
     "ci:budget:local": {
       command: "node scripts/ci/budget.mjs check",
@@ -405,7 +399,6 @@ export function runTasks(skipped: string[], finished: string[] | null = null) {
         "ci:secrets",
         "ci:first-party-licenses",
         "ci:knip",
-        "ci:typecheck",
         "ci:tests",
         "ci:tooling",
         "ci:console",
@@ -586,11 +579,8 @@ export default defineConfig({
     ],
   },
   lint: {
-    ignorePatterns: [
-      "platform/convex/_generated/**",
-      "packages/convex-rate-limiter/src/component/_generated/**",
-      "packages/sdk/published/**",
-    ],
+    // Só declarações e JavaScript: um .ts fora do lint ficaria sem checagem de tipos no CI.
+    ignorePatterns: ["platform/convex/_generated/**", "packages/sdk/published/**"],
     // Os quatro plugins padrão do Oxlint mais `import`, que só monta o grafo de
     // módulos quando ligado aqui: num override, `import/no-cycle` não dispara.
     // As duas regras que o plugin liga por padrão repetem o typecheck e ficam

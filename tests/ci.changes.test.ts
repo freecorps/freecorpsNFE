@@ -222,7 +222,7 @@ it("drops every skipped task from the validate graph, and builds the SDK without
   for (const task of everyOptional) expect(whole, task).toContain(task);
   // The whole graph is the one before #167: ci:sdk builds the SDK for its readers.
   expect(whole.has("ci:sdk:build")).toBe(false);
-  const readers = ["ci:check", "ci:typecheck", "ci:console"];
+  const readers = ["ci:check", "ci:console"];
   for (const reader of readers) expect(wholeTasks[reader]!.dependsOn, reader).toContain("ci:sdk");
   for (const skip of [proofs, everyOptional, ["ci:test:packages"]]) {
     const tasks = await tasksWith(skip);

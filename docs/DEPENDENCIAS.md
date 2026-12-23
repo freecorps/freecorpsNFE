@@ -90,7 +90,7 @@ A raiz instala o TypeScript duas vezes, e as duas têm uso:
 - `typescript-7`, alias `npm:` do `typescript@7.0.2`, é o compilador nativo,
   cerca de quatro vezes mais rápido que o 6.0. Confere os tipos da plataforma,
   dos pacotes e do console por `scripts/build/typecheck.mjs` (`build`,
-  `platform:check`, `ci:typecheck` e o `check` dos workspaces) e lista os
+  `platform:check` e o `check` dos workspaces) e lista os
   arquivos de cada projeto em `scripts/ci/check-changed.mjs`.
 - `typescript` 6.0 é o `tsc` do editor, das builds que emitem código
   (pacotes fiscais, contratos e declarações do SDK), de `xml:check`, do

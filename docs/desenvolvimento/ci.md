@@ -240,7 +240,16 @@ de uma tarefa dele.
 `tsconfig.platform.json` estende o `tsconfig.json` da raiz e confere a
 plataforma, os pacotes, `tests/` e os scripts. A raiz inclui a mesma árvore
 porque o editor e o lint type-aware precisam de um projeto que contenha cada
-arquivo; nenhum comando confere os tipos por ela.
+arquivo. No CI, quem confere os tipos é o próprio lint de `ci:check`
+(`typeCheck`), com a mesma versão do TypeScript 7. O grafo rodava também o
+`tsc` sobre `tsconfig.platform.json`, e a #1035 comparou os dois: com um erro
+de cada classe plantado em cada pasta (tipo, índice sem guarda, sobra, sintaxe
+não apagável, import ausente, `declare global` em conflito, `types` inexistente
+no `tsconfig.json`), o lint apontou tudo o que o `tsc` apontou, menos nas
+pastas que ele ignorava. Por isso `lint.ignorePatterns` só pode ter
+declarações e JavaScript (prova: `tests/ci.testProjects.test.ts` › "checks the types of every TypeScript file through the lint").
+`platform:check` e `check:changed` continuam no `tsc`, mais rápido para uma
+conferência só de tipos.
 
 Além de `strict`, a raiz liga `noUncheckedIndexedAccess` e `noImplicitOverride`
 (#140), e os `tsconfig.json` dos pacotes fiscais também. Com a primeira, índice
@@ -281,12 +290,14 @@ abaixo dele. Assim duas PRs do console abertas ao mesmo tempo não conflitam no
 arquivo (#443), e uma redução que não baixa o teto só fica guardada como folga
 até o limite de baixo.
 
-- **`ci:budget`** compila o console com o SHA fixo em zeros, porque o carimbo
-  do commit mudaria o gzip a cada commit, e reprova o medido acima do teto
+- **`ci:budget`** mede o pacote que `ci:console` compilou, com o commit
+  carimbado trocado por zeros antes do gzip, porque o carimbo mudaria o número
+  a cada commit (`withoutRevision`), e reprova o medido acima do teto
   (`acima`), o teto mais de duas folgas acima do medido (`folgado`) e o chunk
   que só um dos lados tem. Fora da faixa, imprime no resumo do job a entrada
-  `"console"` com os tetos novos. `check:changed` roda a mesma conferência por
-  `ci:budget:local` ([Conferir só o que mudou](#conferir-só-o-que-mudou)).
+  `"console"` com os tetos novos. `check:changed` faz a mesma conferência sem o
+  pacote: `ci:budget:local` compila o console com o SHA em zeros, e a medida é
+  a mesma ([Conferir só o que mudou](#conferir-só-o-que-mudou)).
 - **O passo `Require the label for a budget increase`**, em toda PR, compara o
   `budget.json` do merge sintético com o da base (`HEAD^1`) e reprova quando um
   teto aumentou ou saiu do arquivo sem a label `budget-increase`. Teto novo ou
