@@ -41,6 +41,15 @@ export function SearchDialog(props: SharedProps) {
       setFailed(false);
     };
   }, [open, Dialog]);
+  // The dialog closes on Escape by itself; so does the notice in its place.
+  useEffect(() => {
+    if (!open || Dialog) return;
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onOpenChange(false);
+    };
+    document.addEventListener("keydown", escape);
+    return () => document.removeEventListener("keydown", escape);
+  }, [open, Dialog, onOpenChange]);
   if (Dialog) return <Dialog {...props} />;
   if (!open) return null;
   return (
