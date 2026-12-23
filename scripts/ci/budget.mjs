@@ -2,9 +2,12 @@
 // Orçamento de bundle e benchmarks). Regras em scripts/lib/budget.mjs.
 //
 //   node scripts/ci/budget.mjs check     o gzip medido está na faixa de cada teto
-//                                        (ci:budget, ci:budget:local); fora dela,
+//                                        (ci:budget:local); fora dela,
 //                                        imprime a entrada com os tetos novos e a
 //                                        põe no resumo do job
+//   node scripts/ci/budget.mjs check --dist <pasta>
+//                                        o mesmo, sobre o pacote que ci:console já
+//                                        compilou (ci:budget)
 //   node scripts/ci/budget.mjs write     regrava só os tetos fora da faixa
 //                                        (bun run budget:update)
 //   node scripts/ci/budget.mjs compare --base <ref> [--labels a,b]
@@ -12,11 +15,12 @@
 //
 // check e write compilam o console com o SHA fixo em zeros: o build real carimba
 // o commit no bundle (por inteiro e abreviado), e o gzip mudaria a cada commit.
-// Com o SHA fixo, dois builds do mesmo código dão os mesmos bytes.
+// Com o SHA fixo, dois builds do mesmo código dão os mesmos bytes. Com --dist, o
+// commit que build.json registra vira zeros antes do gzip, e a medida é a mesma.
 // A saída fica em node_modules/.vite, fora das entradas do Vite Task.
 import { spawnSync } from "node:child_process";
-import { appendFileSync, rmSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { appendFileSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { join, resolve } from "node:path";
 import {
   BUDGET_FILE,
   BUDGET_LABEL,
@@ -32,7 +36,7 @@ import {
 import { consoleEnvironment } from "../lib/console.mjs";
 import { repoRoot } from "../lib/repo-root.mjs";
 
-const usage = `Uso: node scripts/ci/budget.mjs check | write | compare --base <ref> [--labels a,b]`;
+const usage = `Uso: node scripts/ci/budget.mjs check [--dist <pasta>] | write | compare --base <ref> [--labels a,b]`;
 const out = join(repoRoot, "node_modules/.vite/console-budget");
 
 function buildConsole() {
@@ -58,8 +62,14 @@ function buildConsole() {
   return measureConsole(out);
 }
 
-function check() {
-  const measured = buildConsole();
+/** O pacote pronto, medido pelo commit que ele registra: um cache repetido traz o de outro run. */
+function packagedConsole(dist) {
+  const { sha } = JSON.parse(readFileSync(join(dist, "build.json"), "utf8"));
+  return measureConsole(dist, sha ?? "");
+}
+
+function check(dist) {
+  const measured = dist ? packagedConsole(dist) : buildConsole();
   const ceilings = readBudget().console?.gzipBytes;
   const violations = consoleViolations(ceilings, measured);
   if (violations.length) {
@@ -139,6 +149,8 @@ async function compare(args) {
 try {
   const [command, ...args] = process.argv.slice(2);
   if (command === "check" && !args.length) check();
+  else if (command === "check" && args.length === 2 && args[0] === "--dist")
+    check(resolve(repoRoot, args[1]));
   else if (command === "write" && !args.length) write();
   else if (command === "compare") await compare(args);
   else throw new Error(usage);

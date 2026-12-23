@@ -380,3 +380,18 @@ it("scopes vitestProjectsFor to matching areas, handles globs and rejects unknow
   );
   expect(vitestProjectsFor(["inexistente"])).toEqual([]);
 });
+
+it("checks the types of every TypeScript file through the lint", () => {
+  // ci:check is the only type check of the platform program in the graph (#1035): a .ts the
+  // lint ignores would lose it. Declarations fall under skipLibCheck in tsc as well.
+  const { ignorePatterns = [], options } = config.lint!;
+  expect(options).toMatchObject({ typeAware: true, typeCheck: true });
+  const tracked = execFileSync("git", ["ls-files", "*.ts", "*.tsx", "*.mts", "*.cts"], {
+    encoding: "utf8",
+  })
+    .split("\n")
+    .filter((file) => file && !file.endsWith(".d.ts"));
+  expect(
+    tracked.filter((file) => ignorePatterns.some((pattern) => posix.matchesGlob(file, pattern))),
+  ).toEqual([]);
+});

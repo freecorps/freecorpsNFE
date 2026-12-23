@@ -33,7 +33,7 @@
     "apps/docs/scripts/*.test.ts"
   ],
   // ci:distribution apaga e recria packages/contracts/dist (contracts:build) ao
-  // lado de ci:typecheck e ci:check; nada importa esse dist, cujos exports
+  // lado de ci:check; nada importa esse dist, cujos exports
   // apontam para src/. Os outros dist saem de tarefas que terminam antes.
   // packages/sdk/published guarda as declarações da versão publicada do SDK, que
   // só o gate de compatibilidade (scripts/lib/sdk-compat.mjs) compila.
