@@ -30,7 +30,16 @@ import {
 } from "../lib/form-drafts";
 import { ShortDraftNotices } from "../lib/short-draft-notices";
 import { type Props, type Project, errorText, Loading } from "./project-common";
-import { PROJECTS_PAGE_SIZE, projectArgs, projectsListArgs } from "../lib/page-queries";
+import {
+  KEYS_PAGE_SIZE,
+  PROJECTS_PAGE_SIZE,
+  firstPageArgs,
+  projectArgs,
+  projectListArgs,
+  projectsListArgs,
+  stripeConnectionsArgs,
+} from "../lib/page-queries";
+import { usePrewarm } from "../lib/prewarm";
 
 type ProjectRow = FunctionReturnType<typeof api.projects.list>["page"][number];
 export function Projects({
@@ -377,10 +386,14 @@ function ProjectDetail({
   section,
   selection,
 }: Props & { project: Project; section: string; selection: GrantSelection }) {
-  const grants = usePaginatedQuery(
-    api.projects.companies,
-    { organizationId: org.id, projectId: project.id, contextKey },
-    { initialNumItems: 50 },
+  const listArgs = projectListArgs({ org, contextKey }, project.id);
+  const grants = usePaginatedQuery(api.projects.companies, listArgs, { initialNumItems: 50 });
+  // The section below mounts only with the grants, but its list does not depend on them: asked
+  // here, both answers travel together (#1025). Webhooks wait: their list needs a granted company.
+  usePrewarm(api.keys.list, section === "keys" ? firstPageArgs(listArgs, KEYS_PAGE_SIZE) : "skip");
+  usePrewarm(
+    api.stripe.listConnections,
+    section === "stripe" ? stripeConnectionsArgs({ org }, project.id) : "skip",
   );
   const active = project.state === "active";
   return (

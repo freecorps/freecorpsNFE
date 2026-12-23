@@ -155,6 +155,21 @@ export const projectArgs = ({ org, contextKey }: Scope, projectId: string) => ({
   projectId,
   contextKey,
 });
+/**
+ * `projects.companies` and `keys.list` of an open project. The key carries the project's
+ * `accessVersion`, so they only leave after `projects.get` answers.
+ */
+export const projectListArgs = ({ org, contextKey }: Scope, projectId: Id<"projects">) => ({
+  organizationId: org.id,
+  projectId,
+  contextKey,
+});
+export const KEYS_PAGE_SIZE = 20;
+/** `stripe.listConnections` of a project. */
+export const stripeConnectionsArgs = ({ org }: Pick<Scope, "org">, projectId: Id<"projects">) => ({
+  organizationId: org.id,
+  projectId,
+});
 
 /**
  * The usage page opens on the quota period holding `asOf`, which the server resolves from the
