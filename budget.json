@@ -4,13 +4,18 @@
       "theme.js": 871,
       "assets/index.js": 474,
       "assets/console.js": 981,
-      "assets/main.js": 66920,
+      "assets/main.js": 67636,
       "assets/main.css": 18809,
       "assets/console-shared.js": 131693,
       "assets/rolldown-runtime.js": 685,
       "assets/landing.css": 9300,
       "assets/landing-below.css": 28591,
-      "total": 984000
+      "total": 998153,
+      "/login": 202992,
+      "/app/:org": 239058,
+      "/app/:org/documents": 259821,
+      "/app/:org/companies": 245217,
+      "/app/:org/developer/projects": 239488
     }
   },
   "benchmarks": {

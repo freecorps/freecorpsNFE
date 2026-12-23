@@ -27,7 +27,9 @@ const state = vi.hoisted(() => ({
   asked: [] as string[],
   mutate: vi.fn(),
 }));
-vi.mock("@tanstack/react-router", () => ({
+vi.mock("@tanstack/react-router", async (importOriginal) => ({
+  lazyRouteComponent: (await importOriginal<typeof import("@tanstack/react-router")>())
+    .lazyRouteComponent,
   useNavigate: () => state.navigate,
   useSearch: () => state.search,
   Link: ({

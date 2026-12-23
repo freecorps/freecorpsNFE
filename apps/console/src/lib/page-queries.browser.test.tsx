@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { beforeEach, describe, expect, it } from "vite-plus/test";
+import { beforeAll, beforeEach, describe, expect, it } from "vite-plus/test";
 import { api } from "../../../../platform/convex/_generated/api";
 import { FakeConvex, render, type Rendered } from "../../test/render";
 import { OrganizationStart } from "../organizations/organization-home";
@@ -174,6 +174,8 @@ describe("primeiras consultas na mesma ida (#564)", () => {
 });
 
 describe("rota direta de um projeto (#1025)", () => {
+  // The sections' own chunks (#1022), already served: the wait below is for data, not for code.
+  beforeAll(() => Promise.all([import("../stripe/stripe"), import("../projects/project-keys")]));
   /** The project as the route opens it: `projects.get` asked first, the rest after its answer. */
   function projectServer() {
     const convex = server();
@@ -201,7 +203,12 @@ describe("rota direta de um projeto (#1025)", () => {
   ])("%s chega junto das concessões, na segunda ida", async (section, list, empty) => {
     const convex = projectServer();
     await using screen = await render(project(section), { convex, path: path(section) });
-    expect(await roundTripsUntil(screen, shows(screen, empty))).toBe(2);
+    // The section's code (#1022) arrives by itself, so the wait counts the trips it is given: after
+    // the second one, nothing else is asked for the list to show.
+    await screen.roundTrip();
+    expect(shows(screen, empty)()).toBe(false);
+    await screen.roundTrip();
+    await expect.poll(shows(screen, empty)).toBe(true);
     // Asked ahead and by the page with the same arguments: one subscription at the server.
     const args = (entries: FakeConvex["prewarms"]) => [
       ...new Set(entries.filter((e) => e.name === list).map((e) => JSON.stringify(e.args))),

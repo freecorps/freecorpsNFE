@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
-import { afterAll, afterEach, describe, expect, it, vi } from "vite-plus/test";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vite-plus/test";
 import { getFunctionName } from "convex/server";
 import { connectPlan, grantSteps, servedScopes } from "./connect-system";
 import { Projects } from "./projects";
@@ -65,7 +65,9 @@ vi.mock("convex/react", () => ({
   useMutation: (fn: Fn) => (args: unknown) => state.call(getFunctionName(fn), args),
   useAction: (fn: Fn) => (args: unknown) => state.call(getFunctionName(fn), args),
 }));
-vi.mock("@tanstack/react-router", () => ({
+vi.mock("@tanstack/react-router", async (importOriginal) => ({
+  lazyRouteComponent: (await importOriginal<typeof import("@tanstack/react-router")>())
+    .lazyRouteComponent,
   Link: (props: { to: string; params: Record<string, string>; children: ReactNode }) => (
     <a
       href={Object.entries(props.params).reduce(
@@ -78,6 +80,13 @@ vi.mock("@tanstack/react-router", () => ({
   ),
   useNavigate: () => state.navigate,
 }));
+// The setup has its own chunk (#1022): once downloaded, it opens with the page.
+beforeAll(async () => {
+  await act(async () => {
+    open();
+  });
+  cleanup();
+});
 afterEach(() => {
   cleanup();
   state.environment = "sandbox";

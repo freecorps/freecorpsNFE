@@ -2,7 +2,8 @@
 import { act, cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import type { ErrorComponentProps } from "@tanstack/react-router";
-import { Pending, RouteError } from "../session/session-layout";
+import { RouteError } from "../session/route-error";
+import { Pending } from "../session/session-layout";
 import { ConnectionBanner } from "./connection-notice";
 import { PageOfflineError, UNREACHABLE_MS } from "./connection";
 

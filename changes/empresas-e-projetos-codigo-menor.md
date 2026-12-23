@@ -1,0 +1,1 @@
+- Empresas e Projetos abrem baixando cerca de 20% menos código; as abas de uma empresa e as seções de um projeto chegam depois, sem atrasar a página (#1022).
