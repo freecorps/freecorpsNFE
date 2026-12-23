@@ -60,6 +60,9 @@ export function NfseRelease({
   async function deactivate() {
     try {
       await disable({ organizationId, companyId });
+      // The new status usually arrives first and unmounts the dialog, which then cannot close
+      // itself: left open here, it would come back when the company turns the capture on again.
+      setDisabling(false);
       return "";
     } catch (e) {
       return releaseError(e);

@@ -101,8 +101,10 @@ const stream = (fields: Record<string, unknown> = {}) => ({
   termsDeadline: null,
   ...fields,
 });
-const show = (org = owner, archived = false) =>
-  render(<NfseCaptures org={org} companyId={"company" as never} archived={archived} />);
+const card = (org = owner, archived = false) => (
+  <NfseCaptures org={org} companyId={"company" as never} archived={archived} />
+);
+const show = (org = owner, archived = false) => render(card(org, archived));
 const button = (name: string) => screen.queryByRole("button", { name });
 
 describe("captura de NFS-e em Produção", () => {
@@ -235,6 +237,33 @@ describe("captura de NFS-e em Produção", () => {
       organizationId: "org",
       companyId: "company",
     });
+  });
+
+  it("a confirmação não reabre sozinha quando a empresa ativa de novo", async () => {
+    state.queries["nfseCaptureRelease:status"] = release({ state: "released" });
+    state.queries["captures:get"] = null;
+    const view = show();
+    // Convex applies the new status before the mutation resolves: the dialog leaves first.
+    let answer: (result: { version: number }) => void = () => {};
+    state.mutate.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    fireEvent.click(button("Desativar captura de NFS-e")!);
+    const dialog = screen.getByRole("alertdialog");
+    vi.spyOn(Date, "now").mockReturnValue(NOW + 1000);
+    await act(async () => {
+      fireEvent.click(
+        [...dialog.querySelectorAll("button")].find(
+          (b) => b.textContent === "Desativar captura de NFS-e",
+        )!,
+      );
+    });
+    vi.restoreAllMocks();
+    state.queries["nfseCaptureRelease:status"] = release({ state: "withdrawn" });
+    view.rerender(card());
+    await act(async () => answer({ version: 2 }));
+    state.queries["nfseCaptureRelease:status"] = release({ state: "released" });
+    view.rerender(card());
+    expect(button("Desativar captura de NFS-e")).toBeTruthy();
+    expect(screen.queryByRole("alertdialog")).toBeNull();
   });
 
   it("em atenção por salto na fila, explica e não promete recuperar sozinha", () => {
