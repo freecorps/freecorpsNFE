@@ -17,6 +17,10 @@ vi.mock("convex/react", () => ({
       : Promise.resolve(null);
   },
 }));
+vi.mock("@tanstack/react-router", async (original) => ({
+  ...(await original<typeof import("@tanstack/react-router")>()),
+  Link: (props: { children: React.ReactNode }) => <a href="#acesso">{props.children}</a>,
+}));
 vi.mock("../lib/convex-query", () => ({
   useQuery: () => server.attempts,
   usePaginatedQuery: () => ({ results: [], status: "Exhausted", loadMore: () => {} }),
@@ -40,6 +44,7 @@ const endpoint = {
   events: ["document.received"],
   active: true,
   state: "active",
+  refusedEvents: [],
   version: 1,
   secretVersion: 1,
   previousUntil: null,
@@ -119,6 +124,26 @@ function detail(onRemoval = vi.fn()) {
   );
   return onRemoval;
 }
+it("evento assinado que perdeu a permissão aparece na situação, com o que fazer (#1059)", () => {
+  render(
+    <EndpointDetail
+      org={{ id: "org", slug: "org" } as unknown as Parameters<typeof EndpointDetail>[0]["org"]}
+      endpoint={{
+        ...endpoint!,
+        events: ["document.received", "import.completed"],
+        refusedEvents: ["document.received"],
+      }}
+      scope={scope}
+      available={["import.completed"]}
+      onRemoval={vi.fn()}
+    />,
+  );
+  expect(screen.getByText("Falta permissão")).toBeTruthy();
+  expect(screen.queryByText("Ativo")).toBeNull();
+  const notice = screen.getByText("Eventos sem permissão").parentElement!.textContent;
+  expect(notice).toContain("não são entregues: Documento recebido. Devolva a permissão em");
+  expect(notice).toContain("edite o destino e salve");
+});
 it("destino parado pela concessão revogada e concedida de novo não aparece como ativo e se confirma (#1008)", async () => {
   server.refusal = {};
   server.calls = [];

@@ -254,7 +254,10 @@ antigo automaticamente; a edição autorizada atualiza suas concessões. O
 calcula no servidor o estado de entrega (`integrationStateOf`, o mesmo teste
 de épocas do envio) e o Painel mostra "Precisa confirmar" com a ação que
 salva o destino de novo (#1008). A REST devolve o `active` gravado: expor o
-estado ali muda o schema do contrato publicado. Um envio já em trânsito não
+estado ali muda o schema do contrato publicado. Retirar um escopo de uma
+concessão ativa não muda a época: o destino segue ativo e só os eventos daquele
+escopo são recusados, que a listagem do console traz em `refusedEvents`
+(#1059). Um envio já em trânsito não
 pode ser recolhido depois de uma revogação.
 
 Para uma [empresa arquivada](OPERATIONS.md#empresa-arquivada) (#1040), destino

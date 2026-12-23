@@ -69,6 +69,7 @@ export const utilities = {
     // Reads the state of a row the caller already authorized; it catches denials, so it proves
     // nothing.
     "integrationStateOf",
+    "lostScopes",
     // Says whether a key the caller already reached through its project works now; same reason.
     "keyReachesCompany",
     "requireConsoleRecord",

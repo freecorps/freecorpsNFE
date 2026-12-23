@@ -59,8 +59,11 @@ const endpointStates: Record<Endpoint["state"], { tone: Tone; label: string }> =
   needs_confirmation: { tone: "warning", label: "Precisa confirmar" },
   access_revoked: { tone: "warning", label: "Sem acesso" },
 };
-function EndpointState({ endpoint }: { endpoint: Pick<Endpoint, "state"> }) {
-  const { tone, label } = endpointStates[endpoint.state];
+function EndpointState({ endpoint }: { endpoint: Pick<Endpoint, "state" | "refusedEvents"> }) {
+  // Still delivering, but the grant lost the scope of events it subscribes to (#1059).
+  const { tone, label } = endpoint.refusedEvents.length
+    ? { tone: "warning" as const, label: "Falta permissão" }
+    : endpointStates[endpoint.state];
   return <StatusBadge tone={tone}>{label}</StatusBadge>;
 }
 const labels: Record<WebhookEventType, string> = {
@@ -839,6 +842,17 @@ export function EndpointDetail({
                 Empresas e acesso
               </SectionLink>
               .
+            </Callout>
+          ) : endpoint.refusedEvents.length ? (
+            <Callout tone="warning" title="Eventos sem permissão">
+              O projeto não tem mais a permissão destes eventos, que não são entregues:{" "}
+              {endpoint.refusedEvents.map((e) => labels[e]).join(", ")}. Devolva a permissão em{" "}
+              <SectionLink org={org} projectId={scope.projectId} section="projects">
+                Empresas e acesso
+              </SectionLink>
+              {endpoint.refusedEvents.length < endpoint.events.length
+                ? " ou edite o destino e salve, para deixar de assiná-los."
+                : " ou desative o destino."}
             </Callout>
           ) : null}
           <DescriptionList

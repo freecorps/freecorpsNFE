@@ -4,6 +4,7 @@ import { v, type Infer } from "convex/values";
 import { paginationOptsValidator, paginationResultValidator } from "convex/server";
 import { mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
+import { webhookEventScope } from "@freecorps/contracts";
 import { internal } from "./_generated/api";
 import { scopeFields } from "./lib/operationValues";
 import {
@@ -29,6 +30,7 @@ import {
   SWITCH_OFF,
   integrationState,
   integrationStateOf,
+  lostScopes,
   projectAccess,
 } from "./lib/operationAccess";
 import { integrationAudit } from "./lib/projectAccess";
@@ -189,15 +191,31 @@ export const create = mutation({
  */
 export const list = query({
   args: { ...scopeFields },
-  returns: v.array(v.object({ ...endpointSummary.fields, state: integrationState })),
+  returns: v.array(
+    v.object({
+      ...endpointSummary.fields,
+      state: integrationState,
+      /** Subscribed events a destination that delivers no longer gets: the grant lost their scope. */
+      refusedEvents: endpointSummary.fields.events,
+    }),
+  ),
   handler: async (ctx, args) => {
     await keptWebhookAccess(ctx, args, undefined, SWITCH_OFF);
     const rows = await endpointRows(ctx, args);
     return Promise.all(
-      rows.map(async (e) => ({
-        ...summarizeEndpoint(e),
-        state: await integrationStateOf(ctx, e, "webhooks:manage"),
-      })),
+      rows.map(async (e) => {
+        const state = await integrationStateOf(ctx, e, "webhooks:manage");
+        const lost = await lostScopes(
+          ctx,
+          e,
+          state === "active" ? e.events.map(webhookEventScope) : [],
+        );
+        return {
+          ...summarizeEndpoint(e),
+          state,
+          refusedEvents: e.events.filter((event) => lost.has(webhookEventScope(event))),
+        };
+      }),
     );
   },
 });
