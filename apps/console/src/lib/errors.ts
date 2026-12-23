@@ -11,6 +11,9 @@ export const errorCode = (error: unknown) => errorData(error, "code");
 /** O campo do pedido que a recusa do servidor nomeou (`field: "url"`, #314), ou "". */
 export const errorField = (error: unknown) => errorData(error, "field");
 
+/** What a form shows when the person closes the password dialog of `useRecentLogin` unconfirmed. */
+export const RECENT_LOGIN_MESSAGE = "Confirme a senha da sua conta para concluir esta ação.";
+
 /**
  * Recusas que valem igual em qualquer tela: sessão (`requireUser`), situação da organização
  * (`requireMembership`), limite por minuto (`limitOrganizationAction`) e plano
@@ -20,6 +23,7 @@ export const errorField = (error: unknown) => errorData(error, "field");
 export const commonMessages: Readonly<Record<string, string>> = {
   ...usageMessages,
   UNAUTHENTICATED: "Sua sessão terminou. Entre novamente para continuar.",
+  RECENT_LOGIN_REQUIRED: RECENT_LOGIN_MESSAGE,
   EMAIL_UNVERIFIED: "Verifique seu e-mail antes de continuar.",
   ACCESS_DENIED: "Seu acesso mudou ou esta ação não está disponível para seu papel.",
   ORGANIZATION_ARCHIVED:

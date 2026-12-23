@@ -24,6 +24,7 @@ import {
   normalizeEmail,
   requireManager,
   requireMembership,
+  requireRecentLogin,
   requireRoleGrant,
   requireUser,
 } from "./lib/organizationAccess";
@@ -189,6 +190,7 @@ export const reserve = internalMutation({
   ) => {
     const { membership, user } = await requireMembership(ctx, organizationId);
     requireRoleGrant(membership, role);
+    if (role === "owner" || role === "admin") await requireRecentLogin(ctx);
     const companyIds = await companyIntent(ctx, organizationId, role, input);
     const email = normalizeEmail(inputEmail);
     if (email === normalizeEmail(user.email)) deny("SELF_INVITATION");

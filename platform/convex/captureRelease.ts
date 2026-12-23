@@ -29,6 +29,7 @@ import {
   deny,
   limitOrganizationAction,
   requireMembership,
+  requireRecentLogin,
   type CustodyOption,
 } from "./lib/organizationAccess";
 import { closureOf } from "./lib/organizationClosure";
@@ -346,8 +347,8 @@ export const status = query({
 /**
  * The company's owner or admin releases its fiscal capture in the console (ADR 0007, amendment of
  * 22/10/2026). Requires the deployment switch, a declared company of an open organization, its own
- * active A1, the current terms and the minimum interval (1 to 24 hours), and no Freecorps block.
- * Records the version of the terms and the SHA-256 of their archived text. Revokes the company's
+ * active A1, the current terms and the minimum interval (1 to 24 hours), no Freecorps block, and a
+ * password login of the last minutes, as for the issuance. Records the version of the terms and the SHA-256 of their archived text. Revokes the company's
  * production keys.
  */
 export const enable = mutation({
@@ -356,6 +357,7 @@ export const enable = mutation({
   handler: async (ctx, args) => {
     const { membership, company } = await managedCompany(ctx, args);
     if (!manager(membership)) return deny("SCOPE_DENIED");
+    await requireRecentLogin(ctx);
     refuseArchived(company);
     await limitOrganizationAction(ctx, "capture-release", args.organizationId);
     if (baseEnvironment() !== "sandbox" || !fiscalCaptureEnabled())

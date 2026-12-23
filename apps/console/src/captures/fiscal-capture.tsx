@@ -21,6 +21,7 @@ import {
   Select,
 } from "../ui";
 import { errorText, useFieldErrors } from "../ui/form";
+import { useRecentLogin } from "../session/recent-login";
 
 export type ReleaseStatus = FunctionReturnType<typeof api.captureRelease.status>;
 /** Sem texto da captura para o código, sessão e plano vêm da tabela comum. */
@@ -103,6 +104,7 @@ export function FiscalCapture({
 }) {
   const enable = useMutation(api.captureRelease.enable),
     disable = useMutation(api.captureRelease.disable);
+  const { guard, dialog } = useRecentLogin();
   const [accepted, setAccepted] = useState(false),
     [interval, setInterval] = useState(1),
     [busy, setBusy] = useState(false),
@@ -123,7 +125,9 @@ export function FiscalCapture({
     setBusy(true);
     setFailure(null);
     try {
-      await enable({ organizationId, companyId, minIntervalHours: interval, terms: status.terms });
+      await guard(() =>
+        enable({ organizationId, companyId, minIntervalHours: interval, terms: status.terms }),
+      );
       setAccepted(false);
       onEnabled();
     } catch (e) {
@@ -222,68 +226,71 @@ export function FiscalCapture({
       </div>
     );
   const form = (
-    <form
-      className="ui-form"
-      onSubmit={(e) => {
-        e.preventDefault();
-        // Nothing is asked of the server without the terms on screen and their acceptance.
-        if (!termsShown) return;
-        const missing = "Marque o aceite dos termos para ativar a captura fiscal.";
-        if (fields.refuse(accepted ? {} : { "fiscal-capture-terms": missing })) return;
-        void activate();
-      }}
-      {...fields.props}
-    >
-      <FiscalCaptureTerms version={status.terms} />
-      <FormField
-        id="fiscal-capture-interval"
-        label="Intervalo mínimo entre consultas"
-        help={`${intervalMeaning(interval)} Aumente se outros sistemas consultam o mesmo CNPJ. Dá para mudar depois, sem desativar.`}
+    <>
+      {dialog}
+      <form
+        className="ui-form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          // Nothing is asked of the server without the terms on screen and their acceptance.
+          if (!termsShown) return;
+          const missing = "Marque o aceite dos termos para ativar a captura fiscal.";
+          if (fields.refuse(accepted ? {} : { "fiscal-capture-terms": missing })) return;
+          void activate();
+        }}
+        {...fields.props}
       >
-        <Select
+        <FiscalCaptureTerms version={status.terms} />
+        <FormField
           id="fiscal-capture-interval"
-          value={interval}
-          onChange={(e) => setInterval(Number(e.target.value))}
-          aria-describedby="fiscal-capture-interval-help"
+          label="Intervalo mínimo entre consultas"
+          help={`${intervalMeaning(interval)} Aumente se outros sistemas consultam o mesmo CNPJ. Dá para mudar depois, sem desativar.`}
         >
-          {intervals.map((hours) => (
-            <option key={hours} value={hours}>
-              {hoursLabel(hours)}
-            </option>
-          ))}
-        </Select>
-      </FormField>
-      <div className="ui-field">
-        <Checkbox
-          {...fields.control("fiscal-capture-terms")}
-          checked={accepted && termsShown}
-          disabled={!termsShown}
-          onChange={(e) => setAccepted(e.target.checked)}
-          label="Li e aceito os termos da captura fiscal"
-        />
-        {errorText("fiscal-capture-terms", fields.errors["fiscal-capture-terms"])}
-      </div>
-      <Callout tone="warning">
-        Ao ativar, chaves de API de produção desta empresa criadas antes são revogadas; emita chaves
-        novas depois.
-      </Callout>
-      <div>
-        <Button
-          type="submit"
-          variant="primary"
-          disabled={!termsShown}
-          aria-describedby={termsShown ? undefined : "fiscal-capture-blocker"}
-          loading={busy}
-          loadingLabel="Ativando…"
-        >
-          Ativar captura fiscal
-        </Button>
-        {termsShown ? null : <TermsMissing id="fiscal-capture-blocker" />}
-      </div>
-      <ActionFailure failure={failure}>
-        <Callout tone="danger">{failure?.message}</Callout>
-      </ActionFailure>
-    </form>
+          <Select
+            id="fiscal-capture-interval"
+            value={interval}
+            onChange={(e) => setInterval(Number(e.target.value))}
+            aria-describedby="fiscal-capture-interval-help"
+          >
+            {intervals.map((hours) => (
+              <option key={hours} value={hours}>
+                {hoursLabel(hours)}
+              </option>
+            ))}
+          </Select>
+        </FormField>
+        <div className="ui-field">
+          <Checkbox
+            {...fields.control("fiscal-capture-terms")}
+            checked={accepted && termsShown}
+            disabled={!termsShown}
+            onChange={(e) => setAccepted(e.target.checked)}
+            label="Li e aceito os termos da captura fiscal"
+          />
+          {errorText("fiscal-capture-terms", fields.errors["fiscal-capture-terms"])}
+        </div>
+        <Callout tone="warning">
+          Ao ativar, chaves de API de produção desta empresa criadas antes são revogadas; emita
+          chaves novas depois.
+        </Callout>
+        <div>
+          <Button
+            type="submit"
+            variant="primary"
+            disabled={!termsShown}
+            aria-describedby={termsShown ? undefined : "fiscal-capture-blocker"}
+            loading={busy}
+            loadingLabel="Ativando…"
+          >
+            Ativar captura fiscal
+          </Button>
+          {termsShown ? null : <TermsMissing id="fiscal-capture-blocker" />}
+        </div>
+        <ActionFailure failure={failure}>
+          <Callout tone="danger">{failure?.message}</Callout>
+        </ActionFailure>
+      </form>
+    </>
   );
   // Turned off with a capture to read below: turning it on again is the rarer path, collapsed.
   return off ? (

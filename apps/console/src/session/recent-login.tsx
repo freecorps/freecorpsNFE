@@ -7,14 +7,12 @@ import { SecondFactorField, verifySecondFactor } from "./second-factor";
 
 /** Code the server answers when the action needs a password login from the last 15 minutes. */
 export const RECENT_LOGIN_REQUIRED = "RECENT_LOGIN_REQUIRED";
-/** What a form shows when the person closes the password dialog without confirming. */
-export const RECENT_LOGIN_MESSAGE = "Confirme a senha da sua conta para concluir esta ação.";
+export { RECENT_LOGIN_MESSAGE } from "../lib/errors";
 /** How long the dialog waits for Convex to switch to the new session before retrying anyway. */
 const SESSION_SWITCH_MS = 5_000;
 
 /**
- * Wraps an action that the server refuses without a recent login (real issuance release, API
- * keys, A1 upload). On that refusal it asks the password again, logs in with it, and retries the
+ * Wraps an action that the server refuses without a recent login (`requireRecentLogin`). On that refusal it asks the password again, logs in with it, and retries the
  * action once. Render `dialog` next to the form that calls `guard`.
  */
 export function useRecentLogin() {

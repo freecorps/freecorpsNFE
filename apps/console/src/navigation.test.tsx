@@ -25,7 +25,11 @@ const state = vi.hoisted(() => ({
 vi.mock("./session/auth", () => ({
   authClient: {
     signOut: vi.fn(),
-    useSession: () => ({ data: { session: { id: "s" } }, isPending: false, error: null }),
+    useSession: () => ({
+      data: { session: { id: "s" }, user: { email: "ana@exemplo.invalid" } },
+      isPending: false,
+      error: null,
+    }),
   },
 }));
 // `useQueries` answers each entry as the `useQuery` mock does.

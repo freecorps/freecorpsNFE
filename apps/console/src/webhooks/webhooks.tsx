@@ -21,6 +21,7 @@ import { formatDateTimeSeconds, plural } from "../lib/format";
 import { Feedback, SectionLink } from "../projects/project-sections";
 import { OneTimeSecret, scopeLabels } from "../projects/integration-controls";
 import { useAsyncAction, useSecretOnce } from "../lib/async-action";
+import { useRecentLogin } from "../session/recent-login";
 import { Button } from "../ui/button";
 import { DataTable, type Column } from "../ui/data-table";
 import { ConfirmDialog } from "../ui/dialog";
@@ -576,6 +577,7 @@ export function EndpointForm({
     endpoint ? endpoint.events.filter((event) => available.includes(event)) : [...available],
   );
   const { secret, discard, receive } = useSecretOnce();
+  const { guard, dialog } = useRecentLogin();
   const formId = endpoint ? "webhook-edit" : "webhook-create";
   const { busy, error, run } = useAsyncAction((failure) =>
     fields.place(
@@ -596,15 +598,17 @@ export function EndpointForm({
     await (endpoint
       ? run(
           () =>
-            update({
-              ...input,
-              endpointId: endpoint.id,
-              expectedVersion: endpoint.version,
-              active: endpoint.active,
-            }),
+            guard(() =>
+              update({
+                ...input,
+                endpointId: endpoint.id,
+                expectedVersion: endpoint.version,
+                active: endpoint.active,
+              }),
+            ),
           { done: close },
         )
-      : run(() => receive(async () => (await create({ ...scope, ...input })).secret)));
+      : run(() => receive(async () => (await guard(() => create({ ...scope, ...input }))).secret)));
   }
   return (
     <Card
@@ -624,6 +628,7 @@ export function EndpointForm({
         </Button>
       }
     >
+      {dialog}
       {secret ? (
         <OneTimeSecret
           id="webhook-secret"

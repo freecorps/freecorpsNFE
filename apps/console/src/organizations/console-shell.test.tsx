@@ -77,6 +77,7 @@ vi.mock("convex/react", () => ({
 }));
 vi.mock("../session/auth", () => ({
   authClient: {
+    useSession: () => ({ data: null }),
     signUp: { email: state.auth.signUp },
     signIn: { email: state.auth.signIn },
     emailOtp: {

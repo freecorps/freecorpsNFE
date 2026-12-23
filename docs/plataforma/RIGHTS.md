@@ -237,6 +237,9 @@ nenhum caminho altere o nome sem as cópias.
 - **E-mail:** o e-mail é o login. `account:requestEmailChange` envia um
   código ao novo endereço, guardado só como hash. Um endereço já usado por
   outra conta não recebe código, e a resposta é a mesma de um endereço livre.
+  O endereço atual recebe um aviso sem código, com o que fazer se o pedido não
+  foi do titular. O pedido e a confirmação exigem
+  [login recente](ORGANIZATIONS.md).
   `account:confirmEmailChange` confere o código, recusa de novo um endereço
   que outra conta passou a usar e, na mesma transação, grava o novo endereço
   em `user` e nos `memberships`, mantém `emailVerified` e apaga as

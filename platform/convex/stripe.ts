@@ -30,6 +30,7 @@ import {
   deny,
   limitOrganizationAction,
   requireInsider,
+  requireRecentLogin,
 } from "./lib/organizationAccess";
 import {
   integrationActor,
@@ -485,6 +486,7 @@ export const setSigningSecret = mutation({
     if (!connection.secret) refuseArchived(company);
     const secret = args.secret.trim();
     if (!/^whsec_[A-Za-z0-9+/=_-]{16,200}$/.test(secret)) deny("STRIPE_SECRET_INVALID");
+    await requireRecentLogin(ctx);
     const now = Date.now();
     await ctx.db.patch("stripeConnections", connection._id, {
       secret: await encryptSecret(secret, `stripe:${connection._id}`),

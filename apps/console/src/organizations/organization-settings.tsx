@@ -14,6 +14,7 @@ import { ConfirmDialog } from "../ui/dialog";
 import { FormField, Input, Select, controlProps, invalidFields, useFieldErrors } from "../ui/form";
 import { errorCode } from "../lib/errors";
 import { checkFields } from "../session/account-validation";
+import { useRecentLogin } from "../session/recent-login";
 import {
   Callout,
   Card,
@@ -144,6 +145,7 @@ function Members({ org, contextKey }: { org: Organization; contextKey: string })
   );
   const changeRole = useMutation(api.organizations.changeRole);
   const removeMember = useMutation(api.organizations.removeMember);
+  const { guard, dialog } = useRecentLogin();
   // The invitation code only reaches the person by e-mail (#538): without account e-mail the
   // panel does not offer to send invitations. `undefined` while the answer has not arrived.
   const invitationEmail = useQuery(api.account.capabilities)?.invitationEmail;
@@ -158,12 +160,14 @@ function Members({ org, contextKey }: { org: Organization; contextKey: string })
     saving.current = member;
     setSaved("");
     try {
-      await changeRole({
-        organizationId: org.id,
-        membershipId: member.id,
-        expectedVersion: member.version,
-        role,
-      });
+      await guard(() =>
+        changeRole({
+          organizationId: org.id,
+          membershipId: member.id,
+          expectedVersion: member.version,
+          role,
+        }),
+      );
       setSaved(`Papel atualizado: ${personOf(member)}, agora ${labels[role]}.`);
     } catch (error) {
       // Another row may be saving too, and its focus is still due.
@@ -308,6 +312,7 @@ function Members({ org, contextKey }: { org: Organization; contextKey: string })
           </div>
         </Card>
       </div>
+      {dialog}
       <ConfirmDialog
         open={removing !== null}
         onOpenChange={(open) => {
@@ -335,6 +340,7 @@ function InvitationForm({
   invitationEmail: boolean | undefined;
 }) {
   const send = useAction(api.invitations.send);
+  const { guard, dialog } = useRecentLogin();
   const [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
     [message, setMessage] = useState("");
@@ -364,12 +370,9 @@ function InvitationForm({
     try {
       // The picker only offers companies for roles that need grants; the server checks again.
       const chosen = role === "owner" || role === "admin" ? [] : companyIds;
-      const result = await send({
-        organizationId: org.id,
-        email,
-        role,
-        companyIds: chosen,
-      });
+      const result = await guard(() =>
+        send({ organizationId: org.id, email, role, companyIds: chosen }),
+      );
       if (result.delivered) {
         setMessage(sentMessage(role, chosen.length));
         element.reset();
@@ -420,6 +423,7 @@ function InvitationForm({
         </span>
       }
     >
+      {dialog}
       <form className="ui-form" onSubmit={submit} aria-busy={busy} {...fields.props}>
         <div className="gestao-inline-form">
           <FormField

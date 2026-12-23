@@ -10,6 +10,8 @@ export const accountMail = v.object({
     v.literal("forget-password"),
     v.literal("organization-invitation"),
     v.literal("email-change"),
+    // The notice of a requested e-mail change to the current address (#1044): `otp` is empty.
+    v.literal("email-change-notice"),
     // The notice of a new version of the terms of use (#594): `otp` carries the version.
     v.literal("terms-of-use"),
     // The notice of a new version of the privacy policy (#753): `otp` carries the version.
@@ -82,6 +84,7 @@ export const inbox = internalQuery({
       "forget-password",
       "organization-invitation",
       "email-change",
+      "email-change-notice",
       "terms-of-use",
       "privacy-policy",
       "archive-notice",

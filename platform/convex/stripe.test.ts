@@ -27,9 +27,12 @@ import {
 } from "./lib/stripeValues";
 import {
   companyCommand,
+  loginAgain,
+  membership,
   platformTest,
   type PlatformTest,
   person,
+  signedIn,
 } from "../../tests/helpers/platform";
 import { chunked } from "../../tests/helpers/http";
 import { PRODREST, xmlOf } from "../../tests/helpers/issuance";
@@ -967,6 +970,23 @@ describe("conexão Stripe", () => {
     expect((await listed()).lastEventAt).toBe(NOW + 20_000);
     expect(waiting.lastEventAt).toBeNull();
     expect(await events(f)).toHaveLength(2);
+  });
+
+  it("salvar o segredo pede login recente e, sem ele, o anterior continua valendo", async () => {
+    const f = await fixture();
+    const id = await connect(f);
+    const { user, client } = await signedIn(f.t);
+    await membership(f.t, f.scope.organizationId, user, "owner");
+    const secret = `whsec_${"c3".repeat(16)}`;
+    vi.setSystemTime(NOW + 16 * 60_000);
+    const before = await f.t.run((ctx) => ctx.db.get("stripeConnections", id));
+    await expect(
+      client.mutation(api.stripe.setSigningSecret, { connectionId: id, secret }),
+    ).rejects.toThrow("RECENT_LOGIN_REQUIRED");
+    expect(await f.t.run((ctx) => ctx.db.get("stripeConnections", id))).toEqual(before);
+    const again = await loginAgain(f.t, user._id);
+    await again.mutation(api.stripe.setSigningSecret, { connectionId: id, secret });
+    expect((await connections(f))[0]!.secretSetAt).toBeGreaterThan(before!.secretSetAt!);
   });
 
   it("uma entrega e uma falha em andamento com o segredo anterior não alteram o guia", async () => {

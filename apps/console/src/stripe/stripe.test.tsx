@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen, within } from "@testing-librar
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { getFunctionName } from "convex/server";
+import { ConvexError } from "convex/values";
 import { StripeConnections } from "./stripe";
 import { EventList } from "./stripe-events";
 import { SetupGuide } from "./stripe-setup";
@@ -153,6 +154,14 @@ describe("lista de conexões", () => {
 const archivedGrants = grants.map((g) => ({ ...g, archived: true as const }));
 
 describe("passo a passo do Stripe", () => {
+  it("sem login recente, salvar o segredo pede a senha da conta (#1045)", async () => {
+    state.mutate.mockRejectedValue(new ConvexError({ code: "RECENT_LOGIN_REQUIRED" }));
+    render(<SetupGuide connection={connection} manager companyName="Loja Exemplo" />);
+    fireEvent.change(screen.getByLabelText("Signing secret"), { target: { value: "exemplo" } });
+    fireEvent.click(screen.getByRole("button", { name: /segredo$/ }));
+    expect(await screen.findByLabelText("Senha da conta")).toBeTruthy();
+  });
+
   it("exige confirmação para salvar o primeiro segredo ativo de Produção", async () => {
     state.mutate.mockResolvedValue({});
     const live = { ...connection, environment: "production" as const };

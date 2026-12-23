@@ -2,8 +2,14 @@ import { EmberMail } from "@freecorps/mail-sdk";
 import { boundedAuthBody } from "../../auth-transport";
 export interface AccountMessage {
   email: string;
+  /** The code, or "" in a notice, which carries none. */
   otp: string;
-  type: "email-verification" | "forget-password" | "organization-invitation" | "email-change";
+  type:
+    | "email-verification"
+    | "forget-password"
+    | "organization-invitation"
+    | "email-change"
+    | "email-change-notice";
 }
 export interface AccountMailProvider {
   send(message: AccountMessage): Promise<void>;
@@ -20,7 +26,7 @@ export type AccountMailConfiguration =
       senderName: string;
       /** `any` only in the installation profile, with `ACCOUNT_EMAIL_RECIPIENTS=*`. */
       allowedRecipients: readonly string[] | "any";
-      /** Console origin. Invitations carry a link to it, with the code in the fragment. */
+      /** Console origin: the invitation's link, with the code in the fragment, and the notice's. */
       siteUrl?: string;
     };
 
@@ -31,6 +37,21 @@ export type AccountMailConfiguration =
 export function invitationLink(siteUrl: string, code: string) {
   const origin = new URL(siteUrl).origin;
   return `${origin}/accept-invitation#code=${code}`;
+}
+
+/** What the current address of the account receives when an e-mail change is requested (#1044). */
+function emailChangeNotice(siteUrl: string | undefined) {
+  const recover = siteUrl
+    ? `em ${new URL(siteUrl).origin}/forgot-password`
+    : "na tela de entrada do painel";
+  return {
+    subject: "Pedido de troca do e-mail da sua conta na Freecorps Fiscal",
+    paragraphs: [
+      "Alguém que entrou na sua conta pediu para trocar o e-mail de acesso. A troca só acontece quando a pessoa confirma o código enviado ao novo endereço.",
+      "Se foi você, não precisa fazer nada.",
+      `Se não foi você, recupere a senha agora com este e-mail, ${recover}. Isso encerra as sessões abertas e impede a troca. Se este e-mail já não for reconhecido, escreva para suporte@nfe.freecorps.com.br.`,
+    ],
+  };
 }
 
 /** Sender name and Better Auth app name: the customers' installation never says "Validação". */
@@ -68,6 +89,20 @@ export function createAccountMailProvider(config: AccountMailConfiguration): Acc
     async send(message) {
       if (allowed && !allowed.has(message.email.toLowerCase()))
         throw new Error("Account email recipient not allowed");
+      if (message.type === "email-change-notice") {
+        const { subject, paragraphs } = emailChangeNotice(config.siteUrl);
+        await sendAccountMail(
+          { service: config.service, from: config.from },
+          {
+            name: config.senderName,
+            to: [message.email],
+            subject,
+            text: paragraphs.join("\n\n"),
+            html: paragraphs.map((paragraph) => `<p>${paragraph}</p>`).join(""),
+          },
+        );
+        return;
+      }
       const invitation = message.type === "organization-invitation";
       if (!(invitation ? /^[a-f0-9]{64}$/ : /^\d{8}$/).test(message.otp))
         throw new Error("Invalid account code");

@@ -1,5 +1,6 @@
 import { expect, it, vi } from "vite-plus/test";
-import { userEvent } from "vite-plus/test/browser";
+import { page as browser, userEvent } from "vite-plus/test/browser";
+import { ConvexError } from "convex/values";
 import { api } from "../../../../platform/convex/_generated/api";
 import { FakeConvex, render } from "../../test/render";
 import { FocusKeeper } from "../lib/focus-keeper";
@@ -87,6 +88,28 @@ it("trocar o papel anuncia o resultado e devolve o foco à linha, só depois da 
   await expect.element(screen.getByText(saved)).toHaveAttribute("role", "status");
   await expect.element(role).toHaveFocus();
   await expect.element(role).toHaveValue("admin");
+});
+
+it("sem login recente, promover e convidar um gestor pedem a senha da conta (#1045)", async () => {
+  const convex = server();
+  const refuse = () => Promise.reject(new ConvexError({ code: "RECENT_LOGIN_REQUIRED" }));
+  convex.handle(api.organizations.changeRole, refuse);
+  convex.handle(api.invitations.send, refuse);
+  await using screen = await render(membersPage, { convex });
+  const password = browser.getByLabelText("Senha da conta");
+  await screen.getByLabelText("Papel de Bia Souza, bia@exemplo.invalid").selectOptions("admin");
+  await screen
+    .getByRole("button", { name: "Salvar papel de Bia Souza, bia@exemplo.invalid" })
+    .click();
+  await expect.element(password).toBeVisible();
+  await userEvent.keyboard("{Escape}");
+  await expect
+    .element(screen.getByText("Confirme a senha da sua conta para concluir esta ação."))
+    .toBeVisible();
+  await screen.getByLabelText("E-mail da pessoa").fill("ana@exemplo.invalid");
+  await screen.getByLabelText("Papel no convite").selectOptions("admin");
+  await screen.getByRole("button", { name: "Enviar convite" }).click();
+  await expect.element(password).toBeVisible();
 });
 
 it("a recusa não anuncia sucesso e mantém o foco no botão", async () => {

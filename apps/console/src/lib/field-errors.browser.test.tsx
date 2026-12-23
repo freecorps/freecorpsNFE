@@ -504,6 +504,17 @@ it("investigação: a referência vinda do histórico esquece o erro do envio va
   await expect.element(field).not.toHaveAttribute("aria-invalid");
 });
 
+it("sem login recente, a troca de e-mail pede a senha da conta (#1044)", async () => {
+  const convex = server();
+  convex.handle(api.account.requestEmailChange, () =>
+    Promise.reject(new ConvexError({ code: "RECENT_LOGIN_REQUIRED" })),
+  );
+  await using _screen = await render(<AccountSettings />, { convex });
+  await page.getByLabelText("Novo e-mail").fill("ana@exemplo.invalid");
+  await page.getByRole("button", { name: "Enviar código" }).click();
+  await expect.element(page.getByLabelText("Senha da conta")).toBeVisible();
+});
+
 it("a recusa que chega depois não tira a pessoa do outro formulário", async () => {
   const convex = server();
   let refuse = () => {};
