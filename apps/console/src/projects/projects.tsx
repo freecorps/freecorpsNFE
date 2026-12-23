@@ -56,7 +56,8 @@ const DeveloperQuickstart = pageSection(sectionCode.quickstart, "DeveloperQuicks
 function useSectionCode(section: string, project: boolean) {
   // A failure shows when the section renders.
   useEffect(() => {
-    if (section in sectionCode)
+    // The section comes from the address: `in` would also find `toString`.
+    if (Object.hasOwn(sectionCode, section))
       sectionCode[section as keyof typeof sectionCode]().catch(() => undefined);
   }, [section]);
   useEffect(() => {
