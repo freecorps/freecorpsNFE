@@ -116,6 +116,11 @@ export default defineSchema({
      * documents (#418). Its version is pinned in `sourceAccessVersion` as `release:<version>`.
      */
     sourceCaptureReleaseId: v.optional(v.id("captureReleases")),
+    /**
+     * The issuance whose own XML the operation publishes (#985): the source only of the
+     * publications `issuedDocumentBackfill` asks for, whose key, member or grant may be gone.
+     */
+    sourceIssuanceId: v.optional(v.id("issuances")),
     sourceAccessVersion: v.optional(v.string()),
     projectEpoch: v.number(),
     grantEpoch: v.number(),

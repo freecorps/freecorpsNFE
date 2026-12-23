@@ -160,6 +160,7 @@ const domains: [name: string, modules: string[]][] = [
       "lib/issuanceDps",
       "lib/issuanceExchange",
       "lib/issuanceGate",
+      "lib/issuanceOriginal",
       "lib/issuanceRules",
       "lib/issuanceSchema",
       "lib/issuanceValues",

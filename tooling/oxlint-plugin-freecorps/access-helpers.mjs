@@ -66,6 +66,9 @@ export const utilities = {
   "lib/operationAccess": [
     "requiredScope",
     "environmentPurpose",
+    // Checks the organization, company and environment, never who asks: an execution with its own
+    // source (`issuanceSourceAllowed`) still decides that.
+    "companyScopeAccess",
     // Reads the state of a row the caller already authorized; it catches denials, so it proves
     // nothing.
     "integrationStateOf",

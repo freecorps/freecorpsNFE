@@ -24,7 +24,8 @@ import {
   rejectionItem,
 } from "./lib/issuanceValues";
 import { PROCESSOR_VERSION } from "./lib/importValues";
-import { insertOriginal, linkOriginal } from "./lib/originalStore";
+import { artifactOf, insertIssuedOriginal } from "./lib/issuanceOriginal";
+import { linkOriginal } from "./lib/originalStore";
 import { recordAudit } from "./lib/operationalAudit";
 import {
   abandonBeforeEffect,
@@ -72,18 +73,6 @@ async function claimedCancellation(ctx: MutationCtx, claim: Claim) {
     .unique();
   const issuance = cancellation ? await ctx.db.get("issuances", cancellation.issuanceId) : null;
   return cancellation && issuance ? { op, cancellation, issuance } : null;
-}
-async function artifactOf(
-  ctx: MutationCtx,
-  issuanceId: Id<"issuances">,
-  kind: Doc<"issuanceArtifacts">["kind"],
-  cancellationId?: Id<"issuanceCancellations">,
-) {
-  const rows = await ctx.db
-    .query("issuanceArtifacts")
-    .withIndex("by_issuanceId_and_kind", (q) => q.eq("issuanceId", issuanceId).eq("kind", kind))
-    .take(20);
-  return rows.find((row) => row.cancellationId === cancellationId) ?? null;
 }
 /**
  * Webhook of a persisted transition, in the same transaction. The logical key makes a replayed
@@ -544,21 +533,7 @@ export const checkpointIssue = internalMutation({
     const nfse = await artifactOf(ctx, issuance._id, "nfse");
     if (!nfse) throw new Error("ISSUANCE_NOT_AUTHORIZED");
     const op = (await ctx.db.get("operations", operationId))!;
-    const artifactId = await insertOriginal(ctx, {
-      organizationId: issuance.organizationId,
-      projectId: issuance.projectId,
-      companyId: issuance.companyId,
-      environment: issuance.environment,
-      documentId,
-      source: "issued-xml",
-      storageId: nfse.storageId,
-      sha256: nfse.sha256,
-      size: nfse.size,
-      // The DPS `tpAmb` the transport implies: only real production is 1. The worker refuses an
-      // XML that declares another one.
-      tpAmb: issuance.transport === "producao" ? "1" : "2",
-      importedAt: now,
-    });
+    const artifactId = await insertIssuedOriginal(ctx, issuance, documentId, nfse, now);
     const processing = await continueOperation(
       ctx,
       op,
@@ -853,19 +828,7 @@ async function publishCancelEvent(
 ) {
   if (!issuance.documentId) return;
   const now = Date.now();
-  const artifactId = await insertOriginal(ctx, {
-    organizationId: issuance.organizationId,
-    projectId: issuance.projectId,
-    companyId: issuance.companyId,
-    environment: issuance.environment,
-    documentId: issuance.documentId,
-    source: "issued-xml",
-    storageId: event.storageId,
-    sha256: event.sha256,
-    size: event.size,
-    tpAmb: issuance.transport === "producao" ? "1" : "2",
-    importedAt: now,
-  });
+  const artifactId = await insertIssuedOriginal(ctx, issuance, issuance.documentId, event, now);
   const processing = await continueOperation(
     ctx,
     op,

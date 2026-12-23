@@ -12,7 +12,8 @@ import {
   type claimFields,
   type responseDiagnostic,
 } from "./operationValues";
-import { projectAccess } from "./operationAccess";
+import { companyScopeAccess, projectAccess } from "./operationAccess";
+import { nfseCancelDocumentTask, nfseDocumentTask } from "./issuanceValues";
 import { findCompany } from "./companyAccess";
 import { certificateUsable } from "./certificateAccess";
 import { releaseUsageLease } from "./usageCore";
@@ -66,8 +67,53 @@ export async function continueOperation(
     sourceMembershipId: parent.sourceMembershipId,
     sourceStripeConnectionId: parent.sourceStripeConnectionId,
     sourceCaptureReleaseId: parent.sourceCaptureReleaseId,
+    sourceIssuanceId: parent.sourceIssuanceId,
     sourceAccessVersion: parent.sourceAccessVersion,
   };
+  return insertContinuation(ctx, parent, source, task, request, nextAttemptAt, useCertificate);
+}
+/**
+ * Publication of what an issuance already obtained, under the issuance itself (#985): the access
+ * of who asked for it may have been revoked since, and the tax authority has the note anyway.
+ * Only the publication tasks run under this source (`issuanceSourceAllowed`), never a transport.
+ */
+export async function continueFromIssuance(
+  ctx: MutationCtx,
+  parent: Doc<"operations">,
+  issuanceId: Id<"issuances">,
+  task: Doc<"operations">["task"],
+  request: string,
+  nextAttemptAt: number,
+) {
+  return insertContinuation(
+    ctx,
+    parent,
+    { sourceIssuanceId: issuanceId },
+    task,
+    request,
+    nextAttemptAt,
+    false,
+  );
+}
+async function insertContinuation(
+  ctx: MutationCtx,
+  parent: Doc<"operations">,
+  source: Partial<
+    Pick<
+      Doc<"operations">,
+      | "sourceKeyId"
+      | "sourceMembershipId"
+      | "sourceStripeConnectionId"
+      | "sourceCaptureReleaseId"
+      | "sourceIssuanceId"
+      | "sourceAccessVersion"
+    >
+  >,
+  task: Doc<"operations">["task"],
+  request: string,
+  nextAttemptAt: number,
+  useCertificate: boolean,
+) {
   const id = await ctx.db.insert("operations", {
     organizationId: parent.organizationId,
     projectId: parent.projectId,
@@ -138,6 +184,34 @@ export async function activeClaim(ctx: MutationCtx, args: Claim) {
 /** The source already answered and the answer is stored: what is left only writes it here. */
 export const answerStored = (op: Pick<Doc<"operations">, "stage">) =>
   op.stage === "response" || op.stage === "checkpoint";
+/**
+ * An operation whose source is an issuance publishes only that issuance's XML: no project, grant,
+ * key or person is read, but the organization must still be open and hot, and the deployment must
+ * serve the environment for the company (`companyScopeAccess`).
+ */
+async function issuanceSourceAllowed(
+  ctx: MutationCtx,
+  op: Doc<"operations">,
+  issuanceId: Id<"issuances">,
+) {
+  if (![nfseDocumentTask.name, nfseCancelDocumentTask.name].some((name) => name === op.task.name))
+    return false;
+  await companyScopeAccess(ctx, op);
+  const issuance = await ctx.db.get("issuances", issuanceId);
+  return (
+    !!issuance &&
+    issuance.organizationId === op.organizationId &&
+    issuance.companyId === op.companyId &&
+    issuance.environment === op.environment &&
+    (issuance.state === "authorized" || issuance.state === "cancelled")
+  );
+}
+/** What keeps a paused operation from ever resuming, besides access (`controlOperation`). */
+export function resumptionSpent(op: Doc<"operations">) {
+  if ((op.recoveryAttempts ?? 0) >= 12) return true;
+  if (op.uncertain) return !op.task.reconciler;
+  return op.attempts >= op.maxAttempts && !["response", "checkpoint"].includes(op.stage);
+}
 export async function executionAllowed(ctx: MutationCtx, op: Doc<"operations">) {
   // An issuance whose answer is stored sends nothing more, so its A1 may have expired or been
   // replaced meanwhile: the tax authority already has the note, which must get its document (#1066).
@@ -149,6 +223,7 @@ export async function executionAllowed(ctx: MutationCtx, op: Doc<"operations">) 
   )
     return false;
   try {
+    if (op.sourceIssuanceId) return await issuanceSourceAllowed(ctx, op, op.sourceIssuanceId);
     const { project, grant } = await projectAccess(ctx, op);
     // A re-grant does not resurrect an accepted operation from a revoked epoch.
     if (project.accessEpoch !== op.projectEpoch || grant.accessEpoch !== op.grantEpoch)

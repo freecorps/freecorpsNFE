@@ -93,6 +93,7 @@ export const ARCHIVE_ID_REFERENCES = {
   "exportParts.storageId": "kept",
   "referenceVersions.storageId": "kept",
   // Archived rows and stored originals.
+  "operations.sourceIssuanceId": "rewritten",
   "captureAudit.batchId": "rewritten",
   "captureBatchEntries.batchId": "rewritten",
   "captureBatchEntries.envelopeId": "rewritten",

@@ -79,7 +79,11 @@ export const SWITCH_OFF = "companies:read" satisfies EnvironmentPurpose;
  * deployment serves for that company and task (`environmentServed`; demonstration only in
  * sandbox), a known task and an open organization.
  */
-async function companyScopeAccess(ctx: QueryCtx, op: CompanyScope, purpose: EnvironmentPurpose) {
+export async function companyScopeAccess(
+  ctx: QueryCtx,
+  op: CompanyScope,
+  purpose: EnvironmentPurpose = environmentPurpose(op),
+) {
   requirePlatformEnvironment();
   await assertOrganizationHot(ctx, op.organizationId);
   const company = await companyServed(
