@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vite-plus/test";
-import { smokePlatform } from "../lib/platform-smoke.mjs";
+import { REVISION_ATTEMPTS, smokePlatform } from "../lib/platform-smoke.mjs";
 import { publishRevision } from "../lib/validation-deploy.mjs";
 import { bootstrapRevision } from "../lib/platform-release.mjs";
 
@@ -36,7 +36,7 @@ function fixture(frontendRevisions = [sha]) {
   const query = vi.fn(async (path: string): Promise<unknown> =>
     path === "operatorSummary:deployment" ? deployment() : [],
   );
-  const pause = vi.fn(async () => {});
+  const pause = vi.fn(async (_ms: number) => {});
   return { request, query, pause };
 }
 async function publish(f: ReturnType<typeof fixture>, bootstrap = false, to: object = target) {
@@ -69,8 +69,14 @@ it("aguarda a propagação do SHA sem republicar nem perder a sonda", async () =
   expect(f.pause).toHaveBeenCalledTimes(1);
 });
 
+it("espera cerca de dois minutos pela versão nova antes de reprovar", async () => {
+  const f = fixture([...Array(REVISION_ATTEMPTS - 1).fill(previous), sha]);
+  expect(await publish(f)).toMatchObject({ state: "validated", phase: "complete" });
+  expect(f.pause.mock.calls.reduce((total, [ms]) => total + ms, 0)).toBe(120_000);
+});
+
 it("preserva a causa de uma divergência permanente no recibo, sem UNKNOWN", async () => {
-  const f = fixture(Array(6).fill(previous));
+  const f = fixture(Array(REVISION_ATTEMPTS).fill(previous));
   expect(await publish(f)).toMatchObject({
     state: "partial",
     phase: "smoke",
@@ -82,7 +88,7 @@ it("preserva a causa de uma divergência permanente no recibo, sem UNKNOWN", asy
       observedSha: previous,
     },
   });
-  expect(f.pause).toHaveBeenCalledTimes(5);
+  expect(f.pause).toHaveBeenCalledTimes(REVISION_ATTEMPTS - 1);
   expect(f.query).not.toHaveBeenCalled();
 });
 
