@@ -5,7 +5,13 @@ import { buildSha } from "./buildInfo";
 import schema from "./schema";
 import { companyArchived } from "./lib/companyArchive";
 import { claimFields } from "./lib/operationValues";
-import { activeClaim, executionAllowed, markEffectSent, type Claim } from "./lib/operationCore";
+import {
+  activeClaim,
+  answerStored,
+  executionAllowed,
+  markEffectSent,
+  type Claim,
+} from "./lib/operationCore";
 import { certificateAudit, certificateHead, certificateUsable } from "./lib/certificateAccess";
 import { requirePlatformEnvironment } from "./environment";
 import { baseEnvironment } from "./lib/environmentAccess";
@@ -99,7 +105,8 @@ async function authorizeUse(
   args: Claim,
 ): Promise<{ certificate: Doc<"certificates"> } | Refusal> {
   const op = await activeClaim(ctx, args);
-  if (!op) return { refused: "OPERATION_CHANGED" };
+  // With the answer stored nothing leaves any more, so the vault has nothing to open (#1066).
+  if (!op || answerStored(op)) return { refused: "OPERATION_CHANGED" };
   const cert = op.certificate ? await ctx.db.get("certificates", op.certificate.id) : null;
   if (!cert) return { refused: "CERTIFICATE_UNAVAILABLE" };
   if (isNfeTask(op)) {

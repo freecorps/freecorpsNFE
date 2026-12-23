@@ -7,6 +7,7 @@ import https from "node:https";
 import * as certificateRuntime from "./lib/certificateRuntime";
 import { restrictedTransportAllowed, transportModeFor } from "./lib/issuanceCore";
 import { requirePlatformEnvironment } from "./environment";
+import { controlOperation } from "./operations";
 // Same source module the platform resolves under test (vite.config.ts aliases the
 // workspace packages to src), so the XSD catalog is registered once.
 import {
@@ -651,6 +652,118 @@ describe("produção restrita (fase 3)", () => {
       code: "CERTIFICATE_UNAVAILABLE",
     });
     expect(await view(f, accepted.issuance.id)).toMatchObject({ state: "processing" });
+  });
+
+  describe("A1 perdido com a operação parada (#1066)", () => {
+    const KEY = "35095022211222333000181000000000001126105000000012";
+    /** The Sefin authorizes every submission; the note is the DPS it received. */
+    const authorizing = (f: Fixture, id: Id<"issuances">) =>
+      fakeAuthority().mockImplementation(async () => {
+        const [dps] = await xmlOf(f.t, id, "dps");
+        const nfse =
+          `<NFSe xmlns="http://www.sped.fazenda.gov.br/nfse" versao="1.01"><infNFSe Id="NFS${KEY}">` +
+          `<nNFSe>11</nNFSe>${dps!.replace(/^<\?xml[^>]*\?>/, "")}</infNFSe></NFSe>`;
+        return {
+          status: 201,
+          body: Buffer.from(JSON.stringify({ chaveAcesso: KEY, nfseXmlGZipB64: gzipB64(nfse) })),
+        };
+      });
+    const lose = {
+      vencido: (f: Fixture, id: Id<"certificates">) =>
+        f.t.run(async (ctx) => {
+          const { metadata } = (await ctx.db.get("certificates", id))!;
+          await ctx.db.patch("certificates", id, {
+            metadata: { ...metadata!, notAfter: Date.now() - 1 },
+          });
+        }),
+      revogado: (f: Fixture, id: Id<"certificates">) =>
+        f.t.run((ctx) => ctx.db.patch("certificates", id, { state: "revoked" })),
+    };
+    const prepared = async () => {
+      const f = await fixture();
+      const certificateId = await installCertificate(f);
+      openRestricted(f.where.companyId);
+      const { issuance } = await request(f, "a1-perdido", domestic());
+      const { id, operationId } = issuance;
+      const op = () => f.t.run(async (ctx) => (await ctx.db.get("operations", operationId))!);
+      const control = async (action: "pause" | "retry") => {
+        const row = await op();
+        return code(
+          f.t.run((ctx) => controlOperation(ctx, row, action, row.generation, "synthetic")),
+        );
+      };
+      return { f, certificateId, id: id as Id<"issuances">, operationId, op, control };
+    };
+    /** One attempt up to its stored answer; the A1 is lost before the answer when `midway`. */
+    const answer = async (
+      p: Awaited<ReturnType<typeof prepared>>,
+      midway?: () => Promise<null>,
+    ) => {
+      const token = await claimOperation(p.f.t, p.operationId);
+      const result = await p.f.t.action(internal.issuanceWorker.issue, {
+        ...token,
+        request: (await p.op()).request,
+      });
+      expect(result.kind).toBe("success");
+      await midway?.();
+      expect(
+        await p.f.t.mutation(internal.operations.recordOutcome, { ...token, outcome: result }),
+      ).toBe(true);
+      return token;
+    };
+
+    it.each(["vencido", "revogado"] as const)(
+      "%s com a resposta guardada: a retomada publica o documento sem novo envio",
+      async (how) => {
+        const p = await prepared();
+        const authority = authorizing(p.f, p.id);
+        await answer(p);
+        expect(await p.control("pause")).toBe("OK");
+        expect(await p.op()).toMatchObject({ state: "paused", stage: "response" });
+        await lose[how](p.f, p.certificateId);
+        expect(await p.control("retry")).toBe("OK");
+        expect(await drive(p.f.t, p.operationId)).toMatchObject({ state: "succeeded" });
+        const issuance = (await p.f.t.run((ctx) => ctx.db.get("issuances", p.id)))!;
+        expect(issuance).toMatchObject({ state: "authorized", accessKey: KEY });
+        expect(issuance.documentId).toBeDefined();
+        expect(authority).toHaveBeenCalledTimes(1);
+      },
+    );
+
+    it("vencido enquanto a resposta chegava: a nota autorizada também recebe o documento", async () => {
+      const p = await prepared();
+      const authority = authorizing(p.f, p.id);
+      const token = await answer(p, async () => {
+        await lose.vencido(p.f, p.certificateId);
+        return null;
+      });
+      expect(await p.f.t.mutation(internal.operations.checkpoint, token)).toBe(true);
+      expect(await p.f.t.mutation(internal.operations.publish, token)).toBe(true);
+      expect((await view(p.f, p.id)).state).toBe("authorized");
+      expect(authority).toHaveBeenCalledTimes(1);
+    });
+
+    it("antes do envio, o A1 vencido continua recusando; com a resposta guardada, o acesso retirado também", async () => {
+      const early = await prepared();
+      const authority = authorizing(early.f, early.id);
+      expect(await early.control("pause")).toBe("OK");
+      await lose.vencido(early.f, early.certificateId);
+      expect(await early.control("retry")).toBe("ACCESS_REVOKED");
+      expect(authority).not.toHaveBeenCalled();
+
+      const late = await prepared();
+      authorizing(late.f, late.id);
+      const token = await answer(late);
+      // Nothing left to send: the vault stays shut even while the A1 is still usable.
+      expect(await late.f.t.mutation(internal.certificateUse.authorize, token)).toBeNull();
+      expect(await late.control("pause")).toBe("OK");
+      await lose.vencido(late.f, late.certificateId);
+      await late.f.t.run(async (ctx) => {
+        const { projectId } = (await ctx.db.get("operations", late.operationId))!;
+        await ctx.db.patch("projects", projectId, { state: "disabled" });
+      });
+      expect(await late.control("retry")).toBe("ACCESS_REVOKED");
+    });
   });
 
   it("cancelamento: sem envio, política fechada falha de vez e a nota segue autorizada; com envio, reconcilia", async () => {

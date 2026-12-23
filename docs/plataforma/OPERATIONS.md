@@ -189,7 +189,11 @@ As etapas persistidas são ready, calling, response e checkpoint. A mutation
 `checkpoint` e `publish` revalidam de novo antes de gravar, com ou sem
 certificado. Acesso perdido em qualquer desses passos pausa com
 `ACCESS_REVOKED` sem publicar: uma chave revogada entre o checkpoint e a
-publicação deixa a operação parada em checkpoint, sem recibos. O executor recebe
+publicação deixa a operação parada em checkpoint, sem recibos. Na emissão e no
+cancelamento, o A1 fixado deixa de ser conferido quando o fisco já respondeu:
+nada mais é enviado, e a nota que existe lá precisa do documento aqui mesmo que
+o A1 vença ou seja trocado (#1066). As demais conferências continuam, e o cofre
+não abre nessas etapas. O executor recebe
 operationId, generation, fence e request. O reconciliador recebe o mesmo
 contrato e deve consultar o efeito anterior, sem retransmitir implicitamente.
 

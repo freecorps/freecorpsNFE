@@ -135,8 +135,18 @@ export async function activeClaim(ctx: MutationCtx, args: Claim) {
     ? op
     : null;
 }
+/** The source already answered and the answer is stored: what is left only writes it here. */
+export const answerStored = (op: Pick<Doc<"operations">, "stage">) =>
+  op.stage === "response" || op.stage === "checkpoint";
 export async function executionAllowed(ctx: MutationCtx, op: Doc<"operations">) {
-  if (op.certificate && !(await certificateUsable(ctx, op, op.certificate, Date.now())))
+  // An issuance whose answer is stored sends nothing more, so its A1 may have expired or been
+  // replaced meanwhile: the tax authority already has the note, which must get its document (#1066).
+  const usesCertificate = !(op.task.workload === "issuance" && answerStored(op));
+  if (
+    usesCertificate &&
+    op.certificate &&
+    !(await certificateUsable(ctx, op, op.certificate, Date.now()))
+  )
     return false;
   try {
     const { project, grant } = await projectAccess(ctx, op);

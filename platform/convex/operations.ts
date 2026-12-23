@@ -328,7 +328,9 @@ export const recordOutcome = internalMutation({
   handler: async (ctx, args) => {
     const op = await activeClaim(ctx, args);
     if (!op || op.stage !== "calling") return false;
-    if (!(await executionAllowed(ctx, op))) {
+    // A success is checked as the stored answer it becomes: the A1 it needed was already used.
+    const settled = args.outcome.kind === "success" ? { ...op, stage: "response" as const } : op;
+    if (!(await executionAllowed(ctx, settled))) {
       await pauseOperation(ctx, op, "ACCESS_REVOKED");
       return false;
     }
