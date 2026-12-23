@@ -408,10 +408,12 @@ As áreas em Node/jsdom rodam sem isolamento por arquivo (`shared: true`): com
 isolamento, o primeiro teste de cada arquivo carregava de novo o grafo de
 `platform/convex`, Better Auth e jsdom, segundos dentro do timeout.
 `tests/setup/file-isolation.ts` devolve ao arquivo seguinte o worker como um
-worker novo o receberia (timers, `process.env`, globais de `vi.stubGlobal`,
+worker novo o receberia (`process.env`, globais de `vi.stubGlobal`,
 spies, `buildSha`, DOM e storage); uma atribuição direta em `globalThis` fica,
 porque apagá-la quebraria um módulo que a fez ao ser importado.
-`tests/ci.fileIsolation.test.ts` prova isso. `vi.mock` não substitui um módulo
+`tests/setup/pending-timers.ts` cancela os timers que o arquivo deixou, também
+nos projetos isolados: a limpeza adiada da sessão do Better Auth disparava com o
+jsdom já desmontado (#1086). `tests/ci.fileIsolation.test.ts` prova isso. `vi.mock` não substitui um módulo
 que outro arquivo do worker já carregou, então os arquivos que mocam, direto ou
 por um helper de `tests/`, vão para `<área>-isolated`, com worker novo por
 arquivo; a lista vem da leitura dos arquivos. Em `platform` e `benchmark`, use

@@ -17,6 +17,8 @@ export default defineConfig({
     maxWorkers: 1,
     fileParallelism: false,
     sequence: { sequencer: ByName },
-    setupFiles: process.env.FILE_ISOLATION_SETUP ? ["../../setup/file-isolation.ts"] : [],
+    setupFiles: process.env.FILE_ISOLATION_SETUP
+      ? ["../../setup/pending-timers.ts", "../../setup/file-isolation.ts"]
+      : [],
   },
 });
