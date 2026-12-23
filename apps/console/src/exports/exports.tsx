@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useMutation } from "convex/react";
 import { usePaginatedQuery, useQuery } from "../lib/convex-query";
 import { environmentNames, type ProductEnvironment } from "../lib/deployment";
+import { downloadParts } from "./download-parts";
 import { Refused, downloadFailure, useNow } from "../lib/product-components";
 import { useProductEnvironment } from "../lib/product-environment";
 import { Link, useParams } from "@tanstack/react-router";
@@ -588,24 +589,7 @@ function Parts({ exportId }: { exportId: Id<"documentExports"> }) {
     { exportId },
     { initialNumItems: 20 },
   );
-  const ticket = useMutation(api.exportDownloads.ticket);
-  const [busy, setBusy] = useState<string | null>(null),
-    [error, setError] = useState("");
-  const { active, controller } = useDownloadLifetime();
-  async function download(part: (typeof results)[number]) {
-    setBusy(part.id);
-    setError("");
-    controller.current = new AbortController();
-    try {
-      const bytes = await fetchPart(ticket, part, controller.current.signal);
-      if (!active.current) return;
-      save([bytes], "application/gzip", `export-${exportId}-${part.sequence}.jsonl.gz`);
-    } catch (failure) {
-      if (active.current) setError(downloadError(failure));
-    } finally {
-      if (active.current) setBusy(null);
-    }
-  }
+  const { busy, feedback, download, cancel } = usePartsDownload();
   return (
     <Card flat title="Arquivos para download" headingLevel={3}>
       <div className="fiscal-stack">
@@ -617,24 +601,25 @@ function Parts({ exportId }: { exportId: Id<"documentExports"> }) {
         {status === "LoadingFirstPage" ? (
           <SkeletonBlock label="Carregando arquivos…" lines={2} />
         ) : null}
-        {error ? (
-          <Callout tone="danger" role="alert">
-            <p>{error}</p>
-          </Callout>
-        ) : null}
+        {feedback}
         <ul className="fiscal-list">
           {results.map((part) => (
             <li key={part.id} className="fiscal-key">
-              <Button
-                size="sm"
-                icon="download"
+              <DownloadButton
                 loading={busy === part.id}
-                loadingLabel="Conferindo…"
                 disabled={busy !== null}
-                onClick={() => void download(part)}
+                onCancel={cancel}
+                onClick={() =>
+                  void download(
+                    part.id,
+                    [part],
+                    "application/gzip",
+                    `export-${exportId}-${part.sequence}.jsonl.gz`,
+                  )
+                }
               >
                 {`Baixar parte ${part.sequence + 1}`}
-              </Button>
+              </DownloadButton>
               <code title="SHA-256">{part.sha256}</code>
             </li>
           ))}
@@ -670,14 +655,6 @@ async function fetchPart(ticket: Ticket, part: PartFile, signal: AbortSignal) {
   if (hash !== part.sha256 || bytes.byteLength !== part.size) throw new Error();
   return bytes;
 }
-function save(chunks: ArrayBuffer[], type: string, name: string) {
-  const url = URL.createObjectURL(new Blob(chunks, { type }));
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = name;
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
 /** The ticket answers with a code, the route with its JSON body; a corrupted transfer has neither. */
 function downloadError(failure: unknown) {
   return failure instanceof Refused
@@ -691,18 +668,115 @@ function downloadError(failure: unknown) {
         "Download indisponível. O prazo ou seu acesso pode ter mudado. Tente novamente para obter um novo link de download.",
       );
 }
-/** Leaving the screen aborts the transfer and drops its result. */
-function useDownloadLifetime() {
-  const active = useRef(true),
-    controller = useRef<AbortController | null>(null);
+/** One download at a time, of one or more parts; leaving the screen aborts it and saves nothing. */
+function usePartsDownload() {
+  const ticket = useMutation(api.exportDownloads.ticket);
+  const [busy, setBusy] = useState<string | null>(null),
+    [error, setError] = useState(""),
+    [notice, setNotice] = useState("");
+  const current = useRef<AbortController | null>(null);
+  useEffect(
+    () => () => {
+      current.current?.abort();
+      current.current = null;
+    },
+    [],
+  );
+  async function download(id: string, parts: PartFile[], type: string, name: string) {
+    const controller = new AbortController();
+    current.current = controller;
+    setBusy(id);
+    setError("");
+    setNotice("");
+    let outcome = { error: "", notice: "" };
+    try {
+      const place = await downloadParts({
+        parts,
+        load: (part, signal) => fetchPart(ticket, part, signal),
+        controller,
+        type,
+        name,
+      });
+      if (place === "disk") outcome = { error: "", notice: `Arquivo ${name} salvo.` };
+    } catch (failure) {
+      outcome =
+        failure instanceof DOMException && failure.name === "AbortError"
+          ? { error: "", notice: "Download cancelado. Nada foi salvo." }
+          : { error: downloadError(failure), notice: "" };
+    }
+    // Another download, or none: this one no longer speaks for the screen.
+    if (current.current !== controller) return;
+    current.current = null;
+    setBusy(null);
+    setError(outcome.error);
+    setNotice(outcome.notice);
+  }
+  return {
+    busy,
+    download,
+    cancel: () => current.current?.abort(),
+    feedback: (
+      <>
+        {error ? (
+          <Callout tone="danger" role="alert">
+            <p>{error}</p>
+          </Callout>
+        ) : null}
+        <p role="status" className={notice ? "ui-help" : "ui-visually-hidden"}>
+          {notice}
+        </p>
+      </>
+    ),
+  };
+}
+/** The download and, while it runs, its way out; cancelling gives the focus back to the download. */
+function DownloadButton({
+  children,
+  loading,
+  disabled,
+  onClick,
+  onCancel,
+}: {
+  children: string;
+  loading: boolean;
+  disabled: boolean;
+  onClick: () => void;
+  onCancel: () => void;
+}) {
+  const button = useRef<HTMLButtonElement>(null),
+    cancelled = useRef(false);
   useEffect(() => {
-    active.current = true;
-    return () => {
-      active.current = false;
-      controller.current?.abort();
-    };
-  }, []);
-  return { active, controller };
+    if (loading || !cancelled.current) return;
+    cancelled.current = false;
+    button.current?.focus();
+  }, [loading]);
+  return (
+    <>
+      <Button
+        ref={button}
+        size="sm"
+        icon="download"
+        loading={loading}
+        loadingLabel="Baixando e conferindo…"
+        disabled={disabled}
+        onClick={onClick}
+      >
+        {children}
+      </Button>
+      {loading ? (
+        <Button
+          size="sm"
+          variant="ghost"
+          onClick={() => {
+            cancelled.current = true;
+            onCancel();
+          }}
+        >
+          Cancelar download
+        </Button>
+      ) : null}
+    </>
+  );
 }
 
 type Conference = NonNullable<ListedJob["conference"]>;
@@ -808,31 +882,12 @@ function NfseParts({
   useEffect(() => {
     if (status === "CanLoadMore") loadMore(50);
   }, [status, loadMore]);
-  const ticket = useMutation(api.exportDownloads.ticket);
-  const [busy, setBusy] = useState<string | null>(null),
-    [error, setError] = useState("");
-  const { active, controller } = useDownloadLifetime();
+  const { busy, feedback, download, cancel } = usePartsDownload();
   // In sequence, whatever order the query returns: the report's fragments join only this way.
   const inOrder = [...results].sort((a, b) => a.sequence - b.sequence);
   const zips = inOrder.filter((part) => part.format === "zip");
   const report = inOrder.filter((part) => part.format === "csv");
   const loaded = status === "Exhausted";
-  async function download(id: string, parts: PartFile[], type: string, name: string) {
-    setBusy(id);
-    setError("");
-    controller.current = new AbortController();
-    try {
-      const chunks = [];
-      for (const part of parts)
-        chunks.push(await fetchPart(ticket, part, controller.current.signal));
-      if (!active.current) return;
-      save(chunks, type, name);
-    } catch (failure) {
-      if (active.current) setError(downloadError(failure));
-    } finally {
-      if (active.current) setBusy(null);
-    }
-  }
   return (
     <Card flat title="Arquivos para download" headingLevel={3}>
       <div className="fiscal-stack">
@@ -842,19 +897,13 @@ function NfseParts({
           arquivo antes de salvar.
         </p>
         {!loaded ? <SkeletonBlock label="Carregando arquivos…" lines={2} /> : null}
-        {error ? (
-          <Callout tone="danger" role="alert">
-            <p>{error}</p>
-          </Callout>
-        ) : null}
+        {feedback}
         {loaded ? (
           <ul className="fiscal-list">
             <li className="fiscal-key">
-              <Button
-                size="sm"
-                icon="download"
+              <DownloadButton
                 loading={busy === "report"}
-                loadingLabel="Conferindo…"
+                onCancel={cancel}
                 disabled={busy !== null || !report.length}
                 onClick={() =>
                   void download(
@@ -866,15 +915,13 @@ function NfseParts({
                 }
               >
                 Baixar relatório de conferência (.csv)
-              </Button>
+              </DownloadButton>
             </li>
             {zips.map((part, index) => (
               <li key={part.id} className="fiscal-key">
-                <Button
-                  size="sm"
-                  icon="download"
+                <DownloadButton
                   loading={busy === part.id}
-                  loadingLabel="Conferindo…"
+                  onCancel={cancel}
                   disabled={busy !== null}
                   onClick={() =>
                     void download(
@@ -890,7 +937,7 @@ function NfseParts({
                   {zips.length === 1
                     ? "Baixar XMLs (.zip)"
                     : `Baixar XMLs, parte ${index + 1} de ${zips.length} (.zip)`}
-                </Button>
+                </DownloadButton>
                 <code title="SHA-256">{part.sha256}</code>
               </li>
             ))}
