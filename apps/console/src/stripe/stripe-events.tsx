@@ -65,6 +65,8 @@ function badgeOf<K extends string>(map: Record<K, [Tone, string]>, value: string
   return (map as Record<string, [Tone, string]>)[value] ?? ["neutral", value];
 }
 const eventCodes: Record<string, string> = {
+  COMPANY_ARCHIVED:
+    "A cobrança chegou com a empresa arquivada. Com a empresa reativada e a conexão confirmada, use “Tentar novamente”.",
   ZERO_AMOUNT:
     "Nada foi pago nesta cobrança, por ser de valor zero ou toda coberta pelo saldo de crédito do cliente: não há nota.",
   NOT_PAID: "A sessão de checkout ainda não estava paga. A nota sai com o pagamento confirmado.",
@@ -137,7 +139,7 @@ export function EventList({
 }: {
   org: Organization;
   connection: Connection;
-  /** Archived company (#1040): a held charge is not released. */
+  /** Archived company, or reactivated and not confirmed (#1040): a held charge is not released. */
   archived?: boolean;
 }) {
   const [state, setState] = useState<EventState | "">("");

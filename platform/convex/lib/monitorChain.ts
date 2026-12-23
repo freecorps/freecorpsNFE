@@ -1,6 +1,7 @@
 import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
+import { recordAudit } from "./operationalAudit";
 
 /**
  * The minute-by-minute evaluation chain of a monitor (#571), kept in `operationalMonitorRuns`
@@ -29,6 +30,32 @@ export async function stopMonitorChain(ctx: MutationCtx, monitor: Doc<"operation
   await cancelPending(ctx, run?.scheduledId);
   await cancelPending(ctx, monitor.scheduledId);
   if (run) await ctx.db.delete("operationalMonitorRuns", run._id);
+}
+
+/** Turns a monitor off for a reason the panel shows; it only comes back when a person saves it. */
+export async function stopMonitor(
+  ctx: MutationCtx,
+  monitor: Doc<"operationalMonitors">,
+  code: string,
+  actor: string,
+) {
+  await stopMonitorChain(ctx, monitor);
+  await ctx.db.patch("operationalMonitors", monitor._id, {
+    enabled: false,
+    generation: monitor.generation + 1,
+    scheduledId: undefined,
+    stopped: { code, at: Date.now() },
+  });
+  await recordAudit(ctx, {
+    organizationId: monitor.organizationId,
+    projectId: monitor.projectId,
+    companyId: monitor.companyId,
+    environment: monitor.environment,
+    actor,
+    action: "monitor.access_revoked",
+    target: monitor._id,
+    code,
+  });
 }
 
 /**

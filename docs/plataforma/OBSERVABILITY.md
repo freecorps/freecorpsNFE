@@ -154,8 +154,9 @@ validador antigo recusa: cada monitor ativo para sem aviso e precisa ser salvo
 de novo no console (ou pausado e reativado) depois da reversão. Revogar o
 responsável, projeto ou concessão desativa o monitor, e o painel diz por quê
 (#422): a avaliação grava em `stopped` o código e a hora,
-`COMPANY_ARCHIVED` quando a empresa está arquivada (#1040; vem antes dos outros,
-porque arquivar também retira a captura), `CAPTURE_RELEASE_WITHDRAWN` quando um
+`COMPANY_ARCHIVED` quando a empresa está arquivada (#1040; o próprio
+arquivamento para o monitor, sem esperar a avaliação, e o código vem antes dos
+outros, porque ele também retira a captura), `CAPTURE_RELEASE_WITHDRAWN` quando um
 monitor de `production` parou porque a captura fiscal da empresa foi retirada e
 `ACCESS_REVOKED` nas demais perdas de acesso. O monitor não volta sozinho; salvar a configuração de novo limpa o
 aviso, e em `production` isso exige a captura liberada outra vez. Com ela

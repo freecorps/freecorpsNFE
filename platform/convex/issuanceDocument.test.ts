@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vite-plus/test";
 import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import {
-  archiveCompany,
+  companyCommand,
   ISSUANCE_SCOPES,
   issuerScope,
   nfseProfile,
@@ -621,7 +621,7 @@ it("empresa arquivada: a nota autorizada antes é publicada e ainda se cancela (
     expect(await t.mutation(internal.operations.recordOutcome, { ...claim, outcome })).toBe(true);
     await control(id, "pause");
     expect(await operation(id)).toMatchObject({ stage: "response", uncertain: false });
-    await archiveCompany(t, f.scope.companyId);
+    await companyCommand(t, f.scope.companyId, "archive");
     await control(id, "retry");
     return drive(t, id);
   });

@@ -24,6 +24,7 @@ import {
   connectionStatus,
   environmentLabels,
   marketLabels,
+  stopReason,
   type Connection,
 } from "./stripe-shared";
 import { ConfigForm, configOf } from "./stripe-config";
@@ -329,8 +330,7 @@ function ConnectionDetail({
       >
         {connection.state === "needs_confirmation" && !archived ? (
           <Callout tone="warning" title="Conexão parada">
-            O acesso do projeto a esta empresa foi revogado e concedido de novo, ou o projeto foi
-            desativado e reativado. Nenhuma nota sai até{" "}
+            {stopReason(connection)} Nenhuma nota nova sai até{" "}
             {manager
               ? "você conferir a configuração abaixo e salvá-la com a conexão ativa."
               : "um proprietário ou administrador conferir a configuração e salvá-la de novo."}
@@ -372,7 +372,11 @@ function ConnectionDetail({
           </Callout>
         }
       >
-        <EventList org={org} connection={connection} archived={archived} />
+        <EventList
+          org={org}
+          connection={connection}
+          archived={archived || connection.reactivated}
+        />
       </ErrorBoundary>
     </div>
   );

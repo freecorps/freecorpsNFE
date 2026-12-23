@@ -1,1 +1,1 @@
-- O contrato 10.0.0 reserva o estado de empresa arquivada: `archived: true` no recurso empresa da API REST, ausente na empresa ativa, e o erro `COMPANY_ARCHIVED` (409). Nenhuma resposta atual muda: ainda não é possível arquivar uma empresa (#1040).
+- O contrato 10.0.0 traz o estado de empresa arquivada: `archived: true` no recurso empresa da API REST, ausente na empresa ativa, e o erro `COMPANY_ARCHIVED` (409). As respostas sobre empresas ativas não mudam (#1040).

@@ -395,6 +395,28 @@ await withLocalBrowser(root, "companies", async () => {
         "sandbox-demonstration-without-pfx",
         "same-cnpj-independent-between-organizations",
       );
+      await phase("archive and reactivate a company");
+      const archivedPath = companyPath(a, a2);
+      const command = async (name) => {
+        await owner.page.getByRole("button", { name, exact: true }).click();
+        const dialog = owner.page.getByRole("alertdialog");
+        await dialog.getByRole("button", { name, exact: true }).click();
+        await dialog.waitFor({ state: "hidden" });
+      };
+      await visit(owner, archivedPath);
+      await command("Arquivar empresa");
+      await owner.page.getByText("Empresa arquivada", { exact: true }).first().waitFor();
+      assert.equal((await get(owner, a, a2)).archived, true);
+      await capture(owner, "company-archived");
+      await visit(owner, "/app/" + a.slug + "/onboarding");
+      await owner.page.getByLabel("Empresa dos primeiros passos").waitFor();
+      assert.equal(await owner.page.getByLabel("Empresa dos primeiros passos").inputValue(), "");
+      await visit(owner, archivedPath);
+      await command("Reativar empresa");
+      await owner.page.getByText("Empresa reativada", { exact: true }).waitFor();
+      assert.ok(!(await get(owner, a, a2)).archived);
+      await capture(owner, "company-reactivated");
+      report.scenarios.push("archive-clears-onboarding-and-reactivate-accepts-work-again");
       await phase("company grants and tenant isolation");
       const own = await success(operator, "mutation", "companies:create", {
         organizationId: c.id,

@@ -170,6 +170,9 @@ Essencial como entrada paga em Produção:
 - Limite, downgrade ou cancelamento nunca apaga histórico nem encurta a
   [guarda](RETENTION.md); cancelar o plano e encerrar a organização são ações
   distintas.
+- A [empresa arquivada](COMPANIES.md#arquivar-e-reativar) continua ocupando a
+  vaga do plano (#1040): conta no limite e no downgrade. Assim não há rodízio de
+  empresas a evitar, e reativar nunca esbarra no limite.
 
 ## Janela de admissão
 

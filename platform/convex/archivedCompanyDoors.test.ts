@@ -24,8 +24,8 @@ import {
 } from "../../tests/helpers/platform";
 
 /**
- * The registration and document doors of an archived company (#1040). No command archives yet, so
- * the tests write `archivedAt`. Each door answers `COMPANY_ARCHIVED` only to who could pass it:
+ * The registration and document doors of an archived company (#1040). The tests write `archivedAt`
+ * directly, so each door is proven alone, without what archiving also turns off. Each door answers `COMPANY_ARCHIVED` only to who could pass it:
  * everyone else keeps the answer of an active company, which never tells that it is archived.
  */
 usePlatformEnvironment({

@@ -81,7 +81,8 @@ segredo não fixa as épocas. Em `production` no site, criar ou reativar a
 conexão exige a liberação da emissão valendo
 (`ISSUANCE_PRODUCTION_DISABLED`, [ISSUANCE.md](ISSUANCE.md)). Na
 [empresa arquivada](#empresa-arquivada), criar e reativar são recusados em
-qualquer ambiente.
+qualquer ambiente. "Precisa confirmar" também aparece depois de reativar a
+empresa, mas por outro campo, que não tira a autoridade da conexão.
 
 ### Início da emissão e migração
 
@@ -296,9 +297,9 @@ O que os códigos não dizem sozinhos:
 
 ### Empresa arquivada
 
-Nenhum comando arquiva empresa ainda (#1040), mas a conexão já trata o estado
-([OPERATIONS.md](OPERATIONS.md#empresa-arquivada)). Ela continua recebendo e
-deduplicando os eventos, para nenhum pagamento se perder:
+[Arquivar a empresa](COMPANIES.md#arquivar-e-reativar) (#1040) não desliga a
+conexão. Ela continua recebendo e deduplicando os eventos, para nenhum pagamento
+se perder:
 
 | Pagamento                    | Resultado                                           | Depois de reativar a empresa           |
 | ---------------------------- | --------------------------------------------------- | -------------------------------------- |
@@ -308,6 +309,33 @@ deduplicando os eventos, para nenhum pagamento se perder:
 | Com dado faltando            | `pending_data`, com o que falta                     | Uma pessoa completa                    |
 | Reembolsado antes da nota    | `ignored` com `CHARGE_REVERSED`                     | Nunca emite (`STRIPE_CHARGE_REVERSED`) |
 | Reembolsado com nota emitida | Cancela ou sugere cancelar, conforme `refundPolicy` | Igual                                  |
+
+Reativar a empresa deixa as conexões dela à espera de confirmação
+(`awaitingConfirmationAt`), com `stripe.connection_held` na auditoria. Elas não
+são desligadas: `active` também é o que deixa terminar a emissão e o
+cancelamento já aceitos e o que registra um reembolso. Desligada, a operação na
+fila ficaria presa, e um reembolso perdido deixaria emitir uma cobrança já
+devolvida. Até a confirmação:
+
+- o pagamento pronto para emitir fica `failed` com
+  `STRIPE_CONNECTION_UNCONFIRMED`, sem gastar número, e completar ou tentar de
+  novo é recusado com o mesmo código;
+- depois dela, nada sai sozinho: uma pessoa tenta de novo cada cobrança (prova:
+  `platform/convex/stripe.test.ts` › "reativada, a cobrança nova espera a
+  confirmação e sai depois dela, sem se perder");
+- o reembolso segue `refundPolicy`, como sempre.
+
+Confirmar é um Proprietário ou Administrador salvar a conexão ativa; em
+`production`, com a emissão liberada antes. Arquivar e reativar de novo mantém a
+espera, e salvar com a empresa arquivada só edita. Desligar à mão continua
+descartando os eventos seguintes, inclusive reembolsos, com
+`CONNECTION_DISABLED` (#1087).
+
+Reverter o código que criou `awaitingConfirmationAt` pede cuidado depois da
+primeira reativação com conexão ligada. O schema antigo recusa o campo, e o
+deploy para; manter só o campo no schema publica, mas o código antigo ignora a
+espera e volta a emitir sozinho. Mantenha o campo e a trava, ou desligue as
+conexões em espera e limpe o campo antes de reverter.
 
 Completar e tentar de novo são recusados com `COMPANY_ARCHIVED` antes de mexer
 no evento. Se a recusa viesse só da emissão, a nova tentativa de uma nota

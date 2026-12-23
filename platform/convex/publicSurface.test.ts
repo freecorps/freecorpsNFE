@@ -227,6 +227,7 @@ const answersWithoutA: Record<string, string> = {
   "captures:history":
     "o fluxo gerado não tem histórico; capturesHistory.test.ts, 'the history obeys the capture's access and the stream's organization (#433)'",
   "companies:deletion": flag,
+  "companyArchive:effects": count,
   "contentRead:documentVersionsToken": token,
   "contentRead:importDetailToken": token,
   "contentRead:importHistoryToken": token,

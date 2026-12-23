@@ -71,6 +71,7 @@ const connection = {
   name: "Stripe Loja Exemplo",
   active: true,
   state: "active",
+  reactivated: false,
   config: {
     market: "domestic",
     domesticActivityCode: "licenca",
@@ -487,6 +488,44 @@ it("outra situação dos eventos, já em cache, não herda o pedido da anterior 
   fireEvent.change(screen.getByLabelText("Situação"), { target: { value: "failed" } });
   expect(screen.getByRole("button", { name: "Carregar mais eventos" })).toBeTruthy();
   expect(screen.getByRole("status").textContent).toBe("");
+});
+
+describe("empresa reativada, conexão à espera de confirmação (#1040)", () => {
+  const held = { ...connection, state: "needs_confirmation" as const, reactivated: true };
+  const failed = {
+    id: "e1",
+    type: "invoice.paid",
+    state: "failed",
+    code: "STRIPE_CONNECTION_UNCONFIRMED",
+    livemode: false,
+    missing: [],
+    charge: { id: "in_1", reference: null, amount: "10.00", currency: "brl", customer: null },
+    issuance: null,
+    refundAction: null,
+    reversed: false,
+    receivedAt: 1,
+    updatedAt: 1,
+  } as unknown as StripeEvent;
+
+  it("diz por que parou, e a cobrança em espera só se tenta depois de confirmar", () => {
+    page([failed], org, held);
+    expect(screen.getByText("Conexão parada").closest(".ui-callout")!.textContent).toMatch(
+      /a empresa foi reativada.*reembolsos continuam valendo.*salvá-la com a conexão ativa/,
+    );
+    expect(screen.queryByText(/revogado e concedido de novo/)).toBeNull();
+    expect(screen.getByText(/a cobrança espera um proprietário/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Tentar novamente|Completar dados/ })).toBeNull();
+    cleanup();
+    page([failed], org, connection);
+    expect(screen.getByRole("button", { name: /Tentar novamente/ })).toBeTruthy();
+  });
+
+  it("arquivada de novo, editar não a desliga nem a confirma", () => {
+    page([], org, { ...held, environment: "production", secretSet: true }, archivedGrants);
+    const active = screen.getByLabelText<HTMLInputElement>(/Conexão ativa/);
+    expect([active.checked, active.disabled]).toEqual([true, false]);
+    expect(screen.queryByLabelText(/Entendo que reativar/)).toBeNull();
+  });
 });
 
 describe("empresa arquivada (#1040)", () => {

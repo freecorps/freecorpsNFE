@@ -674,7 +674,11 @@ function OperationControl({
             {error}
           </Callout>
         ) : null}
-        {!["succeeded", "failed"].includes(op.state) ? (
+        {op.state === "paused" && op.resumeRefused ? (
+          <p className="ui-help">
+            A empresa está arquivada. Reative a empresa para retomar esta operação.
+          </p>
+        ) : !["succeeded", "failed"].includes(op.state) ? (
           <div>
             <Button
               variant={op.state === "paused" ? "primary" : "secondary"}

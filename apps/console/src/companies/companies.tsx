@@ -35,6 +35,7 @@ import { useNow } from "../lib/product-components";
 import { useFilledPage } from "../lib/load-more";
 import { TabNav, tabLinkClass } from "../ui/tabs";
 import { ArchivedBadge, ArchivedNotice } from "./archived-notice";
+import { ArchiveCompany, Arrival, Reactivated, ReactivateCompany } from "./company-archive";
 import { Feedback, Loading, More, errorText } from "./company-feedback";
 import {
   CREATE_ANCHOR,
@@ -719,6 +720,7 @@ function DeleteCompany({ org, company, contextKey }: ScopeProps & { company: Com
         ) : (
           <p className="ui-help">
             Esta empresa já tem histórico na plataforma e não pode ser excluída.
+            {company.archived ? null : " Para deixar de usá-la, arquive a empresa."}
           </p>
         )}
       </Card>
@@ -729,6 +731,8 @@ function DeleteCompany({ org, company, contextKey }: ScopeProps & { company: Com
 function CompanyDetail({ org, company, contextKey }: ScopeProps & { company: Company }) {
   const certificates = useCertificatePage(org, company, contextKey);
   useRecordTitle(company.name);
+  /** What was on when it was archived here, or off when reactivated. */
+  const [moved, setMoved] = useState<React.ComponentProps<typeof Reactivated>["off"]>();
   const navigate = useNavigate();
   const search: { aba?: unknown; recuperacao?: unknown } = useSearch({ strict: false });
   const tabs = companyTabs(company, org.role);
@@ -843,7 +847,17 @@ function CompanyDetail({ org, company, contextKey }: ScopeProps & { company: Com
               <Registry org={org} company={company} contextKey={contextKey} />
             )}
             {company.capabilities.manage && company.kind === "declared" && (
-              <DeleteCompany org={org} company={company} contextKey={contextKey} />
+              <>
+                {company.archived ? null : (
+                  <ArchiveCompany
+                    org={org}
+                    company={company}
+                    contextKey={contextKey}
+                    onDone={setMoved}
+                  />
+                )}
+                <DeleteCompany org={org} company={company} contextKey={contextKey} />
+              </>
             )}
           </>
         );
@@ -879,7 +893,27 @@ function CompanyDetail({ org, company, contextKey }: ScopeProps & { company: Com
           }
         />
       </div>
-      {company.archived ? <ArchivedNotice at={company.archivedAt} /> : null}
+      {company.archived ? (
+        <Arrival key="archived" after={moved}>
+          <ArchivedNotice
+            at={company.archivedAt}
+            actions={
+              company.capabilities.manage ? (
+                <ReactivateCompany
+                  org={org}
+                  company={company}
+                  contextKey={contextKey}
+                  onDone={setMoved}
+                />
+              ) : null
+            }
+          />
+        </Arrival>
+      ) : moved ? (
+        <Arrival key="active" after={moved}>
+          <Reactivated org={org} company={company} off={moved} />
+        </Arrival>
+      ) : null}
       <div className="company-body">
         {tabs.length > 1 && (
           <div

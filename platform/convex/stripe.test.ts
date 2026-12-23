@@ -26,7 +26,7 @@ import {
   type StripeConnectionConfig,
 } from "./lib/stripeValues";
 import {
-  archiveCompany,
+  companyCommand,
   platformTest,
   type PlatformTest,
   person,
@@ -2640,8 +2640,19 @@ describe("conexão Stripe", () => {
   });
 
   describe("empresa arquivada (#1040)", () => {
-    const reactivate = (f: Fixture) =>
-      f.t.run((ctx) => ctx.db.patch("companies", f.scope.companyId, { archivedAt: undefined }));
+    const archive = (f: Fixture) => companyCommand(f.t, f.scope.companyId, "archive");
+    const reactivate = (f: Fixture) => companyCommand(f.t, f.scope.companyId, "reactivate");
+    /** Turns a connection on again, as a person saves it in the panel. */
+    const turnOn = async (f: Fixture, id: Id<"stripeConnections">, client = f.owner) => {
+      const connection = (await f.t.run((ctx) => ctx.db.get("stripeConnections", id)))!;
+      await client.mutation(api.stripe.updateConnection, {
+        connectionId: id,
+        expectedVersion: connection.version,
+        name: connection.name,
+        config: connection.config,
+        active: true,
+      });
+    };
     const taker = {
       kind: "foreign" as const,
       nifAbsence: 2 as const,
@@ -2666,7 +2677,7 @@ describe("conexão Stripe", () => {
       const [issued] = await issuances(f);
       await drive(f.t, issued!.operationId);
       expect(await issuances(f)).toMatchObject([{ state: "authorized" }]);
-      await archiveCompany(f.t, f.scope.companyId);
+      await archive(f);
 
       const row = async (stripeEventId: string) =>
         (await events(f)).find((e) => e.stripeEventId === stripeEventId)!;
@@ -2723,9 +2734,234 @@ describe("conexão Stripe", () => {
       await reactivate(f);
       await f.t.finishAllScheduledFunctions(vi.runAllTimers);
       expect(await issuances(f)).toHaveLength(1);
-      expect(await code(f.owner.mutation(api.stripe.retryEvent, { eventId: refused._id }))).toBe(
-        "STRIPE_CHARGE_REVERSED",
+      const retry = () => code(f.owner.mutation(api.stripe.retryEvent, { eventId: refused._id }));
+      expect(await retry()).toBe("STRIPE_CONNECTION_UNCONFIRMED");
+      await turnOn(f, id);
+      expect(await retry()).toBe("STRIPE_CHARGE_REVERSED");
+    });
+
+    const paidFor = (n: number) =>
+      invoicePaid({ id: `in_${n}`, payment_intent: `pi_${n}` }, `evt_${n}`);
+    const refundFor = (n: number) => {
+      const event = refund(true, `evt_refund_${n}`);
+      return {
+        ...event,
+        data: { object: { ...event.data.object, id: `ch_${n}`, payment_intent: `pi_${n}` } },
+      };
+    };
+    const rowOf = async (f: Fixture, stripeEventId: string) =>
+      (await events(f)).find((e) => e.stripeEventId === stripeEventId)!;
+    const connectionOf = (f: Fixture, id: Id<"stripeConnections">) =>
+      f.t.run(async (ctx) => (await ctx.db.get("stripeConnections", id))!);
+    const cancellations = (f: Fixture) =>
+      f.t.run(async (ctx) =>
+        (await ctx.db.query("operations").collect()).filter(
+          (op) => op.task.name === "documents.cancel",
+        ),
       );
+
+    it("reativada, a cobrança nova espera a confirmação e sai depois dela, sem se perder", async () => {
+      const f = await fixture();
+      const id = await connect(f);
+      await archive(f);
+      await deliver(f, id, paidFor(8));
+      expect(await rowOf(f, "evt_8")).toMatchObject({ state: "failed", code: "COMPANY_ARCHIVED" });
+      await reactivate(f);
+      await deliver(f, id, paidFor(9));
+      expect(await rowOf(f, "evt_9")).toMatchObject({
+        state: "failed",
+        code: "STRIPE_CONNECTION_UNCONFIRMED",
+      });
+      await deliver(f, id, incomplete());
+      expect(await rowOf(f, "evt_checkout_1")).toMatchObject({ state: "pending_data" });
+      const owner = await person(f.t, f.scope.organizationId, "owner");
+      const release = async () => [
+        await code(
+          owner.mutation(api.stripe.retryEvent, { eventId: (await rowOf(f, "evt_8"))._id }),
+        ),
+        await code(
+          owner.mutation(api.stripe.retryEvent, { eventId: (await rowOf(f, "evt_9"))._id }),
+        ),
+        await code(
+          owner.mutation(api.stripe.completeEvent, {
+            eventId: (await rowOf(f, "evt_checkout_1"))._id,
+            taker,
+          }),
+        ),
+      ];
+      const before = await events(f);
+      expect(await release()).toEqual(Array(3).fill("STRIPE_CONNECTION_UNCONFIRMED"));
+      expect(await events(f)).toEqual(before);
+      expect(await issuances(f)).toHaveLength(0);
+      await turnOn(f, id, owner);
+      expect(await release()).toEqual(["OK", "OK", "OK"]);
+      await f.t.finishAllScheduledFunctions(vi.runAllTimers);
+      expect((await events(f)).map((e) => e.state)).toEqual(["issued", "issued", "issued"]);
+    });
+
+    it.each(["queued", "uncertain"] as const)(
+      "emissão aceita antes (%s) termina depois de arquivar e reativar, sem confirmação",
+      async (stage) => {
+        const f = await fixture();
+        const id = await connect(f);
+        await deliver(f, id, invoicePaid());
+        const { operationId } = (await issuances(f))[0]!;
+        const op = () => f.t.run(async (ctx) => (await ctx.db.get("operations", operationId))!);
+        if (stage === "uncertain") {
+          const { generation, fence } = (await f.t.mutation(internal.operations.claim, {
+            operationId,
+            generation: (await op()).generation,
+          }))!;
+          const claim = { operationId, generation, fence };
+          await f.t.mutation(internal.operations.beginEffect, claim);
+          await archive(f);
+          await reactivate(f);
+          // The answer was lost: the request may have reached the tax authority.
+          await f.t.mutation(internal.operations.recordOutcome, {
+            ...claim,
+            outcome: { kind: "uncertain", code: "TRANSPORT_TIMEOUT" },
+          });
+          expect(await op()).toMatchObject({ uncertain: true });
+        } else {
+          await archive(f);
+          await reactivate(f);
+        }
+        await drive(f.t, operationId, 5);
+        expect(await op()).toMatchObject({ state: "succeeded" });
+        expect(await issuances(f)).toMatchObject([{ state: "authorized" }]);
+      },
+    );
+
+    it("cancelamento por reembolso em curso termina depois de arquivar e reativar", async () => {
+      const f = await fixture();
+      const id = await connect(f, { refundPolicy: "cancel" });
+      await deliver(f, id, invoicePaid());
+      await drive(f.t, (await issuances(f))[0]!.operationId);
+      await deliver(f, id, refund());
+      await archive(f);
+      await reactivate(f);
+      await drive(f.t, (await cancellations(f))[0]!._id, 5);
+      expect(await issuances(f)).toMatchObject([{ state: "cancelled" }]);
+    });
+
+    it("reembolso enquanto espera a confirmação: a cobrança retida nunca emite", async () => {
+      const f = await fixture();
+      const id = await connect(f, { refundPolicy: "cancel" });
+      await archive(f);
+      await deliver(f, id, paidFor(8));
+      await reactivate(f);
+      await deliver(f, id, paidFor(9));
+      await deliver(f, id, refundFor(8));
+      await deliver(f, id, refundFor(9));
+      const owner = await person(f.t, f.scope.organizationId, "owner");
+      await turnOn(f, id, owner);
+      for (const n of [8, 9]) {
+        const row = await rowOf(f, `evt_${n}`);
+        expect(row).toMatchObject({ state: "ignored", code: "CHARGE_REVERSED" });
+        expect(await code(owner.mutation(api.stripe.retryEvent, { eventId: row._id }))).toBe(
+          "STRIPE_CHARGE_REVERSED",
+        );
+      }
+      await f.t.finishAllScheduledFunctions(vi.runAllTimers);
+      expect(await issuances(f)).toHaveLength(0);
+    });
+
+    it.each([
+      ["cancel", "CANCEL_REQUESTED", "requested", 1],
+      ["notify", "CANCEL_SUGGESTED", "suggested", 0],
+    ] as const)(
+      "reembolso de nota autorizada enquanto espera a confirmação segue a política %s",
+      async (refundPolicy, reversal, refundAction, asked) => {
+        const f = await fixture();
+        const id = await connect(f, { refundPolicy });
+        await deliver(f, id, invoicePaid());
+        await drive(f.t, (await issuances(f))[0]!.operationId);
+        await archive(f);
+        await reactivate(f);
+        await deliver(f, id, refund());
+        expect(await rowOf(f, "evt_refund_1")).toMatchObject({ state: "refund", code: reversal });
+        expect(await rowOf(f, "evt_invoice_1")).toMatchObject({ refundAction });
+        const operations = await cancellations(f);
+        expect(operations).toHaveLength(asked);
+        for (const op of operations) await drive(f.t, op._id);
+        expect(await issuances(f)).toMatchObject([{ state: asked ? "cancelled" : "authorized" }]);
+      },
+    );
+
+    it("só Proprietário e Administrador confirmam, e só com a empresa ativa", async () => {
+      const f = await fixture();
+      const id = await connect(f);
+      const organizationId = f.scope.organizationId;
+      await archive(f);
+      await reactivate(f);
+      const held = await connectionOf(f, id);
+      const state = async () =>
+        (
+          await f.owner.query(api.stripe.listConnections, {
+            organizationId,
+            projectId: f.scope.projectId,
+          })
+        ).map((c) => [c.state, c.reactivated]);
+      expect(await state()).toEqual([["needs_confirmation", true]]);
+      for (const role of ["developer", "operator", "viewer"] as const)
+        expect(
+          await code(
+            turnOn(
+              f,
+              id,
+              await person(f.t, organizationId, role, { companyId: f.scope.companyId }),
+            ),
+          ),
+        ).not.toBe("OK");
+      expect(await connectionOf(f, id)).toEqual(held);
+      // Archived again, saving it is only an edit: it neither confirms nor turns it off.
+      await archive(f);
+      await turnOn(f, id);
+      expect(await connectionOf(f, id)).toMatchObject({
+        active: true,
+        awaitingConfirmationAt: held.awaitingConfirmationAt,
+      });
+      await reactivate(f);
+      expect(await state()).toEqual([["needs_confirmation", true]]);
+      await turnOn(f, id, await person(f.t, organizationId, "admin"));
+      expect(await state()).toEqual([["active", false]]);
+      await deliver(f, id, paidFor(9));
+      expect(await rowOf(f, "evt_9")).toMatchObject({ state: "issued" });
+      // Turned off by hand, it works as always.
+      await archive(f);
+      await reactivate(f);
+      const { version, name, config: kept } = await connectionOf(f, id);
+      await f.owner.mutation(api.stripe.updateConnection, {
+        connectionId: id,
+        expectedVersion: version,
+        name,
+        config: kept,
+        active: false,
+      });
+      expect(await state()).toEqual([["disabled", false]]);
+      await deliver(f, id, paidFor(10));
+      expect(await rowOf(f, "evt_10")).toMatchObject({
+        state: "ignored",
+        code: "CONNECTION_DISABLED",
+      });
+    });
+
+    it("repetir a reativação ou o ciclo inteiro mantém a espera, sem gravar outra vez", async () => {
+      const f = await fixture();
+      const id = await connect(f);
+      await archive(f);
+      await reactivate(f);
+      const held = await connectionOf(f, id);
+      expect(held).toMatchObject({ active: true, awaitingConfirmationAt: expect.any(Number) });
+      expect(await reactivate(f)).toEqual({ changed: false });
+      vi.setSystemTime(Date.now() + 1000);
+      await archive(f);
+      await reactivate(f);
+      expect(await connectionOf(f, id)).toEqual(held);
+      const audit = await f.t.run((ctx) => ctx.db.query("operationalAudit").collect());
+      expect(audit.filter((a) => a.action === "stripe.connection_held")).toHaveLength(1);
+      await deliver(f, id, paidFor(9));
+      expect(await issuances(f)).toHaveLength(0);
     });
 
     it("o primeiro segredo começaria a receber pagamentos e é recusado; trocar um existente vale", async () => {
@@ -2737,15 +2973,15 @@ describe("conexão Stripe", () => {
       });
       const save = (secret: string) =>
         code(f.owner.mutation(api.stripe.setSigningSecret, { connectionId: id, secret }));
-      await archiveCompany(f.t, f.scope.companyId);
+      await archive(f);
       expect(await save(SECRET)).toBe("COMPANY_ARCHIVED");
       await reactivate(f);
       expect(await save(SECRET)).toBe("OK");
-      await archiveCompany(f.t, f.scope.companyId);
+      await archive(f);
       expect(await save(`${SECRET}2`)).toBe("OK");
     });
 
-    it("completar e tentar de novo recusam antes de gravar, e valem depois de reativar", async () => {
+    it("completar e tentar de novo recusam antes de gravar, e valem depois de reativar e confirmar", async () => {
       const f = await fixture();
       const id = await connect(f);
       await deliver(
@@ -2785,7 +3021,7 @@ describe("conexão Stripe", () => {
       };
       const active = await answers();
       expect(active).not.toContain("OK");
-      await archiveCompany(f.t, f.scope.companyId);
+      await archive(f);
       expect(await answers()).toEqual(active);
       const before = await events(f);
       for (const client of [owner, admin, operator]) {
@@ -2797,6 +3033,10 @@ describe("conexão Stripe", () => {
       expect(before[0]!.issuanceId).toBeDefined();
       expect(before[0]!.attempt).toBeUndefined();
       await reactivate(f);
+      expect(await answers()).toEqual(active);
+      expect(await retry(operator)).toBe("STRIPE_CONNECTION_UNCONFIRMED");
+      expect(await events(f)).toEqual(before);
+      await turnOn(f, id, admin);
       expect(await retry(operator)).toBe("OK");
       expect(await complete(operator)).toBe("OK");
       expect((await events(f)).map((e) => e.state)).toEqual(["queued", "queued"]);

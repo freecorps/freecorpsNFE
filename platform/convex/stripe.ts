@@ -12,7 +12,7 @@ import {
   type QueryCtx,
 } from "./_generated/server";
 import { requestCancellation, requestIssuance } from "./issuance";
-import { refuseArchived } from "./lib/companyArchive";
+import { companyArchived, refuseArchived } from "./lib/companyArchive";
 import { normalizeIssuanceInput } from "./lib/issuanceCore";
 import { hasControl } from "./lib/nfseProfileRules";
 import { CANCEL_SCOPE, ISSUE_SCOPE, issuanceState, issuanceTaker } from "./lib/issuanceValues";
@@ -44,6 +44,7 @@ import { assertOrganizationHot, inCustody, stableJson } from "./lib/coldArchiveC
 import { scopeFields } from "./lib/operationValues";
 import { readReferences } from "./lib/referenceRead";
 import { referenceSearch } from "../../packages/contracts/src/references";
+import { awaitsConfirmation } from "./lib/stripeAccess";
 import { encryptSecret } from "./lib/webhookSecrets";
 import {
   coversCharge,
@@ -242,10 +243,15 @@ async function confirmNifExceptions(
   return keys.length ? after : undefined;
 }
 
-/** The listing also says whether each connection issues now (`integrationStateOf`, #1008). */
+/**
+ * The listing also says whether each connection issues now (`integrationStateOf`, #1008), and
+ * whether what stops it is only the confirmation after its company was reactivated (#1040).
+ */
 export const listConnections = query({
   args: { organizationId: v.id("organizations"), projectId: v.id("projects") },
-  returns: v.array(v.object({ ...connectionView.fields, state: integrationState })),
+  returns: v.array(
+    v.object({ ...connectionView.fields, state: integrationState, reactivated: v.boolean() }),
+  ),
   handler: async (ctx, args) => {
     const { membership } = await requireProject(ctx, args.organizationId, args.projectId, {
       archived: "allowed",
@@ -262,8 +268,15 @@ export const listConnections = query({
       if (
         c.organizationId === args.organizationId &&
         (await findCompany(ctx, membership, c.companyId))
-      )
-        visible.push({ ...view(c), state: await integrationStateOf(ctx, c, ISSUE_SCOPE) });
+      ) {
+        const state = await integrationStateOf(ctx, c, ISSUE_SCOPE);
+        const reactivated = state === "active" && awaitsConfirmation(c);
+        visible.push({
+          ...view(c),
+          state: reactivated ? ("needs_confirmation" as const) : state,
+          reactivated,
+        });
+      }
     return visible;
   },
 });
@@ -420,10 +433,12 @@ export const updateConnection = mutation({
     // A stale draft is a conflict first: `on` describes a connection its author has not seen.
     if (connection.version !== args.expectedVersion) deny("STRIPE_CONNECTION_CHANGED");
     // Reactivating is turning on again: same rule as creating. A connection is off when `active`
-    // is false or when its pinned epochs no longer match (`connectionAccess`); saving re-pins them,
-    // so both count. Saving one that is still on is an edit, not refused while withdrawn.
+    // is false, when its pinned epochs no longer match (`connectionAccess`) or while it awaits
+    // confirmation; saving settles all three, so they count. Saving one that is still on is an
+    // edit, not refused while withdrawn. Archived, nobody confirms: the edit keeps it waiting.
     const on =
       connection.active &&
+      (!awaitsConfirmation(connection) || companyArchived(company)) &&
       connection.projectEpoch === project.accessEpoch &&
       connection.grantEpoch === grant.accessEpoch;
     if (args.active && !on) {
@@ -435,6 +450,7 @@ export const updateConnection = mutation({
       ...fields,
       nifGrants: await confirmNifExceptions(ctx, project, user._id, connection, fields.config),
       active: args.active,
+      awaitingConfirmationAt: args.active && on ? connection.awaitingConfirmationAt : undefined,
       projectEpoch: project.accessEpoch,
       grantEpoch: grant.accessEpoch,
       version: connection.version + 1,
@@ -602,6 +618,8 @@ async function releaseAccess(ctx: MutationCtx, eventId: Id<"stripeEvents">) {
   );
   // Here, not only in the step: the release itself moves the event to a new attempt (#1040).
   refuseArchived(company);
+  const connection = await ctx.db.get("stripeConnections", event.connectionId);
+  if (connection && awaitsConfirmation(connection)) deny("STRIPE_CONNECTION_UNCONFIRMED");
   if (!event.charge) deny("STRIPE_EVENT_NOT_RELEASABLE");
   // A refunded or lost charge is never issued, whoever releases it.
   if (await reversed(ctx, event)) deny("STRIPE_CHARGE_REVERSED");
@@ -1258,6 +1276,11 @@ export const issueEvent = internalMutation({
         updatedAt: now,
       });
       return null;
+    }
+    // New work, so it waits for a person; the archived company says its own cause first (#1040).
+    if (awaitsConfirmation(connection)) {
+      refuseArchived((await ctx.db.get("companies", connection.companyId))!);
+      deny("STRIPE_CONNECTION_UNCONFIRMED");
     }
     const key = event.attempt
       ? `stripe:${event.charge.id}:${event.attempt}`

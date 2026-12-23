@@ -121,7 +121,7 @@ const errorMeaning: { [K in Code]: [(typeof External.publicErrorStatus)[K], stri
   ],
   COMPANY_ARCHIVED: [
     409,
-    "Empresa arquivada: não recebe operações novas; leituras, exportações, cancelamentos e inutilizações seguem. Código reservado: a plataforma ainda não arquiva empresas.",
+    "Empresa arquivada: não recebe operações novas; leituras, exportações, cancelamentos e inutilizações seguem. Um proprietário ou administrador a reativa no painel.",
   ],
   STREAM_CONFLICT: [409, "A captura desta empresa e ambiente já tem outro responsável."],
   CAPTURE_PAUSED: [409, "A captura está pausada."],

@@ -5,7 +5,7 @@ import { fixture as xmlFixture } from "../../tests/helpers/nfe-corpus";
 import { PARSER_VERSION } from "../../packages/fiscal-nfe/src/index";
 import type { Id } from "./_generated/dataModel";
 import { actor, documentsFixture } from "../../tests/helpers/documents";
-import { archiveCompany } from "../../tests/helpers/platform";
+import { companyCommand } from "../../tests/helpers/platform";
 
 /** Reprocessing technical refusals of an older parser into the NF-e history (#499). */
 beforeEach(() => {
@@ -346,7 +346,9 @@ it("finishes an accepted sweep and its children after the company is archived (#
   const accepted = [run, ...children.map((child) => child.operationId)];
   for (const id of accepted) await control(id, "pause");
   expect(await operation(run)).toMatchObject({ stage: "ready", uncertain: false });
-  await archiveCompany(f.t, f.scope.companyId);
+  // The proof's company is a demonstration, which is never archived.
+  await f.t.run((ctx) => ctx.db.patch("companies", f.scope.companyId, { kind: "declared" }));
+  await companyCommand(f.t, f.scope.companyId, "archive");
   for (const id of accepted) await control(id, "retry");
   expect((await drive(f, run)).state).toBe("succeeded");
   expect((await driveChildren(f, run)).map((task) => task.state)).toEqual(

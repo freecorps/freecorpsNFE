@@ -1062,3 +1062,61 @@ it("ativar um monitor arma a varredura de recuperação, que inspeciona a cadeia
   const job = await f.t.run((ctx) => ctx.db.system.get("_scheduled_functions", row.scheduledId!));
   expect(job).toMatchObject({ name: "operations:sweep", state: { kind: "pending" } });
 });
+
+it("a operação diz quando a retomada seria recusada, pela mesma regra do comando (#1040)", async () => {
+  const f = await fixture();
+  const { operationId } = await f.t.mutation(internal.operations.reserve, {
+    ...f.args,
+    keyHash: f.keyHash,
+    key: "resume-refused",
+    request: "{}",
+    task: {
+      name: "proof.import",
+      scope: "documents:import",
+      workload: "import",
+      executor: "testing/operationTransport:execute",
+      reconciler: "testing/operationTransport:reconcile",
+    },
+  });
+  const accepted = (await f.t.run((ctx) => ctx.db.get("operations", operationId)))!;
+  const refused: string[] = [];
+  for (const archived of [true, false])
+    for (const [workload, stage, uncertain] of [
+      ["capture", "ready", false],
+      ["capture", "calling", true],
+      ["capture", "response", false],
+      ["capture", "checkpoint", false],
+      ["import", "ready", false],
+    ] as const) {
+      await f.t.run(async (ctx) => {
+        await ctx.db.patch("companies", f.scope.companyId, {
+          archivedAt: archived ? 5 : undefined,
+        });
+        await ctx.db.patch("operations", operationId, {
+          state: "paused",
+          stage,
+          uncertain,
+          task: { ...accepted.task, workload },
+        });
+      });
+      const told = await f.client.query(api.observability.operation, {
+        organizationId: f.scope.organizationId,
+        operationId,
+      });
+      const answer = await f.t
+        .mutation(internal.operationRest.control, {
+          keyHash: f.keyHash,
+          environment: "sandbox",
+          id: operationId,
+          action: "retry",
+          expectedGeneration: told.generation,
+        })
+        .then(
+          () => "OK",
+          (error: { data?: { code?: string } }) => error.data?.code,
+        );
+      expect(answer).toBe(told.resumeRefused ? "COMPANY_ARCHIVED" : "OK");
+      if (told.resumeRefused) refused.push(`${archived} ${workload} ${stage}`);
+    }
+  expect(refused).toEqual(["true capture ready"]);
+});

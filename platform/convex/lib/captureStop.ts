@@ -1,5 +1,5 @@
 import type { Doc } from "../_generated/dataModel";
-import type { MutationCtx } from "../_generated/server";
+import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { captureAudit } from "./captureAttention";
 import { captureService } from "./captureValues";
 import { pauseOperation } from "./operationCore";
@@ -27,6 +27,21 @@ export async function pauseStream(ctx: MutationCtx, stream: Doc<"captureStreams"
  */
 const COMPANY_STREAMS = 2 * captureService.members.length;
 
+/** Every stream of the company, in any environment, service or project. */
+export async function companyStreams(
+  ctx: QueryCtx,
+  company: Pick<Doc<"companies">, "_id" | "organizationId">,
+) {
+  const streams = await ctx.db
+    .query("captureStreams")
+    .withIndex("by_companyId_and_environment_and_service", (q) => q.eq("companyId", company._id))
+    .take(COMPANY_STREAMS + 1);
+  // Archiving with a capture left running would be worse than not archiving.
+  if (streams.length > COMPANY_STREAMS)
+    throw new Error("companyStreams: more streams than environments and services");
+  return streams.filter((stream) => stream.organizationId === company.organizationId);
+}
+
 /**
  * Pauses every capture of a company being archived (#1040), whatever environment, service or
  * project it belongs to, and returns how many it paused. One already paused stays exactly as it
@@ -38,16 +53,9 @@ export async function stopCompanyCaptures(
   company: Pick<Doc<"companies">, "_id" | "organizationId">,
   actor: string,
 ) {
-  const streams = await ctx.db
-    .query("captureStreams")
-    .withIndex("by_companyId_and_environment_and_service", (q) => q.eq("companyId", company._id))
-    .take(COMPANY_STREAMS + 1);
-  // Archiving with a capture left running would be worse than not archiving.
-  if (streams.length > COMPANY_STREAMS)
-    throw new Error("stopCompanyCaptures: more streams than environments and services");
   let paused = 0;
-  for (const stream of streams) {
-    if (stream.organizationId !== company.organizationId || stream.state === "paused") continue;
+  for (const stream of await companyStreams(ctx, company)) {
+    if (stream.state === "paused") continue;
     await pauseStream(ctx, stream, "COMPANY_ARCHIVED");
     await captureAudit(ctx, (await ctx.db.get("captureStreams", stream._id))!, "pause", actor);
     paused++;

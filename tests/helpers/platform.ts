@@ -1,7 +1,7 @@
 import { convexTest } from "convex-test";
 import { afterEach, beforeEach, vi } from "vite-plus/test";
 import schema from "../../platform/convex/schema";
-import { components, internal } from "../../platform/convex/_generated/api";
+import { api, components, internal } from "../../platform/convex/_generated/api";
 import type { Doc, Id } from "../../platform/convex/_generated/dataModel";
 import { register } from "../../platform/test-setup";
 import { modules } from "./convex-modules";
@@ -356,9 +356,24 @@ export function nfseProfile(
   );
 }
 
-/** Archives a company straight in the database: no command does it yet (#1040). */
+/** The archived state alone (#1040), without what the command turns off: each door by itself. */
 export const archiveCompany = (t: PlatformTest, companyId: Id<"companies">) =>
   t.run((ctx) => ctx.db.patch("companies", companyId, { archivedAt: Date.now() }));
+
+/** Archives or reactivates a company as an owner does in the panel. */
+export async function companyCommand(
+  t: PlatformTest,
+  companyId: Id<"companies">,
+  command: "archive" | "reactivate",
+) {
+  const company = (await t.run((ctx) => ctx.db.get("companies", companyId)))!;
+  const owner = await person(t, company.organizationId, "owner");
+  return owner.mutation(api.companyArchive[command], {
+    organizationId: company.organizationId,
+    companyId,
+    expectedVersion: company.version,
+  });
+}
 
 /** A second company under the same project grant and the same API key: one idempotency namespace. */
 export const siblingCompany = (

@@ -20,6 +20,12 @@ export const stripeTables = {
     ...scopeFields,
     name: v.string(),
     active: v.boolean(),
+    /**
+     * Since when it waits for a person to confirm it, after its company was reactivated (#1040).
+     * It stays `active`: what it accepted ends and refunds count, but no new charge is issued
+     * (`awaitsConfirmation`). Only saving the connection clears it.
+     */
+    awaitingConfirmationAt: v.optional(v.number()),
     config: stripeConnectionConfig,
     paidFrom: v.optional(v.number()),
     nifGrants: v.optional(v.record(v.string(), v.string())),

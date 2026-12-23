@@ -149,7 +149,7 @@ export function ConfigForm({
   onSubmit: (draft: ConfigDraft) => Promise<void>;
 }) {
   const profile = useQuery(api.nfseProfiles.get, nfseProfileArgs({ org, contextKey }, companyId));
-  const staysOff = archived && connection?.state !== "active";
+  const staysOff = archived && connection?.state !== "active" && !connection?.reactivated;
   const [draft, setDraft] = useState(() => ({
       ...draftOf(connection),
       // Stored on but stopped (a revoked access): saving it as on would turn it on again.
@@ -475,6 +475,7 @@ export function ConfigForm({
           connection.secretSet &&
           // Saving a connection stopped by a revoked access turns it back on, like a reactivation.
           connection.state !== "active" &&
+          !archived &&
           draft.active ? (
             <div className="ui-field">
               <Checkbox

@@ -67,6 +67,16 @@ Os escopos da chave precisam caber na concessão do projeto para a empresa.
 
 `companies:write`, `certificates:read` e `certificates:write` existem para operações feitas pelo painel e ainda não têm rota REST. A tabela completa, rota por rota, está em [Operações da API](/docs/contrato#operacoes).
 
+## Empresa arquivada [#empresa-arquivada]
+
+Uma empresa que você deixou de usar pode ser arquivada no painel por um Proprietário ou Administrador, em <Ui>Empresas</Ui>, na aba <Ui>Resumo</Ui> dela, e reativada depois.
+
+- **Para:** importações, emissões e consultas novas, com `COMPANY_ARCHIVED` (409) na API. As capturas, a emissão em produção e os monitores são desligados.
+- **Continua:** o que já tinha sido aceito termina, menos a NFS-e de produção ainda não enviada: ela é recusada com `ISSUANCE_TRANSPORT_DISABLED` e precisa de um novo pedido depois de reativar a empresa e ligar a emissão. A Ciência da Operação ainda não enviada também não sai. Consultar, baixar, exportar, cancelar notas e inutilizar números seguem permitidos. A empresa ocupa a mesma vaga no plano.
+- **Ao reativar:** a empresa volta a aceitar pedidos, mas capturas, emissão em produção e monitores ficam desligados até alguém ligar cada um. As conexões com o Stripe registram pagamentos e reembolsos, mas só emitem nota nova depois que um Proprietário ou Administrador salvar cada uma com a conexão ativa; as cobranças em espera podem então ser tentadas de novo. A captura parada por muito tempo pode perder notas, porque a Receita guarda cada uma por até 90 dias.
+
+Na API, `GET /v1/companies` omite a empresa arquivada, e `GET /v1/companies/{companyId}` a devolve com `archived: true`.
+
 ## Chaves de API [#chaves]
 
 - A chave começa com `fnfe_` e é exibida uma única vez, ao ser criada ou rotacionada. A plataforma guarda só o hash. Criar e rotacionar pedem um login por senha dos últimos 15 minutos ([confirmação de senha](#login)).

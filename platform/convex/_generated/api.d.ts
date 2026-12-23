@@ -40,6 +40,7 @@ import type * as coldArchiveRehydration from "../coldArchiveRehydration.js";
 import type * as coldTier from "../coldTier.js";
 import type * as coldTierWorker from "../coldTierWorker.js";
 import type * as companies from "../companies.js";
+import type * as companyArchive from "../companyArchive.js";
 import type * as companyStop from "../companyStop.js";
 import type * as consoleCompany from "../consoleCompany.js";
 import type * as consoleHome from "../consoleHome.js";
@@ -380,6 +381,7 @@ declare const fullApi: ApiFromModules<{
   coldTier: typeof coldTier;
   coldTierWorker: typeof coldTierWorker;
   companies: typeof companies;
+  companyArchive: typeof companyArchive;
   companyStop: typeof companyStop;
   consoleCompany: typeof consoleCompany;
   consoleHome: typeof consoleHome;

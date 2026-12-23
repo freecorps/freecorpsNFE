@@ -12,6 +12,8 @@ decisões de operação, não parecer jurídico nem prazo legal de guarda fiscal
   mínimo cinco anos, com o conteúdo derivado do XML em blobs imutáveis
   conferidos por hash. Até cada fase dela ser publicada, organizações abertas
   conservam todos os registros quentes.
+  [Arquivar uma empresa](COMPANIES.md#arquivar-e-reativar) não muda prazo nem
+  lugar de guarda.
 - **Encerramento pedido desde 08/01/2027.** Os documentos fiscais saem ao fim
   da janela de exportação, sem guarda
   ([ADR 0014](../adr/0014-guarda-so-com-a-conta-ativa.md),
