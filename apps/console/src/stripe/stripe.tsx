@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useMutation } from "convex/react";
 import { ErrorBoundary } from "../lib/route-errors";
 import { useQuery } from "../lib/convex-query";
+import { stripeConnectionsArgs } from "../lib/page-queries";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "../../../../platform/convex/_generated/api";
 import type { Id } from "../../../../platform/convex/_generated/dataModel";
@@ -62,7 +63,10 @@ export function StripeConnections({
   contextKey: string;
   grants: Grant[];
 }) {
-  const connections = useQuery(api.stripe.listConnections, { organizationId: org.id, projectId });
+  const connections = useQuery(
+    api.stripe.listConnections,
+    stripeConnectionsArgs({ org }, projectId),
+  );
   const [selectedId, setSelectedId] = useState<string>(),
     [creating, setCreating] = useState(false);
   const manager = MANAGERS.includes(org.role);

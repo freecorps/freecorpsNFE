@@ -6,6 +6,7 @@ import { OrganizationStart } from "../organizations/organization-home";
 import { Issuances } from "../issuance/issuances";
 import { NfseProfile } from "../issuance/nfse-profile";
 import type { Organization } from "../organizations/organizations";
+import { Projects } from "../projects/projects";
 import { storageKey } from "./page-queries";
 
 /**
@@ -169,6 +170,56 @@ describe("primeiras consultas na mesma ida (#564)", () => {
     await using screen = await render(<Issuances org={owner} contextKey="k" />, { convex, path });
     await expect.element(screen.getByText("Empresa indisponível")).toBeVisible();
     expect(asked().length).toBe(before);
+  });
+});
+
+describe("rota direta de um projeto (#1025)", () => {
+  /** The project as the route opens it: `projects.get` asked first, the rest after its answer. */
+  function projectServer() {
+    const convex = server();
+    convex.answer(api.projects.get, {
+      id: "p1",
+      name: "Loja",
+      externalReference: "erp-loja",
+      state: "active",
+      version: 1,
+      accessVersion: "1:1:",
+    });
+    convex.answer(api.projects.companies, page([]));
+    convex.answer(api.stripe.listConnections, []);
+    convex.answer(api.keys.list, page([]));
+    return convex;
+  }
+  const project = (section: string) => (
+    <Projects org={owner} contextKey="k" projectId="p1" section={section} />
+  );
+  const path = (section: string) => `/app/equipe/developer/${section}/p1`;
+
+  it.each([
+    ["stripe", "stripe:listConnections", "Nenhuma conexão"],
+    ["keys", "keys:list", "Nenhuma chave"],
+  ])("%s chega junto das concessões, na segunda ida", async (section, list, empty) => {
+    const convex = projectServer();
+    await using screen = await render(project(section), { convex, path: path(section) });
+    expect(await roundTripsUntil(screen, shows(screen, empty))).toBe(2);
+    // Asked ahead and by the page with the same arguments: one subscription at the server.
+    const args = (entries: FakeConvex["prewarms"]) => [
+      ...new Set(entries.filter((e) => e.name === list).map((e) => JSON.stringify(e.args))),
+    ];
+    expect(args(convex.prewarms)).toHaveLength(1);
+    expect(args(convex.subscriptions)).toEqual(args(convex.prewarms));
+  });
+
+  it("um projeto que a pessoa não abre não pede concessões nem conexões", async () => {
+    const convex = projectServer();
+    convex.answer(api.projects.get, null);
+    await using screen = await render(project("stripe"), { convex, path: path("stripe") });
+    expect(await roundTripsUntil(screen, shows(screen, "Projeto indisponível"))).toBe(1);
+    await screen.roundTrip();
+    const asked = [...convex.prewarms, ...convex.subscriptions].map((entry) => entry.name);
+    expect(asked).toContain("projects:get");
+    expect(asked).not.toContain("projects:companies");
+    expect(asked).not.toContain("stripe:listConnections");
   });
 });
 

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useAction, useMutation } from "convex/react";
 import { usePaginatedQuery } from "../lib/convex-query";
+import { KEYS_PAGE_SIZE, projectListArgs } from "../lib/page-queries";
 import type { FunctionReturnType } from "convex/server";
 import {
   maxKeyCompanies,
@@ -65,11 +66,9 @@ export function Keys({
   project,
   grants,
 }: Props & { project: Project; grants: Grant[] }) {
-  const keys = usePaginatedQuery(
-    api.keys.list,
-    { organizationId: org.id, projectId: project.id, contextKey },
-    { initialNumItems: 20 },
-  );
+  const keys = usePaginatedQuery(api.keys.list, projectListArgs({ org, contextKey }, project.id), {
+    initialNumItems: KEYS_PAGE_SIZE,
+  });
   const [form, setForm] = useState<Key | "new" | null>(null);
   const [revoking, setRevoking] = useState<Key | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
