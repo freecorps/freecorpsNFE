@@ -283,8 +283,8 @@ exige `documents:read`. Como `originalId`, o campo só aparece onde se aplica: a
 partir da publicação do documento, uma continuação que roda depois da
 autorização. A ausência não desfaz a autorização; sem publicação o documento
 responderia `404`. As autorizadas antes da #980, e aquelas cuja publicação
-terminou sem versão, ficam sem o campo até a
-[#985](https://github.com/freecorps/freecorpsNFE/issues/985). A busca por
+terminou sem versão, ficam sem o campo até o operador rodar a
+[migração delas](../operacao/migracoes.md#nfs-e-emitidas-sem-versão). A busca por
 `GET /v1/documents?key=` também não as acha, porque exige a mesma publicação:
 o XML e o DANFSe delas saem pelos artefatos da emissão. O ID indica a primeira
 versão consultável, que pode ser só a do cancelamento, se ele for publicado
@@ -962,8 +962,11 @@ outro tipo), o cancelamento fica registrado sem o XML.
   `nfse-status/1` ([DOCUMENTS.md](DOCUMENTS.md#campos-projetados-e-omitidos)); não conta
   nota ([USAGE.md](USAGE.md)) nem a tarefa de primeira importação do Início. As
   emissões autorizadas antes disso, ou cuja continuação terminou sem versão,
-  ganham a versão pela
-  [#985](https://github.com/freecorps/freecorpsNFE/issues/985).
+  ganham a versão por uma
+  [migração](../operacao/migracoes.md#nfs-e-emitidas-sem-versão) que o operador
+  roda; a operação dela tem a própria emissão como origem
+  (`sourceIssuanceId`), porque a chave, a pessoa ou a concessão que pediu a
+  nota pode já não valer, e essa origem só publica o XML da emissão.
 - **Cancelamento no documento.** O `checkpointCancel` faz o mesmo com o XML do
   evento que o ADN devolve: vira outro original `issued-xml` do documento,
   processado por `documents.cancel_document`, sob `documents:cancel` para que

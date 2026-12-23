@@ -96,6 +96,35 @@ restaurado:
 4. Repita a consulta até essas três contagens zerarem e só então publique o
    código atual.
 
+## NFS-e emitidas sem versão
+
+`issuanceDocumentBackfill:run` (#985) publica em `documents/1` as NFS-e que o
+site emitiu antes da #980 e aquelas cuja publicação terminou sem versão, com o
+evento de cancelamento das canceladas. É um comando de pessoa e não entra no
+componente de migrações: o que ele pede são operações, e o resultado só
+aparece quando elas rodam. Fica no código porque uma publicação pode voltar a
+parar, por acesso revogado ou falha definitiva.
+
+De `platform/`, com o alvo conferido como em [Rodar](#rodar):
+
+1. Conte sem gravar:
+
+   ```bash
+   bunx convex run issuanceDocumentBackfill:run '{"cursor":null,"dryRun":true}' --deployment <deployment>
+   ```
+
+   Cada página agenda a seguinte. O total sai na linha
+   `issuance_document_backfill` com `isDone: true` do log
+   (`bunx convex logs --deployment <deployment>`), só com contagens.
+
+2. Rode de novo sem `dryRun`. As publicações saem uma por segundo, e cada nota
+   que ganha a primeira versão envia um `document.received`.
+3. Quando terminarem, repita o passo 1: `notes` e `events` precisam dar zero.
+   `pending` ainda pode andar sozinha ou ser retomada por alguém em Operação e
+   suporte; `refused` é XML que o processamento leu e recusou, e
+   `unavailable`, emissão sem o XML preservado: as duas pedem investigação, e
+   repetir não muda nada.
+
 ## Remover um índice
 
 Remover um índice do schema não regrava linhas: o push do Convex apaga o

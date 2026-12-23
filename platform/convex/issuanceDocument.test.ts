@@ -14,6 +14,7 @@ import {
 } from "../../tests/helpers/platform";
 import { claimOperation } from "../../tests/helpers/issuance";
 import { hashApiKey } from "./lib/apiKeyCrypto";
+import { cancelTask } from "./lib/issuanceValues";
 import { routes } from "../../packages/contracts/src/external";
 import type { WebhookEnvelope } from "../../packages/contracts/src/webhooks";
 
@@ -722,5 +723,188 @@ it("empresa arquivada: a nota autorizada antes é publicada e ainda se cancela (
   await cancel(f, issuance);
   expect(await t.run((ctx) => ctx.db.get("issuances", issuance._id))).toMatchObject({
     state: "cancelled",
+  });
+});
+
+describe("migração das NFS-e emitidas sem versão (#985)", () => {
+  const zero = {
+    notes: 0,
+    events: 0,
+    retried: 0,
+    published: 0,
+    pending: 0,
+    refused: 0,
+    unread: 0,
+    unavailable: 0,
+    closed: 0,
+  };
+  /** One run to the last page, as the operator starts it. */
+  async function backfill(t: PlatformTest, dryRun = false) {
+    let args: { cursor: string | null; totals?: typeof zero } = { cursor: null };
+    for (;;) {
+      const page = await t.mutation(internal.issuanceDocumentBackfill.run, { ...args, dryRun });
+      if (page.isDone) return page.counts;
+      args = { cursor: page.cursor, totals: page.counts };
+    }
+  }
+  /** What an issuance from before #980 left: the document row, without original nor version. */
+  async function undoPublication(t: PlatformTest) {
+    await t.run(async (ctx) => {
+      for (const row of await ctx.db.query("documentArtifacts").collect()) {
+        await ctx.db.delete("operations", row.processingOperationId!);
+        await ctx.db.delete("documentArtifacts", row._id);
+      }
+    });
+  }
+  const revokeKeys = (t: PlatformTest) =>
+    t.run(async (ctx) => {
+      for (const key of await ctx.db.query("apiKeys").collect())
+        await ctx.db.patch("apiKeys", key._id, { revokedAt: NOW });
+    });
+  const state = (t: PlatformTest, documentId: Id<"fiscalDocuments">) =>
+    t.run(async (ctx) => ({
+      doc: (await ctx.db.get("fiscalDocuments", documentId))!,
+      originals: (await ctx.db.query("documentArtifacts").collect()).length,
+      operations: (await ctx.db.query("operations").collect()).length,
+      versions: (await ctx.db.query("documentVersions").collect()).length,
+      received: (await ctx.db.query("outboxEvents").collect()).filter(
+        (e) => e.type === "document.received",
+      ).length,
+      documentsUsage: (await ctx.db.query("usageEvents").collect()).filter(
+        (u) => u.metric === "documents",
+      ).length,
+    }));
+  async function publishAll(t: PlatformTest, documentId: Id<"fiscalDocuments">) {
+    for (const row of await originals(t, documentId))
+      expect((await drive(t, row.processingOperationId!)).state).toBe("succeeded");
+  }
+
+  it("publica uma vez a emissão antiga, sem contar nota, e a chave revogada não impede", async () => {
+    const t = platformTest();
+    const f = await issuer(t);
+    const { issuance } = await issue(f);
+    const documentId = issuance.documentId!;
+    await undoPublication(t);
+    await revokeKeys(t);
+    const before = await state(t, documentId);
+    expect(before).toMatchObject({ originals: 0, versions: 0, received: 0 });
+
+    // The dry run counts and writes nothing.
+    expect(await backfill(t, true)).toEqual({ ...zero, notes: 1 });
+    expect(await state(t, documentId)).toEqual(before);
+
+    const log = vi.spyOn(console, "info").mockImplementation(() => {});
+    expect(await backfill(t)).toEqual({ ...zero, notes: 1 });
+    const report = log.mock.calls
+      .map(([line]) => JSON.parse(String(line)) as { type: string })
+      .filter((line) => line.type === "issuance_document_backfill");
+    log.mockRestore();
+    // Counts only: no key, CNPJ or ID.
+    expect(report).toEqual([
+      {
+        type: "issuance_document_backfill",
+        dryRun: false,
+        isDone: true,
+        ...zero,
+        notes: 1,
+      },
+    ]);
+    // Still queued: a repetition leaves it alone.
+    expect(await backfill(t)).toEqual({ ...zero, pending: 1 });
+
+    await publishAll(t, documentId);
+    const after = await state(t, documentId);
+    expect(after).toMatchObject({ originals: 1, versions: 1, received: 1, documentsUsage: 0 });
+    expect(after.doc.publishedVersionId).toBeDefined();
+    expect(after.operations).toBe(before.operations + 1);
+    expect(await backfill(t)).toEqual({ ...zero, published: 1 });
+    expect(await state(t, documentId)).toEqual(after);
+  });
+
+  it("refaz a continuação que parou de vez e deixa a que ainda pode andar", async () => {
+    const t = platformTest();
+    const f = await issuer(t);
+    const { issuance, artifact } = await issue(f);
+    const documentId = issuance.documentId!;
+    // A person paused it and can resume it: pending, not failed.
+    const operationId = artifact.processingOperationId!;
+    const paused = await f.call(`/v1/operations/${operationId}/pause`, {
+      method: "POST",
+      body: { expectedGeneration: 1 },
+    });
+    expect(paused.status).toBe(200);
+    expect(await backfill(t)).toEqual({ ...zero, pending: 1 });
+
+    // Its key is revoked: nobody can resume it any more.
+    await revokeKeys(t);
+    expect(await backfill(t)).toEqual({ ...zero, notes: 1, retried: 1 });
+    await publishAll(t, documentId);
+    expect(await state(t, documentId)).toMatchObject({
+      originals: 1,
+      versions: 1,
+      received: 1,
+      documentsUsage: 0,
+    });
+    expect(await backfill(t)).toEqual({ ...zero, published: 1 });
+  });
+
+  it("a cancelada sai com o evento e a situação cancelada; sem o evento, o documento avisa", async () => {
+    const t = platformTest();
+    const f = await issuer(t);
+    const { issuance } = await issueAndPublish(f);
+    const { documentId } = await cancel(f, issuance);
+    await t.run(async (ctx) => {
+      for (const version of await ctx.db.query("documentVersions").collect())
+        await ctx.db.delete("documentVersions", version._id);
+      await ctx.db.patch("fiscalDocuments", documentId, {
+        publishedVersionId: undefined,
+        completeness: -1,
+      });
+    });
+    await undoPublication(t);
+    expect(await backfill(t)).toEqual({ ...zero, notes: 1, events: 1 });
+    await publishAll(t, documentId);
+    await project(t, documentId);
+    expect((await state(t, documentId)).doc.fiscalSituation).toMatchObject({
+      reportedStatus: "cancelled",
+    });
+    expect(await backfill(t)).toEqual({ ...zero, published: 2 });
+
+    await t.run(async (ctx) => {
+      for (const row of await ctx.db.query("issuanceArtifacts").collect())
+        if (row.kind === "cancel-event") await ctx.db.delete("issuanceArtifacts", row._id);
+    });
+    expect(await backfill(t)).toEqual({ ...zero, published: 1, unread: 1 });
+    expect((await state(t, documentId)).doc.cancellationUnread).toBe(true);
+    expect(await backfill(t)).toEqual({ ...zero, published: 1 });
+  });
+
+  it("não toca organização em encerramento, e a origem emissão não serve a outra tarefa", async () => {
+    const t = platformTest();
+    const f = await issuer(t);
+    const { issuance } = await issue(f);
+    await undoPublication(t);
+    const closureId = await t.run((ctx) =>
+      ctx.db.insert("organizationClosures", {
+        organizationId: issuance.organizationId,
+        state: "closing",
+        requestedAt: NOW,
+        exportUntil: NOW + 1,
+        purgeBy: NOW + 2,
+        generation: 1,
+      }),
+    );
+    expect(await backfill(t)).toEqual({ ...zero, closed: 1 });
+    expect(await originals(t, issuance.documentId!)).toEqual([]);
+    await t.run((ctx) => ctx.db.delete("organizationClosures", closureId));
+    expect(await backfill(t)).toEqual({ ...zero, notes: 1 });
+    const [original] = await originals(t, issuance.documentId!);
+    const operationId = original!.processingOperationId!;
+    // The source publishes the issuance's XML and nothing else: no transport runs under it.
+    const op = (await t.run((ctx) => ctx.db.get("operations", operationId)))!;
+    expect(op.sourceIssuanceId).toBe(issuance._id);
+    await t.run((ctx) => ctx.db.patch("operations", operationId, { task: cancelTask }));
+    expect((await drive(t, operationId)).code).toBe("ACCESS_REVOKED");
+    expect(await t.run((ctx) => ctx.db.query("documentVersions").collect())).toEqual([]);
   });
 });

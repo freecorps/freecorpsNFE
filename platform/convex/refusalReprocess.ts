@@ -11,6 +11,7 @@ import {
   continueOperation,
   executionAllowed,
   patchOperationDomain,
+  resumptionSpent,
 } from "./lib/operationCore";
 import { claimFields, companyScopeFields, operationState, outcome } from "./lib/operationValues";
 import { memberAccess, projectAccess } from "./lib/operationAccess";
@@ -65,10 +66,7 @@ type Scope = Pick<Doc<"operations">, "organizationId" | "projectId">;
 async function live(ctx: QueryCtx, op: Doc<"operations"> | null) {
   if (!op || op.state === "succeeded" || op.state === "failed") return false;
   if (op.state !== "paused") return true;
-  if ((op.recoveryAttempts ?? 0) >= 12) return false;
-  if (op.uncertain && !op.task.reconciler) return false;
-  const exhausted = op.attempts >= op.maxAttempts && !["response", "checkpoint"].includes(op.stage);
-  if (exhausted && !op.uncertain) return false;
+  if (resumptionSpent(op)) return false;
   return sourceAllowed(ctx, op);
 }
 /**
