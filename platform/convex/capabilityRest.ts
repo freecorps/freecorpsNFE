@@ -11,8 +11,8 @@ import { documentModels, type DocumentModel } from "@freecorps/contracts";
 import { documentModel } from "./lib/documentValues";
 
 /**
- * Each implemented capability and the purpose its routes check with `environmentServed`. The key
- * sees a capability only where the environment serves that purpose, so the list follows the same
+ * Each implemented capability and the purposes its routes check with `environmentServed`. The key
+ * sees a capability only where the environment serves one of them, so the list follows the same
  * rule as the routes: a released company's production key never sees imports or issuance.
  */
 const capabilityPurposes = [
@@ -23,14 +23,15 @@ const capabilityPurposes = [
   ["documents.cancel", "documents:cancel"],
   ["webhooks", "webhooks:manage"],
   ["references.read", "references:read"],
-  ["connections.read", "connections:read"],
-  ["connections.write", "connections:write"],
+  // The NFS-e capture has its own release, hence its own purposes (ADR 0018).
+  ["connections.read", "connections:read", "nfse-connections:read"],
+  ["connections.write", "connections:write", "nfse-connections:write"],
   ["registry.read", "registry:read"],
-] as const satisfies readonly (readonly [string, EnvironmentPurpose])[];
+] as const satisfies readonly (readonly [string, ...EnvironmentPurpose[]])[];
 /**
  * The capability that brings each model in: NF-e 55 is read (imported or captured), NFC-e 65 only
- * arrives by import (#540), which a released company's production never serves, NFS-e only
- * arrives by issuance, which the site's production never serves. The ABRASF import that also
+ * arrives by import (#540), which a released company's production never serves, NFS-e arrives by
+ * issuance or by its own capture (`nfse-connections:read`, ADR 0018). The ABRASF import that also
  * brought it in was retired on 2026-11-02; its notes stay read-only.
  */
 const modelCapabilities: Record<DocumentModel, (typeof capabilityPurposes)[number][0]> = {
@@ -64,11 +65,17 @@ export const authorize = internalQuery({
     )
       return deny("ENVIRONMENT_DENIED");
     const capabilities: string[] = [];
-    for (const [capability, purpose] of capabilityPurposes)
-      if (await keyEnvironmentServed(ctx, key, purpose)) capabilities.push(capability);
+    for (const [capability, ...purposes] of capabilityPurposes)
+      for (const purpose of purposes)
+        if (await keyEnvironmentServed(ctx, key, purpose)) {
+          capabilities.push(capability);
+          break;
+        }
+    const nfseCaptured = await keyEnvironmentServed(ctx, key, "nfse-connections:read");
     // A model exists where the capability that brings it in does.
-    const models = documentModels.filter((model) =>
-      capabilities.includes(modelCapabilities[model]),
+    const models = documentModels.filter(
+      (model) =>
+        capabilities.includes(modelCapabilities[model]) || (model === "nfse" && nfseCaptured),
     );
     return { environment: key.environment, models, capabilities };
   },

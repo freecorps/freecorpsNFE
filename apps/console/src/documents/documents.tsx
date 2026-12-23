@@ -270,7 +270,15 @@ function DocumentEnvironments(props: {
     organizationId: scope.organizationId,
     companyId: scope.companyId,
   });
-  const served = environment === scope.environment || (!!release && release.state !== "none");
+  // The two captures are released apart (ADR 0018): either one leaves documents in Produção.
+  const nfseRelease = useQuery(api.nfseCaptureRelease.status, {
+    organizationId: scope.organizationId,
+    companyId: scope.companyId,
+  });
+  const served =
+    environment === scope.environment ||
+    (!!release && release.state !== "none") ||
+    (!!nfseRelease && nfseRelease.state !== "none");
   if (search.env && search.env !== environment && scope.environment !== "production")
     return (
       <Callout tone="info" title={`Endereço de ${environmentNames[search.env]}`} headingLevel={3}>
@@ -286,14 +294,14 @@ function DocumentEnvironments(props: {
       </Callout>
     );
   // Neither environment is read before the release answers.
-  if (environment !== scope.environment && !release)
+  if (environment !== scope.environment && (!release || !nfseRelease))
     return <SkeletonBlock label="Carregando documentos…" lines={4} />;
   if (!served)
     return (
       <Callout tone="info">
         <p>
-          {props.companyName} não tem documentos em Produção: a captura fiscal nunca foi ativada
-          para ela. Ative em Empresas › Captura, ou troque para o Sandbox na lateral.
+          {props.companyName} não tem documentos em Produção: nenhuma captura foi ativada para ela.
+          Ative em Empresas › Captura, ou troque para o Sandbox na lateral.
         </p>
       </Callout>
     );

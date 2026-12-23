@@ -57,6 +57,16 @@ export interface ConnectionsResource {
     params: Params<"getCteCapture">,
     options?: CallOptions,
   ) => Promise<ResponseOf<"getCteCapture">>;
+  /** `POST /v1/connections/nfse` · `controlNfseCapture` · retry never */
+  readonly controlNfseCapture: (
+    params: Params<"controlNfseCapture">,
+    options?: CallOptions,
+  ) => Promise<ResponseOf<"controlNfseCapture">>;
+  /** `GET /v1/connections/nfse` · `getNfseCapture` · retry read */
+  readonly getNfseCapture: (
+    params: Params<"getNfseCapture">,
+    options?: CallOptions,
+  ) => Promise<ResponseOf<"getNfseCapture">>;
 }
 export interface DocumentsResource {
   /** `GET /v1/documents` · `listDocuments` · retry read */
@@ -477,6 +487,20 @@ export const resourceOperations = {
     },
     getCteCapture: {
       operation: "getCteCapture",
+      path: [],
+      query: ["companyId"],
+      params: true,
+      transfer: false,
+    },
+    controlNfseCapture: {
+      operation: "controlNfseCapture",
+      path: [],
+      query: [],
+      params: true,
+      transfer: false,
+    },
+    getNfseCapture: {
+      operation: "getNfseCapture",
       path: [],
       query: ["companyId"],
       params: true,

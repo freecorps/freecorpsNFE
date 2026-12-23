@@ -803,7 +803,7 @@ describe("captura de integração em lacuna irrecuperável (#442)", () => {
       occurredAt: acceptedAt,
       environment: "production",
       companyId: f.scope.companyId,
-      resource: { type: "connection", id, version: accepted.version },
+      resource: { type: "connection", id, version: accepted.version, service: "nfe" },
       synthetic: false,
       data: { lost: { from: nsu(2), to: nsu(40) }, decidedBy: "owner" },
     });

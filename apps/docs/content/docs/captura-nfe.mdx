@@ -22,7 +22,8 @@ A fonte não garante o XML completo de toda nota nem o histórico inteiro. Ela g
 | `sandbox`    | Não consulta a Receita: a consulta para com `FISCAL_TRANSPORT_DISABLED`, sem documento. Serve para ensaiar comandos e permissões. |
 | `production` | Consulta a Receita com o certificado A1 da empresa, depois que ela ativa a captura fiscal.                                        |
 
-A captura de NFS-e e NFC-e não faz parte da 1.0. A de CT-e e CT-e OS existe só no `sandbox`, em
+A captura de NFC-e não faz parte da 1.0. A de [NFS-e](#nfse) tem ativação própria e ainda não
+está disponível em `production` no serviço hospedado. A de CT-e e CT-e OS existe só no `sandbox`, em
 `/v1/connections/cte`; em `production` ela responde `ENVIRONMENT_DENIED`.
 
 ## Requisitos [#requisitos]
@@ -189,6 +190,28 @@ Uma captura parada por mais de 90 dias, ao voltar, encontra um trecho que a font
 Seguir em frente exige aceitar a perda, e só o Proprietário da organização decide. No painel, ele vê o período sem consulta e o trecho perdido, escreve o motivo, com até 500 caracteres, e confirma em <Ui>Aceitar a perda e continuar</Ui>. A decisão fica registrada com a pessoa, o trecho e o motivo. Os outros papéis veem a lacuna, sem a ação.
 
 A regra vale também para uma captura iniciada por um projeto, pela API. Essa é a única ação do painel sobre ela: a consulta seguinte continua com a chave e os webhooks do projeto. A API e o SDK não têm essa ação. Quando o Proprietário aceita a perda, o sistema do projeto recebe o webhook `connection.history_limited`, com os NSU que não vão chegar ([webhooks](/docs/webhooks#eventos)).
+
+## Captura de NFS-e [#nfse]
+
+<Callout title="Ainda não disponível em produção no serviço hospedado">
+  O painel só oferece a ativação quando a Freecorps liga a consulta ao Ambiente Nacional. A rota e o
+  SDK já existem.
+</Callout>
+
+A captura de NFS-e lê a distribuição do Ambiente de Dados Nacional (ADN): as notas em que a empresa é prestadora, tomadora ou intermediária, inclusive as emitidas fora da plataforma, desde o registro mais antigo que o ADN tem. Ela é separada da captura de NF-e, com fila, ativação e termos próprios. Uma nota que não aparece pode existir: o município pode ainda não ter compartilhado a nota com o ADN.
+
+- **Ativar.** Proprietário ou Administrador ativa em <Ui>Captura de NFS-e (Produção)</Ui>, na aba <Ui>Captura</Ui> da empresa, com o A1 dela e o aceite dos termos. Ativar não revoga chaves de API. Para mudar o intervalo mínimo, desative e ative de novo.
+- **Controlar pela API.** <Op id="controlNfseCapture" /> e <Op id="getNfseCapture" /> usam as mesmas ações, escopos e formato da captura de NF-e. Não há recuperação pela chave.
+- **Fim da fila.** O ADN não informa o último NSU: `sourceMaxNsu` é `null`, e `code` igual a `NO_DOCUMENTS` diz que a última consulta chegou ao fim.
+- **Documentos.** Chegam com `model: "nfse"`, `source: "distribution-xml"` e a chave nacional de 50 dígitos. `companyRole` diz o papel da empresa na nota, quando o XML o traz.
+- **Webhooks.** Os `document.*` valem para as notas capturadas, e os `connection.*` trazem `resource.service: "nfse"`.
+- **Limites.** Cada nota nova, inclusive as do histórico inicial, conta na cota de notas do plano.
+
+| `code`                                | O que aconteceu e o que fazer                                                                                      |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `ADN_RATE_LIMITED`, `ADN_UNAVAILABLE` | O ADN pediu uma pausa ou está fora do ar. Nada a fazer: a captura consulta de novo sozinha                         |
+| `ADN_ACCESS_DENIED`                   | O ADN recusou o certificado três vezes seguidas. Confira o A1 e retome                                             |
+| `NSU_GAP`, `ADN_XML_UNREADABLE`       | Falta um registro na fila, ou ele veio sem XML legível. A captura para antes dele, sem pulá-lo. Fale com o suporte |
 
 ## Próximos passos [#proximos]
 

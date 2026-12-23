@@ -14,7 +14,7 @@ void import("./session/session-boot").catch(() => undefined);
 const path = window.location.pathname;
 const early: (() => Promise<unknown>)[] = [];
 if (
-  /^\/(console|app|account|accept-invitation|termos\/(captura-fiscal|ciencia-operacao))(\/|$)/.test(
+  /^\/(console|app|account|accept-invitation|termos\/(captura-fiscal|captura-nfse|ciencia-operacao))(\/|$)/.test(
     path,
   )
 )

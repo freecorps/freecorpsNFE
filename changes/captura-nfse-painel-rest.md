@@ -1,0 +1,3 @@
+- Captura de NFS-e do Ambiente Nacional no painel, na API (`GET` e `POST /v1/connections/nfse`) e no SDK (`client.connections.getNfseCapture` e `controlNfseCapture`), com ativação e termos próprios, separados dos da NF-e. Em produção ela ainda não está disponível no serviço hospedado (#982).
+- As NFS-e capturadas saem nos mesmos webhooks `document.*` e em `documents/1`, sem tipo novo nem opt-in: `model: "nfse"`, `source: "distribution-xml"` e a chave nacional de 50 dígitos. Trate valores desconhecidos sem falhar (#982).
+- Os webhooks `connection.*` trazem `resource.service` (`nfe`, `cte` ou `nfse`), a captura que gerou o evento. O campo é novo e opcional (#982).

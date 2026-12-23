@@ -11,7 +11,8 @@ contém apenas `eventId`, `type`, `version`, `occurredAt`, `environment`,
 `companyId`, `resource: { type, id, version }` e `synthetic`, mais `data` só
 em `connection.history_limited` (abaixo), `resource.originalId` só num
 recurso que voltou do arquivo econômico ([abaixo](#organização-arquivada)) e
-`resource.documentId` só em `issuance.*` (abaixo). Não contém XML,
+`resource.documentId` só em `issuance.*` e `resource.service` só em
+`connection.*` (abaixo). Não contém XML,
 dados de destinatários ou credenciais. Consulte o recurso pela API autenticada.
 
 | Evento                    | Momento de criação                                                                                         | Escopo                                                                                  |
@@ -61,6 +62,11 @@ documento da nota autorizada, assine `document.received` ou consulte a
 [emissão](ISSUANCE.md#api-rest). O corpo gravado não ganha o campo depois, nem no reenvio. O
 envelope continua na versão `1`: `verifyWebhook` recusa com `BODY_INVALID` um
 valor que não seja texto ou vazio, e um verificador anterior ignora o campo.
+
+`resource.service` diz qual conexão gerou o evento, com o nome da rota: `nfe`, `cte`
+ou `nfse` (`/v1/connections/<service>`, ADR 0018). Sem ele, o receptor não saberia em
+que rota ler o `id`. Eventos gravados antes do campo não o ganham, e a lista pode
+crescer: `verifyWebhook` só recusa valor vazio ou que não seja texto.
 
 `connection.attention_required` é emitido pela [captura](CAPTURE.md) quando
 o stream entra em atenção. Usa recurso `connection` e fica restrito ao

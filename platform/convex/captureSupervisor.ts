@@ -750,7 +750,12 @@ export function alertMail(alert: Infer<typeof mailAlert>) {
     // The console's "O que fazer", for an integration's capture too (`forOrigin`, #607).
     const shown =
       (stream?.origin === "integration"
-        ? integrationTodo(message, { kind: "integration", integration: null })
+        ? integrationTodo(
+            message,
+            { kind: "integration", integration: null },
+            message.afterResume,
+            stream?.service,
+          )
         : null) ?? message.todo;
     todo =
       message.action === "support" || !known

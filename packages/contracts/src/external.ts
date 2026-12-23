@@ -817,9 +817,9 @@ export const captureConnection = object({
   version: positive,
   checkpoint: text,
   sourceCursor: nullableText,
-  /** Last NSU the source reported (`maxNSU`); null until a query is answered. */
+  /** Last NSU the source reported (`maxNSU`); null until a query is answered, and in the NFS-e. */
   sourceMaxNsu: nullableText.describe(
-    "Último NSU informado pela Receita (maxNSU); null até a primeira consulta respondida.",
+    "Último NSU informado pela Receita (maxNSU); null até a primeira consulta respondida. Sempre null na captura de NFS-e: o Ambiente Nacional não o informa.",
   ),
   nextAllowedAt: integer,
   lastAttemptAt: integer.nullable(),
@@ -1369,6 +1369,27 @@ export const routes = {
   ),
   getCteCapture: r(
     "/v1/connections/cte",
+    get({}, companyQuery),
+    captureConnection.nullable(),
+    "connections:read",
+  ),
+  // The NFS-e of the national queue (ADR 0018, §5): the same connection, its own stream and
+  // release. No recovery by key: the ADN has no query of a note by its key.
+  controlNfseCapture: w(
+    "/v1/connections/nfse",
+    post(
+      {},
+      object({
+        companyId: id,
+        action: z.enum(["activate", "sync", "pause", "resume"]),
+        expectedVersion: positive.optional(),
+      }),
+    ),
+    captureConnection,
+    "connections:write",
+  ),
+  getNfseCapture: r(
+    "/v1/connections/nfse",
     get({}, companyQuery),
     captureConnection.nullable(),
     "connections:read",

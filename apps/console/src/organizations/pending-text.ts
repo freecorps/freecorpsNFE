@@ -46,12 +46,20 @@ export const pendingText: Record<
     // On an integration's capture the resume is the integration's (#607); the rest of what to
     // do, with the technical details, is in the capture.
     const todo = item.origin
-      ? integrationTodo(known ?? UNEXPLAINED_STOP, item.origin, "Confira o que fazer na captura.")
+      ? integrationTodo(
+          known ?? UNEXPLAINED_STOP,
+          item.origin,
+          "Confira o que fazer na captura.",
+          item.service,
+        )
       : null;
     return {
-      title: "Captura fiscal (Produção) em atenção",
+      title:
+        item.service === "nfse-distribution"
+          ? "Captura de NFS-e (Produção) em atenção"
+          : "Captura fiscal (Produção) em atenção",
       // The reason, as the capture panel says it (#432); what to do is there, one click away.
-      note: `${item.companyName} · ${known?.reason ?? "a captura parou e não consulta a Receita até alguém agir."} ${todo ?? "Confira o que fazer na captura."}`,
+      note: `${item.companyName} · ${known?.reason ?? "a captura parou e não consulta a fonte até alguém agir."} ${todo ?? "Confira o que fazer na captura."}`,
       action: "Abrir captura",
     };
   },

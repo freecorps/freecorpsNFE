@@ -687,10 +687,11 @@ da NF-e. O que um mantenedor precisa saber e o código não mostra:
   outras.
 - **Ligar não revoga chave de API**, ao contrário da NF-e: revogar quebraria a
   integração de emissão NFS-e da empresa.
-- **Sem termos, ninguém liga.** O arquivo de versões
-  (`lib/nfseCaptureTerms.ts`) começa vazio e `enable` recusa com
-  `NFSE_CAPTURE_TERMS_UNAVAILABLE` até o texto entrar, com a aprovação do
-  dono, na [#982](https://github.com/freecorps/freecorpsNFE/issues/982).
+- **Termos próprios.** `enable` só aceita a versão vigente da família
+  [`captura-nfse`](../termos/README.md#termos-da-captura-de-nfs-e). Com
+  `NFSE_CAPTURE_TERMS_VERSION` em `null`, ninguém ativa.
+- **O intervalo só muda desativando e ativando de novo**, com novo aceite: o
+  cursor fica guardado, então nada se perde.
 - **Liberar não basta para consultar.** A consulta sai só com
   `FNFE_CAPTURE_NFSE_TRANSPORT=adn` além do corte, sob as mesmas portas da
   NF-e (`lib/siteCapture.ts`), com finalidade do cofre e teto por hora
@@ -726,8 +727,11 @@ fonte, e nenhuma regra da NF-e vale por analogia:
   ADN entra como mais um original, e outra serialização da mesma nota é
   `DUPLICATE`, não `ARTIFACT_CONFLICT`.
 
-O painel, a rota `/v1/connections/nfse` e os termos entram na
-[#982](https://github.com/freecorps/freecorpsNFE/issues/982). A supervisão
+No painel, o cartão próprio fica na aba Captura, e a rota é
+`/v1/connections/nfse`, sem recuperação pela chave. O ADN não informa o último NSU:
+`sourceMaxNsu` fica `null`, e só `NO_DOCUMENTS` diz que a fila acabou. O Início avisa
+da captura em atenção, mas não de 30 dias sem consulta, porque a suspensão por
+inatividade é regra da Receita. A supervisão
 periódica e a página de status ainda só acompanham a NF-e.
 
 ### Ciência da Operação (#590)

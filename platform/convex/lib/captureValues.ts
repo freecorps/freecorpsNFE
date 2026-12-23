@@ -31,6 +31,8 @@ export const captureService = v.union(
   v.literal("nfse-distribution"),
 );
 export type CaptureService = Infer<typeof captureService>;
+/** The service as its route names it (`/v1/connections/nfse`), which the webhooks carry. */
+export const connectionName = (service: CaptureService) => service.replace(/-distribution$/, "");
 /**
  * `cUFAutor` of a CT-e distribution query (NT 2015.002): the IBGE code of the company's state,
  * from the address it declared, or null when the address has no valid state.

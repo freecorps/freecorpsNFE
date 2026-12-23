@@ -115,6 +115,12 @@ export interface WebhookEnvelope {
      * it there; read the issuance, or receive `document.received`.
      */
     documentId?: string;
+    /**
+     * Only in `connection.*`: what the capture reads, named as in its route
+     * (`/v1/connections/{service}`). Absent in events created before the field existed, all of
+     * them of NF-e or CT-e. The list may grow.
+     */
+    service?: string;
     version: number;
   };
   synthetic: boolean;
@@ -298,6 +304,8 @@ export async function verifyWebhook(input: {
           e.resource.originalId === e.resource.id)) ||
       (e.resource.documentId !== undefined &&
         (typeof e.resource.documentId !== "string" || !e.resource.documentId)) ||
+      (e.resource.service !== undefined &&
+        (typeof e.resource.service !== "string" || !e.resource.service)) ||
       ![...webhookEvents, "webhook.test"].includes(e.type!) ||
       !["sandbox", "production"].includes(e.environment!) ||
       typeof e.companyId !== "string" ||

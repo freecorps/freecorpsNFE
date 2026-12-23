@@ -578,10 +578,9 @@ edite cursor, modo nem `recovery`.
 
 A captura NFS-e ([ADR 0018](../adr/0018-captura-nfse-no-site.md)) tem
 liberação, corte e parada próprios. Nada do que está acima a liga ou desliga,
-e nada daqui toca a captura de NF-e. O backend que consulta o ADN existe, mas
-os termos chegam com a
-[#982](https://github.com/freecorps/freecorpsNFE/issues/982). Até lá, nenhuma
-empresa consegue ligar.
+e nada daqui toca a captura de NF-e. A empresa ativa em Empresas › Captura, em
+Produção. Enquanto as duas variáveis abaixo não estiverem gravadas, o cartão diz
+que a captura não está disponível, e nenhuma empresa ativa.
 
 - **Corte geral:** `FNFE_CAPTURE_NFSE_FISCAL=enabled`. Sem o valor, nenhuma
   empresa liga e as ligadas valem como desligadas. Não está gravado no site.

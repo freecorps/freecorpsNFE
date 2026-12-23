@@ -9,12 +9,14 @@ import { integrationRecordMessage } from "../companies/company-context";
 import { useDeployment } from "../lib/deployment";
 import { RefusedFiles } from "../imports/refused-files";
 import { FiscalCapture, SupportReferences, type ReleaseStatus } from "./fiscal-capture";
+import { NfseRelease } from "./nfse-release";
 import { KeyRecovery, followedSearch, parseFollowed } from "./key-recovery";
 import {
   UNEXPLAINED_STOP,
   captureFailureText,
   captureMessage,
   captureQuota,
+  captureSource,
   stopMessage,
   forOrigin,
   integrationResume,
@@ -69,10 +71,10 @@ import {
 import { invalidFields, useFieldErrors } from "../ui/form";
 
 /** Failure of an action other than a quota or plan refusal. */
-function actionError(e: unknown, production: boolean) {
+function actionError(e: unknown, production: boolean, service?: Service) {
   return (
     integrationRecordMessage(e) ??
-    captureFailureText(errorCode(e), production) ??
+    captureFailureText(errorCode(e), production, service) ??
     messageForError(
       e,
       {},
@@ -99,6 +101,8 @@ type Failure = { error: unknown; transfer: boolean };
 const transferRefused =
   "O código não foi aceito: pode estar incorreto ou vencido, ou a organização de origem retomou a captura. Peça a ela um código novo.";
 type Stream = NonNullable<FunctionReturnType<typeof api.captures.get>>;
+type Service = Stream["service"];
+const isNfse = (service: Service | undefined) => service === "nfse-distribution";
 const running = (operationState: string | null) =>
   !!operationState && !["succeeded", "failed", "paused"].includes(operationState);
 /**
@@ -119,16 +123,25 @@ export function queryInFlight(
  * NSU stays in the technical details (#432).
  */
 export function queueStatus(
-  stream: Pick<Stream, "checkpoint" | "sourceMaxNsu" | "state"> & Partial<Pick<Stream, "origin">>,
+  stream: Pick<Stream, "checkpoint" | "sourceMaxNsu" | "state"> &
+    Partial<Pick<Stream, "origin" | "service" | "code" | "lastSuccessAt">>,
   archived = false,
 ): string | null {
+  if (isNfse(stream.service)) {
+    // The ADN never says its last NSU: only an empty answer says the queue ended (ADR 0018, §4).
+    if (!stream.lastSuccessAt) return null;
+    if (stream.code === "NO_DOCUMENTS") return "Em dia";
+    return stream.state === "active"
+      ? "A captura continua lendo até a fonte dizer que acabou."
+      : "A fonte ainda não disse que a fila acabou.";
+  }
   if (!stream.sourceMaxNsu) return null;
   if (stream.checkpoint >= stream.sourceMaxNsu) return "Em dia";
   if (archived) return "Ainda há documentos na fonte. Uma empresa arquivada não os recebe.";
   // Only the integration resumes its capture (#607).
   if (stream.state === "paused")
     return stream.origin && stream.origin.kind !== "console"
-      ? `Ainda há documentos para receber. ${integrationResume(stream.origin.integration)}`
+      ? `Ainda há documentos para receber. ${integrationResume(stream.origin.integration, undefined, stream.service)}`
       : "Ainda há documentos para receber. Retome a captura para recebê-los.";
   return stream.state === "attention"
     ? "Ainda há documentos para receber."
@@ -202,7 +215,8 @@ function nextQuery(stream: Stream, now: number, production: boolean) {
     return production && resumesByItself(stream.code)
       ? "Nenhuma: a captura volta sozinha quando a causa for resolvida"
       : "Nenhuma: consultas automáticas paradas até alguém agir";
-  if (haltedStream(stream)) return "Quando a Freecorps liberar de novo a captura fiscal";
+  if (haltedStream(stream))
+    return `Quando a Freecorps liberar de novo a captura ${isNfse(stream.service) ? "de NFS-e" : "fiscal"}`;
   if (termsStream(stream)) return "Depois do aceite dos novos termos";
   if (queryInFlight(stream)) return "Consulta em andamento";
   if (stream.nextAllowedAt <= now)
@@ -221,20 +235,20 @@ const resumesByItself = (code: string | null) =>
   ].includes(code);
 /** The reason next to the badge of a capture that keeps going. */
 function activeReason(stream: Stream, production: boolean) {
-  const source = production ? "a Receita" : "a fonte de teste";
+  const source = captureSource(production, stream.service);
   if (queryInFlight(stream))
-    return `Consulta ${production ? "à Receita" : "à fonte de teste"} em andamento; o resultado aparece aqui quando ela responder.`;
+    return `Consulta ${source.to} em andamento; o resultado aparece aqui quando ela responder.`;
   if (!stream.lastAttemptAt && !stream.lastSuccessAt && running(stream.operationState))
-    return `Primeira consulta na fila; o resultado aparece aqui quando ${source} responder.`;
-  const message = captureMessage(stream.code, production, captureQuota(stream));
+    return `Primeira consulta na fila; o resultado aparece aqui quando ${source.of} responder.`;
+  const message = captureMessage(stream.code, production, captureQuota(stream), stream.service);
   if (message && stream.code && !["PAUSED_BY_USER", "TRANSFERRED"].includes(stream.code))
     return message.todo?.startsWith("Nada") ? `${message.reason} ${message.todo}` : message.reason;
-  return `Consulta ${source} automaticamente.`;
+  return `Consulta ${source.of} automaticamente.`;
 }
 /** The reason and "O que fazer" of a capture in attention, the Freecorps cut included (#601). */
 const attentionMessage = (
   stream: Pick<Stream, "code"> &
-    Partial<Pick<Stream, "freecorpsCut" | "sourceEnd" | "notesQuota" | "countsNotes">>,
+    Partial<Pick<Stream, "freecorpsCut" | "sourceEnd" | "notesQuota" | "countsNotes" | "service">>,
   production: boolean,
 ) => stopMessage(stream, production) ?? UNEXPLAINED_STOP;
 /**
@@ -246,7 +260,7 @@ const attentionMessage = (
  */
 export function resumeOffer(
   stream: Pick<Stream, "state" | "code" | "certificateState" | "nextAllowedAt"> &
-    Partial<Pick<Stream, "freecorpsCut">>,
+    Partial<Pick<Stream, "freecorpsCut" | "service">>,
   production: boolean,
   now: number,
 ): "main" | "secondary" | "later" | "none" {
@@ -267,6 +281,25 @@ const technical = (value: string | null, absent: string) =>
 /** The first button still enabled in `area`: where the focus goes when a button left. */
 const firstEnabledButton = (area: HTMLElement | null) =>
   area?.querySelector<HTMLButtonElement>("button:not([disabled])") ?? null;
+
+/** How the screen names each capture: the test one, the fiscal one and the button that starts it. */
+const captureLabels: Record<Service, { test: string; fiscal: string; start: string }> = {
+  "nfe-distribution": {
+    test: "captura",
+    fiscal: "captura fiscal",
+    start: "Iniciar captura fiscal",
+  },
+  "cte-distribution": {
+    test: "captura de CT-e",
+    fiscal: "captura de CT-e",
+    start: "Iniciar captura de CT-e",
+  },
+  "nfse-distribution": {
+    test: "captura de NFS-e",
+    fiscal: "captura de NFS-e",
+    start: "Iniciar captura de NFS-e",
+  },
+};
 
 /** One group of the panel (#432): Agenda, Volume, Certificado and the last queries (#433). */
 function CaptureGroup({
@@ -315,12 +348,15 @@ function Capture({
   quiet = false,
   followed = null,
   onFollow = () => undefined,
-  cte = false,
+  service,
 }: {
   scope: Scope;
   stream: Stream | null;
-  /** The CT-e capture (#542): its own stream, no key recovery and no summaries. */
-  cte?: boolean;
+  /**
+   * The CT-e (#542) or the NFS-e (ADR 0018); absent, the NF-e. Each has its own stream, and only
+   * the NF-e has key recovery, summaries and the transfer between organizations.
+   */
+  service?: Exclude<Service, "nfe-distribution">;
   writable: boolean;
   manager: boolean;
   /** Only the owner accepts a fiscal loss (#442, owner's decision of 26/10/2026). */
@@ -351,7 +387,10 @@ function Capture({
 }) {
   const production = scope.environment === "production";
   // Only the capture functions take the service; the other reads keep the company's scope.
-  const service = cte ? { service: "cte-distribution" as const } : {};
+  const named = service ? { service } : {};
+  const nfe = !service,
+    nfse = isNfse(service);
+  const label = captureLabels[service ?? "nfe-distribution"];
   const main = quiet ? "secondary" : "primary";
   // Sandbox and production share the page: ids per instance.
   const id = useId();
@@ -397,13 +436,13 @@ function Capture({
         // Any code goes to the server, even an empty one: it refuses, never starts a capture.
         await activate({
           ...scope,
-          ...service,
+          ...named,
           ...(transferToken !== undefined ? { transferToken } : {}),
         });
       else if (stream && action === "release")
         setToken((await release({ ...scope, expectedVersion: stream.version })).token);
       else if (stream && action !== "release")
-        await control({ ...scope, ...service, action, expectedVersion: stream.version });
+        await control({ ...scope, ...named, action, expectedVersion: stream.version });
       return null;
     } catch (e) {
       return e;
@@ -429,7 +468,7 @@ function Capture({
   /** A confirmed action: the dialog waits for the server and keeps a refusal inside it. */
   async function confirm(action: "pause" | "release") {
     const error = await run(action);
-    return error ? actionError(error, production) : "";
+    return error ? actionError(error, production, service) : "";
   }
   /** The dialog's confirmation: the range it showed, the version it read and the reason. */
   async function acceptGap(lost: { from: string; to: string }) {
@@ -437,7 +476,7 @@ function Capture({
     try {
       await accept({
         ...scope,
-        ...service,
+        ...named,
         expectedVersion: stream.version,
         ...lost,
         reason: reason.trim(),
@@ -447,7 +486,7 @@ function Capture({
       // The role may have changed while the dialog was open: here the denial is the owner's rule.
       if (e instanceof ConvexError && e.data?.code === "ACCESS_DENIED")
         return "Somente o Proprietário pode aceitar a perda. Nada foi aceito.";
-      return actionError(e, production);
+      return actionError(e, production, service);
     }
   }
   const notice = (shown: Failure | null) =>
@@ -455,7 +494,7 @@ function Capture({
       <UsageErrorNotice
         error={shown.error}
         org={org}
-        fallback={actionError(shown.error, production)}
+        fallback={actionError(shown.error, production, service)}
         announce={false}
       />
     ) : null;
@@ -468,19 +507,19 @@ function Capture({
           title={
             production
               ? writable && !archived
-                ? "Falta um passo: Iniciar captura fiscal"
-                : "A captura fiscal está ativada, mas ainda não começou"
-              : cte
-                ? "A captura de CT-e ainda não foi ativada para esta empresa"
-                : "A captura ainda não foi ativada para esta empresa"
+                ? `Falta um passo: ${label.start}`
+                : `A ${label.fiscal} está ativada, mas ainda não começou`
+              : `A ${label.test} ainda não foi ativada para esta empresa`
           }
           description={
             archived
               ? "Uma empresa arquivada não inicia captura."
               : writable
                 ? production
-                  ? "Ao iniciar, a captura consulta a Receita com o certificado A1 da empresa e lê as NF-e destinadas a ela. A Receita guarda cada nota por 90 dias: as mais antigas podem não chegar. O resultado da primeira consulta aparece aqui quando a Receita responder."
-                  : cte
+                  ? nfse
+                    ? "Ao iniciar, a captura consulta o Ambiente Nacional da NFS-e com o certificado A1 da empresa e lê todo o histórico dela, do registro mais antigo ao mais recente. Cada nota nova conta nos limites do plano. O resultado da primeira consulta aparece aqui quando o Ambiente Nacional responder."
+                    : "Ao iniciar, a captura consulta a Receita com o certificado A1 da empresa e lê as NF-e destinadas a ela. A Receita guarda cada nota por 90 dias: as mais antigas podem não chegar. O resultado da primeira consulta aparece aqui quando a Receita responder."
+                  : service === "cte-distribution"
                     ? "Ative a consulta de CT-e no sandbox. A empresa precisa de um certificado A1 ativo e da UF no endereço."
                     : "Ative a consulta no sandbox. A empresa precisa de um certificado A1 ativo."
                 : production
@@ -496,11 +535,7 @@ function Capture({
                 loadingLabel={production ? "Iniciando…" : "Ativando…"}
                 onClick={() => void act("activate")}
               >
-                {production
-                  ? "Iniciar captura fiscal"
-                  : cte
-                    ? "Ativar captura de CT-e no sandbox"
-                    : "Ativar captura no sandbox"}
+                {production ? label.start : `Ativar ${label.test} no sandbox`}
               </Button>
             ) : null
           }
@@ -509,7 +544,7 @@ function Capture({
           {notice(failure)}
         </ActionFailure>
         {/* The transfer between organizations stays with the NF-e capture for now (#542). */}
-        {manager && !cte && !archived && (
+        {manager && nfe && !archived && (
           <ReceiveTransfer
             id={`${id}-transfer`}
             busy={busy}
@@ -654,9 +689,7 @@ function Capture({
         </CaptureGroup>
         <CaptureGroup
           title="Volume"
-          footer={
-            <DocumentLinks scope={scope} org={org} production={production} summaries={!cte} />
-          }
+          footer={<DocumentLinks scope={scope} org={org} production={production} summaries={nfe} />}
         >
           <DescriptionList
             items={[
@@ -700,7 +733,7 @@ function Capture({
         <CaptureGroup title="Últimas consultas" className="capture-history">
           <QueryHistory
             scope={scope}
-            cte={cte}
+            service={service}
             org={org}
             production={production}
             notes={!!stream.countsNotes}
@@ -709,8 +742,8 @@ function Capture({
         </CaptureGroup>
         {/* Only the console's capture asks by key (`INTEGRATION_RECORD` on an integration's); a
             followed recovery is read by anyone the server lets read it. */}
-        {/* The CT-e distribution has no query by key (NT 2015.002). */}
-        {!cte && ((writable && controlled && !archived) || followed) ? (
+        {/* The CT-e distribution (NT 2015.002) and the ADN have no query by key. */}
+        {nfe && ((writable && controlled && !archived) || followed) ? (
           <CaptureGroup title="Recuperar NF-e pela chave" className="capture-recovery">
             <KeyRecovery
               scope={scope}
@@ -792,7 +825,7 @@ function Capture({
           ]}
         />
       </Disclosure>
-      {writable && controlled && manager && !cte ? (
+      {writable && controlled && manager && nfe ? (
         <CaptureTransfer
           paused={paused}
           token={token}
@@ -856,14 +889,14 @@ function DocumentLinks({
  */
 function QueryHistory({
   scope,
-  cte,
+  service,
   org,
   production,
   notes,
   now,
 }: {
   scope: Scope;
-  cte: boolean;
+  service: Service | undefined;
   org: UsageOrg;
   production: boolean;
   /** The plan counts new notes, not queries (`countsNotes`). */
@@ -872,7 +905,7 @@ function QueryHistory({
 }) {
   const history = useQuery(api.captures.history, {
     ...scope,
-    ...(cte ? { service: "cte-distribution" as const } : {}),
+    ...(service ? { service } : {}),
   });
   // The newest query answers "is it working?"; the earlier ones open on request.
   const [all, setAll] = useState(false);
@@ -891,9 +924,7 @@ function QueryHistory({
       <p className="ui-help">
         {notes
           ? "Cada nota nova recebida em Produção conta no limite de notas do plano; as consultas não contam."
-          : production
-            ? "Cada consulta enviada à Receita conta no limite de consultas do plano."
-            : "Cada consulta enviada à fonte de teste conta no limite de consultas do plano."}{" "}
+          : `Cada consulta enviada ${captureSource(production, service).to} conta no limite de consultas do plano.`}{" "}
         {manager ? (
           <Link
             className="ui-link"
@@ -924,7 +955,7 @@ function QueryHistory({
             key: "result",
             header: "Resultado",
             cell: (entry) => {
-              const { result, detail } = queryOutcome(entry, production);
+              const { result, detail } = queryOutcome(entry, production, service);
               return (
                 <>
                   <span>{result}</span>
@@ -1028,8 +1059,9 @@ function SituationNotice({
         <Explained
           tone="info"
           message={forOrigin(
-            captureMessage(stream.code, production, captureQuota(stream))!,
+            captureMessage(stream.code, production, captureQuota(stream), stream.service)!,
             stream.origin,
+            stream.service,
           )}
         />
       );
@@ -1042,7 +1074,7 @@ function SituationNotice({
   }
   if (stream.state !== "attention") return null;
   // On an integration's capture, the integration resumes (#607).
-  const explained = forOrigin(attentionMessage(stream, production), stream.origin);
+  const explained = forOrigin(attentionMessage(stream, production), stream.origin, stream.service);
   // What to do would be to fix it and resume, which an archived company does not.
   const message = archived ? { ...explained, todo: undefined } : explained;
   // Quota and plan: the reason by the person's role, with the way to Uso e plano.
@@ -1655,8 +1687,120 @@ export function CteCaptures({
           org={org}
           archived={archived}
           quiet
-          cte
+          service="cte-distribution"
         />
+      )}
+    </Card>
+  );
+}
+
+/**
+ * The NFS-e of the national queue (ADR 0018), beside the NF-e capture: in Produção, its own
+ * release and capture; in the Sandbox, the test capture. Its main actions show as secondary ones
+ * in the Sandbox, where the NF-e card above has the screen's main button; in Produção, only while
+ * the interval form is not what the person came for.
+ */
+export function NfseCaptures({
+  org,
+  companyId,
+  archived = false,
+}: {
+  org: Organization;
+  companyId: Id<"companies">;
+  archived?: boolean;
+}) {
+  const canRead = org.role !== "developer";
+  const ids = { organizationId: org.id, companyId };
+  const deployment = useDeployment();
+  const { environment: chosen } = useProductEnvironment();
+  const production = deployment.environment !== "production" && chosen === "production";
+  const environment = production ? ("production" as const) : ("sandbox" as const);
+  // A production deployment (#50) has no NFS-e capture (ADR 0018, §1).
+  const shown = canRead && deployment.environment !== "production";
+  const release = useQuery(api.nfseCaptureRelease.status, shown && production ? ids : "skip");
+  // Before the first release the server does not serve Produção: no stream to ask for.
+  const used = !!release && release.state !== "none";
+  const stream = useStreamClock(
+    useQuery(
+      api.captures.get,
+      shown && (!production || used)
+        ? { ...ids, environment, service: "nfse-distribution" }
+        : "skip",
+    ),
+  );
+  const [justEnabled, setJustEnabled] = useState(false);
+  const title = useRef<HTMLHeadingElement>(null);
+  const message = useSituationAnnouncement([
+    stream !== undefined
+      ? {
+          label: `Captura de NFS-e (${production ? "Produção" : "Sandbox"})`,
+          stream,
+          production,
+        }
+      : null,
+  ]);
+  // Without the reading role, the NF-e card above already says who reads the captures.
+  if (!shown) return null;
+  const announcement = (
+    <p role="status" className="ui-visually-hidden">
+      {message}
+    </p>
+  );
+  const capture = (released: boolean) =>
+    stream === undefined ? (
+      <SkeletonBlock label="Carregando captura de NFS-e…" />
+    ) : (
+      <Capture
+        key={`${environment}-nfse-${companyId}`}
+        scope={{ ...ids, environment }}
+        stream={stream}
+        writable={released && org.capabilities.operateDocuments}
+        manager={released && org.capabilities.manageOrganization}
+        owner={released && org.role === "owner"}
+        org={org}
+        off={!released}
+        archived={archived}
+        focusStart={production && justEnabled}
+        onStartFocused={() => setJustEnabled(false)}
+        quiet
+        service="nfse-distribution"
+      />
+    );
+  if (!production)
+    return (
+      <Card
+        title="Captura de NFS-e de teste (Sandbox)"
+        description="Consulta de teste das NFS-e em que a empresa é prestadora, tomadora ou intermediária, sem validade fiscal."
+      >
+        {announcement}
+        {capture(true)}
+      </Card>
+    );
+  return (
+    <Card
+      title="Captura de NFS-e (Produção)"
+      titleRef={title}
+      description="Lê no Ambiente Nacional as NFS-e em que a empresa é prestadora, tomadora ou intermediária, também as emitidas fora da Freecorps. Uma nota que não aparece pode existir: o município pode ainda não ter compartilhado a nota."
+    >
+      {announcement}
+      {release === undefined ? (
+        <SkeletonBlock label="Carregando captura de NFS-e…" />
+      ) : (
+        <div className="ui-stack capture-production">
+          <NfseRelease
+            organizationId={org.id}
+            companyId={companyId}
+            status={release}
+            onEnabled={() => setJustEnabled(true)}
+            title={title}
+            hasStream={!!stream}
+            archived={archived}
+          />
+          {/* Turned off and never started, there is nothing to read: the line above says it. */}
+          {release.state === "released" || stream ? (
+            <div className="capture-production__panel">{capture(release.state === "released")}</div>
+          ) : null}
+        </div>
       )}
     </Card>
   );

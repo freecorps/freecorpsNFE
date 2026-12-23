@@ -12,6 +12,7 @@ import {
 } from "./lib/fiscalCaptureRelease";
 import { stoppedByCut } from "./lib/captureAttention";
 import { currentBatch, sourceEnd } from "./lib/captureCore";
+import { captureService, type CaptureService } from "./lib/captureValues";
 import { certificateHead } from "./lib/certificateAccess";
 import { companySearchScan, reachableCompanies } from "./lib/companyAccess";
 import { consoleTasks, tasksValue, type DeclaredFacts } from "./lib/consoleTasks";
@@ -19,6 +20,7 @@ import { importFileState } from "./lib/importCore";
 import { importFileOutcome, needsAttention } from "./lib/importOutcome";
 import { MAX_IMPORT_FILES } from "./lib/importValues";
 import { transportModeFor } from "./lib/issuanceCore";
+import { nfseCaptureReleaseState } from "./lib/nfseCaptureRelease";
 import { nfseProfileOf } from "./lib/nfseProfile";
 import {
   keyReachesCompany,
@@ -85,6 +87,8 @@ const pendingItemValue = v.object({
   /** Issuance, import or capture stream id for the direct link; `null` for a certificate. */
   recordId: v.union(v.string(), v.null()),
   at: v.number(),
+  /** What a capture in attention reads; absent, the NF-e (ADR 0018). */
+  service: v.optional(captureService),
   /** Why a production capture is in attention, so the Início says it (#432). */
   code: v.optional(v.string()),
   /** The attention came from the Freecorps cut by variable, now over (#601, `stoppedByCut`). */
@@ -567,14 +571,12 @@ async function productionStream(
   ctx: QueryCtx,
   organizationId: Doc<"organizations">["_id"],
   companyId: Doc<"companies">["_id"],
+  service: CaptureService = "nfe-distribution",
 ) {
   const stream = await ctx.db
     .query("captureStreams")
     .withIndex("by_companyId_and_environment_and_service", (q) =>
-      q
-        .eq("companyId", companyId)
-        .eq("environment", "production")
-        .eq("service", "nfe-distribution"),
+      q.eq("companyId", companyId).eq("environment", "production").eq("service", service),
     )
     .first();
   return stream?.organizationId === organizationId ? stream : null;
@@ -591,8 +593,8 @@ async function captureStarted(
 }
 
 /**
- * The production capture of a company whose capture is released: in attention, or without an
- * answered query for CAPTURE_QUIET.
+ * The production capture of `service` of a company that released it: in attention, or, only for
+ * the NF-e, without an answered query for CAPTURE_QUIET (the ADN has no known suspension for it).
  */
 async function capturePending(
   ctx: QueryCtx,
@@ -600,8 +602,9 @@ async function capturePending(
   companyId: Doc<"companies">["_id"],
   asOf: number,
   at: CompanyAt,
+  service: CaptureService = "nfe-distribution",
 ): Promise<PendingItem | null> {
-  const stream = await productionStream(ctx, organizationId, companyId);
+  const stream = await productionStream(ctx, organizationId, companyId, service);
   if (!stream) return null;
   const lastQuery = stream.lastSuccessAt ?? stream.createdAt;
   if (stream.state === "attention")
@@ -610,6 +613,7 @@ async function capturePending(
       kind: "capture-attention",
       recordId: stream._id,
       at: stream.lastAttemptAt ?? lastQuery,
+      ...(service === "nfe-distribution" ? {} : { service }),
       ...(stream.code ? { code: stream.code } : {}),
       ...(stoppedByCut(stream) ? { freecorpsCut: true } : {}),
       ...(stream.code === "SOURCE_589" && sourceEnd(stream, await currentBatch(ctx, stream))
@@ -621,7 +625,7 @@ async function capturePending(
       ...((await notesQuotaStop(ctx, stream, stream.code)) ? { notesQuota: true } : {}),
       origin: await originOf(ctx, stream),
     };
-  if (asOf - lastQuery >= CAPTURE_QUIET)
+  if (service === "nfe-distribution" && asOf - lastQuery >= CAPTURE_QUIET)
     return { ...at, kind: "capture-quiet", recordId: stream._id, at: lastQuery };
   return null;
 }
@@ -716,6 +720,21 @@ export const alerts = query({
             captureReleaseStateOf(release) === "released"
           ) {
             const item = await capturePending(ctx, organizationId, company._id, asOf, at);
+            if (item) items.push(item);
+          }
+          // Its own release, independent of the NF-e's (ADR 0018, §2).
+          if (
+            company.kind === "declared" &&
+            (await nfseCaptureReleaseState(ctx, company)) === "released"
+          ) {
+            const item = await capturePending(
+              ctx,
+              organizationId,
+              company._id,
+              asOf,
+              at,
+              "nfse-distribution",
+            );
             if (item) items.push(item);
           }
         }

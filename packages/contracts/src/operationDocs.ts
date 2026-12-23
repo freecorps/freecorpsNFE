@@ -908,6 +908,30 @@ export const operationDocs: { [K in RouteName]: RouteDoc<K> } = {
       response: ok({ ...captureConnection, environment: "sandbox" }),
     },
   },
+  controlNfseCapture: {
+    summary: "Controlar captura de NFS-e",
+    description:
+      "Comanda a captura das NFS-e do Ambiente de Dados Nacional (ADN) em que a empresa é prestadora, tomadora ou intermediária, num stream próprio. As ações e a conexão são as de `controlCapture`. Em produção, só com a captura de NFS-e ativada para a empresa no painel: a ativação da captura de NF-e e a da emissão não valem para ela. Não há recuperação pela chave.",
+    example: {
+      environment: "production",
+      request: {
+        path: none,
+        query: none,
+        body: { companyId: v.companyId, action: "activate" },
+      },
+      response: ok({ ...captureConnection, sourceMaxNsu: null }),
+    },
+  },
+  getNfseCapture: {
+    summary: "Consultar captura de NFS-e",
+    description:
+      "Devolve a conexão da captura de NFS-e do projeto da chave, no mesmo formato de `getCapture`. O ADN não informa o último NSU da fila: `sourceMaxNsu` é `null`, e `code` igual a `NO_DOCUMENTS` diz que a última consulta chegou ao fim. `data` é `null` quando o projeto não tem captura de NFS-e para a empresa.",
+    example: {
+      environment: "production",
+      request: { path: none, query: company, body: none },
+      response: ok({ ...captureConnection, sourceMaxNsu: null }),
+    },
+  },
   getRegistry: {
     summary: "Consultar cadastro de CNPJ",
     description:
@@ -1770,6 +1794,12 @@ export const fieldDocsByOperation: Partial<
     expectedVersion:
       "Versão da conexão que o seu sistema leu; obrigatória em `sync`, `pause` e `resume`. Se ela mudou, a ação é recusada com `OPERATION_CONFLICT`.",
   },
+  controlNfseCapture: {
+    action:
+      "`activate` liga a captura de NFS-e da empresa, `sync` pede uma consulta agora, `pause` pausa e `resume` retoma.",
+    expectedVersion:
+      "Versão da conexão que o seu sistema leu; obrigatória em `sync`, `pause` e `resume`. Se ela mudou, a ação é recusada com `OPERATION_CONFLICT`.",
+  },
   getCompany: {
     companyId: "ID da empresa, entre as concedidas à chave.",
     cursor: "Aceito e validado como na lista de empresas, sem efeito na leitura de uma empresa.",
@@ -1875,7 +1905,7 @@ export const operationTags: { name: string; description: string; segments: strin
   {
     name: "Captura",
     description:
-      "Captura da distribuição DF-e, por empresa: NF-e com controle, estado e recuperação pela chave; CT-e com controle e estado, só no sandbox.",
+      "Captura da distribuição de documentos, por empresa: NF-e com controle, estado e recuperação pela chave; NFS-e do Ambiente Nacional com controle e estado; CT-e com controle e estado, só no sandbox.",
     segments: ["connections"],
   },
   {

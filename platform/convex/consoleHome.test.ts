@@ -857,6 +857,7 @@ describe("captura em Produção no Início", () => {
     companyId: Id<"companies">,
     fields: {
       environment?: "sandbox" | "production";
+      service?: "nfe-distribution" | "nfse-distribution";
       state: "active" | "paused" | "attention";
       code?: string;
       lastSuccessAt?: number;
@@ -873,7 +874,7 @@ describe("captura em Produção no Início", () => {
         companyId,
         environment: fields.environment ?? "production",
         identity: "11222333000181",
-        service: "nfe-distribution",
+        service: fields.service ?? "nfe-distribution",
         state: fields.state,
         ...(fields.code ? { code: fields.code } : {}),
         version: 3,
@@ -910,6 +911,59 @@ describe("captura em Produção no Início", () => {
     actor: { client: Setup["owner"]["client"] },
     organizationId: Id<"organizations">,
   ) => actor.client.query(api.consoleHome.alerts, args(organizationId));
+
+  it("lista a captura de NFS-e em atenção pela liberação dela, sem o aviso de 30 dias da NF-e", async () => {
+    vi.stubEnv("FNFE_CAPTURE_NFSE_FISCAL", "enabled");
+    const s = await setup();
+    const enable = async (companyId: Id<"companies">) =>
+      s.t.run(async (ctx) => {
+        const base = {
+          organizationId: s.a.organizationId,
+          companyId,
+          released: true,
+          blocked: false,
+          minIntervalHours: 1,
+          version: 1,
+          reason: "Liberação sintética",
+        };
+        const eventId = await ctx.db.insert("nfseCaptureReleaseEvents", {
+          ...base,
+          kind: "console_release",
+          previous: null,
+          buildSha: null,
+          deployment: "",
+          createdAt: Date.now(),
+        });
+        await ctx.db.insert("nfseCaptureReleases", {
+          ...base,
+          releasedBefore: true,
+          actor: "member:synthetic",
+          updatedAt: Date.now(),
+          eventId,
+        });
+      });
+    const service = "nfse-distribution" as const;
+    const attention = await stream(s, s.a.first, {
+      service,
+      state: "attention",
+      code: "NSU_GAP",
+      lastSuccessAt: NOW - 3 * DAY,
+    });
+    await stream(s, s.a.second, { service, state: "active", lastSuccessAt: NOW - 31 * DAY });
+    // Not released: its production is not read.
+    expect(pending(await alertsOf(s.owner, s.a.organizationId))).toEqual([]);
+    await enable(s.a.first);
+    await enable(s.a.second);
+    expect(pending(await alertsOf(s.owner, s.a.organizationId))).toEqual([
+      expect.objectContaining({
+        kind: "capture-attention",
+        companyId: s.a.first,
+        recordId: attention,
+        service,
+        code: "NSU_GAP",
+      }),
+    ]);
+  });
 
   it("conta os documentos de Produção e lista a captura em atenção e a parada há 30 dias", async () => {
     vi.stubEnv("FNFE_CAPTURE_FISCAL", "enabled");

@@ -28,7 +28,7 @@ Cada destino assina os eventos que escolher. Cada evento exige um escopo na conc
 | `nfe_issuance.authorized`, `nfe_issuance.rejected` e `nfe_issuance.denied` | O pedido de nota modelo 55 do sandbox (simulado ou homologação da SEFAZ) foi autorizado, rejeitado ou denegado | `nfe:issue`        |
 | `nfe_issuance.cancelled` e `nfe_issuance.cancellation_rejected`            | O cancelamento da nota modelo 55 do sandbox simulado foi registrado ou rejeitado                               | `nfe:cancel`       |
 | `nfe_issuance.voided` e `nfe_issuance.voiding_rejected`                    | A inutilização do número rejeitado foi homologada ou rejeitada                                                 | `nfe:cancel`       |
-| `connection.attention_required`                                            | A captura de NF-e precisa de atenção                                                                           | `connections:read` |
+| `connection.attention_required`                                            | Uma captura precisa de atenção                                                                                 | `connections:read` |
 | `connection.release_withdrawn`                                             | A captura fiscal da empresa foi retirada                                                                       | `connections:read` |
 | `connection.history_limited`                                               | O Proprietário aceitou a perda de um trecho da fila                                                            | `connections:read` |
 
@@ -67,6 +67,8 @@ Para ler o conteúdo, consulte o recurso pela API com a sua chave. Assim a autor
 Um documento, importação ou emissão que voltou do arquivo econômico com ID novo traz também `resource.originalId`, o primeiro ID do recurso. Deduplique por `originalId ?? id`. Os outros recursos não têm o campo.
 
 Um evento `issuance.*` traz `resource.documentId`, o documento fiscal da NFS-e, se ele já estava publicado quando o evento foi criado. Não dependa dele em `issuance.authorized`, que em geral é criado antes da publicação: espere `document.received` ou consulte a emissão por <Op id="getIssuance" />.
+
+Um evento `connection.*` traz `resource.service`, a captura que o gerou, com o nome da rota: `nfe`, `cte` ou `nfse`, em `/v1/connections/<service>`. Eventos antigos não têm o campo, e a lista pode crescer.
 
 Cada entrega leva estes headers:
 

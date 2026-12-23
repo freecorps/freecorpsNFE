@@ -63,13 +63,25 @@ const AGAIN =
 const AGAIN_OR_SUPPORT = { todo: `Retome a captura. ${AGAIN}`, afterResume: AGAIN };
 const MANAGERS = "Somente Proprietário ou Administrador pode fazer isso.";
 
-/** The source the capture reads: the Receita in Produção, the synthetic one in the Sandbox. */
-function source(production: boolean) {
-  const of = production ? "a Receita" : "a fonte de teste";
+const isNfse = (service: string | undefined) => service === "nfse-distribution";
+/**
+ * The source the capture reads: in Produção, the Receita or, for the NFS-e (ADR 0018), the ADN;
+ * the synthetic one in the Sandbox.
+ */
+export function captureSource(production: boolean, service?: string) {
+  const of = !production
+    ? "a fonte de teste"
+    : isNfse(service)
+      ? "o Ambiente Nacional da NFS-e"
+      : "a Receita";
+  const [article, name] = [of[0]!, of.slice(2)];
   return {
     of,
-    Of: of[0]!.toUpperCase() + of.slice(1),
-    from: production ? "da Receita" : "da fonte de teste",
+    Of: article.toUpperCase() + of.slice(1),
+    from: `d${article} ${name}`,
+    to: article === "a" ? `à ${name}` : `ao ${name}`,
+    /** Without the article, for a value that opens with it. */
+    name: name[0]!.toUpperCase() + name.slice(1),
   };
 }
 
@@ -91,9 +103,10 @@ const quotaReasons: Record<CaptureQuota, string> = {
 function messages(
   production: boolean,
   quota: CaptureQuota = "queries",
+  service?: string,
 ): Record<string, CaptureMessage> {
-  const s = source(production);
-  return {
+  const s = captureSource(production, service);
+  const all: Record<string, CaptureMessage> = {
     // Waits and information of a capture that keeps going.
     SOURCE_COOLDOWN: {
       action: "wait",
@@ -408,6 +421,7 @@ function messages(
     ACCESS_DENIED: { action: "none", reason: MANAGERS },
     SCOPE_DENIED: { action: "none", reason: MANAGERS },
   };
+  return isNfse(service) ? { ...all, ...nfseMessages(production) } : all;
 }
 
 /** The panel's words for a code, or `null` without one. An unknown code still says something. */
@@ -416,14 +430,15 @@ export function captureMessage(
   production: boolean,
   /** Which quota a `QUOTA_EXCEEDED` is (`captureQuota`). */
   quota: CaptureQuota = "queries",
+  service?: string,
 ): CaptureMessage | null {
   if (!code) return null;
   // Own entries only: a code like "toString" is not a message.
-  const all = messages(production, quota);
+  const all = messages(production, quota, service);
   if (Object.hasOwn(all, code)) return all[code]!;
   // A refusal of the source by its own code (cStat), kept by the stream as `SOURCE_<cStat>`.
   const status = /^SOURCE_(\d{3})$/.exec(code)?.[1];
-  const s = source(production);
+  const s = captureSource(production, service);
   if (status === "108" || status === "109")
     return {
       action: "wait",
@@ -478,7 +493,7 @@ const FREECORPS_CUT: CaptureMessage = {
  * behind; the resume reads the queue again from the same point once the source's hour is over.
  */
 function sourceEndMessage(production: boolean): CaptureMessage {
-  const s = source(production);
+  const s = captureSource(production);
   return {
     action: "resume",
     reason: `${s.Of} informou que não há documento depois do último que a captura recebeu (código 589). Nenhum documento foi perdido.`,
@@ -496,11 +511,62 @@ export const UNEXPLAINED_STOP: CaptureMessage = {
   ...AGAIN_OR_SUPPORT,
 };
 
+/** The same stop of an NFS-e capture, by its own switches (ADR 0018, §2). */
+const NFSE_FREECORPS_CUT: CaptureMessage = {
+  ...FREECORPS_CUT,
+  reason:
+    "A Freecorps pausou a captura de NFS-e de todas as empresas, e esta captura parou durante a pausa. Nenhum documento recebido foi perdido.",
+};
+
 /**
  * The codes of an NFS-e stream (ADR 0018) whose words differ from the NF-e's: the source is the
- * ADN, whose queue has no known deadline, no query limit known and no recovery one by one.
+ * ADN, whose queue has no known deadline, no query limit known and no recovery one by one, and
+ * the release and the general stop are its own.
  */
-const nfseMessages: Record<string, CaptureMessage> = {
+const nfseMessages = (production: boolean): Record<string, CaptureMessage> => ({
+  CAPTURE_FISCAL_HALTED: {
+    action: "wait",
+    reason: "A Freecorps parou por um tempo a captura de NFS-e de todas as empresas.",
+    todo: "Nada. Ela volta sozinha, sem ação sua; os documentos recebidos continuam disponíveis.",
+  },
+  CAPTURE_RELEASE_WITHDRAWN: {
+    action: "release",
+    reason: "A captura de NFS-e foi desativada; os documentos recebidos continuam disponíveis.",
+    todo: "Ative de novo a captura de NFS-e acima para voltar a consultar o Ambiente Nacional.",
+  },
+  FISCAL_TRANSPORT_DISABLED: production
+    ? {
+        action: "support",
+        reason:
+          "A consulta ao Ambiente Nacional da NFS-e está desligada neste ambiente da Freecorps.",
+        todo: "Fale com o suporte da Freecorps e retome a captura só depois que o suporte confirmar a correção. Os documentos recebidos continuam disponíveis.",
+        beforeResume: "Fale com o suporte da Freecorps e espere a confirmação da correção.",
+        afterResume: "Os documentos recebidos continuam disponíveis.",
+      }
+    : {
+        action: "environment",
+        reason:
+          "O Sandbox não consulta o Ambiente Nacional da NFS-e: a consulta fiscal está desligada neste ambiente.",
+        todo: "Nada a fazer aqui. A captura de NFS-e lê notas reais em Produção.",
+      },
+  CAPTURE_FISCAL_DENIED: {
+    action: "resume",
+    reason:
+      "A captura não pôde consultar o Ambiente Nacional da NFS-e: a ativação ou o certificado A1 da empresa não vale mais.",
+    todo: "Confira a captura de NFS-e e o certificado A1 da empresa e retome a captura.",
+    beforeResume: "Confira a captura de NFS-e e o certificado A1 da empresa.",
+  },
+  CAPTURE_COMPANY_UNSUPPORTED: {
+    action: "none",
+    reason:
+      "O Ambiente Nacional da NFS-e só aceita consulta por CNPJ numérico. O CNPJ alfanumérico desta empresa ainda não é aceito.",
+  },
+  // Reading does not consume the ADN's queue: the same page is asked again.
+  SOURCE_RESULT_UNCERTAIN: {
+    action: "wait",
+    reason: `Uma consulta saiu, mas a resposta ${captureSource(production, "nfse-distribution").from} não chegou.`,
+    todo: "Nada: a captura consulta de novo do mesmo ponto.",
+  },
   ADN_RATE_LIMITED: {
     action: "wait",
     reason: "O Ambiente Nacional da NFS-e pediu uma pausa nas consultas.",
@@ -548,7 +614,7 @@ const nfseMessages: Record<string, CaptureMessage> = {
       "A resposta do Ambiente Nacional da NFS-e veio num formato que a captura não reconhece. Ela foi guardada para conferência.",
     todo: SUPPORT,
   },
-};
+});
 
 /**
  * The words for a stopped capture: the Freecorps cut when the server says so, the harmless 589
@@ -565,25 +631,28 @@ export function stopMessage(
   },
   production: boolean,
 ): CaptureMessage | null {
-  if (production && stream.freecorpsCut) return FREECORPS_CUT;
-  if (
-    stream.service === "nfse-distribution" &&
-    stream.code &&
-    Object.hasOwn(nfseMessages, stream.code)
-  )
-    return nfseMessages[stream.code]!;
+  if (production && stream.freecorpsCut)
+    return isNfse(stream.service) ? NFSE_FREECORPS_CUT : FREECORPS_CUT;
   if (stream.sourceEnd && stream.code === "SOURCE_589") return sourceEndMessage(production);
-  return captureMessage(stream.code, production, captureQuota(stream));
+  return captureMessage(stream.code, production, captureQuota(stream), stream.service);
 }
 
 /** Who activated a capture, as `captures.get` and the Início say it (`recordOrigin`). */
 export type CaptureOrigin = { kind: "console" | "integration"; integration: string | null };
 
-/** The resume of an integration's capture, which only the integration does, by the API (#607). */
-export function integrationResume(integration: string | null, condition?: string) {
+/**
+ * The resume of an integration's capture, which only the integration does, by the API (#607), in
+ * the route of its service.
+ */
+export function integrationResume(
+  integration: string | null,
+  condition?: string,
+  service?: string,
+) {
+  const by = `com a ação resume em POST /v1/connections/${service?.replace(/-distribution$/, "") ?? "nfe"}.`;
   const sentence = integration
-    ? `o projeto “${integration}” precisa retomar a captura, com a ação resume em POST /v1/connections/nfe.`
-    : "o projeto que ativou a captura precisa retomá-la, com a ação resume em POST /v1/connections/nfe.";
+    ? `o projeto “${integration}” precisa retomar a captura, ${by}`
+    : `o projeto que ativou a captura precisa retomá-la, ${by}`;
   return condition ? `${condition}, ${sentence}` : sentence[0]!.toUpperCase() + sentence.slice(1);
 }
 
@@ -597,30 +666,41 @@ export function integrationTodo(
   message: CaptureMessage,
   origin: CaptureOrigin,
   after = message.afterResume,
+  service?: string,
 ): string | null {
   if (origin.kind === "console" || (message.action !== "resume" && !message.beforeResume))
     return null;
-  return [message.beforeResume, integrationResume(origin.integration, message.resumeIf), after]
+  return [
+    message.beforeResume,
+    integrationResume(origin.integration, message.resumeIf, service),
+    after,
+  ]
     .filter(Boolean)
     .join(" ");
 }
 
 /** The words for whoever reads a capture of `origin`; the reason and the `action` stay. */
-export function forOrigin(message: CaptureMessage, origin: CaptureOrigin): CaptureMessage {
-  const todo = integrationTodo(message, origin);
+export function forOrigin(
+  message: CaptureMessage,
+  origin: CaptureOrigin,
+  service?: string,
+): CaptureMessage {
+  const todo = integrationTodo(message, origin, message.afterResume, service);
   return todo === null ? message : { ...message, todo };
 }
 
 /** Whether `code` is one the panel knows by name (unknown ones get the generic words). */
 export const knownCaptureCode = (code: string, production: boolean, service?: string) =>
-  Object.hasOwn(messages(production), code) ||
-  /^SOURCE_\d{3}$/.test(code) ||
-  (service === "nfse-distribution" && Object.hasOwn(nfseMessages, code));
+  Object.hasOwn(messages(production, "queries", service), code) || /^SOURCE_\d{3}$/.test(code);
 
 /** A refused action in one sentence or two: why, then what to do. */
-export function captureFailureText(code: string, production: boolean): string | null {
-  if (!knownCaptureCode(code, production)) return null;
-  const message = captureMessage(code, production)!;
+export function captureFailureText(
+  code: string,
+  production: boolean,
+  service?: string,
+): string | null {
+  if (!knownCaptureCode(code, production, service)) return null;
+  const message = captureMessage(code, production, "queries", service)!;
   const todo = message.actionTodo ?? message.todo;
   return todo ? `${message.reason} ${todo}` : message.reason;
 }
@@ -637,6 +717,18 @@ const releaseMessages: Record<string, string> = {
     "A Freecorps suspendeu a captura fiscal desta empresa. Fale com o suporte para reativar.",
   CAPTURE_RELEASE_ALREADY_RELEASED: "A captura fiscal já está ativa.",
   CAPTURE_RELEASE_NOT_RELEASED: "A captura fiscal já está desativada.",
+  NFSE_CAPTURE_RELEASE_UNAVAILABLE: "A captura de NFS-e não está disponível neste ambiente.",
+  NFSE_CAPTURE_RELEASE_DEMONSTRATION_DENIED:
+    "Empresas de demonstração não usam a captura de NFS-e em Produção.",
+  NFSE_CAPTURE_TERMS_UNAVAILABLE: "A captura de NFS-e ainda não pode ser ativada.",
+  NFSE_CAPTURE_RELEASE_TERMS_REQUIRED: "Leia e aceite os termos atuais antes de ativar.",
+  NFSE_CAPTURE_RELEASE_INTERVAL_INVALID: "Escolha um intervalo entre 1 e 24 horas.",
+  NFSE_CAPTURE_RELEASE_CERTIFICATE_REQUIRED:
+    "Envie e ative o certificado A1 da própria empresa, com o mesmo CNPJ, antes de ativar.",
+  NFSE_CAPTURE_RELEASE_BLOCKED:
+    "A Freecorps suspendeu a captura de NFS-e desta empresa. Fale com o suporte para reativar.",
+  NFSE_CAPTURE_RELEASE_ALREADY_RELEASED: "A captura de NFS-e já está ativa.",
+  NFSE_CAPTURE_RELEASE_NOT_RELEASED: "A captura de NFS-e já está desativada.",
   CAPTURE_TERMS_ALREADY_ACCEPTED: "Os termos atuais já foram aceitos para esta empresa.",
   ORGANIZATION_CLOSED: "A organização está em encerramento.",
   RATE_LIMITED: "Muitas tentativas. Aguarde um minuto e tente novamente.",
@@ -703,9 +795,11 @@ export type QueryEntry = {
 export function queryOutcome(
   entry: QueryEntry,
   production: boolean,
+  service?: string,
 ): { result: string; detail?: string } {
-  const s = source(production);
-  const reason = (code: string | null) => (code ? captureMessage(code, production)?.reason : "");
+  const s = captureSource(production, service);
+  const reason = (code: string | null) =>
+    code ? captureMessage(code, production, "queries", service)?.reason : "";
   switch (entry.outcome) {
     case "answered":
       return { result: "Respondida" };
@@ -717,14 +811,13 @@ export function queryOutcome(
         };
       if (entry.status === "108" || entry.status === "109")
         return {
-          result: `${production ? "Receita" : "Fonte de teste"} fora do ar (código ${entry.status})`,
+          result: `${s.name} fora do ar (código ${entry.status})`,
         };
       return { result: `Recusada (código ${entry.status ?? "não informado"})` };
     case "not-sent":
       return {
         result: "Não enviada",
-        detail:
-          reason(entry.code) || `Nada chegou ${production ? "à Receita" : "à fonte de teste"}.`,
+        detail: reason(entry.code) || `Nada chegou ${s.to}.`,
       };
     case "stopped":
       return { result: "Não concluída", detail: reason(entry.code) || undefined };

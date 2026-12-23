@@ -14,6 +14,10 @@ import {
   ISSUANCE_TERMS_VERSION,
 } from "../../../../platform/convex/lib/issuanceTerms";
 import {
+  NFSE_CAPTURE_TERMS_ARCHIVE,
+  NFSE_CAPTURE_TERMS_VERSION,
+} from "../../../../platform/convex/lib/nfseCaptureTerms";
+import {
   MANIFEST_TERMS_ARCHIVE,
   MANIFEST_TERMS_VERSION,
 } from "../../../../platform/convex/lib/manifestationTerms";
@@ -69,11 +73,11 @@ const archive = join(repository(), "docs/termos/arquivo");
 describe("Termos de uso arquivados (#586)", () => {
   it("cada arquivo tem a versão e o SHA-256 que o servidor registra, e só eles", () => {
     const names = readdirSync(archive).filter((name) => name.endsWith(".md"));
-    // Every archived text belongs to the capture, issuance or awareness terms, the terms of use
+    // Every archived text belongs to the captures, issuance or awareness terms, the terms of use
     // or the privacy policy.
     for (const name of names)
       expect(name).toMatch(
-        /^(captura-fiscal|emissao-fiscal|ciencia-operacao|termos-de-uso|politica-de-privacidade)-.+\.md$/,
+        /^(captura-fiscal|captura-nfse|emissao-fiscal|ciencia-operacao|termos-de-uso|politica-de-privacidade)-.+\.md$/,
       );
     const files = names
       .filter((name) => name.startsWith("termos-de-uso-"))
@@ -102,6 +106,12 @@ describe("Termos de uso arquivados (#586)", () => {
       "emissao-fiscal-",
       ISSUANCE_TERMS_ARCHIVE,
       ISSUANCE_TERMS_VERSION,
+    ],
+    [
+      "captura de NFS-e (ADR 0018)",
+      "captura-nfse-",
+      NFSE_CAPTURE_TERMS_ARCHIVE,
+      NFSE_CAPTURE_TERMS_VERSION!,
     ],
     [
       "ciência da operação (#590)",

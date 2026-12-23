@@ -1,7 +1,7 @@
 import type { Doc } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { captureAudit } from "./captureAttention";
-import { captureService, type CaptureService } from "./captureValues";
+import { captureService, connectionName, type CaptureService } from "./captureValues";
 import { pauseOperation } from "./operationCore";
 import { RELEASE_WITHDRAWN_EVENT } from "./webhookAccess";
 import { emitEvent } from "./webhookOutbox";
@@ -64,6 +64,7 @@ export async function stopProductionStream(
     type: RELEASE_WITHDRAWN_EVENT,
     resourceType: "connection",
     resourceId: current._id,
+    service: connectionName(current.service),
     resourceVersion: current.version,
     logicalKey: `connection:${current._id}:release_withdrawn:${withdrawn}`,
     operationIds: current.operationId ? [current.operationId] : [],
