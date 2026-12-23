@@ -23,6 +23,8 @@ export function areaWorkers(area, env = {}, cpus = availableParallelism()) {
   const configured = env.VITEST_MAX_WORKERS?.trim();
   if (configured) return configured;
   if (area === "console-browser" || area === "repository") return "1";
+  // No CI, platform divide o runner só com console (metade `tests`, #1034).
+  if (area === "platform") return "3";
   return cpus <= 4 ? "2" : "3";
 }
 export function revision(env, event, checkedSha) {
@@ -319,7 +321,7 @@ export function approvedTests(revisionData, report) {
 export function graphFailureNote(env, collected) {
   if (env.CI_GRAPH_OUTCOME !== "failure") return "";
   let note =
-    "A falha original deste job é a do passo `Build, check and test`: o grafo `validate` reprovou, e o resumo do grafo nesse passo diz qual tarefa falhou. O passo `Finish the test areas the failure interrupted` só completa o relatório das áreas de teste.";
+    "A falha original é a de um job `Graph`, no passo `Build, check and test` ou na preparação: o resumo do grafo nesse passo diz qual tarefa falhou. O passo `Finish the test areas the failure interrupted` só completa o relatório das áreas de teste.";
   if (!collected)
     note +=
       " Ele não chegou a juntar os recibos: estourou o prazo, parou antes das áreas ou o job foi cancelado. Cada área sem recibo ficou sem resultado.";

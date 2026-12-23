@@ -80,6 +80,20 @@ describe("infrastructureFailures", () => {
       ]);
   });
 
+  it("julga pela metade do grafo que falhou, e não pelo Validate que falhou atrás dela (#1034)", () => {
+    const gate: Job = {
+      id: 2,
+      name: "Validate",
+      conclusion: "failure",
+      steps: [{ name: "Require both halves of the graph", number: 1, conclusion: "failure" }],
+    };
+    const half = (step: string): Job => ({ ...validate(step), name: "Graph (rest)" });
+    const step = "Install Chromium for the browser tests";
+    expect(infrastructureFailures([half(step), gate])).toEqual([`Graph (rest): ${step}`]);
+    expect(infrastructureFailures([half("Build, check and test"), gate])).toBeNull();
+    expect(infrastructureFailures([gate])).toBeNull();
+  });
+
   it("não reenvia o job que estourou o prazo, nem um sem causa conhecida", () => {
     // Um teste travado leva o job aos 20 minutos e também termina sem passo reprovado.
     const timeout = "The job has exceeded the maximum execution time of 20m0s";

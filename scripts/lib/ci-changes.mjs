@@ -158,6 +158,25 @@ export function finishedAreas(value) {
 }
 
 /**
+ * Áreas de testes da metade `tests` do grafo no CI; a metade `rest` tem todas
+ * as outras tarefas. Divididas assim, as metades gastam CPU parecida (#1034).
+ */
+export const testsPart = ["platform", "console"];
+
+/**
+ * `CI_GRAPH_PART`, que só os jobs `Graph` do CI definem: a metade do grafo que o
+ * runner executa. Ausente, devolve `null`, e o grafo é o inteiro.
+ * @param {string | undefined} value
+ * @returns {"tests" | "rest" | null}
+ */
+export function graphPart(value) {
+  if (value === undefined) return null;
+  if (value !== "tests" && value !== "rest")
+    throw new Error(`CI_GRAPH_PART: metade desconhecida: ${value}`);
+  return value;
+}
+
+/**
  * Pacotes do workspace que contêm um arquivo alterado e, por transitividade,
  * os que dependem deles (`@freecorps/*` nos manifests). `workspaces` são as
  * pastas de scripts/build/package-boundaries.json; `manifests`, o package.json

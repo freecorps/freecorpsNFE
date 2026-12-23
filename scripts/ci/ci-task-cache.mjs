@@ -3,6 +3,7 @@
 // quando não há) nos outputs e nunca reprova o job: sem o cache da PR, as
 // tarefas simplesmente executam.
 import { appendFileSync } from "node:fs";
+import { graphPart } from "../lib/ci-changes.mjs";
 import { findPullRequestTaskCache } from "../lib/ci-task-cache.mjs";
 
 const { GITHUB_TOKEN, GITHUB_REPOSITORY, GITHUB_SHA, GITHUB_OUTPUT, GITHUB_STEP_SUMMARY } =
@@ -26,7 +27,14 @@ let result;
 try {
   if (!GITHUB_TOKEN || !GITHUB_REPOSITORY || !/^[a-f0-9]{40}$/.test(GITHUB_SHA ?? ""))
     throw new Error("fora de um run do GitHub Actions");
-  result = await findPullRequestTaskCache({ get, sha: GITHUB_SHA, repository: GITHUB_REPOSITORY });
+  const part = graphPart(process.env.CI_GRAPH_PART);
+  if (!part) throw new Error("CI_GRAPH_PART ausente");
+  result = await findPullRequestTaskCache({
+    get,
+    sha: GITHUB_SHA,
+    repository: GITHUB_REPOSITORY,
+    part,
+  });
 } catch (error) {
   result = {
     runId: null,

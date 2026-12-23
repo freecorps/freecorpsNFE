@@ -23,6 +23,7 @@ export const INFRA_STEPS = [
   /^Install locked dependencies$/,
   /^Install pinned age$/,
   /^Install Chromium for the browser tests$/,
+  /^Download the receipts of both halves$/,
 ];
 
 /**
@@ -44,6 +45,9 @@ const firstFailedStep = (job) =>
     .sort((a, b) => a.number - b.number)
     .find((candidate) => candidate.conclusion === "failure");
 
+/** O job de ci.yml que junta as metades do grafo e dá nome ao check obrigatório. */
+const GATE_JOB = "Validate";
+
 /** Jobs reprovados sem passo reprovado: a causa está só nas annotations. @param {Job[]} jobs */
 export function jobsWithoutFailedStep(jobs) {
   return jobs.filter((job) => job.conclusion === "failure" && !firstFailedStep(job));
@@ -56,7 +60,12 @@ export function jobsWithoutFailedStep(jobs) {
  * @returns {string[] | null}
  */
 export function infrastructureFailures(jobs, annotations = {}) {
-  const failed = jobs.filter((job) => job.conclusion === "failure");
+  const all = jobs.filter((job) => job.conclusion === "failure");
+  // `Validate` só junta os jobs do grafo: quando um deles falha, ele falha atrás, e a causa é a
+  // do outro. Sozinho, conta como qualquer job. O reenvio dos reprovados o roda de novo.
+  const failed = all.some((job) => job.name !== GATE_JOB)
+    ? all.filter((job) => job.name !== GATE_JOB)
+    : all;
   if (failed.length === 0) return null;
   const reasons = [];
   for (const job of failed) {

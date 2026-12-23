@@ -32,13 +32,14 @@ Em PR, o checkout padrão é o merge sintético. `revision.json` registra
 script confere `git rev-parse HEAD` com `GITHUB_SHA`. Não descreva o head como
 testado quando o runner executou outro commit.
 
-`Validate` começa classificando a mudança (`scripts/ci/ci-changes.mjs`): só
+Cada job começa classificando a mudança (`scripts/ci/ci-changes.mjs`): só
 documentação ([Mudança só de documentação](#mudança-só-de-documentação)),
 dentro dos workspaces da plataforma ([Grafo reduzido](#grafo-reduzido)) ou o
-grafo inteiro. Nos dois primeiros modos o job não produz `tested_sha`. No
-terceiro, instala pelo lockfile, executa o grafo `validate` (formatação, lint,
-tipos, testes, provas de consumidor e empacotamento do console, sem publicar) e
-`vp run ci:boundaries`; só então produz `tested_sha`. O último passo,
+grafo inteiro. Nos dois primeiros modos o CI não produz `tested_sha`. No
+terceiro, os dois [jobs do grafo](#jobs-do-grafo) instalam pelo lockfile e
+executam o grafo `validate` (formatação, lint, tipos, testes, provas de
+consumidor e empacotamento do console, sem publicar) e `vp run ci:boundaries`;
+só com os dois aprovados `Validate` produz `tested_sha`. O último passo dele,
 `Require successful checks for the same commit`, recusa SHA diferente e produz
 `publication_sha` apenas para `workflow_dispatch` de `deploy-validation.yml` na
 `main` do repositório esperado; PR, fork, outra branch e os outros chamadores
@@ -83,7 +84,7 @@ continuam validando o SHA que publicam, sem cache.
 
 ## O grafo `validate`
 
-O job instala as dependências uma vez e executa
+Cada job do grafo instala as dependências uma vez e executa
 `vp run --verbose --log grouped validate`, com o cache do Vite Task em PR e
 push na `main` e com `--no-cache` nas execuções manuais e nas publicações que
 chamam o CI. As tarefas ficam em `vite.config.ts`, na chave `run.tasks`; o
@@ -111,12 +112,32 @@ pelo código-fonte; cada `ci:test:<área>` espera só `ci:packages`, porque o
 teste de fronteiras inspeciona o `dist` fiscal quando ele existe e
 `ci:packages` o apaga e recria.
 
+### Jobs do grafo
+
+O grafo gasta toda a CPU de um runner de 4 vCPUs, então mais workers não o
+encurtam; um segundo runner, sim. `Graph (tests)` roda as áreas `platform` e
+`console` (`testsPart` em `scripts/lib/ci-changes.mjs`), e `Graph (rest)`, todas
+as outras tarefas. No mesmo processador, o grafo inteiro levava 424 s, e as
+metades levam 199 e 218 s (#1034). Ao mover uma tarefa de lado, compare o tempo
+das duas: o CI dura o da mais longa. O runner do GitHub varia de processador, e
+o mesmo grafo foi de 256 a 428 s, então só compare runs com o mesmo
+`Model name` do `lscpu`.
+
+Fora do CI, `validate` é o grafo inteiro. `CI_GRAPH_PART` deixa nele só a
+metade do job, com `ci:areas` no lugar de `ci:tests`: as áreas gravam os
+recibos, e quem os junta é `Validate`, que baixa os das duas metades. Ele roda
+com `always()` e reprova quando uma metade não passou, porque o GitHub aceita
+como aprovado um check obrigatório pulado. O artifact dos recibos não leva a
+tentativa no nome, para que `gh run rerun --failed` refaça só a metade
+reprovada.
+
 ### Cache do grafo
 
-Em PR e push na `main`, o job restaura `node_modules/.vite/task-cache` depois
+Em PR e push na `main`, cada job do grafo restaura `node_modules/.vite/task-cache` depois
 do `vp install`, como no
 [guia do Vite+](https://viteplus.dev/guide/github-actions-cache), com a entrada
-mais recente que o ref pode ler (a da própria PR ou a da `main`). O Vite Task
+mais recente da mesma metade que o ref pode ler (a da própria PR ou a da
+`main`). O Vite Task
 registra os arquivos que cada tarefa leu, as variáveis da chave e os
 argumentos, e só repete uma tarefa quando tudo isso é igual ao de uma execução
 aprovada. Uma execução que falhou nunca entra no cache.
@@ -147,19 +168,19 @@ aprovadas.
 Quando uma tarefa falha, o `vp run` encerra as que ainda rodam (`exit code:
 137`), e o Vite+ não tem opção para continuar. Para que uma falha rápida não
 esconda o resultado das áreas de teste, o passo
-`Finish the test areas the failure interrupted` roda `ci:tests` de novo só com
-as áreas que não gravaram recibo (`CI_TESTS_FINISHED`), com `--keep-going` e
+`Finish the test areas the failure interrupted` roda `ci:areas` só com as
+áreas da metade que não gravaram recibo (`CI_TESTS_FINISHED`), com `--keep-going` e
 sem cache: uma área reprovada grava o recibo e sai com 0, e o Vite Task não
 guarda como aprovada uma execução que reprovou. O job já falhou; o passo só
 completa o relatório. O passo tem prazo próprio, menor que o do job, para que o
-resumo da falha original saia mesmo num runner lento. Se `ci:tests` não chegou
-a juntar os recibos, o resumo lista cada área com o resultado ou `missing`, sem
-aprovar o checkout. Quem grava o recibo é o processo da tarefa, não o Vitest
+job termine reprovado, e não cancelado, mesmo num runner lento. O resumo do
+`Validate` lista cada área com o resultado ou `missing`, sem aprovar o
+checkout. Quem grava o recibo é o processo da tarefa, não o Vitest
 que ela inicia, então um Vitest que sobreviva ao 137 nunca deixa recibo.
 
 O push na `main` não lê o cache do Actions de uma PR, que o GitHub restringe ao
 ref dela. Por isso o run aprovado de cada PR envia o cache como artifact
-`vite-task-cache`, e o push procura a PR mesclada pelo commit, o run aprovado
+`vite-task-cache-<metade>`, e o push procura a PR mesclada pelo commit, o run aprovado
 mais recente na ponta final dela e o artifact desse run
 (`scripts/lib/ci-task-cache.mjs`). Só vale um run deste repositório: uma PR de
 fork grava o artifact que quiser, então o dela nunca é usado. Aceitar o
@@ -175,9 +196,10 @@ revisão, dispare o CI manualmente.
 
 `scripts/lib/ci-changes.mjs` compara o merge sintético da PR com o primeiro
 pai. Se todo arquivo mudado é documentação que só a formatação e a varredura
-leem, o job roda `vp fmt --check`, `check-secrets.mjs` e os testes que leem toda
+leem, `Graph (rest)` roda `vp fmt --check`, `check-secrets.mjs` e os testes que leem toda
 a documentação versionada, e termina aprovado sem executar o grafo nem emitir
-`tested_sha`. O check obrigatório continua sendo o mesmo `Validate`:
+`tested_sha`. `Graph (tests)` só classifica a mudança. O check obrigatório
+continua sendo o mesmo `Validate`:
 `paths-ignore` deixaria o check ausente.
 
 Documentação, aqui, é `*.md` da raiz, `docs/**/*.md`, `.agents/**/*.md` e
@@ -214,7 +236,7 @@ com arquivo alterado e, por transitividade, os que dependem deles.
 | `ci:test:packages`                          | todo workspace em `packages/`, onde ficam os testes da área |
 
 Um grupo sai do grafo quando nenhum workspace alcançado é dele
-(`CI_VALIDATE_SKIP`). `ci:tests` registra a área pulada como `skipped`,
+(`CI_VALIDATE_SKIP`). `collect-tests` registra a área pulada como `skipped`,
 `approvedTests` nunca aprova um checkout com área pulada e o job não emite
 `tested_sha`. Sem `ci:sdk`, quem lê o SDK espera `ci:sdk:build`, que o compila
 sem prová-lo. `validateSkip` recusa um grupo pela metade. O que `licenses:check`
@@ -327,7 +349,7 @@ faça commit, com a label se o teto subir.
 que `vite.config.ts` monta com as tarefas `test:<área>` do ciclo local e
 `ci:test:<área>` do grafo, cada uma com o seu timeout. No CI, `areaWorkers` em
 `scripts/lib/ci.mjs` calibra os workers por área quando `VITEST_MAX_WORKERS`
-não é definido, para evitar contenção com quatro tarefas lado a lado. O
+não é definido, para evitar contenção entre as tarefas do mesmo job. O
 timeout só separa um teste travado de um lento; `VITEST_MAX_WORKERS` e
 `VITEST_TEST_TIMEOUT` ajustam os limites sem mudar o resultado.
 `bun run ci:test` roda a suíte inteira num processo só.
@@ -388,7 +410,7 @@ arquivo; a lista vem da leitura dos arquivos. Em `platform` e `benchmark`, use
 provider Playwright e não herda o `test` da raiz, porque
 `tests/setup/offline.ts` importa `node:http` e
 `tests/setup/console-query-cache.ts` substituiria o cache de consultas que o
-teste de navegador usa de verdade. O job instala o Chromium antes do grafo, na
+teste de navegador usa de verdade. `Graph (rest)` instala o Chromium antes do grafo, na
 revisão que o `playwright` do `bun.lock` espera, sem `--with-deps` (a imagem já
 traz as bibliotecas, e o apt estourava o prazo, #342) e sem cache do Actions
 (o download é curto e a chave teria de seguir a versão do `playwright`, #582).
@@ -755,7 +777,8 @@ termina em `failure` na primeira tentativa, com o código da `main`,
 `actions: write` e `checks: read`, sem segredo e sem checkout do código do run.
 `scripts/triage/ci-retry.mjs` reenvia os jobs reprovados só quando cada um
 falhou num passo de preparação da máquina ou terminou sem passo reprovado com a
-annotation de runner perdido. Não volta: job que estourou o `timeout-minutes`
+annotation de runner perdido. O `Validate` que reprova atrás de um job do grafo
+não conta, e volta com ele. Não volta: job que estourou o `timeout-minutes`
 (pode ser um teste travado), falha sem annotation conhecida, falha em
 `Build, check and test` ou outro passo, run substituído por um push mais novo
 da mesma branch e run que a consulta não encontra. A segunda tentativa não
@@ -851,7 +874,7 @@ bunx bun@1.4.0 install --frozen-lockfile
 bunx bun@1.4.0 run ci:local
 ```
 
-`ci:local` executa o mesmo grafo do job e a checagem de fronteiras, com o cache
+`ci:local` executa o mesmo grafo do CI, inteiro, e a checagem de fronteiras, com o cache
 do Vite Task (`vp cache clean` o apaga; `vp run --no-cache validate` repete a
 execução limpa). As provas de consumidor, a prova do proxy de autenticação e a
 varredura de credenciais nunca usam cache.
@@ -962,8 +985,9 @@ O JSON bruto do Vitest fica em pasta temporária, é reduzido a contagens e
 removido. O artifact `ci-*` guarda `revision.json`, `tests.json`, os recibos
 das áreas, `summary.md`, os recibos das provas de pacote e o relatório
 sanitizado da prova do proxy no runtime Workers; o `sdk-*` guarda o tarball de
-validação do SDK; o `vite-task-cache`, só em PR aprovada, o cache que o push na
-`main` repete. Um recibo repetido do cache traz o commit e o run em que a
+validação do SDK; os `ci-graph-*`, os recibos que `Validate` junta; os
+`vite-task-cache-*`, o cache que o push na `main` repete depois de uma PR
+aprovada. Um recibo repetido do cache traz o commit e o run em que a
 tarefa de fato rodou. Nada disso inclui XML, resultados de funções, nomes de
 testes, mensagens de falha, stack traces, caminhos absolutos, env, arquivos de
 acesso ou HAR. Os logs de falha ficam no job e devem conter só dados

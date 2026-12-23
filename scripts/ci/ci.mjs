@@ -202,11 +202,13 @@ try {
       }
     } else if (command === "collect-tests") {
       // `--skip a,b`: áreas que o grafo reduzido não executou (vite.config.ts,
-      // CI_VALIDATE_SKIP).
+      // CI_VALIDATE_SKIP). O job Validate, fora do grafo, passa só a variável.
       const args = process.argv.slice(3);
       if (args.length && (args.length !== 2 || args[0] !== "--skip" || !args[1]))
         throw new Error(usage);
-      const skipped = args.length ? args[1].split(",") : [];
+      const skipped = args.length
+        ? args[1].split(",")
+        : skippedAreas((process.env.CI_VALIDATE_SKIP ?? "").split(","));
       const metadata = JSON.parse(readFileSync(join(output, "revision.json"), "utf8"));
       const { receipts, expected } = readReceipts();
       const report = collectTests(metadata, receipts, expected, process.env, skipped);
