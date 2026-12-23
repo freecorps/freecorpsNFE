@@ -21,7 +21,7 @@ import { documentAccess, loadScopedDocument } from "./lib/documentCore";
 import { auditDanfe, danfeHeaders, resolveDanfe, serveDanfe } from "./documentDanfe";
 import { danfeResolution } from "./lib/danfeValues";
 import { fiscalStatuses, type FiscalStatus } from "@freecorps/contracts";
-import { selectedPlan } from "./lib/documentContentPlan";
+import { handedSelection, selectedPlan } from "./lib/documentContentPlan";
 import { selection } from "./lib/documentRender";
 // The read routes under `/v1/documents`; the HTTP action refuses any other path before access.
 const readPath = /^\/v1\/documents(?:\/([^/]+)(?:\/(items|events|versions|json|files))?)?$/;
@@ -282,9 +282,12 @@ export const route = jsonRoute(
     // The key's expiry was checked against the clock at admission (`observedAction`).
     let data = await ctx.runQuery(internal.documentRest.dispatch, dispatchArgs);
     // Inline content came rendered from the query; a blob goes to the Node reader, which
-    // selects again around the read (`readSelected`), so access and version hold to the end.
+    // selects again after the read (`readSelected`), so access and version hold to the end.
     if (selectedPlan(data))
-      data = await ctx.runAction(internal.documentContentNode.restRead, dispatchArgs);
+      data = await ctx.runAction(internal.documentContentNode.restRead, {
+        ...dispatchArgs,
+        ...handedSelection(data),
+      });
     return { data: JSON.parse(data) as unknown };
   },
 );

@@ -142,6 +142,17 @@ export function selectedPlan(selected: string): ContentPlan | null {
   return value && typeof value === "object" && value.$plan ? value.$plan : null;
 }
 
+/**
+ * The largest selection a route hands to the Node reader, in characters. A Node action takes at
+ * most 5 MiB of arguments, and a plan can carry inline content past that (`QUERY_RENDER_CHARS`);
+ * in UTF-8 a character takes at most 3 bytes. Plans of blobs only have a few KB.
+ */
+export const HANDED_SELECTION_CHARS = 1_000_000;
+
+/** The selection as an argument of the Node reader; too large, the reader selects again itself. */
+export const handedSelection = (selected: string) =>
+  selected.length <= HANDED_SELECTION_CHARS ? { selected } : {};
+
 /** The parts of a need already answered inline, for renderers that run without the action. */
 export function inlineParts(plan: ContentPlan): PlannedParts | null {
   const parts: PlannedParts = {};
