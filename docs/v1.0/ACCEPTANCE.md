@@ -55,8 +55,11 @@ Ativar a emissão real ou a captura NFS-e, criar ou rotacionar chave de API e
 enviar A1 exigem login por senha nos últimos 15 minutos; `keys.test.ts`,
 `certificates.test.ts`, `issuanceFiscal.test.ts` e `nfseCaptureRelease.test.ts` provam a recusa sem efeito, e
 `apps/console/src/session/recent-login.test.tsx` prova o pedido de senha e a
-repetição no console. A troca de token do Convex depois do novo login não tem
-prova automatizada no navegador.
+repetição no console. `recent-login.browser.test.tsx`, no Chromium do CI, prova
+que a criação da chave só se repete com o token da sessão nova, uma única vez, e
+que cancelar não repete nada. Nele, o formulário, o cliente do Better Auth e o
+do Convex são os do console, e o servidor é simulado na rede; o conjunto não foi
+exercitado contra o site hospedado.
 
 A verificação em duas etapas (TOTP e códigos de recuperação) é opcional por
 pessoa. `hostedAuth.test.ts` › "asks an enrolled person for the authenticator
