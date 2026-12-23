@@ -1,0 +1,1 @@
+- A documentação abre mais leve: o código da busca só baixa quando o leitor a usa, e o índice deixa de ser baixado de novo a cada página (#1023).

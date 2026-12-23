@@ -15,7 +15,9 @@
       "/app/:org": 239058,
       "/app/:org/documents": 259821,
       "/app/:org/companies": 245217,
-      "/app/:org/developer/projects": 239488
+      "/app/:org/developer/projects": 239488,
+      "/docs/primeira-chamada": 211292,
+      "docs/total": 682723
     }
   },
   "benchmarks": {

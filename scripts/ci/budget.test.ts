@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { gzipSync } from "node:zlib";
 import { afterEach, describe, expect, it } from "vite-plus/test";
 import {
+  BUDGET_GUIDE,
   BUDGET_LABEL,
   BUDGET_ROUTES,
   PRINCIPAL_CHUNKS,
@@ -30,7 +31,8 @@ describe("medição do console", () => {
     dirs.push(dist);
     mkdirSync(join(dist, "assets"));
     mkdirSync(join(dist, ".vite"));
-    for (const [path, content] of Object.entries({ ...routes, ...files }))
+    mkdirSync(join(dist, "docs/assets"), { recursive: true });
+    for (const [path, content] of Object.entries({ ...routes, ...docs, ...files }))
       writeFileSync(join(dist, path), content);
     return dist;
   }
@@ -62,6 +64,30 @@ describe("medição do console", () => {
     "assets/comum-Ab1_-Xy9.js": "comum",
     ...Object.fromEntries(keys.map((key) => [file(key), key])),
   };
+
+  const guide = `${BUDGET_GUIDE.slice(1)}.html`;
+  const docs = {
+    [guide]:
+      '<link rel="modulepreload" href="/docs/assets/entry-Ab1_-Xy9.js"/><link rel="stylesheet" href="/docs/assets/root-Ab1_-Xy9.css"/>',
+    "docs/assets/entry-Ab1_-Xy9.js": "entrada do guia",
+    "docs/assets/root-Ab1_-Xy9.css": "folha do site",
+    "docs/assets/busca-Ab1_-Xy9.js": "diálogo que só carrega ao abrir a busca",
+  };
+
+  it("mede o que o guia anuncia e tudo o que o site tem, fora do total do painel", () => {
+    const measured = measureConsole(build(principal));
+    expect(measured[BUDGET_GUIDE]).toBe(gz("entrada do guia"));
+    expect(measured["docs/total"]).toBe(
+      gz("entrada do guia") + gz("folha do site") + gz("diálogo que só carrega ao abrir a busca"),
+    );
+    const busier = measureConsole(
+      build({ ...principal, "docs/assets/busca-Ab1_-Xy9.js": "outra biblioteca" }),
+    );
+    expect(busier.total).toBe(measured.total);
+    expect(() => measureConsole(build({ ...principal, [guide]: "<head></head>" }))).toThrow(
+      BUDGET_GUIDE,
+    );
+  });
 
   it("soma em cada rota o fechamento por import estático, uma vez cada arquivo", () => {
     const dist = build({
