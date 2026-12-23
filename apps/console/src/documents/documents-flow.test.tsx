@@ -520,6 +520,37 @@ describe("evento da NFS-e nacional (#986)", () => {
   });
 });
 
+describe("cancelamento confirmado sem o evento (#1056)", () => {
+  const summary = { ...captured, model: "nfse", fiscalStatus: "authorized" } as const;
+  const show = (cancellationUnread?: true) => {
+    state.search = { ...state.search, document: "document" };
+    state.queries["documents:canProcess"] = false;
+    state.queries["documents:detail"] = {
+      ...detailFixture,
+      summary: { ...summary, ...(cancellationUnread ? { cancellationUnread } : {}) },
+    };
+    return render(<Documents org={org} contextKey="test" />);
+  };
+  it("o detalhe não mostra a nota como autorizada e diz como tratá-la", () => {
+    const { unmount } = show(true);
+    expect(screen.getByText("Cancelamento confirmado")).toBeTruthy();
+    expect(screen.getByText(/Trate a nota como cancelada/)).toBeTruthy();
+    expect(screen.queryByText("Autorizada")).toBeNull();
+    unmount();
+    show();
+    expect(screen.getByText("Autorizada")).toBeTruthy();
+    expect(screen.queryByText(/Trate a nota como cancelada/)).toBeNull();
+  });
+  it("a lista também", () => {
+    state.queries["documents:list"] = {
+      page: [{ ...summary, cancellationUnread: true }],
+      nextCursor: null,
+    };
+    render(<Documents org={org} contextKey="test" />);
+    expect(screen.getAllByText("Cancelamento confirmado").length).toBeGreaterThan(0);
+  });
+});
+
 describe("documento que não abre (#1029)", () => {
   const open = (failure: Error) => {
     vi.spyOn(console, "error").mockImplementation(() => undefined);

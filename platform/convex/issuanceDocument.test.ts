@@ -517,7 +517,7 @@ describe("NFS-e emitida em documents/1", () => {
     expect(webhooks.filter((type) => type === "document.event_received")).toHaveLength(1);
   });
 
-  it("sem o evento na consulta, a emissão fica cancelada e o documento mantém a situação (#1001)", async () => {
+  it("sem o evento na consulta, o documento avisa do cancelamento, e a nova leitura o cancela (#1001, #1056)", async () => {
     const t = platformTest();
     const f = await issuer(t);
     const { issuance } = await issueAndPublish(f);
@@ -541,9 +541,10 @@ describe("NFS-e emitida em documents/1", () => {
     const lost = (await t.run((ctx) => ctx.db.get("operations", cancellation.operationId)))!;
     expect(lost).toMatchObject({ state: "reconciling", code: "TRANSPORT_UNCERTAIN" });
     // The authority keeps the registration but no longer serves the event: the read finds none.
-    await t.run(async (ctx) => {
+    const served = await t.run(async (ctx) => {
       const simulation = (await ctx.db.query("issuanceSimulations").first())!;
       await ctx.db.patch("issuanceSimulations", simulation._id, { eventXml: undefined });
+      return { id: simulation._id, eventXml: simulation.eventXml };
     });
     expect((await drive(t, cancellation.operationId)).state).toBe("succeeded");
 
@@ -563,8 +564,95 @@ describe("NFS-e emitida em documents/1", () => {
     expect(await originals(t, documentId)).toHaveLength(1);
     const detail = await f.call(`/v1/documents/${documentId}?companyId=${f.scope.companyId}`);
     expect(routes.getDocument.output.parse(await detail.json()).data).toMatchObject({
+      summary: { fiscalStatus: "authorized", cancellationUnread: true },
       fiscalSituation: { reportedStatus: "authorized" },
     });
+    const listed = async () => {
+      const list = await f.call(`/v1/documents?companyId=${f.scope.companyId}`);
+      return routes.listDocuments.output.parse(await list.json()).data.page[0]!;
+    };
+    expect(await listed()).toMatchObject({ cancellationUnread: true });
+    const updates = () =>
+      t.run(async (ctx) =>
+        (await ctx.db.query("outboxEvents").collect()).filter((e) => e.type === "document.updated"),
+      );
+    const announced = (await updates()).length;
+    expect((await updates()).at(-1)!.logicalKey).toContain(
+      `cancellation-unread:${cancellation._id}`,
+    );
+
+    // Each round is one operation; without the event, the next one is scheduled.
+    const read = async (round: number) => {
+      await t.mutation(internal.issuanceProcessing.startCancelEventRead, {
+        cancellationId: cancellation._id,
+        round,
+      });
+      return t.run(async (ctx) =>
+        (await ctx.db.query("operations").collect()).filter(
+          (op) => op.task.name === "documents.cancel_event",
+        ),
+      );
+    };
+    const rounds = () =>
+      t.run(async (ctx) =>
+        (await ctx.db.system.query("_scheduled_functions").collect())
+          .filter((job) => job.name.includes("startCancelEventRead"))
+          .map((job) => (job.args[0] as { round: number }).round),
+      );
+    expect(await rounds()).toEqual([0]);
+    const [first] = await read(0);
+    expect((await drive(t, first!._id)).state).toBe("succeeded");
+    expect(await rounds()).toEqual([0, 1]);
+    expect(await listed()).toMatchObject({ cancellationUnread: true });
+
+    await t.run((ctx) =>
+      ctx.db.patch("issuanceSimulations", served.id, { eventXml: served.eventXml }),
+    );
+    const second = (await read(1)).find((op) => op._id !== first!._id)!;
+    expect((await drive(t, second._id)).state).toBe("succeeded");
+    expect(await originals(t, documentId)).toHaveLength(2);
+    for (const original of await originals(t, documentId))
+      await drive(t, original.processingOperationId!);
+    await project(t, documentId);
+    const after = await listed();
+    expect(after.fiscalStatus).toBe("cancelled");
+    expect(after).not.toHaveProperty("cancellationUnread");
+    expect((await updates()).length).toBeGreaterThan(announced);
+    // Nothing was submitted again, and a late round finds the event and does nothing.
+    const simulation = (await t.run((ctx) => ctx.db.get("issuanceSimulations", served.id)))!;
+    expect(simulation.eventPosts).toBe(1);
+    expect(await read(2)).toHaveLength(2);
+    expect(await rounds()).toEqual([0, 1]);
+  });
+  it("a leitura que não pode sair agora fica para a próxima rodada, até a última (#1056)", async () => {
+    const t = platformTest();
+    const f = await issuer(t);
+    const { issuance } = await issueAndPublish(f);
+    await cancel(f, issuance);
+    const cancellation = await t.run(async (ctx) => {
+      for (const row of await ctx.db.query("issuanceArtifacts").collect())
+        if (row.kind === "cancel-event") await ctx.db.delete("issuanceArtifacts", row._id);
+      // The key that cancelled was revoked: nothing runs in its name.
+      for (const key of await ctx.db.query("apiKeys").collect())
+        await ctx.db.patch("apiKeys", key._id, { revokedAt: NOW });
+      return (await ctx.db.query("issuanceCancellations").first())!;
+    });
+    const start = (round: number) =>
+      t.mutation(internal.issuanceProcessing.startCancelEventRead, {
+        cancellationId: cancellation._id,
+        round,
+      });
+    await start(0);
+    await start(3);
+    const state = await t.run(async (ctx) => ({
+      reads: (await ctx.db.query("operations").collect()).filter(
+        (op) => op.task.name === "documents.cancel_event",
+      ),
+      rounds: (await ctx.db.system.query("_scheduled_functions").collect())
+        .filter((job) => job.name.includes("startCancelEventRead"))
+        .map((job) => (job.args[0] as { round: number }).round),
+    }));
+    expect(state).toEqual({ reads: [], rounds: [1] });
   });
   it("leitura que falha até a última tentativa não segura o cancelamento confirmado (#1001)", async () => {
     const t = platformTest();

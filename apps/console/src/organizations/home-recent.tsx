@@ -185,7 +185,10 @@ export function HomeRecent({
                       </p>
                     </div>
                     <div className="home-recent__meta">
-                      <FiscalStatusLabel status={doc.fiscalStatus} />
+                      <FiscalStatusLabel
+                        status={doc.fiscalStatus}
+                        cancellationUnread={doc.cancellationUnread}
+                      />
                       <span className="home-item__note">{formatShortDateTime(doc.importedAt)}</span>
                     </div>
                   </li>

@@ -356,6 +356,7 @@ export const documentSummary = v.object({
   ),
   companyRole: v.optional(nfseCompanyRole),
   fiscalStatus,
+  cancellationUnread: v.optional(v.literal(true)),
   projectionState,
   versionId: v.string(),
   resourceVersion: v.number(),

@@ -17,7 +17,18 @@ const statusTones: Record<FiscalStatus, Tone> = {
   denied: "danger",
   conflict: "warning",
 };
-export function FiscalStatusLabel({ status }: { status: FiscalStatus }) {
+/**
+ * `cancellationUnread` (#1056): the authority confirmed the cancellation and the situation, read
+ * only from preserved XML, does not say so yet. It never shows the note as a plain "Autorizada".
+ */
+export function FiscalStatusLabel({
+  status,
+  cancellationUnread,
+}: {
+  status: FiscalStatus;
+  cancellationUnread?: true;
+}) {
+  if (cancellationUnread) return <StatusBadge tone="warning">Cancelamento confirmado</StatusBadge>;
   return <StatusBadge tone={statusTones[status]}>{statusLabels[status]}</StatusBadge>;
 }
 /** The model's name, shared by the documents list, the detail, the Início and the exports. */

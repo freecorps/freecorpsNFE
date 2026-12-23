@@ -43,6 +43,19 @@ export const cancelTask = {
   checkpoint: "issuanceProcessing:checkpointCancel",
 } as const;
 /**
+ * A later read of the registered cancellation event (#1056), when the one made right after "evento
+ * já registrado" did not serve it. It only reads the invoice's events: nothing is submitted. Only
+ * `issuanceProcessing.startCancelEventRead` creates it, as a continuation of the cancellation.
+ */
+export const cancelEventTask = {
+  name: "documents.cancel_event",
+  workload: "issuance",
+  scope: CANCEL_SCOPE,
+  executor: "issuanceWorker:readCancelEvent",
+  reconciler: "issuanceWorker:readCancelEvent",
+  checkpoint: "issuanceProcessing:checkpointCancelEvent",
+} as const;
+/**
  * Publication of the registered cancellation event in `documents/1`, as `nfseDocumentTask` does
  * for the authorized XML (#986). Under `documents:cancel`, the scope of the operation it
  * continues: a key that only cancels still publishes its event. Only
@@ -216,6 +229,8 @@ export const issuanceEventKind = v.union(
   v.literal("cancel_rejected"),
   /** "Evento já registrado" and the read of the events did not serve it (#1001). */
   v.literal("cancel_event_unread"),
+  /** A later read served it (#1056). */
+  v.literal("cancel_event_read"),
 );
 
 /** The first ID of a rehydrated issuance or artifact (ADR 0009, §6); absent otherwise. */

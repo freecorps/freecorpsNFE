@@ -4,7 +4,7 @@ import schema from "./schema";
 import { internalQuery, type QueryCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import { exportAllowed } from "./lib/exportAccess";
-import { readTask, versionInfo } from "./lib/documentCore";
+import { cancellationUnreadOf, readTask, versionInfo } from "./lib/documentCore";
 import { contentNeed, type ContentNeed } from "./lib/documentContentPlan";
 import { environmentServed } from "./lib/environmentAccess";
 import { deny } from "./lib/organizationAccess";
@@ -316,6 +316,7 @@ async function readPage(
           createdAt: doc.createdAt,
           projectionState: doc.projectionState ?? "pending",
           fiscalSituation: doc.fiscalSituation ?? null,
+          ...cancellationUnreadOf(doc),
           publishedVersionId:
             published?.publishedAt && published.publishedAt <= job.createdAt ? published._id : null,
         },

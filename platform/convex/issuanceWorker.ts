@@ -538,8 +538,9 @@ async function rejectCancel(
  * sends) is preserved. A transient failure of the read retries the attempt, which resends the same
  * request and reads again, but not past the last attempt: the authority already confirmed the
  * cancellation, and a read that keeps failing must not hold it. That, or an answer that is not
- * that event (none, unreadable, another type), settles the cancellation without the XML, and the
- * document keeps the situation it had, as the issuance shows; `unread` says why, in its history.
+ * that event (none, unreadable, another type), settles the cancellation without the XML: the
+ * document says so and the event is read again later (`readCancelEvent`, #1056); `unread` says why,
+ * in the issuance's history.
  */
 async function registeredCancelEvent(
   accessKey: string,
@@ -652,6 +653,48 @@ async function runCancel(ctx: ActionCtx, claim: Claim): Promise<Outcome> {
     return settleCancel(ctx, claim, result, prep, io);
   });
 }
+
+/**
+ * A later read of the event of a cancellation already registered (#1056): the invoice's events
+ * only, through the transport and gate of the cancellation, and never a submission. Whatever ends
+ * the read without the event is an answer, not a failure: the checkpoint schedules the next one.
+ */
+export const readCancelEvent = internalAction({
+  args: { ...claimFields, request: v.string() },
+  returns: outcome,
+  handler: async (ctx, args): Promise<Outcome> => {
+    const claim = claimOf(args);
+    const prep = await ctx.runMutation(internal.issuanceProcessing.prepareCancelEventRead, claim);
+    if (!prep) return CHANGED;
+    const answered = (unread: string | null): Outcome => ({
+      kind: "success",
+      response: JSON.stringify({ unread }),
+    });
+    if (prep.saved) return answered(null);
+    if (!prep.allowed) return answered("ISSUANCE_TRANSPORT_DISABLED");
+    let read: Awaited<ReturnType<typeof registeredCancelEvent>>;
+    try {
+      read = await withIo(ctx, claim, prep.transport, prep.target, (io) =>
+        registeredCancelEvent(prep.accessKey, io, prep.lastAttempt),
+      );
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      if (code !== "CERTIFICATE_UNAVAILABLE" && code !== TARGET_INVALID) throw error;
+      return answered(code);
+    }
+    if ("kind" in read) return read;
+    if (read.xml === null) return answered(read.unread);
+    const event = await storeXml(ctx, read.xml);
+    if (!event) return answered("NFSE_XML_LIMIT");
+    if (
+      !(await ctx.runMutation(internal.issuanceProcessing.saveReadCancelEvent, { ...claim, event }))
+    ) {
+      await ctx.storage.delete(event.storageId);
+      return CHANGED;
+    }
+    return answered(null);
+  },
+});
 
 export const cancel = internalAction({
   args: { ...claimFields, request: v.string() },

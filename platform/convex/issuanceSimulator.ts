@@ -1,7 +1,7 @@
 import { v } from "convex/values";
 import type { Doc } from "./_generated/dataModel";
 import { internalMutation, type MutationCtx } from "./_generated/server";
-import type { IssuanceSnapshot } from "./lib/issuanceCore";
+import { cancelEventReadOf, type IssuanceSnapshot } from "./lib/issuanceCore";
 import { activeClaim } from "./lib/operationCore";
 import { claimFields } from "./lib/operationValues";
 
@@ -120,6 +120,8 @@ async function context(ctx: MutationCtx, op: Doc<"operations">) {
       .unique();
     return issuance ? { issuance, cancellation: null } : null;
   }
+  const read = await cancelEventReadOf(ctx, op);
+  if (read) return read;
   const cancellation = await ctx.db
     .query("issuanceCancellations")
     .withIndex("by_operationId", (q) => q.eq("operationId", op._id))

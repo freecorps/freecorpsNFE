@@ -1,10 +1,13 @@
 import { convertToBrl } from "@freecorps/fiscal-nfse/pure";
-import { v } from "convex/values";
-import { insertFiscal, trackStoredFile } from "./lib/capacityCore";
+import { v, type Infer } from "convex/values";
+import { internal } from "./_generated/api";
+import { insertFiscal, patchFiscal, trackStoredFile } from "./lib/capacityCore";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, type MutationCtx } from "./_generated/server";
 import {
   boundedRejections,
+  cancelEventReadOf,
+  issuanceCertificate,
   issuanceEvent,
   productionResendAllowed,
   productionTransportAllowed,
@@ -14,7 +17,12 @@ import {
   type IssuanceSnapshot,
 } from "./lib/issuanceCore";
 import { exchangeRuleOf } from "./lib/issuanceExchange";
-import { nfseCancelDocumentTask, nfseDocumentTask, rejectionItem } from "./lib/issuanceValues";
+import {
+  cancelEventTask,
+  nfseCancelDocumentTask,
+  nfseDocumentTask,
+  rejectionItem,
+} from "./lib/issuanceValues";
 import { PROCESSOR_VERSION } from "./lib/importValues";
 import { insertOriginal, linkOriginal } from "./lib/originalStore";
 import { recordAudit } from "./lib/operationalAudit";
@@ -30,7 +38,7 @@ import { recordUsage } from "./lib/usageCore";
 import { settleReversals } from "./lib/stripeReversal";
 // Usage keys use the issuance's first ID (ADR 0009, §5, item 5): the same after a rehydration.
 import { firstId, originalId } from "./lib/coldArchiveOrigin";
-import { emitEvent } from "./lib/webhookOutbox";
+import { documentEvent, emitEvent } from "./lib/webhookOutbox";
 
 /**
  * Fenced writes of the issuance worker. Every function checks the active claim (generation,
@@ -702,6 +710,25 @@ export const markCancelSubmitted = internalMutation({
   },
 });
 
+/** Preserves the registered event of a cancellation, once. */
+async function saveCancelEventArtifact(
+  ctx: MutationCtx,
+  { op, issuance, cancellation }: NonNullable<Awaited<ReturnType<typeof claimedCancellation>>>,
+  event: Infer<typeof stored>,
+) {
+  if (!(await artifactOf(ctx, issuance._id, "cancel-event", cancellation._id)))
+    await ctx.db.insert("issuanceArtifacts", {
+      organizationId: issuance.organizationId,
+      issuanceId: issuance._id,
+      cancellationId: cancellation._id,
+      kind: "cancel-event",
+      ...event,
+      signed: true,
+      createdAt: Date.now(),
+    });
+  await trackStoredFile(ctx, issuance.organizationId, event.storageId, `issuance:${op._id}`);
+}
+
 export const recordCancelEvent = internalMutation({
   args: {
     ...claimFields,
@@ -715,23 +742,7 @@ export const recordCancelEvent = internalMutation({
     const found = await claimedCancellation(ctx, claim);
     if (!found) return false;
     const { cancellation, issuance } = found;
-    if (event && !(await artifactOf(ctx, issuance._id, "cancel-event", cancellation._id)))
-      await ctx.db.insert("issuanceArtifacts", {
-        organizationId: issuance.organizationId,
-        issuanceId: issuance._id,
-        cancellationId: cancellation._id,
-        kind: "cancel-event",
-        ...event,
-        signed: true,
-        createdAt: Date.now(),
-      });
-    if (event)
-      await trackStoredFile(
-        ctx,
-        issuance.organizationId,
-        event.storageId,
-        `issuance:${found.op._id}`,
-      );
+    if (event) await saveCancelEventArtifact(ctx, found, event);
     await ctx.db.patch("issuanceCancellations", cancellation._id, {
       alreadyRegistered,
       updatedAt: Date.now(),
@@ -803,36 +814,16 @@ export const checkpointCancel = internalMutation({
       updatedAt: now,
     });
     await bump(ctx, issuance, { state: "cancelled" });
-    // The registered event becomes an original of the issued document, as the authorized XML in
-    // `checkpointIssue`, and its processing marks the document cancelled (`nfse-status/1`, #986).
     // After "evento já registrado" the event comes from the read of the invoice's events
-    // (`issuanceWorker.registeredCancelEvent`, #1001); when that read did not serve it, there is
-    // no artifact and the document keeps its situation.
+    // (`issuanceWorker.registeredCancelEvent`, #1001). When that read did not serve it, the document
+    // says the cancellation is confirmed and unread, and the event is read again later (#1056).
     const event = await artifactOf(ctx, issuance._id, "cancel-event", cancellation._id);
-    if (event && issuance.documentId) {
+    if (event) {
       const op = (await ctx.db.get("operations", operationId))!;
-      const artifactId = await insertOriginal(ctx, {
-        organizationId: issuance.organizationId,
-        projectId: issuance.projectId,
-        companyId: issuance.companyId,
-        environment: issuance.environment,
-        documentId: issuance.documentId,
-        source: "issued-xml",
-        storageId: event.storageId,
-        sha256: event.sha256,
-        size: event.size,
-        tpAmb: issuance.transport === "producao" ? "1" : "2",
-        importedAt: now,
-      });
-      const processing = await continueOperation(
-        ctx,
-        op,
-        nfseCancelDocumentTask,
-        JSON.stringify({ artifactId, processorVersion: PROCESSOR_VERSION }),
-        now,
-        false,
-      );
-      await linkOriginal(ctx, artifactId, { processingOperationId: processing });
+      await publishCancelEvent(ctx, op, issuance, event);
+    } else {
+      await markCancellationUnread(ctx, issuance, cancellation._id, operationId);
+      await scheduleCancelEventRead(ctx, cancellation._id, 0);
     }
     await issuanceEvent(ctx, issuance, "cancelled", undefined, operationId);
     await recordAudit(ctx, {
@@ -846,6 +837,190 @@ export const checkpointCancel = internalMutation({
       operationId,
     });
     await issuanceWebhook(ctx, issuance._id, "issuance.cancelled", "cancelled", operationId);
+    return null;
+  },
+});
+
+/**
+ * The registered event becomes an original of the issued document, as the authorized XML in
+ * `checkpointIssue`, and its processing marks the document cancelled (`nfse-status/1`, #986).
+ */
+async function publishCancelEvent(
+  ctx: MutationCtx,
+  op: Doc<"operations">,
+  issuance: Doc<"issuances">,
+  event: Doc<"issuanceArtifacts">,
+) {
+  if (!issuance.documentId) return;
+  const now = Date.now();
+  const artifactId = await insertOriginal(ctx, {
+    organizationId: issuance.organizationId,
+    projectId: issuance.projectId,
+    companyId: issuance.companyId,
+    environment: issuance.environment,
+    documentId: issuance.documentId,
+    source: "issued-xml",
+    storageId: event.storageId,
+    sha256: event.sha256,
+    size: event.size,
+    tpAmb: issuance.transport === "producao" ? "1" : "2",
+    importedAt: now,
+  });
+  const processing = await continueOperation(
+    ctx,
+    op,
+    nfseCancelDocumentTask,
+    JSON.stringify({ artifactId, processorVersion: PROCESSOR_VERSION }),
+    now,
+    false,
+  );
+  await linkOriginal(ctx, artifactId, { processingOperationId: processing });
+}
+
+/** The document announces it only once published; before that, its publication already does. */
+async function markCancellationUnread(
+  ctx: MutationCtx,
+  issuance: Doc<"issuances">,
+  cancellationId: Id<"issuanceCancellations">,
+  operationId: Id<"operations">,
+) {
+  const document = issuance.documentId
+    ? await ctx.db.get("fiscalDocuments", issuance.documentId)
+    : null;
+  if (!document) return;
+  await patchFiscal(ctx, "fiscalDocuments", document._id, { cancellationUnread: true });
+  if (document.publishedVersionId)
+    await documentEvent(
+      ctx,
+      document,
+      "document.updated",
+      `cancellation-unread:${cancellationId}`,
+      operationId,
+    );
+}
+
+/**
+ * How long after the last read each new one waits (#1056). The authority already confirmed the
+ * cancellation, so the event exists there: what is missing is it being served. After the last one
+ * the document keeps saying that the cancellation is confirmed and unread.
+ */
+const HOUR = 3_600_000;
+const CANCEL_EVENT_READS = [HOUR, 24 * HOUR, 7 * 24 * HOUR, 30 * 24 * HOUR];
+async function scheduleCancelEventRead(
+  ctx: MutationCtx,
+  cancellationId: Id<"issuanceCancellations">,
+  round: number,
+) {
+  const wait = CANCEL_EVENT_READS[round];
+  if (wait !== undefined)
+    await ctx.scheduler.runAfter(wait, internal.issuanceProcessing.startCancelEventRead, {
+      cancellationId,
+      round,
+    });
+}
+
+/**
+ * Starts a read when it is due, and not when the last one ended, so it goes with the A1 and the
+ * access of now: an A1 renewed in between serves it. A read that cannot go now (no usable A1, the
+ * transport closed, the source without access) is skipped, and the next one asks again.
+ */
+export const startCancelEventRead = internalMutation({
+  args: { cancellationId: v.id("issuanceCancellations"), round: v.number() },
+  returns: v.null(),
+  handler: async (ctx, { cancellationId, round }) => {
+    const cancellation = await ctx.db.get("issuanceCancellations", cancellationId);
+    const issuance = cancellation ? await ctx.db.get("issuances", cancellation.issuanceId) : null;
+    const op = cancellation ? await ctx.db.get("operations", cancellation.operationId) : null;
+    if (!cancellation || !issuance || !op || cancellation.state !== "registered") return null;
+    if (await artifactOf(ctx, issuance._id, "cancel-event", cancellationId)) return null;
+    const certificate =
+      issuance.transport === "simulated"
+        ? {}
+        : await issuanceCertificate(ctx, issuance, Date.now()).then((found) =>
+            "pin" in found ? { certificate: found.pin } : null,
+          );
+    const parent = certificate ? { ...op, ...certificate } : null;
+    if (
+      !parent ||
+      !(await transportAllowed(ctx, issuance, "cancel")) ||
+      !(await executionAllowed(ctx, parent))
+    )
+      await scheduleCancelEventRead(ctx, cancellationId, round + 1);
+    else
+      await continueOperation(
+        ctx,
+        parent,
+        cancelEventTask,
+        JSON.stringify({ cancellationId, round }),
+      );
+    return null;
+  },
+});
+
+async function claimedCancelEventRead(ctx: MutationCtx, claim: Claim) {
+  const op = await activeClaim(ctx, claim);
+  const read = op ? await cancelEventReadOf(ctx, op) : null;
+  return op && read ? { op, ...read } : null;
+}
+
+export const prepareCancelEventRead = internalMutation({
+  args: claimFields,
+  returns: v.union(
+    v.null(),
+    v.object({
+      accessKey: v.string(),
+      transport: v.string(),
+      target: v.string(),
+      allowed: v.boolean(),
+      saved: v.boolean(),
+      lastAttempt: v.boolean(),
+    }),
+  ),
+  handler: async (ctx, claim) => {
+    const found = await claimedCancelEventRead(ctx, claim);
+    const accessKey = found?.issuance.accessKey;
+    if (!found || !accessKey) return null;
+    const { op, issuance, cancellation } = found;
+    return {
+      accessKey,
+      transport: issuance.transport,
+      target: issuance.target,
+      allowed: await transportAllowed(ctx, issuance, "cancel"),
+      saved: !!(await artifactOf(ctx, issuance._id, "cancel-event", cancellation._id)),
+      lastAttempt: op.attempts >= op.maxAttempts,
+    };
+  },
+});
+
+export const saveReadCancelEvent = internalMutation({
+  args: { ...claimFields, event: stored },
+  returns: v.boolean(),
+  handler: async (ctx, { event, ...claim }) => {
+    const found = await claimedCancelEventRead(ctx, claim);
+    if (!found) return false;
+    await saveCancelEventArtifact(ctx, found, event);
+    return true;
+  },
+});
+
+export const checkpointCancelEvent = internalMutation({
+  args: { operationId: v.id("operations"), response: v.string() },
+  returns: v.null(),
+  handler: async (ctx, { operationId, response }) => {
+    const op = await ctx.db.get("operations", operationId);
+    const read = op ? await cancelEventReadOf(ctx, op) : null;
+    if (!op || !read) return null;
+    const { issuance, cancellation, round } = read;
+    const event = await artifactOf(ctx, issuance._id, "cancel-event", cancellation._id);
+    if (event) {
+      await publishCancelEvent(ctx, op, issuance, event);
+      await bump(ctx, issuance, {});
+      await issuanceEvent(ctx, issuance, "cancel_event_read", undefined, operationId);
+      return null;
+    }
+    const { unread } = JSON.parse(response) as { unread: string | null };
+    await issuanceEvent(ctx, issuance, "cancel_event_unread", unread ?? undefined, operationId);
+    await scheduleCancelEventRead(ctx, cancellation._id, round + 1);
     return null;
   },
 });
