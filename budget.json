@@ -30,9 +30,10 @@
       "bytesRead": 3810000,
       "documentsRead": 3407,
       "databaseQueries": 109,
-      "alertsBytesRead": 5555000,
-      "alertsDocumentsRead": 4549,
-      "alertsDatabaseQueries": 2362
+      "alertsBytesRead": 629000,
+      "alertsDocumentsRead": 1238,
+      "alertsDatabaseQueries": 206,
+      "pausedAlertsBytesRead": 3685000
     },
     "issuanceLists": {
       "nfseDocumentsRead": 51,
@@ -44,7 +45,7 @@
     },
     "consoleHomeInvalidation": {
       "summaryRunsPerImport": 11,
-      "alertsRunsPerImport": 45,
+      "alertsRunsPerImport": 7,
       "captureReleaseReadsPerCompany": 1
     },
     "exports": {

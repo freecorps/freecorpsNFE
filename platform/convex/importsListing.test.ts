@@ -381,3 +381,100 @@ it("o Início lista uma vez cada lote com XML recusado e acompanha o resultado a
     records: expect.arrayContaining([mixed.importId, waiting.importId]),
   });
 });
+
+it("o sino segue a operação atual do arquivo, com a marca de recusa ou pela leitura de reserva (#1015)", async () => {
+  const f = await fixture();
+  const owner = await person(f.t, f.scope.organizationId, "owner");
+  const data = xmlFixture("schema-unknown");
+  const reserved = await f.request("/v1/imports", "POST", {
+    companyId: f.scope.companyId,
+    files: ["recusado.xml", "outro.xml"].map((name, i) => ({
+      name,
+      size: data.length + i,
+      sha256: createHash("sha256")
+        .update(Buffer.concat([data, Buffer.from("\n".repeat(i))]))
+        .digest("hex"),
+    })),
+  });
+  const { importId, fileIds } = (await reserved.json()).data as {
+    importId: Id<"imports">;
+    fileIds: Id<"importFiles">[];
+  };
+  const now = Date.now();
+  const listed = async () => {
+    const { pending } = await owner.query(api.consoleHome.alerts, {
+      organizationId: f.scope.organizationId,
+      monthStart: now - 86_400_000,
+      asOf: now + 60_000,
+      contextKey: "alerts-1015",
+    });
+    return pending.some((item) => item.kind === "import-failed" && item.recordId === importId);
+  };
+  /** The batch as admitted now and as one admitted before the mark: the same answer. */
+  const pending = async () => {
+    const marked = await listed();
+    await f.t.run((ctx) => ctx.db.patch("imports", importId, { marksRefusals: undefined }));
+    expect(await listed()).toBe(marked);
+    await f.t.run((ctx) => ctx.db.patch("imports", importId, { marksRefusals: true }));
+    return marked;
+  };
+  const refused = () =>
+    f.t.run(async (ctx) => (await ctx.db.get("importFiles", fileIds[0]!))!.refused ?? false);
+  const operation = (id: Id<"operations">) =>
+    f.t.run(async (ctx) => (await ctx.db.get("operations", id))!);
+  const control = async (operationId: Id<"operations">, action: "pause" | "retry") => {
+    const { generation } = await operation(operationId);
+    const response = await f.request(
+      `/v1/operations/${operationId}/${action}`,
+      "POST",
+      { expectedGeneration: generation },
+      `${action}-${operationId}-${generation}`,
+    );
+    expect(response.status).toBe(200);
+  };
+  /** Runs the operation now, past the wait of a manual retry. */
+  const run = async (operationId: Id<"operations">) => {
+    await f.t.run((ctx) => ctx.db.patch("operations", operationId, { nextAttemptAt: 0 }));
+    const { generation } = await operation(operationId);
+    await f.t.action(internal.operationWorker.run, { operationId, generation });
+  };
+
+  const path = `/v1/imports/${importId}/files/${fileIds[0]}`;
+  const ticket = (await (await f.request(`${path}/upload`, "POST", {}, "u")).json()).data as {
+    token: string;
+  };
+  await f.t.fetch("/v1/import-upload", {
+    method: "POST",
+    headers: { "X-Upload-Token": ticket.token },
+    body: new Uint8Array(data),
+  });
+  const { operationId } = (await (await f.request(`${path}/confirm`, "POST", {}, "c")).json())
+    .data as { operationId: Id<"operations"> };
+  expect(await pending()).toBe(false);
+  await control(operationId, "pause");
+  expect(await pending()).toBe(true);
+  await control(operationId, "retry");
+  expect(await pending()).toBe(false);
+  await run(operationId);
+  expect([await pending(), await refused()]).toEqual([true, true]);
+
+  // The reprocessing takes the refusal off at once, and its own refusal brings it back.
+  const retry = await f.request(`${path}/reprocess`, "POST", {}, "again");
+  const child = (await retry.json()).data.operationId as Id<"operations">;
+  expect([await pending(), await refused()]).toEqual([false, false]);
+  await run(child);
+  expect([await pending(), await refused()]).toEqual([true, true]);
+
+  // Newer stopped operations past the list's limit never hide the batch's own.
+  const last = await f.request(`${path}/reprocess`, "POST", {}, "last");
+  const paused = (await last.json()).data.operationId as Id<"operations">;
+  await control(paused, "pause");
+  await f.t.run(async (ctx) => {
+    const { _id, _creationTime, ...row } = (await ctx.db.get("operations", paused))!;
+    void [_id, _creationTime];
+    for (let n = 0; n < 25; n++) await ctx.db.insert("operations", row);
+  });
+  expect(await pending()).toBe(true);
+  await control(paused, "retry");
+  expect(await pending()).toBe(false);
+});

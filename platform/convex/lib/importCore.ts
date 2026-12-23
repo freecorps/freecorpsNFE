@@ -6,6 +6,7 @@ import { keyAccess, humanAccess } from "./operationAccess";
 import { completeImport } from "./webhookOutbox";
 import { deny } from "./organizationAccess";
 import { importResult, importTask, MAX_IMPORT_FILES, UPLOAD_TTL } from "./importValues";
+import { importFileOutcome, needsAttention } from "./importOutcome";
 import { releaseUsage } from "./usageCore";
 import { chainStopped } from "./chainGuard";
 import { originalId } from "./coldArchiveOrigin";
@@ -120,6 +121,31 @@ export async function importFileState(ctx: QueryCtx, file: Doc<"importFiles">) {
   if (code !== null) return { state: op.state, code };
   const { state, code: stored } = await fileOutcome(ctx, file);
   return { state, code: stored };
+}
+/** The only writer of a file's new current operation: the refusal of the earlier one goes with it. */
+export async function moveFileOperation(
+  ctx: MutationCtx,
+  fileId: Id<"importFiles">,
+  operationId: Id<"operations">,
+) {
+  await ctx.db.patch("importFiles", fileId, {
+    processingOperationId: operationId,
+    refused: undefined,
+  });
+}
+/**
+ * Marks the file whose current operation just published `code`, when that code is a refusal, so
+ * the bell finds it without reading the operation (#1015). An accepted XML writes nothing.
+ */
+export async function markRefusal(
+  ctx: MutationCtx,
+  file: Doc<"importFiles">,
+  operationId: Id<"operations">,
+  code: string | null,
+) {
+  if ((file.processingOperationId ?? file.operationId) !== operationId) return;
+  if (needsAttention(importFileOutcome({ state: "succeeded", code })))
+    await ctx.db.patch("importFiles", file._id, { refused: true });
 }
 /** State and result code of each file of a batch, without its published documents. */
 export async function importStates(ctx: QueryCtx, batch: Doc<"imports">) {

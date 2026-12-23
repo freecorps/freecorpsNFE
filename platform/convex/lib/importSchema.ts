@@ -27,6 +27,11 @@ export const importTables = {
     key: v.string(),
     requestHash: v.string(),
     completedAt: v.optional(v.number()),
+    /**
+     * The batch's files carry `refused` (#1015). Absent on the batches admitted before it, whose
+     * refusals are only in the responses of their operations (`consoleHome.failedImportsOf`).
+     */
+    marksRefusals: v.optional(v.literal(true)),
     createdAt: v.number(),
   })
     .index("by_organizationId_and_projectId_and_key", ["organizationId", "projectId", "key"])
@@ -62,9 +67,12 @@ export const importTables = {
     storageId: v.optional(v.id("_storage")),
     operationId: v.optional(v.id("operations")),
     processingOperationId: v.optional(v.id("operations")),
+    /** The file's current operation succeeded and refused the XML (`importOutcome`, #1015). */
+    refused: v.optional(v.literal(true)),
     uploadedAt: v.optional(v.number()),
   })
     .index("by_importId", ["importId"])
+    .index("by_importId_and_state", ["importId", "state"])
     .index("by_state", ["state"])
     .index("by_operationId", ["operationId"])
     .index("by_storageId", ["storageId"])

@@ -1,3 +1,4 @@
+import { moveFileOperation } from "./lib/importCore";
 import { v, ConvexError } from "convex/values";
 import { documentModelOfKey, nfseNationalKeyPattern } from "@freecorps/contracts";
 import { query, type QueryCtx } from "./_generated/server";
@@ -514,9 +515,7 @@ export async function reprocessDocument(
     request: JSON.stringify({ artifactId: artifact._id, processorVersion: PROCESSOR_VERSION }),
   });
   if (!result.reused && artifact.fileId && artifact.projectId === args.projectId) {
-    await ctx.db.patch("importFiles", artifact.fileId, {
-      processingOperationId: result.operationId,
-    });
+    await moveFileOperation(ctx, artifact.fileId, result.operationId);
     // Reprocessing a note of an NFS-e batch rereads the batch: until it succeeds again, the file
     // is no longer an accepted batch (`lib/unclassifiedArtifacts.ts`).
     await syncNfseBatch(ctx, artifact._id);

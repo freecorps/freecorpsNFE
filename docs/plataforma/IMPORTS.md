@@ -223,7 +223,10 @@ uma recusa das pendências e da tela se mover esse ponteiro para a sua
 operação, o que acontece em `reprocessArtifact`, `reprocessDocument` e no
 reprocessamento de recusas técnicas quando a operação é do projeto do lote; um
 reprocessamento em outro projeto, ou sem arquivo de importação, deixa a recusa
-anterior visível. Um lote ABRASF antigo é um arquivo e um desfecho
+anterior visível. Quem move o ponteiro usa `moveFileOperation`, que apaga a
+marca `importFiles.refused`, por onde o sino acha a recusa sem ler a operação
+(#1015). Lote sem `imports.marksRefusals` é anterior à marca, e o sino lê as
+operações dele. Um lote ABRASF antigo é um arquivo e um desfecho
 (`NFSE_BATCH_IMPORTED`), mesmo quando todas as notas voltaram `DUPLICATE`.
 
 "Reprocessar" só aparece para um arquivo importado ou recusado por um
