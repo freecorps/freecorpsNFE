@@ -303,6 +303,20 @@ O que os códigos não dizem sozinhos:
   (`CANCEL_WAITING`). Recusado o cancelamento, a nota segue válida até alguém
   cancelá-la pela emissão.
 
+### Conexão desligada à mão
+
+Desligada, a conexão ignora os pagamentos novos com `CONNECTION_DISABLED`, e
+religar não os recupera. Os reembolsos e as disputas perdidas continuam valendo
+(#1087), assim como a ligação da fatura ao pagamento, sem a qual o reembolso não
+acha a cobrança: a cobrança retida fica `CHARGE_REVERSED` e nunca emite, mesmo
+depois de religar. Nada é cancelado nesse estado: para a nota que já existe, o
+cancelamento é só sugerido (`CANCEL_SUGGESTED`), mesmo com `refundPolicy:
+"cancel"`, e religar não o pede sozinho (prova:
+`platform/convex/stripe.test.ts` › "desligada, o reembolso só sugere cancelar a
+nota autorizada, e religar não cancela sozinho"). O reembolso descartado antes
+da #1087 não foi guardado: confira no Stripe antes de tentar de novo uma
+cobrança antiga retida numa conexão que já ficou desligada.
+
 ### Empresa arquivada
 
 [Arquivar a empresa](COMPANIES.md#arquivar-e-reativar) (#1040) não desliga a
@@ -335,9 +349,7 @@ devolvida. Até a confirmação:
 
 Confirmar é um Proprietário ou Administrador salvar a conexão ativa; em
 `production`, com a emissão liberada antes. Arquivar e reativar de novo mantém a
-espera, e salvar com a empresa arquivada só edita. Desligar à mão continua
-descartando os eventos seguintes, inclusive reembolsos, com
-`CONNECTION_DISABLED` (#1087).
+espera, e salvar com a empresa arquivada só edita.
 
 Reverter o código que criou `awaitingConfirmationAt` pede cuidado depois da
 primeira reativação com conexão ligada. O schema antigo recusa o campo, e o

@@ -857,7 +857,16 @@ async function recordEvent(
     next: null,
   });
   const r = args.reading as ChargeReading;
-  if (!connection.active) return ignore("CONNECTION_DISABLED");
+  // Turned off, a payment is not recorded, but a reversal still counts: otherwise the charge held
+  // here would be issued once the connection is on again (#1087). So does the link that ties the
+  // reversal to its invoice.
+  if (!connection.active && (r.kind === "charge" || r.kind === "ignored"))
+    return ignore("CONNECTION_DISABLED");
+  // Turned off, or verified with the previous secret, a reversal at most suggests the cancellation.
+  const settling: Doc<"stripeConnections"> =
+    connection.active && current
+      ? connection
+      : { ...connection, config: { ...connection.config, refundPolicy: "notify" } };
   // A test-mode payment never becomes a production NFS-e. Sandbox accepts both (ADR 0006 §6).
   if (connection.environment === "production" && !args.livemode) return ignore("LIVEMODE_MISMATCH");
   if (r.kind === "ignored") return ignore(r.code);
@@ -898,7 +907,7 @@ async function recordEvent(
         await ctx.db.patch("stripeEvents", row._id, { ...extra, code, updatedAt: now });
         return row._id;
       };
-      const settled = await settleReversal(ctx, connection, row.reversal!, now, write);
+      const settled = await settleReversal(ctx, settling, row.reversal!, now, write);
       if (settled.next)
         await ctx.scheduler.runAfter(0, internal.stripe.processEvent, {
           eventId: settled.eventId,
@@ -1002,13 +1011,13 @@ async function recordEvent(
   if (!current)
     return settleReversal(
       ctx,
-      { ...connection, config: { ...connection.config, refundPolicy: "notify" } },
+      settling,
       reversal,
       now,
       // `NO_ISSUANCE` waits for the link and would then cancel under the connection's own policy.
       (code, extra) => refundRow(code === "NO_ISSUANCE" ? "STRIPE_SECRET_CHANGED" : code, extra),
     );
-  return settleReversal(ctx, connection, reversal, now, refundRow);
+  return settleReversal(ctx, settling, reversal, now, refundRow);
 }
 
 /**

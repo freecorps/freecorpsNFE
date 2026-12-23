@@ -2872,6 +2872,92 @@ describe("conexão Stripe", () => {
     expect(await f.t.run((ctx) => ctx.db.query("issuanceCancellations").collect())).toHaveLength(0);
   });
 
+  describe("conexão desligada (#1087)", () => {
+    const turn = async (f: Fixture, id: Id<"stripeConnections">, active: boolean) => {
+      const connection = (await f.t.run((ctx) => ctx.db.get("stripeConnections", id)))!;
+      // The deliveries move the clock past the first owner's session.
+      const owner = await person(f.t, f.scope.organizationId, "owner");
+      await owner.mutation(api.stripe.updateConnection, {
+        connectionId: id,
+        expectedVersion: connection.version,
+        name: connection.name,
+        config: connection.config,
+        active,
+      });
+      return owner;
+    };
+    const row = async (f: Fixture, stripeEventId: string) =>
+      (await events(f)).find((e) => e.stripeEventId === stripeEventId)!;
+
+    it.each([
+      ["reembolso", () => [refund()]],
+      ["disputa perdida", () => [dispute()]],
+      ["ligação da fatura e reembolso", () => [invoicePaymentPaid(), refund()]],
+      ["reembolso e ligação da fatura", () => [refund(), invoicePaymentPaid()]],
+    ] as const)("%s com a conexão desligada: a cobrança retida nunca emite", async (what, sent) => {
+      const f = await fixture();
+      const id = await connect(f, { refundPolicy: "cancel" });
+      // Held with the customer's address missing; the linked cases name no PaymentIntent yet.
+      const linked = what.includes("ligação");
+      await deliver(
+        f,
+        id,
+        invoicePaid({
+          customer_address: { country: "CA" },
+          ...(linked ? { payment_intent: undefined } : {}),
+        }),
+      );
+      expect(await row(f, "evt_invoice_1")).toMatchObject({ state: "pending_data" });
+      await turn(f, id, false);
+      for (const event of sent()) await deliver(f, id, event);
+      const held = await row(f, "evt_invoice_1");
+      expect(held).toMatchObject({ state: "ignored", code: "CHARGE_REVERSED" });
+      const owner = await turn(f, id, true);
+      expect(await code(owner.mutation(api.stripe.retryEvent, { eventId: held._id }))).toBe(
+        "STRIPE_CHARGE_REVERSED",
+      );
+      await f.t.finishAllScheduledFunctions(vi.runAllTimers);
+      expect(await issuances(f)).toHaveLength(0);
+    });
+
+    it("desligada, o reembolso só sugere cancelar a nota autorizada, e religar não cancela sozinho", async () => {
+      const f = await fixture();
+      const id = await connect(f, { refundPolicy: "cancel" });
+      await deliver(f, id, invoicePaid());
+      await drive(f.t, (await issuances(f))[0]!.operationId);
+      await turn(f, id, false);
+      await deliver(f, id, refund());
+      expect(await row(f, "evt_refund_1")).toMatchObject({
+        state: "refund",
+        code: "CANCEL_SUGGESTED",
+      });
+      expect(await row(f, "evt_invoice_1")).toMatchObject({ refundAction: "suggested" });
+      await turn(f, id, true);
+      expect((await deliver(f, id, refund())).status).toBe(200);
+      await f.t.finishAllScheduledFunctions(vi.runAllTimers);
+      expect(await issuances(f)).toMatchObject([{ state: "authorized" }]);
+      expect(await f.t.run((ctx) => ctx.db.query("issuanceCancellations").collect())).toEqual([]);
+    });
+
+    it("pagamento novo continua ignorado, e o reembolso parcial não impede a retida", async () => {
+      const f = await fixture();
+      const id = await connect(f);
+      await deliver(f, id, checkout({ currency: "jpy", payment_intent: "pi_1" }));
+      await turn(f, id, false);
+      await deliver(f, id, invoicePaid({ payment_intent: "pi_9" }));
+      expect(await row(f, "evt_invoice_1")).toMatchObject({
+        state: "ignored",
+        code: "CONNECTION_DISABLED",
+      });
+      await deliver(f, id, refund(false));
+      expect(await row(f, "evt_refund_1")).toMatchObject({ code: "PARTIAL_REFUND" });
+      expect(await row(f, "evt_checkout_1")).toMatchObject({ state: "failed" });
+      await turn(f, id, true);
+      await f.t.finishAllScheduledFunctions(vi.runAllTimers);
+      expect(await issuances(f)).toHaveLength(0);
+    });
+  });
+
   describe("empresa arquivada (#1040)", () => {
     const archive = (f: Fixture) => companyCommand(f.t, f.scope.companyId, "archive");
     const reactivate = (f: Fixture) => companyCommand(f.t, f.scope.companyId, "reactivate");

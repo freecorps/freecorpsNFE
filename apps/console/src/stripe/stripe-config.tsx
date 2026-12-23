@@ -464,7 +464,7 @@ export function ConfigForm({
               help={
                 staysOff
                   ? "A conexão de uma empresa arquivada não pode ser ativada."
-                  : "Desativada, os eventos ficam registrados como ignorados e nenhuma nota sai."
+                  : "Desativada, nenhuma nota sai: os pagamentos novos são ignorados, e os reembolsos continuam registrados, sem cancelar nota sozinhos."
               }
               checked={draft.active}
               disabled={staysOff}
