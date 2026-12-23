@@ -510,7 +510,7 @@ describe("empresa reativada, conexão à espera de confirmação (#1040)", () =>
   it("diz por que parou, e a cobrança em espera só se tenta depois de confirmar", () => {
     page([failed], org, held);
     expect(screen.getByText("Conexão parada").closest(".ui-callout")!.textContent).toMatch(
-      /A empresa foi reativada.*reembolsos continuam valendo.*salvá-la com a conexão ativa/,
+      /a empresa foi reativada.*reembolsos continuam valendo.*salvá-la com a conexão ativa/,
     );
     expect(screen.queryByText(/revogado e concedido de novo/)).toBeNull();
     expect(screen.getByText(/a cobrança espera um proprietário/)).toBeTruthy();
