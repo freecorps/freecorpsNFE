@@ -183,11 +183,7 @@ export const abandon = internalMutation({
   args: {
     id: v.id("certificates"),
     code: v.optional(
-      v.union(
-        v.literal("CERTIFICATE_SIZE"),
-        v.literal("CERTIFICATE_UPLOAD_FAILED"),
-        v.literal("CERTIFICATE_KEY_UNAVAILABLE"),
-      ),
+      v.union(v.literal("CERTIFICATE_UPLOAD_FAILED"), v.literal("CERTIFICATE_KEY_UNAVAILABLE")),
     ),
   },
   returns: v.null(),
@@ -243,7 +239,9 @@ export const revoke = mutation({
     return null;
   },
 });
-export const authorizeRewrap = internalQuery({
+/** Rewraps an organization may ask for per minute: each one runs in Node and is audited (#1049). */
+export const REWRAPS_PER_MINUTE = 20;
+export const authorizeRewrap = internalMutation({
   args: { ...certificateScope, id: v.id("certificates") },
   returns: schema.doc("certificates"),
   handler: async (ctx, args) => {
@@ -255,6 +253,12 @@ export const authorizeRewrap = internalQuery({
       cert.companyId !== args.companyId
     )
       return deny();
+    await limitOrganizationAction(
+      ctx,
+      "certificate-rewrap",
+      args.organizationId,
+      REWRAPS_PER_MINUTE,
+    );
     return cert;
   },
 });

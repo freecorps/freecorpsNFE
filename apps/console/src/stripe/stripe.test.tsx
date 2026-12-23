@@ -92,6 +92,7 @@ const connection = {
   },
   secretSet: false,
   secretSetAt: null,
+  secretRevision: null,
   lastEventAt: null,
   lastFailureAt: null,
   lastFailureCode: null,
@@ -162,6 +163,36 @@ describe("passo a passo do Stripe", () => {
     expect(await screen.findByLabelText("Senha da conta")).toBeTruthy();
   });
 
+  it("troca feita por outra pessoa durante o preenchimento pede o segredo de novo", async () => {
+    state.mutate.mockRejectedValueOnce(new ConvexError({ code: "STRIPE_CONNECTION_CHANGED" }));
+    const seen = { ...connection, secretSet: true, secretSetAt: 30 };
+    const guide = (secretRevision: string) => (
+      <SetupGuide connection={{ ...seen, secretRevision }} manager companyName="Loja Exemplo" />
+    );
+    const { rerender } = render(guide("a"));
+    const field = screen.getByLabelText<HTMLInputElement>("Signing secret");
+    const type = (value: string) => fireEvent.change(field, { target: { value } });
+    const save = () =>
+      act(async () => {
+        fireEvent.click(screen.getByRole("button", { name: "Trocar segredo" }));
+      });
+    const sent = (expectedRevision: string, secret: string) => [
+      "stripe:setSigningSecret",
+      { connectionId: connection.id, expectedRevision, secret },
+    ];
+    type("meu");
+    // The other person's secret arrives by the subscription while this one is still typed.
+    rerender(guide("b"));
+    await save();
+    expect(state.mutate).toHaveBeenLastCalledWith(...sent("a", "meu"));
+    expect(screen.getByText(/Outra pessoa trocou o segredo/)).toBeTruthy();
+    expect(field.value).toBe("");
+    state.mutate.mockResolvedValue({});
+    type("de novo");
+    await save();
+    expect(state.mutate).toHaveBeenLastCalledWith(...sent("b", "de novo"));
+  });
+
   it("exige confirmação para salvar o primeiro segredo ativo de Produção", async () => {
     state.mutate.mockResolvedValue({});
     const live = { ...connection, environment: "production" as const };
@@ -182,6 +213,7 @@ describe("passo a passo do Stripe", () => {
     });
     expect(state.mutate).toHaveBeenCalledWith("stripe:setSigningSecret", {
       connectionId: live.id,
+      expectedRevision: null,
       secret: "exemplo",
     });
     rerender(

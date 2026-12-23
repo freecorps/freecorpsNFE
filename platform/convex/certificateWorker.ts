@@ -17,6 +17,10 @@ export const upload = action({
   args: { ...certificateScope, pfx: v.bytes(), password: v.string() },
   returns: v.id("certificates"),
   handler: async (ctx, args): Promise<Id<"certificates">> => {
+    // Before the reservation: a refused size leaves no version, audit or spent budget (#1049).
+    const size = args.pfx.byteLength;
+    if (!size || size > MAX_PFX_BYTES || Buffer.byteLength(args.password) > MAX_PASSWORD_BYTES)
+      return deny("CERTIFICATE_SIZE");
     const reserved: { id: Id<"certificates">; version: number } = await ctx.runMutation(
       internal.certificates.reserve,
       {
@@ -26,10 +30,7 @@ export const upload = action({
     );
     const pfx = Buffer.from(args.pfx),
       password = Buffer.from(args.password);
-    const invalidSize =
-      !pfx.length || pfx.length > MAX_PFX_BYTES || password.length > MAX_PASSWORD_BYTES;
     try {
-      if (invalidSize) return deny("CERTIFICATE_SIZE");
       const encrypted = encryptCertificate(
         currentCertificateKeyring(),
         { ...args, ...reserved },
@@ -39,9 +40,8 @@ export const upload = action({
       await ctx.runMutation(internal.certificates.save, { id: reserved.id, envelope: encrypted });
       return reserved.id;
     } catch (error) {
-      const code = invalidSize
-        ? "CERTIFICATE_SIZE"
-        : error instanceof Error && error.message === "CERTIFICATE_KEY_UNAVAILABLE"
+      const code =
+        error instanceof Error && error.message === "CERTIFICATE_KEY_UNAVAILABLE"
           ? "CERTIFICATE_KEY_UNAVAILABLE"
           : "CERTIFICATE_UPLOAD_FAILED";
       await ctx.runMutation(internal.certificates.abandon, { id: reserved.id, code });
@@ -97,7 +97,7 @@ export const rewrap = action({
   args: { ...certificateScope, id: v.id("certificates") },
   returns: v.null(),
   handler: async (ctx, args): Promise<null> => {
-    const cert: Doc<"certificates"> = await ctx.runQuery(
+    const cert: Doc<"certificates"> = await ctx.runMutation(
       internal.certificates.authorizeRewrap,
       args,
     );

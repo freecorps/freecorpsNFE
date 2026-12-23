@@ -89,6 +89,7 @@ function view(c: Doc<"stripeConnections">): Infer<typeof connectionView> {
     ...(c.paidFrom !== undefined ? { paidFrom: c.paidFrom } : {}),
     secretSet: c.secret !== "",
     secretSetAt: c.secretSetAt ?? null,
+    secretRevision: c.endpointRevision ?? null,
     lastEventAt: c.lastEventAt ?? null,
     lastFailureAt: c.lastFailureAt ?? null,
     lastFailureCode: c.lastFailureCode ?? null,
@@ -475,7 +476,12 @@ export const updateConnection = mutation({
 
 /** The `whsec_…` of the Stripe endpoint. Stored encrypted and never returned. */
 export const setSigningSecret = mutation({
-  args: { connectionId: v.id("stripeConnections"), secret: v.string() },
+  args: {
+    connectionId: v.id("stripeConnections"),
+    /** `secretRevision` of the form. Apart from `version`, so an open settings draft survives. */
+    expectedRevision: v.union(v.string(), v.null()),
+    secret: v.string(),
+  },
   returns: connectionView,
   handler: async (ctx, args) => {
     const connection = await ctx.db.get("stripeConnections", args.connectionId);
@@ -486,6 +492,8 @@ export const setSigningSecret = mutation({
     if (!connection.secret) refuseArchived(company);
     const secret = args.secret.trim();
     if (!/^whsec_[A-Za-z0-9+/=_-]{16,200}$/.test(secret)) deny("STRIPE_SECRET_INVALID");
+    if ((connection.endpointRevision ?? null) !== args.expectedRevision)
+      deny("STRIPE_CONNECTION_CHANGED");
     await requireRecentLogin(ctx);
     const now = Date.now();
     await ctx.db.patch("stripeConnections", connection._id, {
@@ -767,6 +775,10 @@ const reading = v.union(
  * move it. A charge already recorded by another event (completed, then async succeeded) is a
  * duplicate: the first row carries the issuance. Never throws for what the event says: Stripe
  * gets 200 either way.
+ *
+ * The new secret holds from the commit that saved it (#1046). An event verified with the previous
+ * one that gets here later stays in the history and starts nothing by itself: a charge waits for a
+ * person, a reversal at most suggests the cancellation, a link is not used.
  */
 export const record = internalMutation({
   args: {
@@ -813,8 +825,9 @@ async function recordEvent(
   // A redelivery proves the current secret works too. An in-flight request verified with
   // the previous secret must never update the new endpoint's status.
   const lastEventAt = connection.lastEventAt;
+  const current = args.endpointRevision === connection.endpointRevision;
   if (
-    args.endpointRevision === connection.endpointRevision &&
+    current &&
     (lastEventAt === undefined ||
       lastEventAt < (connection.secretSetAt ?? 0) ||
       lastEventAt <= now - LAST_EVENT_PRECISION_MS ||
@@ -849,6 +862,11 @@ async function recordEvent(
   if (connection.environment === "production" && !args.livemode) return ignore("LIVEMODE_MISMATCH");
   if (r.kind === "ignored") return ignore(r.code);
   if (r.kind === "link") {
+    if (!current)
+      return ignore("STRIPE_SECRET_CHANGED", {
+        chargeId: r.invoiceId,
+        paymentIntentId: r.paymentIntentId,
+      });
     // The row keeps the link for an `invoice.paid` still to come; rows already here get it now.
     const rows = await ctx.db
       .query("stripeEvents")
@@ -937,6 +955,16 @@ async function recordEvent(
         chargeId: charge.id,
         ...(first.issuanceId ? { issuanceId: first.issuanceId } : {}),
       });
+    if (!current)
+      return {
+        eventId: await ctx.db.insert("stripeEvents", {
+          ...base,
+          ...keys,
+          state: nextStripeState("initial", "failed"),
+          code: "STRIPE_SECRET_CHANGED",
+        }),
+        next: null,
+      };
     // An invoice with no PaymentIntent and no `invoice_payment.paid` so far: the endpoint likely
     // lacks that event, and refunds would never find the NFS-e. Noted once, for the console.
     if (
@@ -951,10 +979,7 @@ async function recordEvent(
         ...base,
         ...keys,
         state: nextStripeState("initial", "queued"),
-        nifGrant:
-          args.nifKey && args.endpointRevision === connection.endpointRevision
-            ? connection.nifGrants?.[args.nifKey]
-            : undefined,
+        nifGrant: args.nifKey ? connection.nifGrants?.[args.nifKey] : undefined,
       }),
       next: "issue" as const,
     };
@@ -974,6 +999,15 @@ async function recordEvent(
       eventId: await refundRow(reversal.kind === "refund" ? "PARTIAL_REFUND" : "DISPUTE_NOT_LOST"),
       next: null,
     };
+  if (!current)
+    return settleReversal(
+      ctx,
+      { ...connection, config: { ...connection.config, refundPolicy: "notify" } },
+      reversal,
+      now,
+      // `NO_ISSUANCE` waits for the link and would then cancel under the connection's own policy.
+      (code, extra) => refundRow(code === "NO_ISSUANCE" ? "STRIPE_SECRET_CHANGED" : code, extra),
+    );
   return settleReversal(ctx, connection, reversal, now, refundRow);
 }
 

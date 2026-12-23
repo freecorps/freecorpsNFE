@@ -88,6 +88,8 @@ const eventCodes: Record<string, string> = {
   DUPLICATE_CHARGE:
     "Esta cobrança já chegou em outro evento ou em outra conexão; a nota é a do primeiro.",
   CONNECTION_DISABLED: "A conexão estava desativada quando o evento chegou.",
+  STRIPE_SECRET_CHANGED:
+    "O evento veio assinado com o segredo anterior, logo depois da troca, e não emitiu nem cancelou nada. Confira o pagamento no Stripe; se a cobrança é desta conexão, use “Tentar novamente”.",
   EVENT_MALFORMED: "O evento veio sem os campos esperados e não pôde ser lido.",
   NOT_FOUND:
     "A conexão perdeu a autorização: a concessão do projeto para a empresa foi revogada ou alterada, ou o projeto foi desativado, depois que ela foi salva. Um proprietário ou administrador restabelece a concessão ou reativa o projeto e salva a conexão de novo; numa cobrança, use “Tentar novamente” em seguida.",
