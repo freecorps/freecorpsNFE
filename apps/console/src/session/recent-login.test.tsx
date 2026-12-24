@@ -111,8 +111,9 @@ describe("ação que pede login recente", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "Confirmar e continuar" }));
     const field = await screen.findByLabelText("Código do aplicativo autenticador");
-    // The step changes inside the dialog: the code is what there is to type now (#1138).
-    expect(document.activeElement).toBe(field);
+    // The step changes inside the dialog: the code is what there is to type now (#1138). An effect
+    // moves the focus after the field is on the page, and `findBy` may answer between the two.
+    await waitFor(() => expect(document.activeElement).toBe(field));
     expect(action).toHaveBeenCalledTimes(1);
     fireEvent.change(field, { target: { value: "000000" } });
     fireEvent.click(screen.getByRole("button", { name: "Confirmar e continuar" }));
