@@ -18,6 +18,9 @@ export type {
   NfeRecipient,
   NfeTotals,
 } from "./issuance/request.js";
+// A logo do perfil NF-e é conferida na mutation que a guarda, com a mesma regra do gerador.
+export { MAX_DANFE_LOGO_BYTES, MAX_DANFE_LOGO_SIDE, inspectDanfeLogo } from "./danfe/logo.js";
+export type { DanfeLogoInfo } from "./danfe/logo.js";
 // A tabela dos autorizadores não usa parser: o aceite recusa a UF sem autorizador antes do número.
 export { nfeHomologationAuthority } from "./issuance/authorities.js";
 export type { NfeAuthority } from "./issuance/authorities.js";

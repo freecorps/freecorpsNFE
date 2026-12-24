@@ -8,7 +8,8 @@ import { controlProps } from "../lib/field";
 import { formatDateTime } from "../lib/format";
 import { api } from "../../../../platform/convex/_generated/api";
 import type { Id } from "../../../../platform/convex/_generated/dataModel";
-import { Button } from "../ui/button";
+import { Button, buttonClass } from "../ui/button";
+import { Icon } from "../ui/icons";
 import { FormField, Input, Select } from "../ui/form";
 import { Callout, Card, DescriptionList, SkeletonBlock, StatusBadge } from "../ui/layout";
 
@@ -308,6 +309,191 @@ function ProfileForm({
         ) : null}
       </div>
     </form>
+  );
+}
+
+/** `MAX_DANFE_LOGO_BYTES` of `@freecorps/fiscal-nfe`: the form says it, `setLogo` decides. */
+const LOGO_MAX_BYTES = 128 * 1024;
+const logoMessages: Record<string, string> = {
+  ...commonRefusals,
+  ACCESS_DENIED:
+    "Somente proprietários e administradores com acesso à empresa alteram a logomarca.",
+  NFE_PROFILE_REQUIRED: "Salve o perfil NF-e antes de enviar a logomarca.",
+  NFE_LOGO_INVALID:
+    "Envie uma imagem PNG ou JPEG de até 2000 × 2000 pixels. SVG, GIF e WebP não são aceitos.",
+  NFE_LOGO_TOO_LARGE: "A imagem passa de 128 KB. Reduza o tamanho e envie de novo.",
+  COMPANY_ARCHIVED: "A logomarca de uma empresa arquivada não pode ser alterada.",
+};
+
+/** A data URL, the only image source the console's CSP accepts besides its own files. */
+function dataUrl(bytes: ArrayBuffer, format: "png" | "jpeg") {
+  const view = new Uint8Array(bytes);
+  let binary = "";
+  for (let i = 0; i < view.length; i += 0x8000)
+    binary += String.fromCharCode(...view.subarray(i, i + 0x8000));
+  return `data:image/${format};base64,${btoa(binary)}`;
+}
+
+/**
+ * The logo printed on the DANFE of the NF-e the company issues here (#1129). Imported and
+ * captured notes never get it; the server decides that, and who may change the logo.
+ */
+export function NfeLogoCard({
+  scope,
+  manage,
+  demonstration,
+  archived = false,
+}: {
+  scope: NfeScope;
+  manage: boolean;
+  demonstration: boolean;
+  archived?: boolean;
+}) {
+  const logo = useQuery(api.nfeIssuanceConsole.logo, scope);
+  const profile = useQuery(api.nfeIssuanceConsole.profile, scope);
+  const setLogo = useMutation(api.nfeIssuanceConsole.setLogo);
+  const removeLogo = useMutation(api.nfeIssuanceConsole.removeLogo);
+  const [busy, setBusy] = useState(false),
+    [fileName, setFileName] = useState(""),
+    [feedback, setFeedback] = useState<{ error: boolean; text: string } | null>(null);
+  const editable = manage && !demonstration && !archived && !!profile;
+  async function run(action: () => Promise<string>) {
+    if (busy) return;
+    setFeedback(null);
+    setBusy(true);
+    try {
+      setFeedback({ error: false, text: await action() });
+    } catch (error) {
+      setFeedback({
+        error: true,
+        text: messageForError(
+          error,
+          logoMessages,
+          "Não foi possível salvar. Confira sua conexão e tente novamente.",
+          REFUSED_FALLBACK,
+        ),
+      });
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const file = (form.elements.namedItem("logo") as HTMLInputElement | null)?.files?.[0];
+    if (!file) {
+      setFeedback({ error: true, text: "Escolha uma imagem PNG ou JPEG." });
+      return;
+    }
+    if (file.size > LOGO_MAX_BYTES) {
+      setFeedback({ error: true, text: logoMessages.NFE_LOGO_TOO_LARGE! });
+      return;
+    }
+    await run(async () => {
+      const result = await setLogo({ ...scope, bytes: await file.arrayBuffer() });
+      form.reset();
+      setFileName("");
+      return result.changed
+        ? "Logomarca salva. Os próximos DANFEs das NF-e emitidas saem com ela."
+        : "Esta já é a logomarca da empresa.";
+    });
+  }
+  const who = demonstration
+    ? "A empresa de demonstração não tem logomarca."
+    : archived
+      ? logoMessages.COMPANY_ARCHIVED
+      : !manage
+        ? "Somente proprietários e administradores alteram a logomarca."
+        : profile === null
+          ? logoMessages.NFE_PROFILE_REQUIRED
+          : null;
+  return (
+    <Card
+      title="Logomarca no DANFE"
+      description="Sai no quadro do emitente do DANFE das NF-e que a empresa emite aqui. Notas importadas ou capturadas de fornecedores nunca recebem a logomarca."
+    >
+      {logo === undefined || profile === undefined ? (
+        <SkeletonBlock label="Carregando a logomarca…" lines={2} />
+      ) : (
+        <div className="ui-stack">
+          {logo ? (
+            <div className="ui-stack">
+              <img
+                src={dataUrl(logo.bytes, logo.format)}
+                alt="Logomarca atual do DANFE"
+                className="nfe-logo-preview"
+              />
+              <p className="ui-help">
+                {logo.format.toUpperCase()} de {logo.width} × {logo.height} pixels,{" "}
+                {Math.ceil(logo.size / 1024)} KB · enviada em {formatDateTime(logo.updatedAt)}
+              </p>
+            </div>
+          ) : (
+            <p className="ui-help">Sem logomarca: o DANFE sai só com o nome e o endereço.</p>
+          )}
+          {editable ? (
+            <form onSubmit={submit} aria-busy={busy} className="ui-form" noValidate>
+              <div className="ui-field">
+                <label className="ui-label" htmlFor="nfe-logo-file">
+                  Imagem
+                </label>
+                <div className="company-file">
+                  <input
+                    id="nfe-logo-file"
+                    name="logo"
+                    type="file"
+                    accept="image/png,image/jpeg"
+                    disabled={busy}
+                    aria-describedby="nfe-logo-name nfe-logo-help"
+                    onChange={(event) => setFileName(event.target.files?.[0]?.name ?? "")}
+                  />
+                  <span className={buttonClass({ size: "sm" })} aria-hidden="true">
+                    <Icon name="upload" />
+                    Escolher arquivo
+                  </span>
+                  <span id="nfe-logo-name" className="company-file__name">
+                    {fileName || "Nenhum arquivo escolhido"}
+                  </span>
+                </div>
+                <p id="nfe-logo-help" className="ui-help">
+                  PNG ou JPEG de até 128 KB e 2000 × 2000 pixels. A proporção é mantida.
+                </p>
+              </div>
+              {feedback && (
+                <Callout
+                  tone={feedback.error ? "danger" : "success"}
+                  role={feedback.error ? "alert" : "status"}
+                >
+                  <p>{feedback.text}</p>
+                </Callout>
+              )}
+              <div className="ui-actions">
+                <Button type="submit" loading={busy} loadingLabel="Enviando…">
+                  {logo ? "Trocar logomarca" : "Enviar logomarca"}
+                </Button>
+                {logo ? (
+                  <Button
+                    variant="ghost"
+                    disabled={busy}
+                    onClick={() =>
+                      run(async () =>
+                        (await removeLogo(scope)).changed
+                          ? "Logomarca retirada. Os próximos DANFEs saem sem ela."
+                          : "A empresa já não tinha logomarca.",
+                      )
+                    }
+                  >
+                    Retirar logomarca
+                  </Button>
+                ) : null}
+              </div>
+            </form>
+          ) : who ? (
+            <p className="ui-help">{who}</p>
+          ) : null}
+        </div>
+      )}
+    </Card>
   );
 }
 

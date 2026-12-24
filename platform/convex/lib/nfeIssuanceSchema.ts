@@ -37,6 +37,25 @@ export const nfeIssuanceTables = {
     .index("by_companyId", ["companyId"])
     .index("by_organizationId", ["organizationId"]),
   /**
+   * The company's logo for the DANFE of the NF-e it issued here (#1129), one row. The bytes are
+   * inline (at most `MAX_DANFE_LOGO_BYTES`): no file to orphan, and the row goes with the company.
+   * Read only by the DANFE of an `issued-xml` original and by the console; never by an issuance.
+   */
+  nfeLogos: defineTable({
+    organizationId: v.id("organizations"),
+    companyId: v.id("companies"),
+    bytes: v.bytes(),
+    sha256: v.string(),
+    format: v.union(v.literal("png"), v.literal("jpeg")),
+    width: v.number(),
+    height: v.number(),
+    size: v.number(),
+    updatedBy: v.string(),
+    updatedAt: v.number(),
+  })
+    .index("by_companyId", ["companyId"])
+    .index("by_organizationId", ["organizationId"]),
+  /**
    * Last NF-e number handed out per company, environment and series; never decreases. `start` is
    * the first number (1 when absent); an owner or admin sets it while nothing was reserved.
    */

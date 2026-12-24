@@ -62,6 +62,7 @@ const excluded = [
   "certificateHeads",
   "nfseProfiles",
   "nfeProfiles",
+  "nfeLogos",
   "issuanceGates",
   "webhookEndpoints",
   "webhookDeliveries",

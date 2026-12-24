@@ -4,6 +4,9 @@
  * carregue o pdf-lib. Leiaute, marcas e limites estão em docs/plataforma/DANFE.md.
  */
 export { DANFE_GENERATOR_VERSION, renderDanfe } from "./danfe/render.js";
+export type { DanfeOptions } from "./danfe/render.js";
+export { MAX_DANFE_LOGO_BYTES, MAX_DANFE_LOGO_SIDE, inspectDanfeLogo } from "./danfe/logo.js";
+export type { DanfeLogoInfo } from "./danfe/logo.js";
 export { readNfeForDanfe } from "./danfe/read.js";
 export { MAX_EVENTS, MAX_ORIGIN_LENGTH } from "./danfe/situation.js";
 export type { DanfeData, DanfeEvidence, DanfeItem, DanfeStatus } from "./danfe/read.js";

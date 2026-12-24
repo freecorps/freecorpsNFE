@@ -261,6 +261,19 @@ export async function nfeProfileOf(ctx: QueryCtx, companyId: Id<"companies">) {
     .unique();
 }
 
+/** The company's DANFE logo (#1129), only inside the organization that owns the company. */
+export async function nfeLogoOf(
+  ctx: QueryCtx,
+  organizationId: Id<"organizations">,
+  companyId: Id<"companies">,
+) {
+  const row = await ctx.db
+    .query("nfeLogos")
+    .withIndex("by_companyId", (q) => q.eq("companyId", companyId))
+    .unique();
+  return row?.organizationId === organizationId ? row : null;
+}
+
 /** What a company needs before a number is reserved, in the order the request meets it. */
 export function nfeIssuerRefusal(company: Doc<"companies">, profile: Doc<"nfeProfiles"> | null) {
   if (company.kind === "demonstration") return "ISSUANCE_DEMONSTRATION_DENIED";

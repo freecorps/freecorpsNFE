@@ -38,7 +38,7 @@ import {
 } from "../ui/layout";
 import { CursorPager, firstPage, type PageCursor } from "../ui/pagination";
 import { NfeCancellationCard, NfeVoidingCard, NfeVoidings, rejectionLabel } from "./nfe-events";
-import { NfeNumbering, NfeProfileCard, type NfeScope } from "./nfe-profile";
+import { NfeLogoCard, NfeNumbering, NfeProfileCard, type NfeScope } from "./nfe-profile";
 import { Rejections } from "./rejections";
 import { formatBytes } from "../billing/usage-format";
 import { nfeIssuanceStatus } from "./nfe-issuance-status";
@@ -250,6 +250,12 @@ export function NfeIssuanceWork({
   const setup = (
     <>
       <NfeProfileCard
+        scope={scope}
+        manage={manage}
+        demonstration={demonstration}
+        archived={archived}
+      />
+      <NfeLogoCard
         scope={scope}
         manage={manage}
         demonstration={demonstration}

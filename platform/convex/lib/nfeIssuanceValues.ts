@@ -349,6 +349,15 @@ export const nfeProfileView = v.object({
   version: v.number(),
   updatedAt: v.number(),
 });
+export const nfeLogoView = v.object({
+  bytes: v.bytes(),
+  sha256: v.string(),
+  format: v.union(v.literal("png"), v.literal("jpeg")),
+  width: v.number(),
+  height: v.number(),
+  size: v.number(),
+  updatedAt: v.number(),
+});
 export const nfeSequenceView = v.object({
   environment,
   series: v.string(),

@@ -14,10 +14,12 @@ import {
 import { capacityTotal } from "./lib/capacityCore";
 import { hashApiKey } from "./lib/apiKeyCrypto";
 import { code, drive } from "../../tests/helpers/issuance";
+import { redPixels, solidLogo } from "../../tests/helpers/logo";
 import { nfeIssuanceStatus } from "../../apps/console/src/issuance/nfe-issuance-status";
 import {
   nfeFixture,
   nfeInput,
+  nfeProfile,
   nfeRequest,
   nfeSimplesInput,
   nfeView,
@@ -680,6 +682,119 @@ describe("painel", () => {
     expect(await f.owner.query(api.nfeIssuanceConsole.profile, mine)).toMatchObject({
       taxRegime: "1",
     });
+  });
+});
+
+describe("logomarca do DANFE (#1129)", () => {
+  const png = () => solidLogo("png", 120, 40);
+  const bytesOf = (logo: Uint8Array) => logo.slice().buffer;
+
+  it("só owner ou admin com perfil envia e retira; recusa formato, tamanho e outra organização", async () => {
+    const t = platformTest();
+    const f = await nfeFixture(t, { profile: false });
+    const other = await nfeFixture(t);
+    const mine = { organizationId: f.where.organizationId, companyId: f.where.companyId };
+    const send = (who: typeof f.owner, logo: Uint8Array, where = mine) =>
+      code(who.mutation(api.nfeIssuanceConsole.setLogo, { ...where, bytes: bytesOf(logo) }));
+    // Sem perfil NF-e não há onde a logo entrar.
+    expect(await send(f.owner, png())).toBe("NFE_PROFILE_REQUIRED");
+    await nfeProfile(t, mine);
+    for (const role of ["operator", "developer", "viewer"] as const) {
+      const member = await person(t, mine.organizationId, role, { companyId: mine.companyId });
+      expect(await send(member, png())).not.toBe("OK");
+    }
+    const admin = await person(t, mine.organizationId, "admin");
+    expect(await send(f.owner, new TextEncoder().encode("<svg/>"))).toBe("NFE_LOGO_INVALID");
+    expect(await send(f.owner, solidLogo("png", 2001, 1))).toBe("NFE_LOGO_INVALID");
+    const big = new Uint8Array(128 * 1024 + 1);
+    big.set(png());
+    expect(await send(f.owner, big)).toBe("NFE_LOGO_TOO_LARGE");
+    // The owner of another organization, under its own ids or under ours.
+    expect(await send(other.owner, png())).not.toBe("OK");
+    const theirs = { organizationId: other.where.organizationId, companyId: mine.companyId };
+    expect(await send(other.owner, png(), theirs)).not.toBe("OK");
+    expect(await t.run((ctx) => ctx.db.query("nfeLogos").collect())).toEqual([]);
+
+    expect(await send(admin, png())).toBe("OK");
+    expect(
+      await f.owner.mutation(api.nfeIssuanceConsole.setLogo, { ...mine, bytes: bytesOf(png()) }),
+    ).toEqual({ changed: false });
+    const viewer = await person(t, mine.organizationId, "viewer", { companyId: mine.companyId });
+    expect(await viewer.query(api.nfeIssuanceConsole.logo, mine)).toMatchObject({
+      format: "png",
+      width: 120,
+      height: 40,
+    });
+    expect(await code(other.owner.query(api.nfeIssuanceConsole.logo, mine))).not.toBe("OK");
+    expect(await code(viewer.mutation(api.nfeIssuanceConsole.removeLogo, mine))).not.toBe("OK");
+    expect(await f.owner.mutation(api.nfeIssuanceConsole.removeLogo, mine)).toEqual({
+      changed: true,
+    });
+    expect(await f.owner.query(api.nfeIssuanceConsole.logo, mine)).toBeNull();
+    const audit = await t.run((ctx) => ctx.db.query("companyAudit").collect());
+    expect(audit.map((row) => row.action).filter((a) => a.startsWith("company.nfe_logo"))).toEqual([
+      "company.nfe_logo_updated",
+      "company.nfe_logo_removed",
+    ]);
+    // Archived (#1040): the logo is only read, as the profile.
+    await f.owner.mutation(api.nfeIssuanceConsole.setLogo, { ...mine, bytes: bytesOf(png()) });
+    await archiveCompany(t, mine.companyId);
+    expect(await send(f.owner, solidLogo("jpeg", 30, 30))).toBe("COMPANY_ARCHIVED");
+    expect(await code(f.owner.mutation(api.nfeIssuanceConsole.removeLogo, mine))).toBe(
+      "COMPANY_ARCHIVED",
+    );
+  });
+
+  it("o DANFE da NF-e emitida leva a logo; trocar ou retirar refaz o PDF, sem servir o antigo", async () => {
+    const { f, done, mine } = await issuedForPanel();
+    const danfe = async () => {
+      const { token } = await f.owner.mutation(api.documentDownloads.danfeTicket, {
+        ...mine,
+        environment: "sandbox",
+        documentId: done.documentId!,
+      });
+      const response = await redeem(f, token);
+      expect(response.status).toBe(200);
+      return new Uint8Array(await response.arrayBuffer());
+    };
+    const hash = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
+    const plain = await danfe();
+    expect((await redPixels(plain)).every((count) => count === 0)).toBe(true);
+    await f.owner.mutation(api.nfeIssuanceConsole.setLogo, { ...mine, bytes: bytesOf(png()) });
+    const first = await danfe();
+    expect((await redPixels(first)).every((count) => count > 100)).toBe(true);
+    // Served again from the cache while the logo stays, by the console and by the REST.
+    expect(hash(await danfe())).toBe(hash(first));
+    await f.t.run(async (ctx) => {
+      const key = (await ctx.db.get("apiKeys", f.scope.keyId))!;
+      await ctx.db.patch("apiKeys", key._id, { scopes: [...key.scopes, "documents:read"] });
+      const grant = (await ctx.db
+        .query("projectCompanies")
+        .withIndex("by_projectId_and_companyId", (q) =>
+          q.eq("projectId", f.scope.projectId).eq("companyId", mine.companyId),
+        )
+        .unique())!;
+      await ctx.db.patch("projectCompanies", grant._id, {
+        scopes: [...grant.scopes, "documents:read"],
+      });
+    });
+    const rest = await f.t.fetch(
+      `/v1/documents/${done.documentId}/danfe?companyId=${mine.companyId}`,
+      { headers: { Authorization: `Bearer ${f.secret}`, "X-Environment": "sandbox" } },
+    );
+    expect(rest.status).toBe(200);
+    expect(hash(new Uint8Array(await rest.arrayBuffer()))).toBe(hash(first));
+    await f.owner.mutation(api.nfeIssuanceConsole.setLogo, {
+      ...mine,
+      bytes: bytesOf(solidLogo("jpeg", 40, 120)),
+    });
+    const second = await danfe();
+    expect(hash(second)).not.toBe(hash(first));
+    expect((await redPixels(second)).every((count) => count > 100)).toBe(true);
+    await f.owner.mutation(api.nfeIssuanceConsole.removeLogo, mine);
+    // Without the logo the key is the one before any logo: the same bytes come back.
+    expect(hash(await danfe())).toBe(hash(plain));
+    expect(await f.t.run((ctx) => ctx.db.query("documentDanfes").collect())).toHaveLength(1);
   });
 });
 
