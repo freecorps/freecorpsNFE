@@ -636,8 +636,9 @@ até a animação terminar, mostrando o conteúdo que tinha aberta
 (`useOpenSnapshot`).
 
 **Toque.** Com `pointer: coarse`, todo controle da lateral, das abas e dos
-menus mede pelo menos 44 px, e links de ação avulsos reservam essa altura no
-fluxo, sem sobrepor ações vizinhas; links em texto corrido acompanham a linha.
+menus e toda opção do `Combobox` medem pelo menos 44 px, e links de ação
+avulsos reservam essa altura no fluxo, sem sobrepor ações vizinhas; links em
+texto corrido acompanham a linha.
 Realce de `:hover` fica dentro de `@media (hover: hover) and (pointer: fine)`,
 para não ficar preso depois do toque. Gaveta, diálogo e paleta travam a
 rolagem da página (`lockDocumentScroll` em `ui/focus.ts`), e as áreas roláveis

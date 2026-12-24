@@ -1008,6 +1008,12 @@
     line-height: 1.35;
     cursor: pointer;
   }
+  @media (pointer: coarse) {
+    .ui-combobox__option {
+      align-content: center;
+      min-height: 44px;
+    }
+  }
   .ui-combobox__option--active {
     background: var(--color-surface-hover);
     outline: 2px solid var(--color-focus);
