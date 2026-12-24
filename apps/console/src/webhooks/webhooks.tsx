@@ -200,7 +200,7 @@ const productionBlockers: Record<Exclude<Grant["webhookProduction"], "served">, 
   capture_withdrawn:
     "Esta empresa não tem mais webhooks em Produção: a captura fiscal dela não está liberada. Os destinos voltam com uma nova liberação; até lá, eles só podem ser desativados ou excluídos.",
   nfse_capture_withdrawn:
-    "A captura de NFS-e desta empresa não está liberada em Produção. Os destinos que assinam eventos de documento ainda recebem os das NFS-e já capturadas, e nenhum outro. Até uma nova liberação, eles só podem ser desativados ou excluídos.",
+    "A captura de NFS-e desta empresa não está liberada em Produção. Os destinos que assinam eventos de documento ainda recebem os das NFS-e já capturadas. Fora o aviso da retirada, os outros eventos param. Até uma nova liberação, eles só podem ser desativados ou excluídos.",
   never_released:
     "Esta empresa não tem Produção: nem a captura fiscal nem a emissão de NFS-e foram liberadas para ela.",
 };

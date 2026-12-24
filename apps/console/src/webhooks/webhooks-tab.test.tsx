@@ -133,7 +133,7 @@ it.each([
   ["capture_withdrawn", /não tem mais webhooks em Produção/, "sem webhooks em Produção"],
   [
     "nfse_capture_withdrawn",
-    /ainda recebem os das NFS-e já capturadas, e nenhum outro/,
+    /ainda recebem os das NFS-e já capturadas/,
     "captura de NFS-e não liberada",
   ],
 ] as const)(
