@@ -152,6 +152,7 @@ it("o retorno do Stripe só pede ao servidor para conferir", async () => {
   view.rerender(<PlanBilling org={{ ...owner }} contextKey="test" />);
   expect(screen.getByText("Assinatura ativa")).toBeTruthy();
   expect(screen.getByText(/Conferindo o pagamento/)).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Conferindo…" })).toBeTruthy();
   await act(async () => finish());
   expect(screen.getByText("Assinatura ativa")).toBeTruthy();
   expect(screen.queryByText(/Conferindo o pagamento|Pagamento em confirmação/)).toBeNull();

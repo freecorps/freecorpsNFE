@@ -355,6 +355,10 @@ describe("espera no botão clicado (#1137)", () => {
       fireEvent.click(button);
       expect(button.textContent).toBe(waiting);
       expect(button.getAttribute("aria-busy")).toBe("true");
+      // Beside "Sincronizar" there is always "Pausar captura".
+      expect(others().some((item) => item.textContent === "Pausar captura")).toBe(
+        action === "sync",
+      );
       expect(others().every((item) => item.disabled && !item.getAttribute("aria-busy"))).toBe(true);
       fireEvent.click(button);
       expect(state.mutate).toHaveBeenCalledTimes(1);
