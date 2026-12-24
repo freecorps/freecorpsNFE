@@ -82,7 +82,8 @@ it.each(sessionRoutes)(
     const denied = responses.find((r) => r.status === 429)!;
     expect(denied.headers.get("Retry-After")).toBe("59");
     expect(denied.headers.get("X-Retry-After")).toBe("59");
-    expect((await request(t, `${route}/`, cookies[0])).status).toBe(429);
+    // Another spelling is not the route: it is refused instead of getting a budget of its own.
+    expect((await request(t, `${route}/`, cookies[0])).status).toBe(404);
     // A separate route still has its own budget.
     expect(
       (

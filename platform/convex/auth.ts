@@ -12,6 +12,7 @@ import { accountSenderName, createAccountMailProvider } from "./lib/accountMail"
 import {
   accountInitiationRoutes,
   accountRequestAccepted,
+  authRoute,
   localPublicKeys,
   localSessionRoute,
   emailOf,
@@ -150,7 +151,6 @@ export function createAuth(ctx: GenericCtx<DataModel>, provision = false) {
         "/convex/token": (request, rule) => (localSessionRoute(request) ? false : rule),
         "/convex/jwks": (request, rule) => (localPublicKeys(request) ? false : rule),
         "/sign-in/email": { window: 60, max: 5 },
-        "/change-password": { window: 60, max: 5 },
         "/change-email": { window: 60, max: 5 },
       },
     },
@@ -163,6 +163,10 @@ export function createAuth(ctx: GenericCtx<DataModel>, provision = false) {
       "/verify-email",
       "/email-otp/request-email-change",
       "/email-otp/change-email",
+      // The password changes only through the e-mail recovery, which ends every session.
+      "/change-password",
+      // Unused: the panel confirms the password by signing in, under the account limits.
+      "/verify-password",
       // Name and e-mail change through `account.ts`, which also rewrites the memberships.
       "/update-user",
     ],
@@ -223,9 +227,10 @@ export function createAuth(ctx: GenericCtx<DataModel>, provision = false) {
   return {
     ...auth,
     handler: async (request: Request) => {
-      const prepared = await prepareAuthRequest(ctx, request);
+      const path = authRoute(request);
+      if (!path) return new Response("Not Found", { status: 404 });
+      const prepared = await prepareAuthRequest(ctx, request, path);
       if (prepared instanceof Response) return prepared;
-      const path = new URL(request.url).pathname.replace(/^\/api\/auth/, "");
       // Better Auth consumes the body, and its answer to a password reset names no account.
       const recovering = path === "/email-otp/reset-password" ? prepared.clone() : null;
       const response = await auth.handler(prepared);
