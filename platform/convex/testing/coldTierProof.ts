@@ -303,11 +303,7 @@ export const read = internalAction({
   handler: async (ctx, args): Promise<string> => {
     requireReadProof();
     const { ref, original } = await ctx.runQuery(internal.testing.coldTierProof.note, args);
-    const content = await readStoredContent(
-      ctx.storage,
-      "objectKey" in ref ? { objectKey: ref.objectKey } : { storageId: ref.storageId },
-      ref,
-    );
+    const content = await readStoredContent(ctx.storage, ref, ref);
     const raw = await readOriginal(ctx.storage, original);
     if (!raw) throw new Error("ORIGINAL_MISSING");
     return JSON.stringify({

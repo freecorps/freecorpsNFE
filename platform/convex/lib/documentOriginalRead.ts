@@ -108,7 +108,7 @@ export async function readOriginal(
   }
   const bytes = storage.object
     ? await storage.object(source.objectKey)
-    : await coldObjects().get(source.objectKey);
+    : await coldObjects().get(source.objectKey, source.objectSize);
   if (!bytes) return unavailable("cold original missing");
   return decodeOriginal(bytes, source);
 }

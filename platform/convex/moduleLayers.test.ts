@@ -24,6 +24,7 @@ const domains: [name: string, modules: string[]][] = [
       "lib/fiscalProof",
       "lib/issuanceRelease",
       "lib/issuanceTerms",
+      "lib/limitedBody",
       "lib/nfseCaptureRelease",
       "lib/manifestationTerms",
       "lib/publicAddress",

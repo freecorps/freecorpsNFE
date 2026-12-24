@@ -25,6 +25,7 @@ import { internalAction, type ActionCtx } from "./_generated/server";
 import { internal } from "./_generated/api";
 import type { Doc } from "./_generated/dataModel";
 import { evidenceSnapshot, versionContent } from "./documentContentNode";
+import { bucketUnavailable } from "./lib/coldObjects";
 import { originalSourceOf, readOriginal } from "./lib/documentOriginalRead";
 
 /** Counts distinct interpretations, never reimport/reprocess history rows. */
@@ -111,6 +112,11 @@ async function original(
   });
 }
 const identity = { documentId: v.id("fiscalDocuments"), generation: v.number() };
+/**
+ * Both steps end `unavailable` on what they cannot read, except when a cold read is `UNAVAILABLE`
+ * (`bucketUnavailable`): that error ends the job as failed, and `documentProjection.recover`
+ * starts over once.
+ */
 export const rebuild = internalAction({
   args: { ...identity, originals: v.optional(v.boolean()) },
   returns: v.null(),
@@ -193,7 +199,10 @@ export const rebuild = internalAction({
         const source = group.size > 1 ? sources.get(id) : undefined;
         if (!source) continue;
         const current = await original(ctx, source.artifact, source.version, model).catch(
-          () => null,
+          (error: unknown) => {
+            if (bucketUnavailable(error)) throw error;
+            return null;
+          },
         );
         if (!current || !group.has(current.fingerprint)) continue;
         const others = [...group].map(([fingerprint, evidence]) => ({
@@ -226,7 +235,8 @@ export const rebuild = internalAction({
         state: "ready",
         situation,
       });
-    } catch {
+    } catch (error) {
+      if (bucketUnavailable(error)) throw error;
       await ctx.runMutation(internal.documentProjection.finish, {
         ...target,
         state: "unavailable",
@@ -274,7 +284,8 @@ export const backfill = internalAction({
         ...target,
         ...(batch.done ? {} : { cursor: batch.cursor }),
       });
-    } catch {
+    } catch (error) {
+      if (bucketUnavailable(error)) throw error;
       await ctx.runMutation(internal.documentProjection.finish, {
         ...target,
         state: "unavailable",

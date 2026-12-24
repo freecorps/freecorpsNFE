@@ -18,8 +18,13 @@ export type ContentStorage = {
   object?(key: string): Promise<Uint8Array | null>;
 };
 
-/** Where a version's blob is: in Convex file storage (hot) or in the cold tier's bucket. */
-export type ContentLocation = { storageId: Id<"_storage"> } | { objectKey: string };
+/**
+ * Where a version's blob is: in Convex file storage (hot) or in the cold tier's bucket, with the
+ * size of the object's bytes (the gzip, not the `contentSize` of the JSON inside it).
+ */
+export type ContentLocation =
+  | { storageId: Id<"_storage"> }
+  | { objectKey: string; objectSize: number };
 
 export type BlobMissing = { code: "BLOB_MISSING" };
 
@@ -43,7 +48,7 @@ export async function readStoredContent(
   } else {
     bytes = storage.object
       ? await storage.object(where.objectKey)
-      : await coldObjects().get(where.objectKey);
+      : await coldObjects().get(where.objectKey, where.objectSize);
   }
   if (!bytes) throw new ConvexError<BlobMissing>({ code: "BLOB_MISSING" });
   return decodeDocumentContent(bytes, ref, limit);

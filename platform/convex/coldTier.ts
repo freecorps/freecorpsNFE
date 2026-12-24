@@ -1008,14 +1008,26 @@ export const orphans = internalMutation({
     return out;
   },
 });
-/** Ends a collected intent once its object is gone, or puts it back for later after a failure. */
+/**
+ * Ends a collected intent once its object is gone, or puts it back for later after a failure. A
+ * deletion the bucket did not settle may still land, so the key stays fenced (`collecting`) until
+ * one is settled: a passage that wrote it again meanwhile could lose the object it attached.
+ */
 export const orphanDone = internalMutation({
-  args: { id: v.id("coldObjectUploads"), deleted: v.boolean() },
+  args: {
+    id: v.id("coldObjectUploads"),
+    deleted: v.boolean(),
+    unanswered: v.optional(v.boolean()),
+  },
   returns: v.null(),
   handler: async (ctx, args) => {
     const intent = await ctx.db.get("coldObjectUploads", args.id);
     if (!intent) return null;
     if (args.deleted) await ctx.db.delete("coldObjectUploads", intent._id);
+    else if (args.unanswered)
+      await ctx.db.patch("coldObjectUploads", intent._id, {
+        retryAt: Date.now() + REFUSED_WAIT_MS,
+      });
     else
       await ctx.db.patch("coldObjectUploads", intent._id, {
         collecting: undefined,
@@ -1052,8 +1064,8 @@ const REFUSED_WAIT_MS = 15 * 60 * 1000;
 const REFUSED_WAIT_MAX_MS = 24 * 60 * 60 * 1000;
 /**
  * Ends a deletion the bucket did, or puts one it refused (a lock still in force, or the bucket
- * unavailable) back for later. `requestedAt` is the one the round read: when another round has
- * already put the row back, this refusal is the same one and changes nothing.
+ * unavailable or out of time) back for later. `requestedAt` is the one the round read: when
+ * another round has already put the row back, this refusal is the same one and changes nothing.
  */
 export const deleted = internalMutation({
   args: { id: v.id("coldObjectDeletions"), requestedAt: v.number(), failed: v.boolean() },

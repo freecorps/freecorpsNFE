@@ -7,7 +7,8 @@ import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { internalAction, type ActionCtx } from "./_generated/server";
 import { HOT_GRACE, monthsBefore } from "./coldTier";
-import { signColdRequest } from "./lib/coldObjects";
+import { requestProjection } from "./documentProjection";
+import { COLD_DEADLINE_MS, signColdRequest } from "./lib/coldObjects";
 import { encodeOriginal } from "./lib/documentOriginalRead";
 import { signRequest } from "../../scripts/lib/offsite-backup.mjs";
 import {
@@ -1522,6 +1523,257 @@ describe("cold tier passage in slices (#163)", () => {
       expect(await coldness(f)).toMatchObject({ version: false, original: false });
     },
   );
+});
+
+describe("the bucket's own deadline (#1142)", () => {
+  type Fixture = Awaited<ReturnType<typeof setup>>;
+  type Method = keyof typeof COLD_DEADLINE_MS;
+  const never = <T>() => new Promise<T>(() => {});
+  /** The bucket does not answer: the call's deadline passes and the answer never comes. */
+  const silent = (method: Method) => {
+    vi.advanceTimersByTime(COLD_DEADLINE_MS[method]);
+    return never<Response>();
+  };
+  /** The answer starts, and its body stops halfway. */
+  const stalledBody = () => {
+    let sent = false;
+    return new Response(
+      new ReadableStream({
+        pull(controller) {
+          if (sent) {
+            vi.advanceTimersByTime(COLD_DEADLINE_MS.GET);
+            return never<void>();
+          }
+          sent = true;
+          controller.enqueue(new Uint8Array([0x1f, 0x8b]));
+        },
+      }),
+    );
+  };
+  /** A body of 1 MiB, far past any row here, and how many of its 1 KiB chunks were read. */
+  const oversized = () => {
+    const read = { chunks: 0, cancelled: false };
+    const response = new Response(
+      new ReadableStream(
+        {
+          pull(controller) {
+            if (++read.chunks > 1024) controller.close();
+            else controller.enqueue(new Uint8Array(1024));
+          },
+          cancel() {
+            read.cancelled = true;
+          },
+        },
+        { highWaterMark: 0 },
+      ),
+    );
+    return { read, response };
+  };
+  const uploads = (f: Fixture) => f.t.run((ctx) => ctx.db.query("coldObjectUploads").collect());
+  const cold = (f: Fixture) =>
+    f.versions().then((rows) => rows.filter((row) => row.contentObjectKey));
+
+  it.each([
+    ["does not answer", () => silent("GET")],
+    ["stops in the middle of the body", stalledBody],
+  ])("a REST read and a download answer 503 when the bucket %s", async (_, answer) => {
+    const f = await setup();
+    enable();
+    await f.sweep(13);
+    const aborted: (() => boolean)[] = [];
+    bucket.stepInto(({ signal }) => {
+      aborted.push(() => signal!.aborted);
+      return answer();
+    });
+    const detail = await f.get(`/v1/documents/${f.doc._id}`);
+    expect(detail).toMatchObject({ status: 503, body: { error: { code: "UNAVAILABLE" } } });
+    expect((await f.request(await f.originalPath())).status).toBe(503);
+    // Each call lets go of its connection.
+    expect(aborted.map((call) => call())).toEqual([true, true]);
+    // The bucket is back: the same requests read the same note.
+    bucket.stepInto(null);
+    expect((await f.get(`/v1/documents/${f.doc._id}`)).status).toBe(200);
+    const original = await f.request(await f.originalPath());
+    expect(new Uint8Array(await original.arrayBuffer())).toEqual(new Uint8Array(XML));
+  });
+
+  it("a read stops at the size the row records, and answers 503", async () => {
+    const f = await setup();
+    enable();
+    await f.sweep(13);
+    const bodies: ReturnType<typeof oversized>[] = [];
+    bucket.stepInto(() => {
+      bodies.push(oversized());
+      return bodies.at(-1)!.response;
+    });
+    expect((await f.get(`/v1/documents/${f.doc._id}`)).status).toBe(503);
+    expect((await f.request(await f.originalPath())).status).toBe(503);
+    const [version] = await cold(f);
+    const sizes = [version!.contentObjectSize!, (await f.artifact()).objectSize!];
+    expect(bodies.map(({ read }) => read)).toEqual(
+      sizes.map((size) => ({ chunks: Math.floor(size / 1024) + 1, cancelled: true })),
+    );
+  });
+
+  it("a write without an answer keeps the note hot, and the next passage attaches the object stored", async () => {
+    const f = await setup();
+    enable();
+    const hot = (await f.versions()).find((row) => row.publishedAt !== undefined)!;
+    // The bucket stores the object, and its answer never arrives.
+    bucket.stepInto(({ method, key, n, body }) => {
+      if (method !== "PUT" || n !== 1) return;
+      bucket.objects.set(key, body!);
+      return silent("PUT");
+    });
+    await f.sweep(13);
+    expect((await f.note()).coldState).toBeUndefined();
+    expect(await cold(f)).toEqual([]);
+    expect(
+      await f.t.run((ctx) => ctx.db.system.get("_storage", hot.contentStorageId!)),
+    ).not.toBeNull();
+    const [stored] = [...bucket.objects.keys()];
+    expect((await uploads(f)).map((row) => row.objectKey)).toContain(stored);
+    // Hours later, before the object counts as an orphan (`ORPHAN_AFTER`).
+    await f.sweep(13.02);
+    expect((await f.note()).coldState).toBe("cold");
+    expect((await cold(f)).map((row) => row.contentObjectKey)).toContain(stored);
+    // Found in place: never written again.
+    expect(bucket.calls.filter((call) => call === `PUT ${stored}`)).toHaveLength(1);
+    expect((await f.get(`/v1/documents/${f.doc._id}`)).status).toBe(200);
+  });
+
+  it("a read-back without an answer attaches nothing", async () => {
+    const f = await setup();
+    enable();
+    // The first GET looks for the object; the second one reads it back.
+    bucket.stepInto(({ method, n }) => (method === "GET" && n === 2 ? silent("GET") : undefined));
+    await f.sweep(13);
+    expect((await f.note()).coldState).toBeUndefined();
+    expect(await cold(f)).toEqual([]);
+    await f.sweep(14);
+    expect((await f.note()).coldState).toBe("cold");
+  });
+
+  it("a queued deletion without an answer waits as a refusal, and the round goes on", async () => {
+    const f = await setup();
+    enable();
+    await f.sweep(13);
+    const keys = [1, 2].map((n) => `documents/sandbox/org/v${n}/content-${"0".repeat(64)}.gz`);
+    await f.t.run(async (ctx) => {
+      for (const objectKey of keys) {
+        bucket.objects.set(objectKey, new Uint8Array([1]));
+        await ctx.db.insert("coldObjectDeletions", {
+          organizationId: f.doc.organizationId,
+          objectKey,
+          requestedAt: Date.now(),
+        });
+      }
+    });
+    // The first object goes, and the answer never arrives.
+    bucket.stepInto(({ method, key, n }) => {
+      if (method !== "DELETE" || n !== 1) return;
+      bucket.objects.delete(key);
+      return silent("DELETE");
+    });
+    expect(await f.t.action(internal.coldTierWorker.collect, {})).toBe(1);
+    expect(keys.map((key) => bucket.objects.has(key))).toEqual([false, false]);
+    const [left, ...others] = await f.t.run((ctx) => ctx.db.query("coldObjectDeletions").collect());
+    expect(others).toEqual([]);
+    expect(left).toMatchObject({ objectKey: keys[0], refusals: 1 });
+    expect(Math.round((left!.requestedAt - Date.now()) / 60_000)).toBe(15);
+    // The next try finds nothing under the key, which is a deletion done.
+    vi.advanceTimersByTime(left!.requestedAt - Date.now());
+    await f.t.finishInProgressScheduledFunctions();
+    expect(await f.t.run((ctx) => ctx.db.query("coldObjectDeletions").collect())).toEqual([]);
+  });
+
+  it("a projection the bucket interrupts starts over, and never publishes a false conflict", async () => {
+    const f = await setup();
+    enable();
+    await f.sweep(13);
+    const situation = (await f.note()).fiscalSituation!;
+    // Another interpretation of the same original: only the original says which one stands.
+    await f.t.run(async (ctx) => {
+      const { _id, _creationTime, ...row } = (await ctx.db
+        .query("documentFiscalEvidence")
+        .withIndex("by_documentId_ruleVersion", (q) => q.eq("documentId", f.doc._id))
+        .first())!;
+      const version = (await ctx.db.get("documentVersions", row.versionId))!;
+      const content = bucket.objects.get(version.contentObjectKey!)!;
+      const { snapshot } = JSON.parse(Buffer.from(gunzip(content)).toString()) as {
+        snapshot: string;
+      };
+      await ctx.db.insert("documentFiscalEvidence", { ...row, snapshot, fingerprint: "outra" });
+      await requestProjection(ctx, f.doc._id);
+    });
+    const reads: string[] = [];
+    bucket.stepInto(({ key }) => {
+      if (!key.includes("/original-")) return;
+      reads.push(key);
+      return silent("GET");
+    });
+    /** Steps and their checks (`recover`, 5 minutes later). */
+    const run = async (minutes: number) => {
+      for (let n = 0; n < minutes; n++) {
+        vi.advanceTimersByTime(60_000);
+        await f.t.finishInProgressScheduledFunctions();
+      }
+    };
+    await run(1);
+    expect(reads).toHaveLength(1);
+    expect(await f.note()).toMatchObject({
+      projectionState: "pending",
+      fiscalSituation: situation,
+    });
+    await run(12);
+    // Started over once; the second silence leaves it unavailable, with the situation it had.
+    expect(reads).toHaveLength(2);
+    expect(await f.note()).toMatchObject({
+      projectionState: "unavailable",
+      fiscalSituation: situation,
+    });
+  });
+
+  it.each([
+    ["without an answer", () => silent("DELETE")],
+    ["answered with a 5xx", () => new Response(null, { status: 503 })],
+  ])("an orphan's deletion %s keeps the key fenced until one is settled", async (_, answer) => {
+    const f = await setup();
+    enable();
+    // A passage that wrote the object and lost its claim leaves its intent behind.
+    await f.sweep(13);
+    const [version] = await cold(f);
+    const objectKey = `${version!.contentObjectKey!.replace(/content-.*/, "")}content-${"0".repeat(64)}.gz`;
+    bucket.objects.set(objectKey, new Uint8Array([1]));
+    const claimedAt = Date.now();
+    await f.t.run(async (ctx) => {
+      await ctx.db.insert("coldObjectUploads", {
+        organizationId: f.doc.organizationId,
+        objectKey,
+        retryAt: Date.now() - 1,
+      });
+      await ctx.db.patch("fiscalDocuments", f.doc._id, {
+        coldState: "moving",
+        coldClaimedAt: claimedAt,
+      });
+    });
+    const intend = () =>
+      f.t.mutation(internal.coldTier.intendMany, {
+        documentId: f.doc._id,
+        claimedAt,
+        objectKeys: [objectKey],
+      });
+    const collect = () => f.t.action(internal.coldTierWorker.collect, {});
+    bucket.stepInto(({ method }) => (method === "DELETE" ? answer() : undefined));
+    expect(await collect()).toBe(0);
+    // The deletion may still land: a passage must not write the key under it.
+    expect(await intend()).toBe(false);
+    bucket.stepInto(null);
+    vi.setSystemTime(Date.now() + 16 * 60_000);
+    expect(await collect()).toBe(1);
+    expect(bucket.objects.has(objectKey)).toBe(false);
+    expect(await intend()).toBe(true);
+  });
 });
 
 describe("cold tier helpers", () => {
