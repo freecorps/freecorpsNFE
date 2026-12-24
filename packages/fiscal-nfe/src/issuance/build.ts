@@ -7,6 +7,7 @@ import { randomInt } from "node:crypto";
 import { accessKeyDigit } from "@freecorps/fiscal-core";
 import { fail, NFE_NS } from "../xml.js";
 import {
+  ACCEPTED,
   checkNfeRequest,
   type NfeAddress,
   type NfeContribution,
@@ -109,19 +110,24 @@ function address(name: "enderEmit" | "enderDest", value: NfeAddress) {
 }
 
 function contribution(name: "PIS" | "COFINS", value: NfeContribution) {
-  if (value.cst === "01" || value.cst === "02")
+  if (value.cst === "01" || value.cst === "02" || value.cst === "49" || value.cst === "99") {
+    // 49 e 99 vão no grupo Outr, na escolha por alíquota (vBC e percentual), como o Aliq.
+    const group = value.cst === "01" || value.cst === "02" ? "Aliq" : "Outr";
     return (
-      `<${name}><${name}Aliq>` +
+      `<${name}><${name}${group}>` +
       tag("CST", value.cst) +
       tag("vBC", value.base) +
       tag("p" + name, value.rate) +
       tag("v" + name, value.amount) +
-      `</${name}Aliq></${name}>`
+      `</${name}${group}></${name}>`
     );
+  }
   return `<${name}><${name}NT>${tag("CST", value.cst)}</${name}NT></${name}>`;
 }
 
 function icms(value: NfeItem["icms"]) {
+  if (value.cst === "102" || value.cst === "103" || value.cst === "300" || value.cst === "400")
+    return `<ICMS><ICMSSN102>${tag("orig", value.origin)}${tag("CSOSN", value.cst)}</ICMSSN102></ICMS>`;
   const head = tag("orig", value.origin) + tag("CST", value.cst);
   if (value.cst !== "00" && value.cst !== "20") return `<ICMS><ICMS40>${head}</ICMS40></ICMS>`;
   // modBC 3: valor da operação, a base da venda de mercadoria sem pauta nem preço tabelado.
@@ -161,6 +167,13 @@ function det(value: NfeItem, index: number) {
     icms(value.icms) +
     contribution("PIS", value.pis) +
     contribution("COFINS", value.cofins) +
+    (g === undefined ? "" : ibsCbs(g)) +
+    "</imposto></det>"
+  );
+}
+
+function ibsCbs(g: NonNullable<NfeItem["ibsCbs"]>) {
+  return (
     "<IBSCBS>" +
     tag("CST", g.cst) +
     tag("cClassTrib", g.classification) +
@@ -170,7 +183,7 @@ function det(value: NfeItem, index: number) {
     `<gIBSMun>${tag("pIBSMun", g.municipalRate)}${tag("vIBSMun", g.municipalAmount)}</gIBSMun>` +
     tag("vIBS", g.ibsAmount) +
     `<gCBS>${tag("pCBS", g.cbsRate)}${tag("vCBS", g.cbsAmount)}</gCBS>` +
-    "</gIBSCBS></IBSCBS></imposto></det>"
+    "</gIBSCBS></IBSCBS>"
   );
 }
 
@@ -263,19 +276,24 @@ export function buildNfe(request: NfeIssueRequest, assignment: NfeAssignment): B
     tag("vCOFINS", totals.cofins) +
     tag("vOutro", totals.other) +
     tag("vNF", totals.invoice) +
-    "</ICMSTot><IBSCBSTot>" +
-    tag("vBCIBSCBS", totals.ibsCbsBase) +
-    "<gIBS><gIBSUF><vDif>0.00</vDif><vDevTrib>0.00</vDevTrib>" +
-    tag("vIBSUF", totals.ibsState) +
-    "</gIBSUF><gIBSMun><vDif>0.00</vDif><vDevTrib>0.00</vDevTrib>" +
-    tag("vIBSMun", totals.ibsMunicipal) +
-    "</gIBSMun>" +
-    tag("vIBS", totals.ibs) +
-    "<vCredPres>0.00</vCredPres><vCredPresCondSus>0.00</vCredPresCondSus></gIBS>" +
-    "<gCBS><vDif>0.00</vDif><vDevTrib>0.00</vDevTrib>" +
-    tag("vCBS", totals.cbs) +
-    "<vCredPres>0.00</vCredPres><vCredPresCondSus>0.00</vCredPresCondSus></gCBS>" +
-    "</IBSCBSTot></total>" +
+    "</ICMSTot>" +
+    // Sem IBSCBS nos itens (CRT 1, até a obrigatoriedade), sem o total.
+    (ACCEPTED.ibsCbsByRegime[issuer.taxRegime as "1" | "3"] === "absent"
+      ? ""
+      : "<IBSCBSTot>" +
+        tag("vBCIBSCBS", totals.ibsCbsBase) +
+        "<gIBS><gIBSUF><vDif>0.00</vDif><vDevTrib>0.00</vDevTrib>" +
+        tag("vIBSUF", totals.ibsState) +
+        "</gIBSUF><gIBSMun><vDif>0.00</vDif><vDevTrib>0.00</vDevTrib>" +
+        tag("vIBSMun", totals.ibsMunicipal) +
+        "</gIBSMun>" +
+        tag("vIBS", totals.ibs) +
+        "<vCredPres>0.00</vCredPres><vCredPresCondSus>0.00</vCredPresCondSus></gIBS>" +
+        "<gCBS><vDif>0.00</vDif><vDevTrib>0.00</vDevTrib>" +
+        tag("vCBS", totals.cbs) +
+        "<vCredPres>0.00</vCredPres><vCredPresCondSus>0.00</vCredPresCondSus></gCBS>" +
+        "</IBSCBSTot>") +
+    "</total>" +
     `<transp>${tag("modFrete", request.freightMode)}</transp><pag>` +
     request.payments
       .map(

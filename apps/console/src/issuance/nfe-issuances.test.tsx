@@ -253,6 +253,20 @@ it("só proprietário e administrador veem a edição do perfil e da numeração
   expect(screen.getByRole("button", { name: "Definir número inicial" })).toBeTruthy();
 });
 
+it("o perfil salva o Simples Nacional (CRT 1) escolhido no regime", async () => {
+  work();
+  fireEvent.click(screen.getByRole("button", { name: "Editar perfil" }));
+  fireEvent.change(screen.getByLabelText("Regime tributário (CRT)"), { target: { value: "1" } });
+  state.mutate.mockResolvedValueOnce({ version: 3, changed: true });
+  await act(async () => {
+    fireEvent.submit(screen.getByRole("form", { name: "Perfil NF-e" }));
+  });
+  expect(state.mutate).toHaveBeenCalledWith(
+    "nfeIssuanceConsole:saveProfile",
+    expect.objectContaining({ expectedVersion: 2, taxRegime: "1" }),
+  );
+});
+
 it("a recusa do campo do perfil aparece no campo, e a do perfil mudado explica o que fazer", async () => {
   work();
   fireEvent.click(screen.getByRole("button", { name: "Editar perfil" }));

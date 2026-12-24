@@ -218,7 +218,7 @@ export function canonicalSeries(value: string) {
 }
 
 /**
- * The NF-e profile fields as stored: inscrição estadual (2 to 14 digits), CRT 3 only, series 0 to
+ * The NF-e profile fields as stored: inscrição estadual (2 to 14 digits), CRT 1 or 3, series 0 to
  * 889, the IBGE code of a municipality of the company's UF and an optional phone (6 to 14 digits).
  */
 export function normalizeNfeProfile(
@@ -236,7 +236,8 @@ export function normalizeNfeProfile(
   };
   const stateRegistration = input.stateRegistration.replace(/[.\-/\s]/g, "");
   if (!/^\d{2,14}$/.test(stateRegistration)) invalid("stateRegistration");
-  if (input.taxRegime.trim() !== "3") invalid("taxRegime");
+  const taxRegime = input.taxRegime.trim();
+  if (taxRegime !== "1" && taxRegime !== "3") invalid("taxRegime");
   const series = canonicalSeries(input.series) ?? invalid("series");
   const cityCode = input.cityCode.trim();
   if (!/^\d{7}$/.test(cityCode)) invalid("cityCode");
@@ -246,7 +247,7 @@ export function normalizeNfeProfile(
   if (phone !== undefined && phone !== "" && !/^\d{6,14}$/.test(phone)) invalid("phone");
   return {
     stateRegistration,
-    taxRegime: "3",
+    taxRegime,
     series,
     cityCode,
     ...(phone ? { phone } : {}),
