@@ -7,7 +7,7 @@ import { api } from "../../../../platform/convex/_generated/api";
 import { authClient } from "./auth";
 import { forgetOrganization } from "./session-handoff";
 import { Button } from "../ui/button";
-import { FormField, Input, invalidFields, useFieldErrors } from "../ui/form";
+import { FormField, Input, invalidFields, useFieldErrors, useStepFocus } from "../ui/form";
 import { checkFields } from "./account-validation";
 import { Callout, Card, Page, PageHeader, SkeletonBlock } from "../ui/layout";
 import { discardDrafts } from "../lib/form-drafts";
@@ -186,6 +186,9 @@ function EmailCard({ email }: { email: string }) {
   const [next, setNext] = useState(""),
     [sent, setSent] = useState(false),
     [code, setCode] = useState("");
+  useStepFocus(sent ? "code" : "email", () =>
+    document.getElementById(sent ? "account-email-code" : "account-email"),
+  );
   const [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
     [message, setMessage] = useState("");
@@ -266,7 +269,7 @@ function EmailCard({ email }: { email: string }) {
             e-mails de conta.
           </Callout>
         ) : sent ? (
-          <form className="ui-form" onSubmit={verify} aria-busy={busy} {...fields.props}>
+          <form key="code" className="ui-form" onSubmit={verify} aria-busy={busy} {...fields.props}>
             <FormField
               id="account-email-code"
               label={`Código enviado para ${next.trim().toLowerCase()}`}
@@ -304,7 +307,7 @@ function EmailCard({ email }: { email: string }) {
             </div>
           </form>
         ) : (
-          <form className="ui-form" onSubmit={ask} aria-busy={busy} {...fields.props}>
+          <form key="email" className="ui-form" onSubmit={ask} aria-busy={busy} {...fields.props}>
             <FormField
               id="account-email"
               label="Novo e-mail"

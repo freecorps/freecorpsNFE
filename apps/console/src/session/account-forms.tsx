@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { useConvexAuth, useQuery } from "convex/react";
 import { api } from "../../../../platform/convex/_generated/api";
@@ -11,7 +11,7 @@ import { AuthLayout } from "./auth-layout";
 import { local } from "../lib/environment";
 import { Button, buttonClass } from "../ui/button";
 import { Callout, SkeletonBlock } from "../ui/layout";
-import { FormField, Input } from "../ui/form";
+import { FormField, Input, useStepFocus } from "../ui/form";
 import { planSearch } from "../console-task";
 import { SignupPlan, plansAtSignup, redirectWithPlan } from "./signup-plan";
 
@@ -123,6 +123,12 @@ export function AccountForm({ mode }: { mode: Mode }) {
   const [verified, setVerified] = useState(false);
   const text = content[mode];
   const step: Mode = mode === "signup" && done ? "verify-email" : mode;
+  const finished = (mode !== "signup" && done) || verified;
+  // The title stays the one of the form: what happened is in the text below it.
+  const outcome = useRef<HTMLParagraphElement>(null);
+  useStepFocus(finished ? "finished" : step, () =>
+    finished ? outcome.current : document.getElementById("otp"),
+  );
   // Already signed in (the landing's "Criar conta" or a task entry, `taskEntryHref`): straight to
   // the work, like the login. Only before the form is sent: the signup's own login navigates.
   const beforeSignup = mode === "signup" && !done;
@@ -278,7 +284,6 @@ export function AccountForm({ mode }: { mode: Mode }) {
       Entrar
     </Link>
   );
-  const finished = (mode !== "signup" && done) || verified;
   const columns = step === "signup" && offerPlans;
   return (
     <AuthLayout>
@@ -295,7 +300,7 @@ export function AccountForm({ mode }: { mode: Mode }) {
         </h1>
         {finished ? (
           <div className="auth-status" role="status">
-            <p className="auth-card__description">
+            <p className="auth-card__description" ref={outcome} tabIndex={-1}>
               {verified || mode === "verify-email"
                 ? "E-mail verificado. Entre com sua senha para continuar."
                 : mode === "forgot-password"
@@ -341,6 +346,7 @@ export function AccountForm({ mode }: { mode: Mode }) {
               </p>
             )}
             <form
+              key={step}
               className={columns ? "ui-form signup-form" : "ui-form"}
               onSubmit={submit}
               aria-busy={busy}
@@ -476,7 +482,11 @@ export function AccountForm({ mode }: { mode: Mode }) {
           <Link to="/login" search={forward}>
             Voltar ao login
           </Link>
-          {mode === "reset-password" && <Link to="/forgot-password">Solicitar novo código</Link>}
+          {mode === "reset-password" && (
+            <Link to="/forgot-password" search={forward}>
+              Solicitar novo código
+            </Link>
+          )}
         </nav>
       </section>
     </AuthLayout>

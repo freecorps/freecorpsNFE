@@ -11,9 +11,14 @@ import { local } from "../lib/environment";
 import { Pending } from "./session-layout";
 import { Button } from "../ui/button";
 import { Callout } from "../ui/layout";
-import { FormField, Input } from "../ui/form";
+import { FormField, Input, useFieldErrors, useStepFocus } from "../ui/form";
 import { preloadWhenIdle } from "../lib/when-idle";
-import { SecondFactorField, verifySecondFactor } from "./second-factor";
+import {
+  SecondFactorField,
+  refusedCode,
+  secondFactorMessage,
+  verifySecondFactor,
+} from "./second-factor";
 
 /** Replaces the address with an internal one already checked (`safeRedirect`, `homeHref`). */
 function NavigateHref({ href }: { href: string }) {
@@ -64,6 +69,10 @@ export function Login() {
   const [secondStep, setSecondStep] = useState(false);
   const [code, setCode] = useState("");
   const [backup, setBackup] = useState(false);
+  const codeField = useFieldErrors(busy);
+  useStepFocus(secondStep ? "code" : "password", () =>
+    document.getElementById(secondStep ? "second-factor" : "email"),
+  );
   // The shell and the organization's Início, where the sign-in leads, are their own chunks
   // (#566): they download while the person types, so entering does not wait for them.
   useEffect(
@@ -104,6 +113,7 @@ export function Login() {
       if (!result.error && result.data && "twoFactorRedirect" in result.data) {
         setCode("");
         setBackup(false);
+        codeField.refuse({});
         setSecondStep(true);
         return;
       }
@@ -119,12 +129,22 @@ export function Login() {
   }
   async function submitCode(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!code.trim()) return;
-    setBusy(true);
     setError("");
+    const missing = backup
+      ? "Informe um código de recuperação."
+      : "Informe o código do aplicativo autenticador.";
+    if (codeField.refuse(code.trim() ? {} : { "second-factor": missing })) return;
+    setBusy(true);
     try {
       // Success sets the session: `isAuthenticated` then leads to the page above.
-      setError(await verifySecondFactor(code, backup));
+      const refusal = await verifySecondFactor(code, backup);
+      if (refusal)
+        setError(
+          codeField.place(
+            refusedCode(refusal.status) ? "second-factor" : undefined,
+            secondFactorMessage(refusal.status),
+          ),
+        );
     } catch {
       setError("Não foi possível conectar. Verifique sua conexão e tente novamente.");
     } finally {
@@ -135,7 +155,9 @@ export function Login() {
   if (secondStep)
     return (
       <AuthLayout>
-        <section className="auth-card" aria-labelledby="login-title">
+        {/* A `key` per step: "Voltar" would become the submit button of the password form in the
+            middle of its own click, and send it. */}
+        <section key="code" className="auth-card" aria-labelledby="login-title">
           <p className="auth-card__eyebrow">Sua conta</p>
           <h1 id="login-title" className="auth-card__title">
             Confirme que é você
@@ -143,13 +165,18 @@ export function Login() {
           <p className="auth-card__description">
             Sua conta usa verificação em duas etapas. Informe o código do aplicativo autenticador.
           </p>
-          <form className="ui-form" onSubmit={submitCode} aria-busy={busy} noValidate>
+          <form className="ui-form" onSubmit={submitCode} aria-busy={busy} {...codeField.props}>
             <SecondFactorField
               id="second-factor"
               code={code}
               setCode={setCode}
               backup={backup}
-              setBackup={setBackup}
+              setBackup={(next) => {
+                setBackup(next);
+                setError("");
+                codeField.refuse({});
+              }}
+              error={codeField.errors["second-factor"]}
               disabled={busy}
             />
             {error && (
@@ -183,7 +210,7 @@ export function Login() {
     );
   return (
     <AuthLayout>
-      <section className="auth-card" aria-labelledby="login-title">
+      <section key="password" className="auth-card" aria-labelledby="login-title">
         <p className="auth-card__eyebrow">Sua conta</p>
         <h1 id="login-title" className="auth-card__title">
           Entre no painel
