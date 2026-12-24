@@ -109,7 +109,9 @@ for await (const { part, bytes } of client.downloadExport(exportId)) {
 
 ## Erros, timeout e retentativas [#erros]
 
-Falhas da API viram `FreecorpsError`, com `status`, `code`, `requestId` e `retryable`, a mensagem da API em `detail` (repetida em `message`) e, quando a API diz qual verificação recusou o pedido, a causa em `reason`, com o campo em `field` ([causas](/docs/contrato#erros)). Erros de validação da emissão trazem também `field` e, quando falta algo no perfil, `missing`. `nextAllowedAt` traz, em epoch ms, o instante a partir do qual a chamada recusada pode ser feita de novo, quando a API informa; nos outros casos, é `null`. Desde a 0.4.0, `retryAfterMs` traz em milissegundos o `Retry-After` da resposta, como o de um `RATE_LIMITED`, ou `null`.
+As falhas viram `FreecorpsError`, com `status`, `code`, `requestId` e `retryable`, a mensagem da API em `detail` (repetida em `message`) e, quando a API diz qual verificação recusou o pedido, a causa em `reason`, com o campo em `field` ([causas](/docs/contrato#erros)). Erros de validação da emissão trazem também `field` e, quando falta algo no perfil, `missing`. `nextAllowedAt` traz, em epoch ms, o instante a partir do qual a chamada recusada pode ser feita de novo, quando a API informa; nos outros casos, é `null`. Desde a 0.4.0, `retryAfterMs` traz em milissegundos o `Retry-After` da resposta, como o de um `RATE_LIMITED`, ou `null`.
+
+O SDK confere o pedido antes de enviá-lo. Desde a 0.4.0, essa recusa tem a mesma forma da API: `INVALID_REQUEST`, com `status` 0, a causa em `reason`, o campo em `field` e os dois em `detail`, que nunca repete o valor recusado. A chave de idempotência ausente ou fora do formato também sai assim, com `reason` `IDEMPOTENCY_KEY_REQUIRED` ou `IDEMPOTENCY_KEY_INVALID`.
 
 `retryable` indica se o SDK pode repetir a chamada sozinho com segurança, e não copia o campo da resposta. Por isso, `SOURCE_COOLDOWN` (409), recebido ao retomar uma [captura NF-e](/docs/captura-nfe#codigos) bloqueada pela Receita antes da hora, chega com `retryable` falso, embora a API mande `retryable: true`. Nesse caso, espere até `nextAllowedAt` e repita a retomada.
 
@@ -128,21 +130,22 @@ try {
 }
 ```
 
-O timeout padrão é de 30 segundos para o conjunto de tentativas (`timeoutMs`, inteiro de 1 a 2.147.483.647 ms). Leituras e escritas idempotentes são repetidas até duas vezes por padrão (`maxRetries`, inteiro de 0 a 5), respeitando `Retry-After` e o `signal` de cancelamento; um valor fora dessas faixas é recusado ao criar o cliente. Escritas sem idempotência, envios de arquivo e downloads binários fazem uma tentativa só. Escritas idempotentes exigem `idempotencyKey` nas opções. No cadastro de destino de webhook a chave é opcional: desde a 0.4.0, ainda não publicada, o SDK repete o cadastro que a leva e faz uma tentativa só sem ela.
+O timeout padrão é de 30 segundos para o conjunto de tentativas (`timeoutMs`, inteiro de 1 a 2.147.483.647 ms). Leituras e escritas idempotentes são repetidas até duas vezes por padrão (`maxRetries`, inteiro de 0 a 5), respeitando `Retry-After` e o `signal` de cancelamento; um valor fora dessas faixas é recusado ao criar o cliente. Desde a 0.4.0, quando a espera até a próxima tentativa não cabe no que resta do prazo, a chamada falha na hora com a recusa recebida, como um `RATE_LIMITED` com `retryAfterMs`, ou com `NETWORK_ERROR`: espere esse tempo e chame de novo. Escritas sem idempotência, envios de arquivo e downloads binários fazem uma tentativa só. Escritas idempotentes exigem `idempotencyKey` nas opções. No cadastro de destino de webhook a chave é opcional: desde a 0.4.0, ainda não publicada, o SDK repete o cadastro que a leva e faz uma tentativa só sem ela.
 
 Além dos códigos da API, o SDK cria os seus, com `status` 0 quando nenhuma resposta chegou:
 
-| Código                  | Quando                                                                                                                                    |
-| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| `TIMEOUT`               | O prazo de `timeoutMs` acabou antes de uma resposta.                                                                                      |
-| `ABORTED`               | O `signal` que você passou foi cancelado.                                                                                                 |
-| `NETWORK_ERROR`         | A conexão falhou. Numa escrita, o pedido pode ter chegado: consulte o recurso antes de repetir.                                           |
-| `INVALID_RESPONSE`      | A resposta não segue o schema do contrato que o SDK embute, mesmo com HTTP 200; `detail` diz o campo. Veja [Versão do contrato](#versao). |
-| `UPLOAD_ORIGIN_INVALID` | A `url` do ticket de envio não é `/v1/import-upload` na origem de `baseUrl`. O SDK não envia os bytes.                                    |
-| `WAIT_TIMEOUT`          | `waitForOperation` ou `importXml` esgotou o prazo da espera. A operação continua no servidor.                                             |
-| `EXPORT_NOT_READY`      | `downloadExport` recebeu uma exportação ainda em geração. Tente de novo mais tarde.                                                       |
-| `EXPORT_UNAVAILABLE`    | `downloadExport` recebeu uma exportação que falhou, foi revogada ou venceu. Peça outra.                                                   |
-| `UPLOAD_EXPIRED`        | `importXml` encontrou a reserva vencida (24 horas). Importe de novo com outra chave de idempotência.                                      |
+| Código                  | Quando                                                                                                                                       |
+| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `INVALID_REQUEST`       | O pedido não segue o contrato e não foi enviado; `reason` e `field` dizem a causa e o campo. A API responde o mesmo código com `status` 400. |
+| `TIMEOUT`               | O prazo de `timeoutMs` acabou durante uma tentativa, antes de uma resposta.                                                                  |
+| `ABORTED`               | O `signal` que você passou foi cancelado.                                                                                                    |
+| `NETWORK_ERROR`         | A conexão falhou. Numa escrita, o pedido pode ter chegado: consulte o recurso antes de repetir.                                              |
+| `INVALID_RESPONSE`      | A resposta não segue o schema do contrato que o SDK embute, mesmo com HTTP 200; `detail` diz o campo. Veja [Versão do contrato](#versao).    |
+| `UPLOAD_ORIGIN_INVALID` | A `url` do ticket de envio não é `/v1/import-upload` na origem de `baseUrl`. O SDK não envia os bytes.                                       |
+| `WAIT_TIMEOUT`          | `waitForOperation` ou `importXml` esgotou o prazo da espera. A operação continua no servidor.                                                |
+| `EXPORT_NOT_READY`      | `downloadExport` recebeu uma exportação ainda em geração. Tente de novo mais tarde.                                                          |
+| `EXPORT_UNAVAILABLE`    | `downloadExport` recebeu uma exportação que falhou, foi revogada ou venceu. Peça outra.                                                      |
+| `UPLOAD_EXPIRED`        | `importXml` encontrou a reserva vencida (24 horas). Importe de novo com outra chave de idempotência.                                         |
 
 ## Versão do contrato [#versao]
 
@@ -165,6 +168,13 @@ A 0.2.0 também recusa antes do envio, com `INVALID_REQUEST`, a data da fatura (
 - o documento da NF-e ou da NFS-e emitida e o da NFS-e capturada, com as versões, os eventos e os arquivos dele, e a página da lista de documentos que traz um deles;
 - os erros com código que ela não conhece, como `COMPANY_ARCHIVED` (409): o `status` continua certo, mas `code` vira `INVALID_RESPONSE`;
 - os destinos de webhook que assinam eventos `nfe_issuance.*` e as entregas desses eventos.
+
+### Da 0.3.0 para a 0.4.0 [#migrar-040]
+
+Confira o seu tratamento de erros antes de atualizar:
+
+- a chave de idempotência ausente ou fora do formato deixa de ter o código `IDEMPOTENCY_KEY_REQUIRED`. O `code` passa a ser `INVALID_REQUEST`, como na API, e a causa fica em `reason`: `IDEMPOTENCY_KEY_REQUIRED` ou `IDEMPOTENCY_KEY_INVALID`. Troque `error.code === "IDEMPOTENCY_KEY_REQUIRED"` pela comparação com `error.reason`;
+- um `Retry-After` maior que o resto do prazo deixa de virar `TIMEOUT` no fim da espera. A chamada falha na hora com a recusa recebida, como `RATE_LIMITED`, e `retryAfterMs` diz quanto esperar. Se você trata só `TIMEOUT`, trate também a recusa.
 
 O <a href="/developer/SDK.md">guia completo do SDK</a> detalha cada mudança.
 

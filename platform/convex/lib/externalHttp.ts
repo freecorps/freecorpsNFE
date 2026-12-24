@@ -9,6 +9,12 @@ import {
   parseRequest,
   type PublicErrorReason,
 } from "@freecorps/contracts/external";
+import {
+  issueCause,
+  publicField,
+  requestIssue,
+  type RequestIssue,
+} from "@freecorps/contracts/errors";
 
 /** The contract route of a request, or `null` when it matches none or cannot be parsed. */
 function routeName(request: Request) {
@@ -22,7 +28,7 @@ import { admitRestRequest, countMiss, missWait, type MissBudget } from "./restLi
 import { apiProxyHeaders, verifyApiRequest } from "../../auth-transport";
 import { requirePlatformEnvironment } from "../environment";
 import { deny } from "./organizationAccess";
-import { errorJson, publicError, publicField, refusal } from "./publicErrors";
+import { errorJson, publicError, refusal } from "./publicErrors";
 import { recordPlatformError } from "./platformErrorReport";
 import { buildSha } from "../buildInfo";
 
@@ -153,32 +159,9 @@ export function jsonAnswer(
 }
 
 type Cause = { reason: PublicErrorReason; field?: string };
-type Issue = { code: string; path: PropertyKey[]; keys?: string[] };
 
-/** The dotted path of a contract issue inside its part (`files.0.sha256`), when it is printable. */
-function issueField(path: readonly PropertyKey[]) {
-  const field = path.slice(1).map(String).join(".");
-  return publicField(field) ? field : undefined;
-}
-/** The value the caller sent at `path`, to tell a missing field from a wrong one. */
-function sent(input: unknown, path: readonly PropertyKey[]) {
-  let value = input;
-  for (const key of path) {
-    if (!value || typeof value !== "object" || !Object.hasOwn(value, key)) return undefined;
-    value = (value as Record<PropertyKey, unknown>)[key];
-  }
-  return value;
-}
-const issueReasons: Record<string, PublicErrorReason> = {
-  invalid_type: "INVALID_TYPE",
-  invalid_format: "INVALID_FORMAT",
-  too_small: "BELOW_MINIMUM",
-  too_big: "ABOVE_MAXIMUM",
-};
 /**
- * The cause of a request the transport could not read or that the contract refused (#660). An
- * unknown name comes first: a misspelled field also reads as a missing one, and naming the
- * misspelling is what fixes the request.
+ * The cause of a request the transport could not read or that the contract refused (#660).
  */
 function requestCause(
   error: unknown,
@@ -190,11 +173,11 @@ function requestCause(
     const field = publicField(error.parameter) ? error.parameter : undefined;
     return { reason: "DUPLICATE_PARAMETER", ...(field ? { field } : {}) };
   }
-  const issues: Issue[] =
+  const issue = requestIssue(
     error instanceof Error && "issues" in error && Array.isArray(error.issues)
-      ? (error.issues as Issue[])
-      : [];
-  const issue = issues.find((item) => item.code === "unrecognized_keys") ?? issues[0];
+      ? (error.issues as RequestIssue[])
+      : [],
+  );
   // A path segment with a broken percent escape.
   if (error instanceof URIError) return { reason: "INVALID_FORMAT" };
   if (!issue) {
@@ -208,21 +191,8 @@ function requestCause(
           : "MALFORMED_JSON",
     };
   }
-  const part = issue.path[0];
-  if (part === "body" && !hadBody) return { reason: "BODY_REQUIRED" };
-  if (issue.code === "unrecognized_keys") {
-    const field = issueField([...issue.path, issue.keys?.[0] ?? ""]);
-    return {
-      reason: part === "query" ? "UNKNOWN_PARAMETER" : "UNKNOWN_FIELD",
-      ...(field ? { field } : {}),
-    };
-  }
-  const field = issueField(issue.path);
-  const reason =
-    issue.code === "invalid_type" && sent(input, issue.path) === undefined
-      ? "REQUIRED"
-      : (issueReasons[issue.code] ?? "INVALID_VALUE");
-  return { reason, ...(field ? { field } : {}) };
+  if (issue.path[0] === "body" && !hadBody) return { reason: "BODY_REQUIRED" };
+  return issueCause(issue, input);
 }
 /** The environment header, when it is not one the contract knows (#660). */
 function environmentCause(header: string | null): PublicErrorReason | null {

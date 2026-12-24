@@ -68,7 +68,9 @@ idempotentes exigem `idempotencyKey`, preservada byte a byte nas tentativas. A p
 `webhooks.createEndpoint` também é repetido quando você passa `idempotencyKey`; sem ela, faz uma
 tentativa só, porque repetir cadastraria outro destino.
 429/502/503/504 e falha de transporte permitem retry; Retry-After é respeitado
-até o prazo total, inclusive se o gateway não retornar JSON. Um erro JSON com
+inclusive se o gateway não retornar JSON. A partir da 0.4.0, a espera que não cabe
+no prazo falha na hora com a recusa recebida, como `RATE_LIMITED` com
+`retryAfterMs`, em vez de virar `TIMEOUT`. Um erro JSON com
 `retryable=false` impede retry automático. O erro exposto só anuncia `retryable`
 quando a operação permite repetição segura. Upload, confirmação, controles de operação, edição,
 exclusão e rotação de webhook não têm retry automático. `downloadOriginal` faz uma tentativa
@@ -121,6 +123,11 @@ comum e devolve os resultados na ordem dos arquivos. O envio e a confirmação
 continuam sequenciais. `downloadExport` baixa cada parte de uma exportação pronta com o
 próprio ticket e confere o SHA-256. `FreecorpsError.retryAfterMs` traz o
 `Retry-After` da recusa.
+
+A partir da 0.4.0, o pedido recusado antes do envio traz `INVALID_REQUEST` com a
+causa em `reason` e o campo em `field`, sem repetir o valor. A chave de
+idempotência ausente ou malformada também: o código `IDEMPOTENCY_KEY_REQUIRED` da
+0.3.0 virou `reason`.
 
 O verificador recebe bytes originais, headers em minúsculas, segredo(s), `now`
 e `toleranceMs` opcional. A tolerância padrão é de cinco minutos. A expiração

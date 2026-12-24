@@ -2,6 +2,7 @@ import { ConvexError } from "convex/values";
 import {
   publicErrorReasons,
   publicErrorStatus,
+  publicField,
   retryablePublicErrors,
   type PublicErrorReason,
 } from "@freecorps/contracts/errors";
@@ -154,9 +155,6 @@ const reasonMessages: Record<PublicErrorReason, (field: string | undefined) => s
 const named = (text: string, field: string | undefined) =>
   field ? `${text}: ${field}.` : `${text}.`;
 const reasonSet: ReadonlySet<string> = new Set(publicErrorReasons);
-/** A dotted path the server chose; never free text from the domain or the caller. */
-export const publicField = (value: unknown): value is string =>
-  typeof value === "string" && /^[A-Za-z][A-Za-z0-9_.]{0,79}$/.test(value);
 
 /** Internal codes that reach the public vocabulary under another code and their own message. */
 /** `field` and `missing` are fixed by the alias, never copied from the domain error. */

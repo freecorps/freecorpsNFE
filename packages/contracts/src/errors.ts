@@ -138,6 +138,54 @@ export const publicErrorReasons = [
   "UNKNOWN_ROUTE",
 ] as const;
 export type PublicErrorReason = (typeof publicErrorReasons)[number];
+/** A dotted path the contract chose, or a name within its narrow pattern; never free text. */
+export const publicField = (value: unknown): value is string =>
+  typeof value === "string" && /^[A-Za-z][A-Za-z0-9_.]{0,79}$/.test(value);
+
+/** What the cause needs from a schema issue (zod's), without importing zod here. */
+export type RequestIssue = { code: string; path: readonly PropertyKey[]; keys?: readonly string[] };
+/**
+ * The issue that explains a refused request. An unknown name comes first: a misspelled field also
+ * reads as a missing one, and naming the misspelling is what fixes the request.
+ */
+export const requestIssue = (issues: readonly RequestIssue[]): RequestIssue | undefined =>
+  issues.find((issue) => issue.code === "unrecognized_keys") ?? issues[0];
+/** Whether the caller sent something at `path`, to tell a missing field from a wrong one. */
+function sent(input: unknown, path: readonly PropertyKey[]) {
+  let value = input;
+  for (const key of path) {
+    if (!value || typeof value !== "object" || !Object.hasOwn(value, key)) return false;
+    value = (value as Record<PropertyKey, unknown>)[key];
+  }
+  return value !== undefined;
+}
+const issueReasons: Record<string, PublicErrorReason> = {
+  invalid_type: "INVALID_TYPE",
+  invalid_format: "INVALID_FORMAT",
+  too_small: "BELOW_MINIMUM",
+  too_big: "ABOVE_MAXIMUM",
+};
+/**
+ * The cause of a request `{ path, query, body }` the contract refused, the same in the API (#660)
+ * and in the SDK's local check (#1147). `field` is the dotted path inside its part
+ * (`files.0.sha256`), when it is printable; the refused value never leaves here.
+ */
+export function issueCause(
+  issue: RequestIssue,
+  input: unknown,
+): { reason: PublicErrorReason; field?: string } {
+  const unknown = issue.code === "unrecognized_keys";
+  const path = unknown ? [...issue.path, issue.keys?.[0] ?? ""] : issue.path;
+  const field = path.slice(1).map(String).join(".");
+  const reason = unknown
+    ? issue.path[0] === "query"
+      ? "UNKNOWN_PARAMETER"
+      : "UNKNOWN_FIELD"
+    : issue.code === "invalid_type" && !sent(input, issue.path)
+      ? "REQUIRED"
+      : (issueReasons[issue.code] ?? "INVALID_VALUE");
+  return { reason, ...(publicField(field) ? { field } : {}) };
+}
 /**
  * Codes the API answers with `retryable: true`. A plan quota keeps the public `RATE_LIMITED`
  * code with `retryable: false`: waiting a minute does not refill it.

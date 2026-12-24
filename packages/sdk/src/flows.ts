@@ -4,7 +4,7 @@
 // operation, download an export and import XML in one call. Each step is one `call` of the client,
 // with its validation, retries, timeout and idempotency; these functions only decide the next step.
 import type { RequestOf, ResponseOf } from "../../contracts/src/external.js";
-import { FreecorpsError, maxDelay, rebuild, sleep } from "./errors.js";
+import { FreecorpsError, maxDelay, rebuild, refused, sleep } from "./errors.js";
 import type { CallOptions, FreecorpsClient } from "./index.js";
 import { paginatedRoutes } from "./resources.js";
 
@@ -22,8 +22,6 @@ export type PageItem<K extends PaginatedRoute> = ItemOf<ResponseOf<K>>;
 
 const invalid = (requestId: string | null, detail: string) =>
   new FreecorpsError(200, "INVALID_RESPONSE", requestId, false, null, [], null, null, detail);
-const refused = (detail: string) =>
-  new FreecorpsError(0, "INVALID_REQUEST", null, false, null, [], null, null, detail);
 
 /** The longest `Retry-After` a flow waits for by itself; a longer one fails with the 429. */
 const maxRetryAfterMs = 60_000;
@@ -115,8 +113,6 @@ export interface WaitOptions {
 }
 const finished = (operation: Operation): operation is FinishedOperation =>
   operation.state === "succeeded" || operation.state === "failed" || operation.state === "paused";
-const integer = (value: number, min: number) =>
-  Number.isSafeInteger(value) && value >= min && value <= maxDelay;
 /** A read that can be repeated: the SDK said so, or it ran out of time without an answer. */
 const transient = (error: unknown): error is FreecorpsError =>
   error instanceof FreecorpsError && (error.retryable || error.code === "TIMEOUT");
@@ -127,8 +123,17 @@ function waitSettings(options: Omit<WaitOptions, "signal">) {
   const maxIntervalMs = options.maxIntervalMs ?? Math.max(10_000, intervalMs);
   // The key admits 60 REST calls a minute, shared with every other call it makes: one read a
   // second is the fastest this wait goes, and it slows down from there.
-  if (!integer(timeoutMs, 1) || !integer(intervalMs, 1_000) || !integer(maxIntervalMs, intervalMs))
-    throw refused("timeoutMs, intervalMs (mínimo 1000) ou maxIntervalMs inválido");
+  for (const [field, value, min, from] of [
+    ["timeoutMs", timeoutMs, 1, "1"],
+    ["intervalMs", intervalMs, 1_000, "1000"],
+    ["maxIntervalMs", maxIntervalMs, intervalMs, "intervalMs"],
+  ] as const)
+    if (!Number.isSafeInteger(value) || value < min || value > maxDelay)
+      throw refused(
+        "INVALID_VALUE",
+        field,
+        `${field} precisa ser um inteiro, em milissegundos, de ${from} a ${maxDelay}.`,
+      );
   return { timeoutMs, intervalMs, maxIntervalMs };
 }
 

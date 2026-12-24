@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { describe, it, expect, vi, afterEach } from "vite-plus/test";
+import { describe, it, expect, vi, afterEach, beforeEach } from "vite-plus/test";
 import { FreecorpsClient, FreecorpsError, stripeIssuanceKey } from "./src/index";
 import { routes, exactDecimal, parseRequest } from "../contracts/src/external";
 import {
@@ -155,6 +155,139 @@ it("never repeats secret creation or upload after transport failure", async () =
   ).rejects.toMatchObject({ code: "UPLOAD_ORIGIN_INVALID" });
   expect(send).toHaveBeenCalledTimes(1);
 });
+describe("a local refusal says the field and the cause (#1147)", () => {
+  const companies = { path: {}, query: {}, body: {} };
+  const secret = "SEGREDO-RECUSADO";
+  it.each([
+    ["listCompanies", { ...companies, query: { limit: 500 } }, "ABOVE_MAXIMUM", "limit"],
+    ["listCompanies", { ...companies, query: { foo: secret } }, "UNKNOWN_PARAMETER", "foo"],
+    ["listCompanies", { ...companies, query: { limit: secret } }, "INVALID_TYPE", "limit"],
+    ["reserveImport", { ...input, body: { files: input.body.files } }, "REQUIRED", "companyId"],
+    [
+      "reserveImport",
+      { ...input, body: { ...input.body, senha: secret } },
+      "UNKNOWN_FIELD",
+      "senha",
+    ],
+    [
+      "reserveImport",
+      { ...input, body: { companyId: "c", files: [{ name: "a.xml", size: 1, sha256: secret }] } },
+      "INVALID_FORMAT",
+      "files.0.sha256",
+    ],
+    // A misspelled name also reads as a missing field: the misspelling is what to fix.
+    [
+      "reserveImport",
+      { ...input, body: { companyID: secret, files: input.body.files } },
+      "UNKNOWN_FIELD",
+      "companyID",
+    ],
+    // Outside the parts of the request, the part itself is the field.
+    ["listCompanies", { path: {}, query: {} }, "REQUIRED", "body"],
+    ["listCompanies", { ...companies, idempotencyKey: secret }, "UNKNOWN_FIELD", "idempotencyKey"],
+    // A name that is not a field name could be a pasted secret: it is not repeated.
+    ["listCompanies", { ...companies, query: { [`${secret} `]: 1 } }, "UNKNOWN_PARAMETER", null],
+  ] as const)("%s: %j → %s", async (route, request, reason, field) => {
+    const send = vi.fn<typeof fetch>();
+    const error = await client(send)
+      .call(route, request as never, { idempotencyKey: "intencao-1" })
+      .catch((caught: unknown) => caught);
+    expect(error).toBeInstanceOf(FreecorpsError);
+    const { detail, message } = error as FreecorpsError;
+    expect(error).toMatchObject({ status: 0, code: "INVALID_REQUEST", reason, field });
+    if (field) expect(detail).toContain(field);
+    expect(message).toBe(`Freecorps: INVALID_REQUEST: ${detail}`);
+    expect(message).not.toContain(secret);
+    expect(send).not.toHaveBeenCalled();
+  });
+});
+describe("a wait that does not fit in the deadline (#1147)", () => {
+  const getImport = { path: { importId: "import" }, query: {}, body: {} };
+  const found = { data: { id: "import", createdAt: 1, files: [] }, requestId };
+  const limited = (seconds: number) =>
+    Response.json(
+      { error: { code: "RATE_LIMITED", message: "Aguarde", retryable: true }, requestId },
+      { status: 429, headers: { "Retry-After": String(seconds) } },
+    );
+  /** The deadline on the fake clock: `AbortSignal.timeout` follows the real one. */
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.spyOn(AbortSignal, "timeout").mockImplementation((ms) => {
+      const deadline = new AbortController();
+      setTimeout(() => deadline.abort(new DOMException("Timeout", "TimeoutError")), ms);
+      return deadline.signal;
+    });
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  it("fails right away with the 429 and its retryAfterMs", async () => {
+    const send = vi.fn<typeof fetch>().mockImplementation(async () => limited(30));
+    // No timer runs: the refusal does not wait for the deadline.
+    await expect(client(send).call("getImport", getImport)).rejects.toMatchObject({
+      status: 429,
+      code: "RATE_LIMITED",
+      retryAfterMs: 30_000,
+      retryable: true,
+      requestId,
+    });
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+  it("waits a Retry-After that fits, and counts what the earlier attempts spent", async () => {
+    const send = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(limited(20))
+      .mockResolvedValueOnce(limited(10));
+    const failure = expect(client(send).call("getImport", getImport)).rejects.toMatchObject({
+      code: "RATE_LIMITED",
+      retryAfterMs: 10_000,
+    });
+    await vi.advanceTimersByTimeAsync(20_000);
+    await failure;
+    expect(send).toHaveBeenCalledTimes(2);
+    send.mockResolvedValueOnce(limited(29)).mockResolvedValueOnce(Response.json(found));
+    const read = client(send).call("getImport", getImport);
+    await vi.advanceTimersByTimeAsync(29_000);
+    await expect(read).resolves.toEqual(found);
+  });
+  it("keeps the network failure when the backoff does not fit", async () => {
+    const send = vi.fn<typeof fetch>().mockRejectedValue(new TypeError("lost"));
+    await expect(
+      client(send, { timeoutMs: 200 }).call("getImport", getImport),
+    ).rejects.toMatchObject({ code: "NETWORK_ERROR", retryable: true });
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+  it("still answers TIMEOUT when the deadline ends during an attempt", async () => {
+    const send = vi.fn<typeof fetch>().mockImplementation(
+      (_url, init) =>
+        new Promise((_resolve, reject) => {
+          init!.signal!.addEventListener("abort", () => reject(init!.signal!.reason as Error));
+        }),
+    );
+    const failure = expect(client(send).call("getImport", getImport)).rejects.toMatchObject({
+      status: 0,
+      code: "TIMEOUT",
+    });
+    await vi.advanceTimersByTimeAsync(30_000);
+    await failure;
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+  it("never repeats a write without a key, even when the wait fits", async () => {
+    const destination = {
+      companyId: "company",
+      name: "Endpoint",
+      url: "https://example.invalid",
+      events: ["document.received" as const],
+    };
+    const send = vi.fn<typeof fetch>().mockImplementation(async () => limited(1));
+    await expect(client(send).webhooks.createEndpoint(destination)).rejects.toMatchObject({
+      code: "RATE_LIMITED",
+      retryAfterMs: 1_000,
+      retryable: false,
+    });
+    await vi.runAllTimersAsync();
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+});
 describe("webhook creation with the optional Idempotency-Key (#1145)", () => {
   const destination = {
     path: {},
@@ -206,7 +339,11 @@ describe("webhook creation with the optional Idempotency-Key (#1145)", () => {
     for (const idempotencyKey of ["", "curta", "com espaço 1"])
       await expect(
         client(send).call("createWebhookEndpoint", destination, { idempotencyKey }),
-      ).rejects.toMatchObject({ code: "IDEMPOTENCY_KEY_REQUIRED" });
+      ).rejects.toMatchObject({
+        code: "INVALID_REQUEST",
+        reason: "IDEMPOTENCY_KEY_INVALID",
+        field: "idempotencyKey",
+      });
     expect(send).not.toHaveBeenCalled();
   });
 });
@@ -425,7 +562,7 @@ it("honors cancellation during Retry-After instead of starting another attempt",
     .mockResolvedValue(
       Response.json(
         { error: { code: "RATE_LIMITED", message: "Aguarde", retryable: true }, requestId },
-        { status: 429, headers: { "Retry-After": "120" } },
+        { status: 429, headers: { "Retry-After": "20" } },
       ),
     );
   const pending = client(send).call(
@@ -847,8 +984,15 @@ it("issues with a required idempotency key, retries the same bytes and expects 2
     .mockResolvedValueOnce(Response.json(accepted, { status: 202 }));
   const sdk = client(send);
   await expect(sdk.call("createIssuance", issuanceInput)).rejects.toMatchObject({
-    code: "IDEMPOTENCY_KEY_REQUIRED",
+    status: 0,
+    code: "INVALID_REQUEST",
+    reason: "IDEMPOTENCY_KEY_REQUIRED",
+    field: "idempotencyKey",
+    retryable: false,
   });
+  await expect(
+    sdk.call("createIssuance", issuanceInput, { idempotencyKey: "nota com espaço" }),
+  ).rejects.toMatchObject({ code: "INVALID_REQUEST", reason: "IDEMPOTENCY_KEY_INVALID" });
   expect(send).not.toHaveBeenCalled();
   await expect(
     sdk.call("createIssuance", issuanceInput, { idempotencyKey: "nota-1" }),
@@ -861,7 +1005,11 @@ it("issues with a required idempotency key, retries the same bytes and expects 2
   (float.body.amount as { value: unknown }).value = 1000;
   await expect(
     sdk.call("createIssuance", float, { idempotencyKey: "nota-2" }),
-  ).rejects.toMatchObject({ code: "INVALID_REQUEST" });
+  ).rejects.toMatchObject({
+    code: "INVALID_REQUEST",
+    reason: "INVALID_TYPE",
+    field: "amount.value",
+  });
   // A 200 is not the documented acceptance.
   send.mockResolvedValueOnce(Response.json(accepted));
   await expect(
@@ -1107,5 +1255,5 @@ it("reads, lists, cancels and downloads issuance XML through the typed client", 
   ]);
   await expect(
     sdk.downloadIssuanceArtifact({ issuanceId: "", artifactId: "a", companyId: "c" }),
-  ).rejects.toMatchObject({ code: "INVALID_REQUEST" });
+  ).rejects.toMatchObject({ code: "INVALID_REQUEST", reason: "REQUIRED", field: "issuanceId" });
 });

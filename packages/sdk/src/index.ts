@@ -9,9 +9,16 @@ import {
   type RequestOf,
   type ResponseOf,
 } from "../../contracts/src/external.js";
+import {
+  issueCause,
+  publicField,
+  requestIssue,
+  type PublicErrorReason,
+  type RequestIssue,
+} from "../../contracts/src/errors.js";
 import type { z } from "zod";
 import { resourceOperations, type Resources } from "./resources.js";
-import { FreecorpsError, maxDelay, retryAfterMs, sleep } from "./errors.js";
+import { FreecorpsError, maxDelay, refused, retryAfterMs, sleep } from "./errors.js";
 import {
   downloadExport,
   importXml,
@@ -119,6 +126,34 @@ function responseIssue(error: z.ZodError) {
   return `resposta fora do contrato do SDK em ${path} (${issue.code})`;
 }
 
+const causes: Partial<Record<PublicErrorReason, string>> = {
+  UNKNOWN_PARAMETER: "Parâmetro desconhecido",
+  UNKNOWN_FIELD: "Campo desconhecido",
+  REQUIRED: "Campo obrigatório ausente",
+  INVALID_TYPE: "Tipo de valor inválido",
+  INVALID_FORMAT: "Valor fora do formato",
+  BELOW_MINIMUM: "Valor abaixo do mínimo",
+  ABOVE_MAXIMUM: "Valor acima do máximo",
+};
+/** The local refusal of an input, with the `field` and `reason` the API would answer. */
+function inputRefusal(error: z.ZodError, input: unknown) {
+  const issue = requestIssue(error.issues as RequestIssue[])!;
+  const cause = issueCause(issue, input);
+  // Outside the parts (`{ path, query, body }`) only the SDK can be wrong: name the part itself.
+  const own = [...issue.path, ...(issue.keys?.slice(0, 1) ?? [])].map(String).join(".");
+  const field = cause.field ?? (publicField(own) ? own : null);
+  return refused(
+    cause.reason,
+    field,
+    `${causes[cause.reason] ?? "Valor não aceito"}${field ? `: ${field}` : ""}.`,
+  );
+}
+/** Refuses a binary download without one of its ids. */
+function requireIds(input: Record<string, unknown>) {
+  for (const [field, value] of Object.entries(input))
+    if (!value) throw refused("REQUIRED", field, `Campo obrigatório ausente: ${field}.`);
+}
+
 const knownReasons: ReadonlySet<unknown> = new Set(publicErrorReasons);
 /**
  * The contract's error body. A cause this version does not know yet reads as absent: `reason`
@@ -200,7 +235,9 @@ function invoke(client: FreecorpsClient, operation: ResourceOperation, args: unk
   const params = (operation.params ? args[operation.path.length] : undefined) ?? {};
   const options = args[operation.path.length + Number(operation.params)] as CallOptions | undefined;
   if (typeof params !== "object" || Array.isArray(params))
-    return Promise.reject(new FreecorpsError(0, "INVALID_REQUEST", null));
+    return Promise.reject(
+      refused("INVALID_TYPE", null, "Os parâmetros do método precisam ser um objeto."),
+    );
   if (operation.transfer)
     return (client[operation.operation as keyof FreecorpsClient] as Transfer).call(
       client,
@@ -288,13 +325,24 @@ export class FreecorpsClient {
   ): Promise<ResponseOf<K>> {
     const route = routes[name];
     const parsed = route.input.safeParse(input);
-    if (!parsed.success) throw new FreecorpsError(0, "INVALID_REQUEST", null);
+    if (!parsed.success) throw inputRefusal(parsed.error, input);
     const key = options.idempotencyKey;
     // Without the key, repeating a `with-key` write would create a second resource. A key the
     // caller did pass, even an empty one, is checked: dropping it would lose the protection.
     const keyed = route.retry === "idempotent" || (route.retry === "with-key" && key !== undefined);
     if (keyed && !new RegExp(route.idempotencyPattern).test(key ?? ""))
-      throw new FreecorpsError(0, "IDEMPOTENCY_KEY_REQUIRED", null);
+      // An empty key is the API's missing one, but where the key is optional nothing is missing.
+      throw !key && route.retry === "idempotent"
+        ? refused(
+            "IDEMPOTENCY_KEY_REQUIRED",
+            "idempotencyKey",
+            "Informe idempotencyKey nas opções desta escrita.",
+          )
+        : refused(
+            "IDEMPOTENCY_KEY_INVALID",
+            "idempotencyKey",
+            `idempotencyKey fora do formato da rota: ${route.idempotencyPattern}`,
+          );
     const url = new URL(
       route.path.replace(/\{(\w+)\}/g, (_, key: string) =>
         encodeURIComponent(String((parsed.data.path as Record<string, unknown>)[key])),
@@ -303,8 +351,19 @@ export class FreecorpsClient {
     );
     for (const [key, value] of Object.entries(parsed.data.query))
       if (value !== undefined) url.searchParams.set(key, String(value));
-    const deadline = AbortSignal.timeout(this.settings.timeoutMs ?? 30_000);
+    const timeoutMs = this.settings.timeoutMs ?? 30_000;
+    const expires = performance.now() + timeoutMs;
+    const deadline = AbortSignal.timeout(timeoutMs);
     const signal = options.signal ? AbortSignal.any([deadline, options.signal]) : deadline;
+    /**
+     * Waits before the next attempt. A wait that does not fit in the deadline fails right away with
+     * the failure in hand: waiting would only turn it into a `TIMEOUT` without its cause (#1147).
+     * The backoff has no jitter: at most five short retries, and a 429 brings its own instant.
+     */
+    const pause = async (delay: number, failure: FreecorpsError) => {
+      if (!options.signal?.aborted && delay >= expires - performance.now()) throw failure;
+      await sleep(delay, signal);
+    };
     const headers: Record<string, string> = {
       Authorization: `Bearer ${this.settings.apiKey}`,
       "X-Environment": this.settings.environment,
@@ -326,8 +385,9 @@ export class FreecorpsClient {
       } catch {
         if (signal.aborted)
           throw new FreecorpsError(0, options.signal?.aborted ? "ABORTED" : "TIMEOUT", null);
-        if (attempt >= retries) throw new FreecorpsError(0, "NETWORK_ERROR", null, repeatable);
-        await sleep(200 * 2 ** attempt, signal);
+        const failure = new FreecorpsError(0, "NETWORK_ERROR", null, repeatable);
+        if (attempt >= retries) throw failure;
+        await pause(200 * 2 ** attempt, failure);
         continue;
       }
       let data: unknown;
@@ -366,8 +426,9 @@ export class FreecorpsClient {
         repeatable &&
         [429, 502, 503, 504].includes(response.status) &&
         (!failure.success || failure.data.error.retryable);
-      if (attempt >= retries || !retryable) throw refusal(response, data, retryable);
-      await sleep(retryAfterMs(response.headers.get("Retry-After")) ?? 200 * 2 ** attempt, signal);
+      const refusedBy = refusal(response, data, retryable);
+      if (attempt >= retries || !retryable) throw refusedBy;
+      await pause(refusedBy.retryAfterMs ?? 200 * 2 ** attempt, refusedBy);
     }
   }
   private async transfer<T>(
@@ -442,7 +503,7 @@ export class FreecorpsClient {
     input: { artifactId: string; companyId: string },
     signal?: AbortSignal,
   ): Promise<Uint8Array> {
-    if (!input.artifactId || !input.companyId) throw new FreecorpsError(0, "INVALID_REQUEST", null);
+    requireIds({ artifactId: input.artifactId, companyId: input.companyId });
     const url = new URL(
       `/v1/document-artifacts/${encodeURIComponent(input.artifactId)}/original`,
       this.origin,
@@ -459,7 +520,7 @@ export class FreecorpsClient {
     input: { documentId: string; companyId: string },
     signal?: AbortSignal,
   ): Promise<Uint8Array> {
-    if (!input.documentId || !input.companyId) throw new FreecorpsError(0, "INVALID_REQUEST", null);
+    requireIds({ documentId: input.documentId, companyId: input.companyId });
     const url = new URL(`/v1/documents/${encodeURIComponent(input.documentId)}/danfe`, this.origin);
     url.searchParams.set("companyId", input.companyId);
     return this.binary(url, signal);
@@ -473,8 +534,11 @@ export class FreecorpsClient {
     input: { issuanceId: string; artifactId: string; companyId: string },
     signal?: AbortSignal,
   ): Promise<Uint8Array> {
-    if (!input.issuanceId || !input.artifactId || !input.companyId)
-      throw new FreecorpsError(0, "INVALID_REQUEST", null);
+    requireIds({
+      issuanceId: input.issuanceId,
+      artifactId: input.artifactId,
+      companyId: input.companyId,
+    });
     const url = new URL(
       `/v1/issuances/${encodeURIComponent(input.issuanceId)}/artifacts/${encodeURIComponent(input.artifactId)}`,
       this.origin,
@@ -491,8 +555,11 @@ export class FreecorpsClient {
     input: { issuanceId: string; artifactId: string; companyId: string },
     signal?: AbortSignal,
   ): Promise<Uint8Array> {
-    if (!input.issuanceId || !input.artifactId || !input.companyId)
-      throw new FreecorpsError(0, "INVALID_REQUEST", null);
+    requireIds({
+      issuanceId: input.issuanceId,
+      artifactId: input.artifactId,
+      companyId: input.companyId,
+    });
     const url = new URL(
       `/v1/nfe-issuances/${encodeURIComponent(input.issuanceId)}/artifacts/${encodeURIComponent(input.artifactId)}`,
       this.origin,

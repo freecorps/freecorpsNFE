@@ -617,11 +617,37 @@ preservados. Numa rota de chave opcional (`with-key`, hoje só
 repetição criaria outro destino. 429/502/503/504 e falha de transporte
 permitem retry, respeitando Retry-After e cancelamento, inclusive quando um gateway devolve HTML, texto ou
 corpo vazio. Um erro JSON com `retryable=false` impede retry automático.
+Desde a 0.4.0 (#1147), uma espera que não cabe no que resta do prazo falha na
+hora com a recusa recebida (`RATE_LIMITED` e `retryAfterMs`, por exemplo) ou com
+`NETWORK_ERROR`; `TIMEOUT` fica para o prazo que acaba durante uma tentativa. O
+recuo sem `Retry-After` é fixo, sem variação aleatória: são no máximo cinco
+repetições curtas, e a recusa em massa, o 429, traz o próprio instante.
 Edição, exclusão e rotação de webhook, upload, confirmação
 e controles de operação não são repetidos automaticamente. Os downloads binários
 `downloadOriginal` e `downloadDanfe` fazem uma tentativa; o chamador pode repetir essa leitura. Após perda de resposta
 no upload, consulte a importação antes de obter outro ticket. Timeouts não apagam
 nem desfazem o que o servidor já aceitou.
+
+### Recusa local e a migração da 0.3.0 para a 0.4.0
+
+O cliente valida o pedido contra o contrato antes de enviá-lo. Desde a 0.4.0
+(#1147), a recusa sai como a da API: `INVALID_REQUEST`, com `status` 0, e a
+primeira falha em `reason` (o vocabulário de `error.reason`), `field` e `detail`.
+A classificação é a mesma função que a borda REST usa (`issueCause`, em
+`packages/contracts/src/errors.ts`). O valor recusado, que pode ser segredo ou
+dado fiscal, não aparece no erro.
+
+Quem trata erros da 0.3.0 precisa conferir dois pontos:
+
+- **Chave de idempotência.** O código local `IDEMPOTENCY_KEY_REQUIRED`, que valia
+  para a chave ausente e para a malformada, deixou de existir. O `code` é
+  `INVALID_REQUEST` e o `reason` diz qual foi: `IDEMPOTENCY_KEY_REQUIRED` ou
+  `IDEMPOTENCY_KEY_INVALID`. No cadastro de webhook, onde a chave é opcional, a
+  chave vazia é `IDEMPOTENCY_KEY_INVALID`. Compare `error.reason`, não
+  `error.code`.
+- **Espera maior que o prazo.** O que chegava como `TIMEOUT` no fim do prazo
+  chega na hora com a recusa recebida. Trate `RATE_LIMITED` e espere
+  `retryAfterMs` antes de chamar de novo.
 
 ### Leitura tolerante a campo novo
 
