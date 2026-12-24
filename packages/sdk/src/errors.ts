@@ -105,20 +105,12 @@ export function retryAfterMs(header: string | null): number | null {
   return Number.isFinite(delay) ? Math.min(delay, maxDelay) : null;
 }
 
-/** Waits `ms`, or fails with `ABORTED` (or `TIMEOUT`, for a deadline signal) when cancelled. */
+/** Waits `ms`, or fails with `ABORTED` when the caller's `signal` is cancelled. */
 export const sleep = (ms: number, signal?: AbortSignal) =>
   new Promise<void>((resolve, reject) => {
     const abort = () => {
       clearTimeout(timer);
-      reject(
-        new FreecorpsError(
-          0,
-          signal?.reason instanceof DOMException && signal.reason.name === "TimeoutError"
-            ? "TIMEOUT"
-            : "ABORTED",
-          null,
-        ),
-      );
+      reject(new FreecorpsError(0, "ABORTED", null));
     };
     const timer = setTimeout(() => {
       signal?.removeEventListener("abort", abort);

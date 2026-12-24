@@ -249,6 +249,15 @@ describe("a wait that does not fit in the deadline (#1147)", () => {
     await vi.advanceTimersByTimeAsync(29_000);
     await expect(read).resolves.toEqual(found);
   });
+  it("answers ABORTED when the caller's own deadline ends the wait", async () => {
+    const send = vi.fn<typeof fetch>().mockImplementation(async () => limited(20));
+    const failure = expect(
+      client(send).call("getImport", getImport, { signal: AbortSignal.timeout(5_000) }),
+    ).rejects.toMatchObject({ code: "ABORTED" });
+    await vi.advanceTimersByTimeAsync(5_000);
+    await failure;
+    expect(send).toHaveBeenCalledTimes(1);
+  });
   it("keeps the network failure when the backoff does not fit", async () => {
     const send = vi.fn<typeof fetch>().mockRejectedValue(new TypeError("lost"));
     await expect(

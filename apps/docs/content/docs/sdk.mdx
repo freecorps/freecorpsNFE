@@ -145,6 +145,7 @@ Além dos códigos da API, o SDK cria os seus, com `status` 0 quando nenhuma res
 | `WAIT_TIMEOUT`          | `waitForOperation` ou `importXml` esgotou o prazo da espera. A operação continua no servidor.                                                |
 | `EXPORT_NOT_READY`      | `downloadExport` recebeu uma exportação ainda em geração. Tente de novo mais tarde.                                                          |
 | `EXPORT_UNAVAILABLE`    | `downloadExport` recebeu uma exportação que falhou, foi revogada ou venceu. Peça outra.                                                      |
+| `IDEMPOTENCY_CONFLICT`  | `importXml` encontrou outro conteúdo reservado com a mesma chave; `field` diz o arquivo, como `files.0`. Use outra chave.                    |
 | `UPLOAD_EXPIRED`        | `importXml` encontrou a reserva vencida (24 horas). Importe de novo com outra chave de idempotência.                                         |
 
 ## Versão do contrato [#versao]

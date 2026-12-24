@@ -362,7 +362,8 @@ export class FreecorpsClient {
      */
     const pause = async (delay: number, failure: FreecorpsError) => {
       if (!options.signal?.aborted && delay >= expires - performance.now()) throw failure;
-      await sleep(delay, signal);
+      // It fits in the deadline, so only the caller can cancel it.
+      await sleep(delay, options.signal);
     };
     const headers: Record<string, string> = {
       Authorization: `Bearer ${this.settings.apiKey}`,

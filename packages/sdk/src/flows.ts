@@ -286,17 +286,17 @@ const uncertain = (error: unknown) =>
   (["NETWORK_ERROR", "TIMEOUT"].includes(error.code) || [502, 503, 504].includes(error.status));
 
 /** The reservation lasted its 24 hours: only a new key imports the file again. */
-const uploadExpired = (name: string, cause?: unknown) =>
+const uploadExpired = (field: string, cause?: unknown) =>
   new FreecorpsError(
     0,
     "UPLOAD_EXPIRED",
     null,
     false,
-    null,
+    field,
     [],
     null,
     null,
-    `a reserva de ${name} venceu; importe com outra chave de idempotência`,
+    `a reserva de ${field} venceu; importe com outra chave de idempotência`,
     cause === undefined ? {} : { cause },
   );
 
@@ -373,6 +373,8 @@ export async function importXml(
     const path = { importId, fileId };
     let file = fileOf(batch, fileId);
     const local = files[index]!;
+    // By position: the name of an NF-e file is often its access key, and errors end up in logs.
+    const field = `files.${index}`;
     // The API refuses other content under the same key (IDEMPOTENCY_CONFLICT); this check only
     // makes sure no byte goes to a file reserved for something else, with a clear message.
     if (file.size !== local.size || file.sha256 !== local.sha256)
@@ -381,13 +383,13 @@ export async function importXml(
         "IDEMPOTENCY_CONFLICT",
         null,
         false,
-        null,
+        field,
         [],
         null,
         null,
-        `a chave ${idempotencyKey} reserva outro conteúdo para ${file.name}; use outra chave`,
+        `a chave de idempotência reserva outro conteúdo para ${field}; use outra chave`,
       );
-    if (file.state === "expired") throw uploadExpired(file.name);
+    if (file.state === "expired") throw uploadExpired(field);
     if (file.state === "reserved") {
       // A new ticket replaces the previous one of the same file, so asking again is harmless.
       const { data: ticket } = await admitted(
@@ -400,7 +402,7 @@ export async function importXml(
         // A lost answer may hide stored bytes: the persisted state decides (IMPORTS.md).
         batch = await reread(error);
         file = fileOf(batch, fileId);
-        if (file.state === "expired") throw uploadExpired(file.name, error);
+        if (file.state === "expired") throw uploadExpired(field, error);
         if (file.state === "reserved") throw error;
       }
     }
