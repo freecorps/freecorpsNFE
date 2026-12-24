@@ -40,18 +40,16 @@ export function ReleaseCut({
           ) : undefined
         }
       >
-        <div className="ui-stack">
-          <p>{effect}</p>
-          <p>
-            {recorded
-              ? "A ativação desta empresa continua registrada e volta a valer quando a interrupção terminar."
-              : `Nesta empresa, a ${subject} está desativada e não volta sozinha quando a interrupção terminar.`}
-            {recorded && canManage ? " Para que ela não volte, desative agora." : null}
-          </p>
-          {recorded && !canManage ? (
-            <p>Somente Proprietário ou Administrador desativa a {subject}.</p>
-          ) : null}
-        </div>
+        <p>{effect}</p>
+        <p>
+          {recorded
+            ? "A ativação desta empresa continua registrada e volta a valer quando a interrupção terminar."
+            : `Nesta empresa, a ${subject} está desativada e não volta sozinha quando a interrupção terminar.`}
+          {recorded && canManage ? " Para que ela não volte, desative agora." : null}
+        </p>
+        {recorded && !canManage ? (
+          <p>Somente Proprietário ou Administrador desativa a {subject}.</p>
+        ) : null}
       </Callout>
       {children}
     </>

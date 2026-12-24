@@ -173,7 +173,7 @@ export function IssuanceRelease({
       title="Desativar a emissão real?"
       description={
         cut
-          ? "A emissão real não volta quando a interrupção terminar. As notas já emitidas continuam aqui para consulta. O cancelamento de notas volta quando a interrupção terminar."
+          ? "Quando a interrupção terminar, a emissão real não volta; o cancelamento de notas, sim. As notas já emitidas continuam aqui para consulta."
           : `Nenhuma nota nova é emitida em Produção. ${KEPT}`
       }
       confirmLabel="Desativar emissão real"

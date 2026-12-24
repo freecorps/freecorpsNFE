@@ -170,7 +170,7 @@ describe("corte geral (#1132)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Desativar emissão real" }));
     // The general cut stops the cancellation too: the confirmation must not promise it now.
     expect(screen.getByRole("alertdialog").textContent).toContain(
-      "O cancelamento de notas volta quando a interrupção terminar",
+      "a emissão real não volta; o cancelamento de notas, sim",
     );
     vi.setSystemTime(Date.now() + 1000);
     await act(async () => {
