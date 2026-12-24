@@ -206,6 +206,11 @@ const statusValue = v.object({
   available: v.boolean(),
   state: v.union(v.literal("none"), v.literal("released"), v.literal("withdrawn")),
   blocked: v.boolean(),
+  /**
+   * The record says released, whatever the general cut does to `state`: it comes back when the
+   * cut ends, and `disable` still withdraws it (#1132).
+   */
+  releaseRecorded: v.boolean(),
   minIntervalHours: v.number(),
   updatedAt: v.union(v.number(), v.null()),
   canManage: v.boolean(),
@@ -277,6 +282,7 @@ export const status = query({
       available: baseEnvironment() === "sandbox" && fiscalCaptureEnabled(),
       state,
       blocked: release?.blocked ?? false,
+      releaseRecorded: release?.released ?? false,
       minIntervalHours: release?.minIntervalHours ?? 1,
       updatedAt: release?.updatedAt ?? null,
       canManage: manager(membership),

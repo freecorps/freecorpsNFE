@@ -866,7 +866,8 @@ herda a pessoa. Assim:
   consulta antiga: alguém com acesso inicia ou retoma de novo;
 - o corte geral (`FNFE_CAPTURE_FISCAL`) também corta, mas, como a versão da
   liberação não muda, uma consulta ainda agendada quando a variável volta
-  segue normalmente;
+  segue normalmente. Durante o corte, o gestor ainda pode desativar no painel,
+  e então a captura não volta com a variável;
 - projeto do console, encerramento da organização, ambiente servido e
   `siteCaptureDecision` continuam conferidos em cada etapa;
 - capturas iniciadas por chave de API (ou conexão Stripe) seguem com a

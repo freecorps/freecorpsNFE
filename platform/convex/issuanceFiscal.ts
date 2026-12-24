@@ -244,6 +244,11 @@ export const status = query({
       v.literal("cut"),
     ),
     blocked: v.boolean(),
+    /**
+     * The record says released, whatever the general cut does to `state`: it comes back when the
+     * cut ends, and `disable` still withdraws it (#1132).
+     */
+    releaseRecorded: v.boolean(),
     updatedAt: v.union(v.number(), v.null()),
     canManage: v.boolean(),
     requirements: v.object({
@@ -269,6 +274,7 @@ export const status = query({
       available: baseEnvironment() === "sandbox" && fiscalIssuanceEnabled(),
       state,
       blocked: release?.blocked ?? false,
+      releaseRecorded: release?.production ?? false,
       updatedAt: release?.updatedAt ?? null,
       canManage: manager(membership),
       requirements: {

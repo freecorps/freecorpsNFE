@@ -111,7 +111,12 @@ liberada antes quando a chave geral está desligada.
   já enviada nunca recebe DPS nova: fica incerta com `DPS_UNAVAILABLE`.
 - **Corte.** Bloqueio ou chave geral desligada param tudo, inclusive
   cancelamento e consulta: a emissão já enviada fica em reconciliação sem
-  nada sair (`ISSUANCE_TRANSPORT_DISABLED`).
+  nada sair (`ISSUANCE_TRANSPORT_DISABLED`). A chave geral não apaga a
+  liberação, que volta a valer com ela; por isso `status.releaseRecorded` diz
+  se há liberação gravada, e o painel deixa o gestor retirá-la durante o
+  corte. O mesmo vale para as duas capturas (prova:
+  `platform/convex/nfseCaptureRelease.test.ts` › "sob os três cortes, a
+  retirada de uma vale quando eles acabam, e as outras voltam (#1132)").
 
 Além disso, em `production`:
 

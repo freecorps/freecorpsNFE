@@ -66,6 +66,7 @@ const status = (overrides: Record<string, unknown> = {}) => ({
   available: true,
   state: "none",
   blocked: false,
+  releaseRecorded: overrides.state === "released",
   minIntervalHours: 1,
   updatedAt: null,
   canManage: true,
@@ -242,6 +243,48 @@ describe("Captura fiscal (Produção): a liberação", () => {
         "Somente Proprietário ou Administrador muda o intervalo ou desativa a captura fiscal.",
       ),
     ).toBeTruthy();
+  });
+});
+
+describe("corte geral (#1132)", () => {
+  const cut = { available: false, state: "withdrawn" };
+  it("com a liberação gravada, o gestor desativa, e só isso", async () => {
+    state.mutate.mockResolvedValue({ version: 2 });
+    const { rerender, props } = show({ ...cut, releaseRecorded: true });
+    expect(screen.getByText("Captura fiscal interrompida neste site")).toBeTruthy();
+    expect(screen.getByText(/volta a valer quando a interrupção terminar/)).toBeTruthy();
+    expect(screen.getAllByRole("button")).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: "Desativar captura fiscal" }));
+    settle();
+    await act(async () => {
+      fireEvent.click(
+        within(screen.getByRole("alertdialog")).getByRole("button", {
+          name: "Desativar captura fiscal",
+        }),
+      );
+    });
+    expect(state.mutate.mock.calls).toEqual([["captureRelease:disable", ids]]);
+    // Withdrawn, the cut goes on and there is nothing left to do here.
+    rerender(<FiscalCapture {...props} status={status(cut) as never} />);
+    expect(screen.getByText("Captura fiscal interrompida neste site")).toBeTruthy();
+    expect(screen.getByText(/está desativada e não volta sozinha/)).toBeTruthy();
+    expect(screen.queryByRole("button")).toBeNull();
+  });
+  it("os demais papéis só veem", () => {
+    show({ ...cut, releaseRecorded: true, canManage: false });
+    expect(screen.getByText(/volta a valer quando a interrupção terminar/)).toBeTruthy();
+    expect(
+      screen.getByText("Somente Proprietário ou Administrador desativa a captura fiscal."),
+    ).toBeTruthy();
+    expect(screen.queryByRole("button")).toBeNull();
+  });
+  it("bloqueada pela Freecorps ou nunca liberada, não fala em interrupção geral", () => {
+    show({ ...cut, blocked: true });
+    expect(screen.getByText("Captura fiscal suspensa pela Freecorps")).toBeTruthy();
+    expect(screen.queryByText(/interrompida/)).toBeNull();
+    cleanup();
+    const { container } = show({ available: false });
+    expect(container.textContent).toBe("Captura fiscal indisponível neste ambiente");
   });
 });
 

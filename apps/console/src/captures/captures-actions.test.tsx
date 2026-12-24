@@ -284,7 +284,7 @@ describe("sem captura", () => {
     state.queries["captures:get:production"] = null;
     state.queries["captureRelease:status"] = release("withdrawn", { available: false });
     render(<Captures org={manager} companyId={"company" as never} />);
-    expect(screen.getByText("Captura fiscal indisponível neste ambiente")).toBeTruthy();
+    expect(screen.getByText("Captura fiscal interrompida neste site")).toBeTruthy();
     expect(screen.queryByRole("button", { name: /captura fiscal/ })).toBeNull();
   });
 });

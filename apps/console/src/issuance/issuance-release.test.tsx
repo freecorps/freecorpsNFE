@@ -2,7 +2,7 @@
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { ConvexError } from "convex/values";
 import { getFunctionName } from "convex/server";
@@ -43,6 +43,7 @@ const base: IssuanceReleaseStatus = {
   available: true,
   state: "none",
   blocked: false,
+  releaseRecorded: false,
   updatedAt: null,
   canManage: true,
   requirements: { declared: true, certificate: true, profile: true },
@@ -151,6 +152,50 @@ describe("liberação da emissão real", () => {
     expect(show({ state: "cut" }).textContent).toContain("Emissão real interrompida");
     cleanup();
     expect(show({ available: false }).textContent).toContain("Emissão real indisponível");
+    expect(screen.queryByRole("button")).toBeNull();
+  });
+});
+
+describe("corte geral (#1132)", () => {
+  it("com a liberação gravada, o gestor desativa, e só isso", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    state.mutate.mockResolvedValue({ version: 2 });
+    const cut = { ...base, available: false, state: "cut" } as const;
+    const { rerender } = render(
+      <IssuanceRelease {...ids} status={{ ...cut, releaseRecorded: true }} />,
+    );
+    expect(screen.getByText("Emissão real interrompida neste site")).toBeTruthy();
+    expect(screen.getByText(/volta a valer quando a interrupção terminar/)).toBeTruthy();
+    expect(screen.getAllByRole("button")).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: "Desativar emissão real" }));
+    // The general cut stops the cancellation too: the confirmation must not promise it now.
+    expect(screen.getByRole("alertdialog").textContent).toContain(
+      "O cancelamento de notas volta quando a interrupção terminar",
+    );
+    vi.setSystemTime(Date.now() + 1000);
+    await act(async () => {
+      fireEvent.click(
+        within(screen.getByRole("alertdialog")).getByRole("button", {
+          name: "Desativar emissão real",
+        }),
+      );
+    });
+    vi.useRealTimers();
+    expect(state.mutate.mock.calls).toEqual([["issuanceFiscal:disable", ids]]);
+    rerender(<IssuanceRelease {...ids} status={cut} />);
+    expect(screen.getByText(/está desativada e não volta sozinha/)).toBeTruthy();
+    expect(screen.queryByRole("button")).toBeNull();
+  });
+
+  it("os demais papéis só veem; a empresa bloqueada não oferece a retirada", () => {
+    show({ available: false, state: "cut", releaseRecorded: true, canManage: false });
+    expect(
+      screen.getByText("Somente Proprietário ou Administrador desativa a emissão real."),
+    ).toBeTruthy();
+    expect(screen.queryByRole("button")).toBeNull();
+    cleanup();
+    show({ available: false, state: "cut", blocked: true });
+    expect(screen.queryByText(/interrompida/)).toBeNull();
     expect(screen.queryByRole("button")).toBeNull();
   });
 });
