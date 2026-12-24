@@ -254,16 +254,12 @@ function releasedProductionHelp(
     controlled = names(captures, true);
   // Withdrawn between the two subscriptions: Produção leaves the offer next.
   if (!active.length) return `A empresa não tem agora liberação que abra Produção. ${imports}`;
-  const reach = [
-    "lê os documentos da empresa",
-    ...(controlled.length ? [`consulta e controla ${list.format(controlled)}`] : []),
-    ...(releases.issuance ? ["emite e cancela NFS-e com validade fiscal"] : []),
-    "gerencia webhooks",
-  ];
   const closed = list.format(inactive);
   return [
     `A empresa ativou ${list.format(active)}.`,
-    `Em Produção, conforme as permissões marcadas, o projeto ${list.format(reach)}.`,
+    "Em Produção, conforme as permissões marcadas, o projeto lê os documentos da empresa e gerencia webhooks.",
+    ...(controlled.length ? [`Também consulta e controla ${list.format(controlled)}.`] : []),
+    ...(releases.issuance ? ["Também emite e cancela NFS-e com validade fiscal."] : []),
     imports,
     ...(closed
       ? [`A${closed.slice(1)} não ${inactive.length > 1 ? "estão ativas" : "está ativa"}.`]
