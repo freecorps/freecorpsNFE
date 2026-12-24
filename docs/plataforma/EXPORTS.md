@@ -199,8 +199,9 @@ sequência (`exportParts.format`):
 - `csv`: um trecho do relatório de conferência, com decimal de vírgula, sem
   passar por ponto flutuante. A célula de texto que começa por `=`, `+`, `-`,
   `@`, tab ou retorno de carro sai com apóstrofo na frente, para a planilha não
-  a executar como fórmula; decimais, inclusive negativos, saem intactos. O console baixa poucos trechos por vez, confere
-  cada SHA-256 e os junta na ordem ([Download no console](#download-no-console));
+  a executar como fórmula; decimais, inclusive negativos, saem intactos. O
+  console baixa poucos trechos por vez, confere cada SHA-256 e os junta na ordem
+  ([Download no console](#download-no-console));
   cada trecho gasta um ticket, e o relatório com mais trechos que o limite de
   tickets por minuto espera a próxima janela e continua de onde parou (#1108). O
   último trecho fecha com o resumo:
