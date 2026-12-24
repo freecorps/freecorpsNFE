@@ -158,6 +158,7 @@ const domains: [name: string, modules: string[]][] = [
       "municipalParameters",
       "nfeEvent*",
       "nfeIssuance*",
+      "nfeLogoWorker",
       "nfseProfiles",
       "operatorSummary",
       "lib/issuanceCore",

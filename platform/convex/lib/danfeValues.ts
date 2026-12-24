@@ -33,6 +33,8 @@ export const danfeSources = v.object({
   original: file,
   events: v.array(file),
   origin: v.union(v.string(), v.null()),
+  /** The company's logo, only for an NF-e it issued here; its hash is part of `evidenceSha256`. */
+  logo: v.union(v.null(), v.object({ bytes: v.bytes(), sha256: v.string() })),
   evidenceSha256: v.string(),
 });
 /** What the worker hands to `documentDanfe.record`: the PDF, or the generator's refusal code. */

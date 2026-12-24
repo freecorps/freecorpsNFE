@@ -4,7 +4,7 @@ import {
   formatRate,
   splitIsoDateTime,
 } from "@freecorps/fiscal-core";
-import { PDFDocument, StandardFonts, degrees, type PDFPage } from "pdf-lib";
+import { PDFDocument, StandardFonts, degrees, type PDFImage, type PDFPage } from "pdf-lib";
 import { fail } from "../xml.js";
 import {
   ALERT,
@@ -38,6 +38,7 @@ import {
   formatPhone,
   formatSeries,
 } from "./format.js";
+import { inspectDanfeLogo, type DanfeLogoInfo } from "./logo.js";
 import { readNfeForDanfe, type DanfeData, type DanfeEvidence, type DanfeItem } from "./read.js";
 
 /**
@@ -67,6 +68,8 @@ const MIN_ITEM_LINES = 3;
 /** Linhas de duplicatas (três por linha) e de volumes na folha 1; o resto vai para a continuação. */
 const FIRST_DUPLICATE_ROWS = 2;
 const FIRST_VOLUME_ROWS = 2;
+/** Largura da área da logo no quadro do emitente (cerca de 2,3 cm). */
+const LOGO_WIDTH = 64;
 
 const CRT: Record<string, string> = {
   "1": "1 - SIMPLES NACIONAL",
@@ -296,9 +299,39 @@ const flowUnit = (flow: Flow) => (flow.kind === "text" ? TEXT_LINE : CELL_HEIGHT
 const flowPadding = (flow: Flow) => (flow.kind === "text" ? 4 : 0);
 const overflow = (): never => fail("DANFE_LAYOUT_OVERFLOW");
 
+/** Evidências fiscais e, só para a NF-e que a empresa emitiu, a logomarca dela (#1129). */
+export interface DanfeOptions extends DanfeEvidence {
+  /**
+   * PNG ou JPEG, conferido por `inspectDanfeLogo`, desenhado à esquerda do quadro do emitente
+   * em todas as folhas. Não muda a situação impressa nem os demais quadros.
+   */
+  logo?: Uint8Array;
+}
+
+/** A imagem que o pdf-lib não decodifica é recusada como a que `inspectDanfeLogo` recusa. */
+async function embedLogo(doc: PDFDocument, source: Uint8Array): Promise<PDFImage> {
+  const { format } = inspectDanfeLogo(source);
+  // Cópia própria: o `embedJpg` lê o ArrayBuffer inteiro e ignora o deslocamento de um subarray.
+  const bytes = new Uint8Array(source);
+  try {
+    return format === "png" ? await doc.embedPng(bytes) : await doc.embedJpg(bytes);
+  } catch {
+    return fail("DANFE_LOGO_INVALID", "logo");
+  }
+}
+
+/**
+ * Confere uma logo com o mesmo decodificador de `renderDanfe`, para quem a guarda antes de usar:
+ * a que passa aqui não é recusada depois, no DANFE. Lança os erros de `inspectDanfeLogo`.
+ */
+export async function checkDanfeLogo(bytes: Uint8Array): Promise<DanfeLogoInfo> {
+  await embedLogo(await PDFDocument.create({ updateMetadata: false }), bytes);
+  return inspectDanfeLogo(bytes);
+}
+
 /**
  * Gera o DANFE A4 retrato da NF-e modelo 55 a partir do XML original. Função pura e
- * determinística: o mesmo XML e as mesmas evidências dão os mesmos bytes.
+ * determinística: o mesmo XML, as mesmas evidências e a mesma logo dão os mesmos bytes.
  *
  * A situação impressa vem da verificação que a importação usa (`processNfe` e
  * `deriveFiscalSituation`): sem assinatura XML válida, protocolo completo da mesma chave e
@@ -308,10 +341,12 @@ const overflow = (): never => fail("DANFE_LAYOUT_OVERFLOW");
  */
 export async function renderDanfe(
   xml: string | Uint8Array,
-  evidence: DanfeEvidence = {},
+  options: DanfeOptions = {},
 ): Promise<Uint8Array> {
+  const { logo: logoBytes, ...evidence } = options;
   const data = readNfeForDanfe(xml, evidence);
   const doc = await PDFDocument.create({ updateMetadata: false });
+  const logo = logoBytes ? await embedLogo(doc, logoBytes) : null;
   doc.setTitle(`DANFE ${data.key}`);
   doc.setLanguage("pt-BR");
   const regular = await doc.embedFont(StandardFonts.Helvetica);
@@ -359,9 +394,11 @@ export async function renderDanfe(
     safe: fonts.safe,
   };
   const probe = scratch.addPage([PAGE.width, PAGE.height]);
-  const draw = { data, marks, bannerHeight, duplicates, volumes, split };
-  const firstBlocksBottom = drawFirstPageBlocks(probe, scratchFonts, draw, 1, 1);
-  const nextBlocksBottom = drawHeaderBlocks(probe, scratchFonts, draw, TOP, 1, 1);
+  const draw = { data, marks, bannerHeight, duplicates, volumes, split, logo };
+  // A logo não muda a altura dos quadros, e a imagem é do documento final, não do descartável.
+  const measure = { ...draw, logo: null };
+  const firstBlocksBottom = drawFirstPageBlocks(probe, scratchFonts, measure, 1, 1);
+  const nextBlocksBottom = drawHeaderBlocks(probe, scratchFonts, measure, TOP, 1, 1);
 
   // Áreas úteis. Uma folha que não comporta nem as linhas mínimas recusa o documento em vez de
   // paginar sem fim.
@@ -634,6 +671,7 @@ interface DrawContext {
   duplicates: Cell[][];
   volumes: Cell[][];
   split: { duplicates: number; volumes: number };
+  logo: PDFImage | null;
 }
 
 /** Quadros que se repetem em todas as folhas: emitente, DANFE, chave, natureza e inscrições. */
@@ -645,10 +683,13 @@ function drawHeaderBlocks(
   sheet: number,
   total: number,
 ) {
-  const { data, marks, bannerHeight } = context;
+  const { data, marks, bannerHeight, logo } = context;
   const { regular, bold, safe } = fonts;
   const height = 112;
   const leftW = CONTENT_WIDTH * 0.39;
+  // Com logo, o texto do emitente ocupa o que sobra à direita dela; sem logo, o quadro inteiro.
+  const textX = logo ? X + LOGO_WIDTH + 4 : X;
+  const textW = logo ? leftW - LOGO_WIDTH - 4 : leftW;
   const midW = CONTENT_WIDTH * 0.19;
   const rightW = CONTENT_WIDTH - leftW - midW;
   const box = (x: number, w: number, h = height, y = top) =>
@@ -661,13 +702,27 @@ function drawHeaderBlocks(
   // Emitente
   box(X, leftW);
   text(safe("IDENTIFICAÇÃO DO EMITENTE"), X + 2.5, top - 7.5, 5.5, bold, LABEL);
+  if (logo) {
+    // Abaixo do rótulo, centrada na área da logo, sem distorcer a proporção.
+    const areaTop = top - 12;
+    const areaH = height - 16;
+    const scale = Math.min(LOGO_WIDTH / logo.width, areaH / logo.height);
+    const w = logo.width * scale,
+      h = logo.height * scale;
+    page.drawImage(logo, {
+      x: X + 4 + (LOGO_WIDTH - w) / 2,
+      y: areaTop - (areaH + h) / 2,
+      width: w,
+      height: h,
+    });
+  }
   let y = top - 22;
   // Nome em até três linhas e endereço no espaço que sobra no quadro, diminuindo o corpo antes
   // de cortar; o que ainda não couber termina em "…".
-  const name = wrap(safe(data.emitter.name), bold, 10, leftW - 8);
-  if (name.length > 3) name.splice(2, name.length - 2, ellipsize(name[2]!, bold, 10, leftW - 8));
+  const name = wrap(safe(data.emitter.name), bold, 10, textW - 8);
+  if (name.length > 3) name.splice(2, name.length - 2, ellipsize(name[2]!, bold, 10, textW - 8));
   for (const line of name) {
-    centered(line, X, leftW, y, 10, bold);
+    centered(line, textX, textW, y, 10, bold);
     y -= 12;
   }
   y -= 4;
@@ -683,7 +738,7 @@ function drawHeaderBlocks(
   let size = 7;
   let lines: string[] = [];
   for (; size >= 5; size -= 0.5) {
-    lines = address.filter(Boolean).flatMap((l) => wrap(safe(l), regular, size, leftW - 8));
+    lines = address.filter(Boolean).flatMap((l) => wrap(safe(l), regular, size, textW - 8));
     if (lines.length * (size + 2) <= room) break;
   }
   size = Math.max(size, 5);
@@ -692,10 +747,10 @@ function drawHeaderBlocks(
     lines.splice(
       capacity - 1,
       lines.length,
-      ellipsize(lines[capacity - 1]!, regular, size, leftW - 8),
+      ellipsize(lines[capacity - 1]!, regular, size, textW - 8),
     );
   for (const line of lines) {
-    centered(line, X, leftW, y, size);
+    centered(line, textX, textW, y, size);
     y -= size + 2;
   }
 

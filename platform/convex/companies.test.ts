@@ -547,6 +547,19 @@ it("deletes a company registered by mistake, with its configuration, only for a 
       updatedAt: Date.now(),
     }),
   );
+  await t.run((ctx) =>
+    ctx.db.insert("nfeLogos", {
+      ...scope,
+      bytes: new ArrayBuffer(8),
+      sha256: "0".repeat(64),
+      format: "png",
+      width: 1,
+      height: 1,
+      size: 8,
+      updatedBy: owner.user._id,
+      updatedAt: Date.now(),
+    }),
+  );
   await expect(
     other.client.mutation(api.companies.remove, {
       ...scope,
@@ -596,12 +609,14 @@ it("deletes a company registered by mistake, with its configuration, only for a 
     grants: await ctx.db.query("companyGrants").collect(),
     audit: await ctx.db.query("companyAudit").collect(),
     certificates: await ctx.db.query("certificates").collect(),
+    logos: await ctx.db.query("nfeLogos").collect(),
     onboarding: await ctx.db.query("onboarding").collect(),
     trail: await ctx.db.query("operationalAudit").collect(),
   }));
   expect(left.grants).toEqual([]);
   expect(left.audit).toEqual([]);
   expect(left.certificates).toEqual([]);
+  expect(left.logos).toEqual([]);
   expect(left.onboarding.every((row) => row.companyId === undefined)).toBe(true);
   expect(left.trail.some((row) => row.action === "company.deleted")).toBe(true);
   // The CNPJ is free again for the correct registration.

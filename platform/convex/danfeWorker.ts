@@ -36,13 +36,17 @@ export const render = internalAction({
       events.push(bytes);
     }
     if (!xml) return "ORIGINAL_UNAVAILABLE" as const;
+    const logo = sources.logo ? new Uint8Array(sources.logo.bytes) : undefined;
+    // The bytes travel with the key they were hashed into; a mismatch is a bug, never a render.
+    if (logo && sha256HexSync(logo) !== sources.logo!.sha256)
+      throw new Error("DANFE_LOGO_MISMATCH: the logo bytes differ from their hash");
     let pdf: Uint8Array | null = null,
       refusal: string | null = null;
     try {
-      pdf = await renderDanfe(
-        xml,
-        events.length ? { events, origin: sources.origin ?? undefined } : {},
-      );
+      pdf = await renderDanfe(xml, {
+        ...(events.length ? { events, origin: sources.origin ?? undefined } : {}),
+        ...(logo ? { logo } : {}),
+      });
       if (pdf.byteLength > MAX_DANFE_BYTES) refusal = "DANFE_SIZE_LIMIT";
     } catch (error) {
       // By name, not `instanceof`: the subpath and the main entry may load separate copies.

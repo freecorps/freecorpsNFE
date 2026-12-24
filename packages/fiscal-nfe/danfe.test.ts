@@ -2,17 +2,20 @@ import { createHash } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vite-plus/test";
+import { redPixels, solidLogo as solidImage } from "../../tests/helpers/logo";
 import { inspectPdf, readPdfText } from "../../tests/helpers/pdf";
 import {
   DANFE_GENERATOR_VERSION,
   MAX_EVENTS,
   MAX_ORIGIN_LENGTH,
+  checkDanfeLogo,
   code128Values,
   readNfeForDanfe,
   renderDanfe,
 } from "./src/danfe";
 import { code128Bars, code128Widths } from "./src/danfe/code128";
 import { breakLines } from "./src/danfe/draw";
+import { MAX_DANFE_LOGO_BYTES, MAX_DANFE_LOGO_SIDE } from "./src/danfe/logo";
 import { accessKey, eventXml, nfeXml, type FixtureOptions } from "./tests/danfeFixtures";
 
 const KEY = accessKey();
@@ -628,6 +631,69 @@ function measuredWrap(text: string, width: number) {
   });
   return { lines, measured };
 }
+
+describe("logomarca do emitente (#1129)", () => {
+  it("PNG e JPEG entram em todas as folhas, sem tirar o emitente do quadro", async () => {
+    const xml = xmlWith({
+      items: 90,
+      emitterName: "EMITENTE SINTETICO DE NOME LONGO PARA TESTAR O QUADRO LTDA M",
+      emitterStreet: "Avenida de Logradouro Sintetico Muito Longo Para Testar Quad",
+    });
+    for (const logo of [solidImage("png", 300, 60), solidImage("jpeg", 40, 120)]) {
+      const { bytes, pages, text } = await render("logo", xml, { logo });
+      expect(pages.length).toBeGreaterThanOrEqual(3);
+      expect(text).toContain("EMITENTE SINTETICO DE NOME");
+      const red = await redPixels(bytes);
+      expect(red.every((count) => count > 100)).toBe(true);
+    }
+    expect((await redPixels(await renderDanfe(xml))).every((count) => count === 0)).toBe(true);
+  }, 60_000);
+
+  it("a mesma logo dá os mesmos bytes, e outra logo dá outro PDF", async () => {
+    const xml = xmlWith({});
+    const logo = solidImage("png", 120, 40);
+    const hash = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
+    const a = hash(await renderDanfe(xml, { logo }));
+    expect(hash(await renderDanfe(xml, { logo: logo.slice() }))).toBe(a);
+    expect(hash(await renderDanfe(xml, { logo: solidImage("png", 60, 60) }))).not.toBe(a);
+    expect(hash(await renderDanfe(xml))).not.toBe(a);
+  });
+
+  it("recusa o que não é PNG nem JPEG, imagem corrompida, grande demais ou fora do lado máximo", async () => {
+    const xml = xmlWith({});
+    const refused = async (logo: Uint8Array) =>
+      renderDanfe(xml, { logo }).then(
+        () => "OK",
+        (error: { code?: string }) => error.code,
+      );
+    const png = solidImage("png", 10, 10);
+    const corrupted = png.slice(0, 40);
+    expect(await refused(new TextEncoder().encode("<svg/>"))).toBe("DANFE_LOGO_INVALID");
+    expect(await refused(corrupted)).toBe("DANFE_LOGO_INVALID");
+    expect(await refused(solidImage("png", MAX_DANFE_LOGO_SIDE + 1, 1))).toBe("DANFE_LOGO_INVALID");
+    const big = new Uint8Array(MAX_DANFE_LOGO_BYTES + 1);
+    big.set(png);
+    expect(await refused(big)).toBe("DANFE_LOGO_TOO_LARGE");
+    expect(await checkDanfeLogo(png)).toEqual({ format: "png", width: 10, height: 10 });
+    expect(await checkDanfeLogo(solidImage("jpeg", 33, 17))).toEqual({
+      format: "jpeg",
+      width: 33,
+      height: 17,
+    });
+    // Quem guarda a logo recebe a mesma recusa que o DANFE daria depois.
+    for (const logo of [corrupted, png.slice(0, 33), solidImage("png", 1001, 1000), big])
+      await expect(checkDanfeLogo(logo)).rejects.toMatchObject({ code: await refused(logo) });
+    // Um JPEG dentro de um buffer maior, como o do pool do Node.
+    const jpeg = solidImage("jpeg", 33, 17);
+    const pool = new Uint8Array(jpeg.length + 16);
+    pool.set(jpeg, 16);
+    expect(await refused(pool.subarray(16))).toBe("OK");
+    // O XML recusado vem antes da logo: a recusa diz o que impede o DANFE.
+    await expect(renderDanfe("<x/>", { logo: corrupted })).rejects.toMatchObject({
+      code: "DANFE_XML_INVALID",
+    });
+  });
+});
 
 describe("desempenho da quebra de linha", () => {
   // Hoje cada palavra é medida inteira e, se for cortada, cada caractere dela mais uma vez: duas

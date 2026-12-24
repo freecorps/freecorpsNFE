@@ -36,6 +36,7 @@ vi.mock("../lib/convex-query", () => ({
 }));
 vi.mock("convex/react", () => ({
   useMutation: (fn: Fn) => (args: unknown) => state.mutate(getFunctionName(fn), args),
+  useAction: (fn: Fn) => (args: unknown) => state.mutate(getFunctionName(fn), args),
 }));
 vi.mock("@tanstack/react-router", () => ({
   useNavigate: () => vi.fn(),

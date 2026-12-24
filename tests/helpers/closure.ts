@@ -202,6 +202,18 @@ export async function seed(f: Fixture, membershipId: Id<"memberships">) {
       createdAt: now,
       updatedAt: now,
     });
+    await ctx.db.insert("nfeLogos", {
+      organizationId,
+      companyId,
+      bytes: new ArrayBuffer(8),
+      sha256: "0".repeat(64),
+      format: "png",
+      width: 1,
+      height: 1,
+      size: 8,
+      updatedBy: "synthetic-closure",
+      updatedAt: now,
+    });
     await ctx.db.insert("issuanceGates", {
       organizationId,
       companyId,

@@ -17,6 +17,7 @@ import {
   danfeResolution,
   danfeSources,
 } from "./lib/danfeValues";
+import { nfeLogoOf } from "./lib/nfeIssuanceCore";
 import { deny, limitOrganizationAction } from "./lib/organizationAccess";
 import { recordAudit } from "./lib/operationalAudit";
 
@@ -38,7 +39,8 @@ function fileName(doc: Doc<"fiscalDocuments">) {
 }
 
 /**
- * The XML original of the published NF-e and the distinct cancellation events (`procEventoNFe`
+ * The XML original of the published NF-e, the company's logo when the platform issued it, and the
+ * distinct cancellation events (`procEventoNFe`
  * with a SEFAZ reply) linked to the same document in the same organization, company and
  * environment, sorted by SHA-256. The generator decides whether each one counts, as the import
  * does; a bare `evento` or a summary has no reply to show and is left out. Anything but a
@@ -93,7 +95,20 @@ async function sources(
   if (events.size > MAX_DANFE_EVENTS) return deny("DANFE_EVIDENCE_LIMIT");
   const sorted = [...events.values()].sort((a, b) => (a.sha256 < b.sha256 ? -1 : 1));
   const origin = sorted.length ? DANFE_ORIGIN : null;
-  const evidence = JSON.stringify({ events: sorted.map((event) => event.sha256), origin });
+  // The logo is the company's, printed only on the NF-e the platform issued for it (#1129): an
+  // imported or captured NF-e is a supplier's note and never gets the logo of who keeps it.
+  const logoRow =
+    original.source === "issued-xml"
+      ? await nfeLogoOf(ctx, scope.organizationId, scope.companyId)
+      : null;
+  const logo = logoRow ? { bytes: logoRow.bytes, sha256: logoRow.sha256 } : null;
+  // The logo's hash joins the key only when there is a logo, so a DANFE without one keeps the
+  // key (and the cached PDF) it had before logos existed.
+  const evidence = JSON.stringify({
+    events: sorted.map((event) => event.sha256),
+    origin,
+    ...(logo ? { logo: logo.sha256 } : {}),
+  });
   return {
     organizationId: scope.organizationId,
     companyId: scope.companyId,
@@ -102,6 +117,7 @@ async function sources(
     original: originalFile,
     events: sorted,
     origin,
+    logo,
     evidenceSha256: await sha256Hex(new TextEncoder().encode(evidence)),
   };
 }

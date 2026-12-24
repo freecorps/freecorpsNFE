@@ -21,6 +21,8 @@ const pdf: Uint8Array = await renderDanfe(xmlOriginal, {
   events: [procEventoCancelamento],
   // Obrigatório com eventos e recusado sem eles: de onde vieram.
   origin: "evento preservado pela plataforma, sem consulta ao fisco",
+  // Opcional: PNG ou JPEG da logomarca do emitente (#1129).
+  logo: pngDaEmpresa,
 });
 ```
 
@@ -32,19 +34,41 @@ importação também não lê.
 O subpath `./danfe` é separado da entrada principal para que quem só faz
 parsing não carregue o `pdf-lib`, na mesma versão do `fiscal-nfse`.
 
-A função é pura e determinística. O mesmo XML e os mesmos eventos produzem os
-mesmos bytes: o PDF não tem data de criação nem produtor, e o gerador não
-consulta o relógio. `DANFE_GENERATOR_VERSION` muda sempre que o mesmo conjunto
-de entradas passar a produzir outro PDF, porque a chave de cache da entrega
-combina essa versão com o hash do XML, dos eventos e da origem. Entrada
-recusada lança `NfeError` (`DANFE_MODEL_UNSUPPORTED`, `DANFE_XML_INVALID`,
-`DANFE_EVIDENCE_INVALID` ou `DANFE_LAYOUT_OVERFLOW`, além dos erros de
-`decodeXml`), com o campo em `field` quando há um.
+A função é pura e determinística. O mesmo XML, os mesmos eventos e a mesma
+logo produzem os mesmos bytes: o PDF não tem data de criação nem produtor, e o
+gerador não consulta o relógio. `DANFE_GENERATOR_VERSION` muda sempre que o
+mesmo conjunto de entradas passar a produzir outro PDF, porque a chave de
+cache da entrega combina essa versão com o hash do XML, dos eventos, da origem
+e da logo. A logo entrou sem trocar a versão: sem ela, o PDF é byte a byte o
+de antes. Entrada recusada lança `NfeError` (`DANFE_MODEL_UNSUPPORTED`,
+`DANFE_XML_INVALID`, `DANFE_EVIDENCE_INVALID`, `DANFE_LAYOUT_OVERFLOW`,
+`DANFE_LOGO_INVALID` ou `DANFE_LOGO_TOO_LARGE`, além dos erros de
+`decodeXml`), com o campo em `field` quando há um. O XML é conferido antes da
+logo.
+
+### Logomarca
+
+A logo é opcional e fica à esquerda do quadro de identificação do emitente,
+em todas as folhas, com a proporção mantida; nome e endereço ocupam o que
+sobra à direita e podem diminuir de corpo ou terminar em "…" mais cedo do que
+sem logo. O formato, PNG ou JPEG, vem da assinatura dos bytes, nunca do nome.
+O PDF regrava os pixels sem os filtros do PNG, e uma imagem pequena em bytes pode
+gerar um PDF enorme; por isso há um limite de pixels além do de bytes.
+
+Quem guarda uma logo para usar depois confere antes com `checkDanfeLogo`, que a
+decodifica com o mesmo código de `renderDanfe`. Conferir só o cabeçalho não
+basta: o `pdf-lib` recusa imagens de cabeçalho correto, como o PNG animado, e a
+recusa deixaria todas as NF-e emitidas da empresa sem DANFE. A orientação EXIF
+do JPEG não é aplicada. O DANFSe não tem logo: o leiaute nacional
+fixa o quadro.
 
 ## Entrega
 
 A plataforma gera o DANFE de uma NF-e 55 que ela guarda na primeira vez que
-alguém o pede e guarda o PDF como cache. Acesso, cache, origem e limites estão
+alguém o pede e guarda o PDF como cache. A logo da empresa só entra no DANFE
+da NF-e que a plataforma emitiu para ela (original `issued-xml`): a nota
+importada ou capturada é de um fornecedor e nunca recebe a logo de quem a
+guarda. Acesso, cache, origem e limites estão
 em [DOCUMENTS.md](DOCUMENTS.md#danfe). A cópia da versão do gerador em
 `platform/convex/lib/danfeValues.ts` é presa ao pacote por teste; o original
 não muda, e o PDF é refeito dele quando a chave do cache muda. A prova da

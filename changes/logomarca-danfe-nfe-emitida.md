@@ -1,0 +1,1 @@
+- O DANFE da NF-e emitida pela plataforma sai com a logomarca da empresa (#1129). Proprietário e Administrador enviam ou retiram a logo (PNG ou JPEG, até 128 KB) em Emissões NF-e, no painel; o próximo DANFE já sai com a logo nova, sem servir o PDF antigo. NF-e importada ou capturada de fornecedor nunca recebe a logo, e o DANFE sem logo não muda.

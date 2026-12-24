@@ -500,6 +500,15 @@ export const remove = mutation({
           del("nfeProfiles"),
         ),
       () =>
+        drain<"nfeLogos">(
+          (n) =>
+            ctx.db
+              .query("nfeLogos")
+              .withIndex("by_companyId", (q) => q.eq("companyId", id))
+              .take(n),
+          del("nfeLogos"),
+        ),
+      () =>
         drain<"registryApplications">(
           (n) =>
             ctx.db

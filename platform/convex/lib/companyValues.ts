@@ -42,6 +42,8 @@ export const companyAuditAction = v.union(
   v.literal("company.nfe_profile_created"),
   v.literal("company.nfe_profile_updated"),
   v.literal("company.nfe_start_set"),
+  v.literal("company.nfe_logo_updated"),
+  v.literal("company.nfe_logo_removed"),
   v.literal("company.archived"),
   v.literal("company.reactivated"),
 );

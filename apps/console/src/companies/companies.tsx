@@ -626,6 +626,8 @@ function Activity({ org, company, contextKey }: ScopeProps & { company: Company 
     "company.nfe_profile_created": "Perfil NF-e cadastrado",
     "company.nfe_profile_updated": "Perfil NF-e alterado",
     "company.nfe_start_set": "Número inicial da NF-e definido",
+    "company.nfe_logo_updated": "Logomarca do DANFE enviada",
+    "company.nfe_logo_removed": "Logomarca do DANFE retirada",
     "company.archived": "Empresa arquivada",
     "company.reactivated": "Empresa reativada",
   };

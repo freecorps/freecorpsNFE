@@ -628,6 +628,15 @@ async function purgeBatch(ctx: MutationCtx, organizationId: Id<"organizations">,
               del("nfeProfiles"),
             ),
           () =>
+            drain<"nfeLogos">(
+              (n) =>
+                ctx.db
+                  .query("nfeLogos")
+                  .withIndex("by_companyId", (q) => q.eq("companyId", company._id))
+                  .take(n),
+              del("nfeLogos"),
+            ),
+          () =>
             drain<"issuanceGates">(
               (n) =>
                 ctx.db

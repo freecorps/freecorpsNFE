@@ -9,6 +9,7 @@ import {
   nfeEventState,
   nfeIssuanceEventKind,
   nfeIssuanceState,
+  nfeLogoFields,
   nfeProfileFields,
   nfeProtocolFields,
   nfeTransport,
@@ -32,6 +33,20 @@ export const nfeIssuanceTables = {
     version: v.number(),
     updatedBy: v.string(),
     createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_companyId", ["companyId"])
+    .index("by_organizationId", ["organizationId"]),
+  /**
+   * The company's logo for the DANFE of the NF-e it issued here (#1129), one row. The bytes are
+   * inline (at most `MAX_DANFE_LOGO_BYTES`): no file to orphan, and the row goes with the company.
+   * Read only by the DANFE of an `issued-xml` original and by the console; never by an issuance.
+   */
+  nfeLogos: defineTable({
+    organizationId: v.id("organizations"),
+    companyId: v.id("companies"),
+    ...nfeLogoFields,
+    updatedBy: v.string(),
     updatedAt: v.number(),
   })
     .index("by_companyId", ["companyId"])

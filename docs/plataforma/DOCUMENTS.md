@@ -89,7 +89,10 @@ cancelamento preservado na plataforma, sem consulta ao fisco". O XML não é
 alterado.
 
 O PDF fica em `documentDanfes`, um por documento, reutilizado enquanto a
-versão, o hash do XML e o hash do conjunto de eventos forem os mesmos. Ao
+versão, o hash do XML e o hash do conjunto de eventos forem os mesmos. Na NF-e
+emitida pela plataforma, a logo da empresa (#1129) entra nesse conjunto só
+quando existe: trocar a logo refaz o PDF, e retirá-la volta à chave e ao PDF
+de antes da logo. Ao
 gravar, a plataforma recalcula a chave atual: uma geração lenta de uma chave
 que já mudou é descartada e não substitui a linha mais nova. Uma recusa do
 gerador também é gravada, para não gerar de novo. O worker recusa gerar se a

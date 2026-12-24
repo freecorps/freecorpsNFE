@@ -279,6 +279,7 @@ import type * as nfeIssuanceProcessing from "../nfeIssuanceProcessing.js";
 import type * as nfeIssuanceRest from "../nfeIssuanceRest.js";
 import type * as nfeIssuanceSimulator from "../nfeIssuanceSimulator.js";
 import type * as nfeIssuanceWorker from "../nfeIssuanceWorker.js";
+import type * as nfeLogoWorker from "../nfeLogoWorker.js";
 import type * as nfseCaptureProcessing from "../nfseCaptureProcessing.js";
 import type * as nfseCaptureRelease from "../nfseCaptureRelease.js";
 import type * as nfseCaptureWorker from "../nfseCaptureWorker.js";
@@ -624,6 +625,7 @@ declare const fullApi: ApiFromModules<{
   nfeIssuanceRest: typeof nfeIssuanceRest;
   nfeIssuanceSimulator: typeof nfeIssuanceSimulator;
   nfeIssuanceWorker: typeof nfeIssuanceWorker;
+  nfeLogoWorker: typeof nfeLogoWorker;
   nfseCaptureProcessing: typeof nfseCaptureProcessing;
   nfseCaptureRelease: typeof nfseCaptureRelease;
   nfseCaptureWorker: typeof nfseCaptureWorker;

@@ -1,6 +1,12 @@
 import { v, type Infer } from "convex/values";
 import type { Id } from "./_generated/dataModel";
-import { mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
+import {
+  internalMutation,
+  mutation,
+  query,
+  type MutationCtx,
+  type QueryCtx,
+} from "./_generated/server";
 import { issueTicket } from "./documentDownloads";
 import { refuseArchived } from "./lib/companyArchive";
 import { companyAudit, requireCompany } from "./lib/companyAccess";
@@ -10,6 +16,7 @@ import {
   nfeIssuanceAccess,
   nfeIssuanceArtifact,
   nfeIssuanceListRow,
+  nfeLogoOf,
   nfeProfileOf,
   normalizeNfeProfile,
   scopedNfeIssuance,
@@ -21,11 +28,14 @@ import {
   nfeIssuanceState,
   nfeIssuanceView,
   nfeProfileFields,
+  NFE_LOGOS_PER_MINUTE,
+  nfeLogoFields,
+  nfeLogoView,
   nfeProfileView,
   nfeSequenceView,
   nfeVoidingView as nfeVoidingViewValidator,
 } from "./lib/nfeIssuanceValues";
-import { deny, requireMembership } from "./lib/organizationAccess";
+import { deny, limitOrganizationAction, requireMembership } from "./lib/organizationAccess";
 import { ensureConsoleProject } from "./lib/projectAccess";
 import { releaseNfeEventHold, requestNfeCancellation, requestNfeVoiding } from "./nfeEvents";
 import { getNfeIssuance, nfeIssuanceRows } from "./nfeIssuance";
@@ -106,6 +116,94 @@ export const saveProfile = mutation({
     });
     await companyAudit(ctx, company, user._id, "company.nfe_profile_updated");
     return { version: current.version + 1, changed: true };
+  },
+});
+
+/**
+ * The company's DANFE logo (#1129): its bytes for the preview and what was checked. Every member
+ * with access to the company reads it, as the profile.
+ */
+export const logo = query({
+  args: scope,
+  returns: v.union(v.null(), nfeLogoView),
+  handler: async (ctx, { organizationId, companyId }) => {
+    await requireCompany(ctx, organizationId, companyId);
+    const row = await nfeLogoOf(ctx, organizationId, companyId);
+    return row
+      ? {
+          bytes: row.bytes,
+          sha256: row.sha256,
+          format: row.format,
+          width: row.width,
+          height: row.height,
+          size: row.size,
+          updatedAt: row.updatedAt,
+        }
+      : null;
+  },
+});
+
+/** The owner or admin of a declared, active company with an NF-e profile. */
+async function logoManager(
+  ctx: MutationCtx,
+  organizationId: Id<"organizations">,
+  companyId: Id<"companies">,
+) {
+  const access = await requireCompany(ctx, organizationId, companyId, true);
+  if (access.company.kind === "demonstration") return deny("DEMONSTRATION_READ_ONLY");
+  refuseArchived(access.company);
+  if (!(await nfeProfileOf(ctx, companyId))) return deny("NFE_PROFILE_REQUIRED");
+  return access;
+}
+
+/** Before `nfeLogoWorker.setLogo` decodes anything: who sends, and a budget for the decoding. */
+export const authorizeLogo = internalMutation({
+  args: scope,
+  returns: v.null(),
+  handler: async (ctx, { organizationId, companyId }) => {
+    await logoManager(ctx, organizationId, companyId);
+    await limitOrganizationAction(ctx, "nfe-logo", organizationId, NFE_LOGOS_PER_MINUTE);
+    return null;
+  },
+});
+
+/**
+ * Stores the logo `nfeLogoWorker.setLogo` decoded, checking the access again: it may have changed
+ * meanwhile. The DANFE cache key takes its SHA-256, so a new logo renders a new PDF and the old
+ * one is never served for it.
+ */
+export const storeLogo = internalMutation({
+  args: { ...scope, ...nfeLogoFields },
+  returns: v.object({ changed: v.boolean() }),
+  handler: async (ctx, { organizationId, companyId, ...fields }) => {
+    const { user, company } = await logoManager(ctx, organizationId, companyId);
+    const current = await nfeLogoOf(ctx, organizationId, companyId);
+    if (current?.sha256 === fields.sha256) return { changed: false };
+    const row = {
+      organizationId,
+      companyId,
+      ...fields,
+      updatedBy: user._id,
+      updatedAt: Date.now(),
+    };
+    if (current) await ctx.db.replace("nfeLogos", current._id, row);
+    else await ctx.db.insert("nfeLogos", row);
+    await companyAudit(ctx, company, user._id, "company.nfe_logo_updated");
+    return { changed: true };
+  },
+});
+
+/** Removes the logo: the next DANFE of each issued NF-e is rendered without it. */
+export const removeLogo = mutation({
+  args: scope,
+  returns: v.object({ changed: v.boolean() }),
+  handler: async (ctx, { organizationId, companyId }) => {
+    const { user, company } = await logoManager(ctx, organizationId, companyId);
+    const current = await nfeLogoOf(ctx, organizationId, companyId);
+    if (!current) return { changed: false };
+    await ctx.db.delete("nfeLogos", current._id);
+    await companyAudit(ctx, company, user._id, "company.nfe_logo_removed");
+    return { changed: true };
   },
 });
 

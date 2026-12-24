@@ -83,6 +83,8 @@ export const retentionClass = {
   nfseProfiles: "closure",
   // Like the NFS-e profile: the issuer goes frozen into every NF-e snapshot.
   nfeProfiles: "closure",
+  // The DANFE logo is presentation, not fiscal fact: the PDF is redone from the original.
+  nfeLogos: "closure",
   issuanceGates: "closure",
   captureReleases: "closure",
   nfseCaptureReleases: "closure",

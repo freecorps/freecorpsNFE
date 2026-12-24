@@ -138,6 +138,7 @@ export const delegates = {
     "importDetail",
     "importHistory",
   ],
+  nfeIssuanceConsole: ["authorizeLogo"],
 };
 
 /** Categorias aceitas no marcador `// freecorps-access: <categoria> — <motivo>`. */

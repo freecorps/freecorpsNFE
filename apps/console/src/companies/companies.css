@@ -334,6 +334,16 @@
     overflow-wrap: anywhere;
   }
 
+  /* Logomarca do DANFE (#1129): a prévia mantém a proporção, sem passar do quadro. */
+  .nfe-logo-preview {
+    align-self: start;
+    max-width: 160px;
+    max-height: 96px;
+    object-fit: contain;
+    /* O PDF não lê a orientação EXIF do JPEG; a prévia mostra o que vai sair. */
+    image-orientation: none;
+  }
+
   /* Cartão sem recuo (lista até a borda): o que não é lista ganha o recuo do cartão. */
   .company-card-pad {
     padding: var(--space-4) var(--space-6);

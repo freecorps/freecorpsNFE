@@ -13,6 +13,8 @@ import {
   type PlatformTest,
   person,
 } from "../../tests/helpers/platform";
+import { redPixels, solidLogo } from "../../tests/helpers/logo";
+import { nfeProfile } from "../../tests/helpers/nfeIssuance";
 import { readPdfText } from "../../tests/helpers/pdf";
 import { modules } from "../../tests/helpers/convex-modules";
 
@@ -342,6 +344,33 @@ it("records a refusal of the generator and answers it again without rendering", 
     await expect(f.t.mutation(internal.documentRest.danfe, args)).rejects.toThrow(
       "DANFE_UNAVAILABLE",
     );
+});
+
+it("never prints the keeper's logo on an imported NF-e (#1129)", async () => {
+  const f = await setup();
+  const invoice = await f.importXml(xmlFixture("invoice-authorized"));
+  const before = await pdfOf(await f.danfe(invoice.documentId));
+  const logo = solidLogo("png", 120, 40);
+  await nfeProfile(f.t, f.scope);
+  await f.t.run(async (ctx) => {
+    await ctx.db.insert("nfeLogos", {
+      organizationId: f.scope.organizationId,
+      companyId: f.scope.companyId,
+      bytes: logo.slice().buffer,
+      sha256: sha256(logo),
+      format: "png",
+      width: 120,
+      height: 40,
+      size: logo.byteLength,
+      updatedBy: "synthetic",
+      updatedAt: Date.now(),
+    });
+  });
+  // The company now has a logo; the supplier's note keeps the same key and the same PDF.
+  const after = await pdfOf(await f.danfe(invoice.documentId));
+  expect(sha256(after)).toBe(sha256(before));
+  expect((await redPixels(after)).every((count) => count === 0)).toBe(true);
+  expect(await f.rows()).toHaveLength(1);
 });
 
 it("audits each DANFE download with its own action and the document as target", async () => {
