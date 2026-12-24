@@ -420,6 +420,22 @@ it("lets a login without membership delete its own account", async () => {
   ).rejects.toThrow("UNAUTHENTICATED");
 });
 
+it("refuses the deletion from an old session and changes nothing until a new login (#1149)", async () => {
+  vi.useFakeTimers({ toFake: ["Date"], now: Date.UTC(2026, 5, 15, 15) });
+  const t = platformTest();
+  const person = await actor(t);
+  vi.setSystemTime(Date.now() + 16 * 60_000);
+  const before = await findUser(t, person.userId);
+  await expect(
+    person.client.mutation(api.account.remove, { confirmation: person.email }),
+  ).rejects.toThrow("RECENT_LOGIN_REQUIRED");
+  expect(await findUser(t, person.userId)).toEqual(before);
+  expect((await rows(t, "session", "userId", person.userId)).page).toHaveLength(1);
+  const again = await loginAgain(t, person.userId);
+  await again.mutation(api.account.remove, { confirmation: person.email });
+  expect(await findUser(t, person.userId)).toBeNull();
+});
+
 it("reapplies a deletion over a restored snapshot and stops at a sole owner", async () => {
   const t = platformTest();
   // The restored snapshot predates both the removal from the organization and the deletion.

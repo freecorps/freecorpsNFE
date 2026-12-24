@@ -339,6 +339,7 @@ function DeleteCard({ email }: { email: string }) {
   const deletion = useQuery(api.account.deletion, {}),
     remove = useMutation(api.account.remove),
     leave = useLeave();
+  const { guard, dialog } = useRecentLogin();
   const [busy, setBusy] = useState(false),
     [error, setError] = useState("");
   const fields = useFieldErrors(busy);
@@ -350,7 +351,7 @@ function DeleteCard({ email }: { email: string }) {
     if (fields.refuse(invalidFields(event.currentTarget, missing))) return;
     setBusy(true);
     try {
-      await remove({ confirmation: text(form, "confirmation") });
+      await guard(() => remove({ confirmation: text(form, "confirmation") }));
       await leave();
     } catch (error) {
       setError(
@@ -368,6 +369,7 @@ function DeleteCard({ email }: { email: string }) {
       className="gestao-danger"
       description="A exclusão apaga a conta, as sessões e a senha. Nas organizações de que você participou, seu nome passa a aparecer como Conta excluída, sem e-mail; papel e datas ficam no histórico delas. Os registros de acesso seguem o prazo legal de seis meses."
     >
+      {dialog}
       {deletion === undefined ? (
         <SkeletonBlock label="Conferindo suas organizações…" lines={2} />
       ) : deletion.blockers.length ? (

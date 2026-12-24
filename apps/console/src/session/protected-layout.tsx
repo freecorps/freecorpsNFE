@@ -104,6 +104,30 @@ export function ProtectedLayout() {
     seenConnections.current = connections;
     if (sessionUnanswered) authClient.$store.notify("$sessionSignal");
   }, [connections, sessionUnanswered]);
+  // A new login of the same person (`useRecentLogin`) makes the transport authenticate again. The
+  // page stays mounted meanwhile: the action it repeats answers there, and a secret shown only
+  // once has nowhere else to appear (#1149). Another person, or none, waits as on a first load.
+  // Better Auth changes the person before the transport does: only the account the server answered
+  // for this same person is kept.
+  const person = authSession.data?.user;
+  const [shown, setShown] = useState<{
+    person: string;
+    account: NonNullable<typeof current>;
+    profile: Profile | undefined;
+  } | null>(null);
+  if (!pending) {
+    const next =
+      person && current?.email === person.email
+        ? { person: person.id, account: current, profile }
+        : null;
+    if (
+      next?.person !== shown?.person ||
+      next?.account !== shown?.account ||
+      next?.profile !== shown?.profile
+    )
+      setShown(next);
+  }
+  const kept = pending && !sessionUnanswered && shown && shown.person === person?.id ? shown : null;
   const [signOutError, setSignOutError] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   if (profileAnswer instanceof Error) throw profileAnswer;
@@ -166,7 +190,7 @@ export function ProtectedLayout() {
   };
   // With a session in this browser the wait happens inside the shell's frame, without any private
   // data; it is the same AppShell that then receives the account, so nothing remounts.
-  if (pending || sessionUnanswered)
+  if ((pending && !kept) || sessionUnanswered)
     return hint ? (
       <AppShell account={null} {...shell}>
         <Pending sessionUnanswered={sessionUnanswered} />
@@ -194,7 +218,8 @@ export function ProtectedLayout() {
         </Button>
       </SessionMessage>
     );
-  if (!isAuthenticated || !current) {
+  const account = kept?.account ?? current;
+  if (!account || !(isAuthenticated || kept)) {
     // Client-side navigation keeps an invitation opened from the e-mail link in memory.
     const redirect = loginReturningHere();
     const invitation =
@@ -221,17 +246,18 @@ export function ProtectedLayout() {
       </SessionMessage>
     );
   }
+  const accountProfile = kept ? kept.profile : profile;
   const roleLabel =
-    current.role === "operator"
+    account.role === "operator"
       ? "Operador"
-      : current.role === "viewer"
+      : account.role === "viewer"
         ? "Leitura"
-        : profile
+        : accountProfile
           ? "Conta verificada"
           : "Sem permissão";
   return (
-    <AppShell account={{ name: current.name, role: roleLabel }} {...shell}>
-      {current.role || profile ? (
+    <AppShell account={{ name: account.name, role: roleLabel }} {...shell}>
+      {account.role || accountProfile ? (
         <Outlet />
       ) : (
         <Notice eyebrow="Permissão necessária" title="Acesso não autorizado">

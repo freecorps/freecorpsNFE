@@ -352,6 +352,8 @@ export async function rotateEndpoint(
   if (!Number.isSafeInteger(args.overlapMs) || args.overlapMs < 0 || args.overlapMs > 86_400_000)
     return deny("INVALID_REQUEST");
   if ((endpoint.previousUntil ?? 0) > Date.now()) return deny("ROTATION_IN_PROGRESS");
+  // The new secret signs events to the customer's receiver after the session ends (#1149).
+  if (!keyHash) await requireRecentLogin(ctx);
   await limitOrganizationAction(ctx, "webhook-rotate", endpoint._id, 3);
   const secret = newWebhookSecret(),
     version = endpoint.secretVersion + 1;

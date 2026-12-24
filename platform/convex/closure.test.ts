@@ -4,6 +4,7 @@ import type { TableNames } from "./_generated/dataModel";
 import { hashApiKey } from "./lib/apiKeyCrypto";
 import { authenticateKey } from "./lib/operationAccess";
 import { actor } from "../../tests/helpers/export-fixture";
+import { loginAgain } from "../../tests/helpers/platform";
 import { decisionGuardUntil, fiscalGuardUntil } from "./lib/retentionClasses";
 import {
   DAY,
@@ -77,6 +78,29 @@ const excluded = [
   "operationalMonitorRuns",
   "registryLookups",
 ] as const satisfies TableNames[];
+
+it("encerrar com sessão antiga é recusado sem efeito, e segue com login recente (#1149)", async () => {
+  const f = await fixture(),
+    owner = await actor(f);
+  const organizationId = f.scope.organizationId;
+  const args = { organizationId, confirmation: await slug(f) };
+  vi.setSystemTime(Date.now() + 16 * 60_000);
+  const state = () =>
+    f.t.run(async (ctx) => ({
+      closures: await ctx.db.query("organizationClosures").collect(),
+      audit: await ctx.db.query("organizationAudit").collect(),
+    }));
+  const before = await state();
+  expect(before.closures).toEqual([]);
+  expect(await code(owner.client.mutation(api.organizationClosure.close, args))).toBe(
+    "RECENT_LOGIN_REQUIRED",
+  );
+  expect(await state()).toEqual(before);
+  const member = await f.t.run((ctx) => ctx.db.get("memberships", owner.membershipId));
+  const again = await loginAgain(f.t, member!.authUserId);
+  await again.mutation(api.organizationClosure.close, args);
+  expect((await state()).closures).toMatchObject([{ organizationId, state: "closing" }]);
+});
 
 it("encerrar exige o owner e a confirmação, bloqueia operações e revoga as integrações", async () => {
   const f = await fixture(),

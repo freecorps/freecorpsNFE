@@ -11,20 +11,26 @@ desde o login (`SESSION_MAX_AGE`); depois disso, pede login de novo. Logout,
 revogação e recuperação de senha invalidam a sessão no servidor. Sessões já
 vencidas exigem novo login; uma mudança de prazo não as reativa.
 
-As ações que deixam acesso ou confiança depois do fim da sessão exigem um login
-por senha recente (`requireRecentLogin`, em
-`platform/convex/lib/organizationAccess.ts`):
+As ações que deixam acesso ou confiança depois do fim da sessão, e as duas que
+encerram a organização ou a conta sem volta, exigem um login por senha recente
+(`requireRecentLogin`, em `platform/convex/lib/organizationAccess.ts`):
 
 - ativar a emissão real, a captura fiscal de NF-e ou a captura NFS-e;
 - criar ou rotacionar uma chave de API e enviar um certificado A1;
 - pedir e confirmar a troca do e-mail da conta;
 - convidar proprietário ou administrador e promover alguém a esses papéis;
 - salvar o segredo de assinatura de uma conexão Stripe;
-- cadastrar um destino de webhook pelo Painel ou trocar o endereço dele.
+- cadastrar um destino de webhook pelo Painel, trocar o endereço dele ou
+  rotacionar o segredo, também com a organização no arquivo econômico;
+- encerrar a organização e excluir a própria conta. Decisão de 24/12/2026
+  (#1149): o que se digita para confirmar está na tela de quem tem só a sessão,
+  e nenhuma das duas se desfaz pelo console. O encerramento pela Freecorps não
+  passa por login.
 
-Desfazer nunca pede: desativar, revogar, remover e rebaixar seguem imediatos.
-Uma chave de API não tem login e cadastra destinos de webhook só com o escopo
-dela. A renovação da sessão não conta como login. Sem isso, o servidor recusa com `RECENT_LOGIN_REQUIRED`, depois da
+Retirar acesso nunca pede: desativar, revogar, remover e rebaixar seguem
+imediatos.
+Uma chave de API não tem login e cadastra destinos de webhook e rotaciona o
+segredo deles só com o escopo dela. A renovação da sessão não conta como login. Sem isso, o servidor recusa com `RECENT_LOGIN_REQUIRED`, depois da
 checagem de papel, e não grava nada; o console pede a senha, entra de novo e
 repete a ação uma vez (`apps/console/src/session/recent-login.tsx`).
 
@@ -188,8 +194,9 @@ um gestor a concede em cada empresa.
 ## Encerramento
 
 Em **Configurações**, o owner encerra a organização digitando
-o endereço dela. A mutation `organizationClosure.close` confere o papel e a
-confirmação (`CONFIRMATION_MISMATCH`), recusa enquanto houver plano anual em
+o endereço dela, com [login recente](#organizações-membros-e-convites). A
+mutation `organizationClosure.close` confere o papel e a confirmação
+(`CONFIRMATION_MISMATCH`), recusa enquanto houver plano anual em
 vigor ou agendado (`ANNUAL_TERM_ACTIVE`; o anual termina pelo suporte,
 [BILLING.md](BILLING.md#plano-anual)) e registra
 `organization.closure-requested`. Daí em diante, toda função da organização

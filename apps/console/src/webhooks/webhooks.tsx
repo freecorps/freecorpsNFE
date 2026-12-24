@@ -982,23 +982,27 @@ export function EndpointDetail({
 export function Rotation({ endpoint, close }: { endpoint: Endpoint; close: () => void }) {
   const rotate = useMutation(api.webhooks.rotate);
   const { secret, discard, receive } = useSecretOnce();
+  const { guard, dialog } = useRecentLogin();
   const { busy, error, run } = useAsyncAction((failure) => webhookError(failure, "rotate"));
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
     await run(() =>
       receive(async () => {
-        const result = await rotate({
-          endpointId: endpoint.id,
-          expectedVersion: endpoint.version,
-          overlapMs: Number(form.get("overlap")),
-        });
+        const result = await guard(() =>
+          rotate({
+            endpointId: endpoint.id,
+            expectedVersion: endpoint.version,
+            overlapMs: Number(form.get("overlap")),
+          }),
+        );
         return result.secret;
       }),
     );
   }
   return (
     <Card title="Trocar segredo" headingLevel={3} flat>
+      {dialog}
       {secret ? (
         <OneTimeSecret
           id="webhook-secret"

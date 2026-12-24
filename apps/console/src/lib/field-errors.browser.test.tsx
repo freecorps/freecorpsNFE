@@ -515,6 +515,46 @@ it("sem login recente, a troca de e-mail pede a senha da conta (#1044)", async (
   await expect.element(page.getByLabelText("Senha da conta")).toBeVisible();
 });
 
+it.each([
+  {
+    what: "encerrar a organização",
+    ui: settings,
+    call: api.organizationClosure.close,
+    field: "Para confirmar, digite o endereço da organização:",
+    typed: "equipe",
+    send: "Encerrar organização",
+  },
+  {
+    what: "excluir a conta",
+    ui: <AccountSettings />,
+    call: api.account.remove,
+    field: "Para confirmar, digite o e-mail da conta:",
+    typed: "ana@exemplo.invalid",
+    send: "Excluir conta",
+  },
+])(
+  "sem login recente, $what pede a senha, e fechar o pedido não repete a ação (#1149)",
+  async ({ ui, call, field, typed, send }) => {
+    route.section = "organization";
+    const convex = server();
+    const calls: unknown[] = [];
+    convex.handle(call, (args) => {
+      calls.push(args);
+      return Promise.reject(new ConvexError({ code: "RECENT_LOGIN_REQUIRED" }));
+    });
+    await using _screen = await render(ui, { convex });
+    await page.getByLabelText(field, { exact: false }).fill(typed);
+    await page.getByRole("button", { name: send, exact: true }).click();
+    await expect.element(page.getByLabelText("Senha da conta")).toBeVisible();
+    await userEvent.keyboard("{Escape}");
+    await expect
+      .element(page.getByText("Confirme a senha da sua conta para concluir esta ação."))
+      .toBeVisible();
+    await expect.element(page.getByLabelText(field, { exact: false })).toHaveValue(typed);
+    expect(calls).toHaveLength(1);
+  },
+);
+
 it("a recusa que chega depois não tira a pessoa do outro formulário", async () => {
   const convex = server();
   let refuse = () => {};

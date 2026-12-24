@@ -12,7 +12,7 @@ import { discardDrafts, hasDraft, useFormDraft } from "../lib/form-drafts";
 const state = vi.hoisted(() => ({
   authenticated: true,
   loading: false,
-  session: null as null | undefined | { name: string; role: null | "operator" },
+  session: null as null | undefined | { name: string; email?: string; role: null | "operator" },
   profile: undefined as undefined | Error | { name: string },
   asked: [] as string[],
   signOut: vi.fn(async (): Promise<{ error: unknown }> => ({ error: null })),
@@ -335,4 +335,36 @@ it("a sessão e o código da página esperam com o mesmo esqueleto de página (#
     markup(createElement(PageSkeleton, { label: "Carregando a página…" })),
   );
   vi.restoreAllMocks();
+});
+
+it("a new login of the same person keeps the page mounted while the transport changes token (#1149)", () => {
+  storeSession();
+  const signedInAs = (session: string, user: string) => ({
+    data: { session: { id: session }, user: { id: user, email: `${user}@exemplo.invalid` } },
+    isPending: false,
+    error: null,
+  });
+  state.authSession = signedInAs("s1", "ana");
+  state.session = { name: "Ana Sintética", email: "ana@exemplo.invalid", role: null };
+  state.profile = { name: "Ana Sintética" };
+  const view = render(createElement(ProtectedLayout));
+  const page = screen.getByText("página");
+  const swapTo = (session: string, user: string) => {
+    // Better Auth changes first; the transport still answers for the previous session.
+    state.authSession = signedInAs(session, user);
+    view.rerender(createElement(ProtectedLayout));
+    state.authenticated = false;
+    state.loading = true;
+    view.rerender(createElement(ProtectedLayout));
+  };
+  swapTo("s2", "ana");
+  expect(screen.getByText("página")).toBe(page);
+  state.authenticated = true;
+  state.loading = false;
+  view.rerender(createElement(ProtectedLayout));
+  expect(screen.getByText("página")).toBe(page);
+  // Another account waits as on a first load, without the previous one's page or name.
+  swapTo("s3", "bia");
+  expect(screen.queryByText("página")).toBeNull();
+  expect(view.container.innerHTML).not.toContain("Ana Sintética");
 });

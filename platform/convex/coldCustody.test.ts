@@ -8,6 +8,7 @@ import { PLATFORM_PLANS } from "./lib/planCatalog";
 import { PURGE_ARCHIVE_WAIT } from "./organizationClosure";
 import { actor, fixture } from "../../tests/helpers/export-fixture";
 import {
+  loginAgain,
   person,
   platformTest,
   syntheticApiKey,
@@ -417,6 +418,22 @@ describe("Organização arquivada: o que continua permitido (ADR 0009, §2)", ()
       ).rejects.toThrow("ORGANIZATION_ARCHIVED");
       vi.advanceTimersByTime(61_000);
     }
+  });
+
+  it("no arquivo, o Painel rotaciona o segredo com login recente e recusa a sessão antiga sem trocar nada (#1149)", async () => {
+    const f = await custodyFixture();
+    await f.enter("archived");
+    vi.setSystemTime(NOW + 16 * 60_000);
+    const before = await f.endpoint();
+    const rotation = { endpointId: f.endpointId, expectedVersion: before.version, overlapMs: 0 };
+    await expect(f.owner.client.mutation(api.webhooks.rotate, rotation)).rejects.toThrow(
+      "RECENT_LOGIN_REQUIRED",
+    );
+    expect(await f.endpoint()).toEqual(before);
+    const owner = await f.t.run((ctx) => ctx.db.get("memberships", f.owner.membershipId));
+    const again = await loginAgain(f.t, owner!.authUserId);
+    const rotated = await again.mutation(api.webhooks.rotate, rotation);
+    expect(rotated.endpoint.secretVersion).toBe(before.secretVersion + 1);
   });
 
   it("REST: leituras não fiscais cobradas, desligar e rotacionar webhook; fiscal responde 409", async () => {

@@ -14,8 +14,8 @@ type Stage =
 type CodesStage = Extract<Stage, { kind: "codes" }>;
 
 /**
- * Backup codes still on screen. Confirming the app replaces the session, and the token swap
- * remounts the page; the codes stay here, in memory only, until the person dismisses them.
+ * Backup codes still on screen. Confirming the app replaces the session, and a token swap
+ * the server does not answer remounts the page; the codes stay here, in memory only, until the person dismisses them.
  * They come back only for the account that received them.
  */
 let shownCodes: (CodesStage & { owner: string }) | null = null;

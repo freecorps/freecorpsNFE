@@ -91,6 +91,24 @@ it("sem login recente, cadastrar e trocar o endereço pedem a senha da conta (#1
   }
 });
 
+it("sem login recente, trocar o segredo pede a senha da conta, e fechar o pedido não repete a troca (#1149)", async () => {
+  server.refusal = { code: "RECENT_LOGIN_REQUIRED" };
+  server.calls = [];
+  render(<Rotation endpoint={endpoint!} close={() => {}} />);
+  await act(async () => {
+    fireEvent.submit(screen.getByRole("button", { name: "Confirmar rotação" }).closest("form")!);
+  });
+  const dialog = screen.getByLabelText("Senha da conta").closest('[role="alertdialog"]')!;
+  await act(async () => {
+    fireEvent.click(
+      Array.from(dialog.querySelectorAll("button")).find((b) => b.textContent === "Cancelar")!,
+    );
+  });
+  expect(server.calls).toEqual([{ endpointId: "e1", expectedVersion: 1, overlapMs: 3600000 }]);
+  expect(screen.getByRole("alert").textContent).toContain("Confirme a senha da sua conta");
+  expect(screen.queryByLabelText("Segredo do webhook")).toBeNull();
+});
+
 it("recusa sem o campo url continua no aviso geral", async () => {
   server.refusal = { code: "INVALID_REQUEST" };
   const field = await submit("https://receiver.example.com/webhook");
