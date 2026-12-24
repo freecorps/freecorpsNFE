@@ -699,8 +699,9 @@ Ficam aqui as regras que a tela não deixa ver:
   cada código vêm de `platform/convex/lib/captureMessages.ts`, o mesmo
   catálogo do e-mail de alerta, e a ação que resolve a causa
   (`CaptureAction`) decide o botão principal. Uma só região `role="status"`
-  anuncia a mudança de situação. O selo da captura na lista e no cabeçalho da
-  empresa usa as palavras e o tom do painel (`captureSituation`).
+  anuncia a mudança de situação. Os selos das capturas na lista e no
+  cabeçalho da empresa, um por captura, usam as palavras e o tom do painel
+  (`captureSituation`).
 - **Cadastro de empresa e consulta CNPJ.** O estado da consulta vem ao vivo de
   `registry.lookupStatus`, sem polling, e todo aviso oferece a saída manual. A
   consulta apagada responde `ACCESS_DENIED`, que não se distingue de uma

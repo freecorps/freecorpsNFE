@@ -66,7 +66,7 @@ export function NfseRelease({
       await disable({ organizationId, companyId });
       return "";
     } catch (e) {
-      return releaseError(e);
+      return releaseError(e, "nfse-distribution");
     }
   }
   if (status.blocked)
@@ -244,7 +244,7 @@ function ReleaseForm({
     } catch (e) {
       const message = fields.place(
         errorCode(e) === "NFSE_CAPTURE_RELEASE_TERMS_REQUIRED" ? "nfse-capture-terms" : undefined,
-        releaseError(e),
+        releaseError(e, "nfse-distribution"),
       );
       if (message) setFailure({ message });
     } finally {

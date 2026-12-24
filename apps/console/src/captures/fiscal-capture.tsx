@@ -26,8 +26,8 @@ import { useRecentLogin } from "../session/recent-login";
 
 export type ReleaseStatus = FunctionReturnType<typeof api.captureRelease.status>;
 /** Sem texto da captura para o código, sessão e plano vêm da tabela comum. */
-export const releaseError = (e: unknown) => {
-  const text = releaseFailureText(errorCode(e));
+export const releaseError = (e: unknown, service?: "nfse-distribution") => {
+  const text = releaseFailureText(errorCode(e), service);
   return text !== releaseFailureText("")
     ? text
     : messageForError(

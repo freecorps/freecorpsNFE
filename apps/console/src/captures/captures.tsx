@@ -176,8 +176,8 @@ const haltedStream = (stream: Stream) =>
 const termsStream = (stream: Stream) =>
   stream.state === "active" && stream.code === "CAPTURE_TERMS_PENDING";
 /**
- * The capture's situation in one badge: the same words for the panel, the announcement and, for
- * the fiscal capture, the list of companies and the company's header (#433).
+ * The capture's situation in one badge: the same words for the panel, the announcement and, in
+ * Produção, the list of companies and the company's header (#433, #1133).
  */
 function situation(stream: Stream | null) {
   return captureSituation(

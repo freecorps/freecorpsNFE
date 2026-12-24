@@ -437,7 +437,7 @@ function Pendings({ org, pending }: { org: Organization; pending: Pending[] }) {
         <Disclosure summary="O que conferimos" className="home-quiet home-clear__details">
           <p className="home-item__note">
             Nenhuma emissão rejeitada ou em reconciliação neste mês, nenhuma importação com falha,
-            nenhuma captura fiscal (Produção) parada e nenhum certificado vencendo nos próximos 30
+            nenhuma captura de Produção em atenção e nenhum certificado vencendo nos próximos 30
             dias.
           </p>
         </Disclosure>

@@ -190,6 +190,58 @@ describe("abas da empresa", () => {
   });
 });
 
+describe("selos das capturas em Produção (#433, #1133)", () => {
+  const listed = (name: string, fiscalCapture: string | null, nfseCapture: string | null) => ({
+    ...declared(),
+    id: name,
+    name,
+    fiscalCapture,
+    fiscalCaptureTermsDeadline: null,
+    nfseCapture,
+  });
+  const badges = (area: HTMLElement) =>
+    [...area.querySelectorAll(".ui-badge")].map((badge) => [
+      badge.textContent,
+      badge.classList.contains("ui-badge--warning"),
+    ]);
+
+  it("na lista, um selo por captura diz qual delas precisa de atenção", () => {
+    state.list = [
+      listed("Nenhuma", null, null),
+      listed("Só NFS-e", null, "attention"),
+      listed("As duas", "active", "attention"),
+      listed("Paradas", "halted", "halted"),
+    ];
+    render(<Companies org={org()} contextKey="k" />);
+    expect(screen.getByRole("columnheader", { name: "Capturas em Produção" })).toBeTruthy();
+    const row = (name: string) => screen.getByRole("link", { name }).closest("tr")!;
+    expect(row("Nenhuma").textContent).toContain("Nenhuma ativa");
+    expect(badges(row("Só NFS-e"))).toEqual([["Captura de NFS-e precisa de atenção", true]]);
+    expect(badges(row("As duas"))).toEqual([
+      ["Captura fiscal ativa", false],
+      ["Captura de NFS-e precisa de atenção", true],
+    ]);
+    expect(badges(row("Paradas"))).toEqual([
+      ["Captura fiscal parada pela Freecorps", false],
+      ["Captura de NFS-e parada pela Freecorps", false],
+    ]);
+  });
+
+  it("sem captura para mostrar, a lista não tem a coluna", () => {
+    state.list = [listed("Nenhuma", null, null)];
+    render(<Companies org={org()} contextKey="k" />);
+    expect(screen.queryByRole("columnheader", { name: "Capturas em Produção" })).toBeNull();
+  });
+
+  it("no cabeçalho da empresa, os mesmos selos", () => {
+    state.company = listed("Só NFS-e", null, "attention");
+    renderCompany();
+    expect(badges(document.querySelector<HTMLElement>(".company-identity")!)).toEqual([
+      ["Captura de NFS-e precisa de atenção", true],
+    ]);
+  });
+});
+
 describe("rascunho do cadastro (#31)", () => {
   const nameField = () => screen.getByLabelText<HTMLInputElement>("Nome da empresa");
   const saveButton = () =>

@@ -49,12 +49,20 @@
   .company-head__bar .company-switcher > :not(.ui-field) {
     grid-column: 1 / -1;
   }
-  /* Na lista, só a demonstração leva selo, ao lado do nome. */
-  .company-list-name {
+  /* Na lista, ao lado do nome só a demonstração e a arquivada levam selo; os das capturas têm coluna. */
+  .company-list-name,
+  .company-list-captures {
     display: inline-flex;
     flex-wrap: wrap;
     align-items: center;
     gap: var(--space-1) var(--space-2);
+  }
+  /* No telefone o selo, que não quebra, não cabe ao lado do rótulo: fica abaixo dele. */
+  @media (max-width: 640px) {
+    .ui-table td:has(.company-list-captures) {
+      grid-template-columns: minmax(0, 1fr);
+      gap: var(--space-1);
+    }
   }
   /* Prontidão: quantos itens estão prontos e o que a empresa já faz. */
   .company-readiness {
