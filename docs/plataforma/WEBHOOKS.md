@@ -491,7 +491,8 @@ destino nasce no ambiente da chave.
 Teste e reenvio exigem `Idempotency-Key`. O cadastro aceita a chave como
 opcional, no mesmo formato, para não quebrar quem já cadastra sem ela; a
 chave fora do formato, antes ignorada, recusa o cadastro com 400
-`INVALID_REQUEST` (`IDEMPOTENCY_KEY_INVALID`). O SDK
+`INVALID_REQUEST` (`IDEMPOTENCY_KEY_INVALID`), e o cabeçalho vazio vale como
+ausente. O SDK
 não a exige e, desde a 0.4.0, só repete sozinho o cadastro que a leva. Com a
 chave, única por projeto, um cadastro repetido com o mesmo pedido (empresa, ambiente, nome, URL e eventos,
 em qualquer ordem) devolve o mesmo destino e o segredo daquele cadastro,

@@ -33,7 +33,13 @@ Valores fiscais e quantidades são **strings decimais exatas**, como `"1500.00"`
 
 As escritas marcadas como `idempotent` na coluna <Ui>Repetição automática</Ui> da [tabela de operações](#operacoes) exigem o header `Idempotency-Key`; sem ele, a resposta é `INVALID_REQUEST`. A chave identifica a intenção por projeto e operação. A mesma chave com o mesmo pedido devolve o resultado original; onde a resposta tem `reused`, ele vem `true`. A mesma chave com outro conteúdo responde `IDEMPOTENCY_CONFLICT`.
 
-Em <Op id="createWebhookEndpoint" />, marcada como `with-key`, a chave é opcional. Com ela, repetir o mesmo pedido devolve o mesmo destino e o mesmo segredo. Sem ela, cada pedido cadastra outro destino.
+Em <Op id="createWebhookEndpoint" />, marcada como `with-key`, a chave é opcional. Com ela, repetir o mesmo pedido devolve o mesmo destino e o mesmo segredo. Sem ela, ou com o header vazio, cada pedido cadastra outro destino.
+
+Três rotas dão outro alcance à chave:
+
+- em <Op id="createExport" />, ela vale para a chave de API que fez o pedido: outra chave de API do mesmo projeto cria outra exportação;
+- em <Op id="testWebhookEndpoint" />, ela vale por destino;
+- em <Op id="retryWebhookDelivery" />, ela vale por entrega, que lembra só a última chave usada e não compara o corpo. Com uma chave mais antiga, a resposta é `OPERATION_CONFLICT`.
 
 | Rotas                                                        | Formato da chave                                                           |
 | ------------------------------------------------------------ | -------------------------------------------------------------------------- |

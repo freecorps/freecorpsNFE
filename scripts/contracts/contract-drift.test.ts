@@ -27,6 +27,26 @@ afterEach(() => {
   for (const folder of temporary.splice(0)) rmSync(folder, { recursive: true, force: true });
 });
 
+it("publishes Idempotency-Key as each route's retry policy treats it", () => {
+  const operations = Object.values(openApi().paths).flatMap((methods) =>
+    Object.values(methods as Record<string, Record<string, unknown>>),
+  );
+  const required: Record<string, unknown> = {};
+  for (const operation of operations) {
+    const parameters = operation.parameters as { name: string; required: boolean }[];
+    required[operation.operationId as string] = parameters.find(
+      (parameter) => parameter.name === "Idempotency-Key",
+    )?.required;
+  }
+  expect(required).toMatchObject({
+    reserveImport: true,
+    testWebhookEndpoint: true,
+    createWebhookEndpoint: false,
+    rotateWebhookSecret: undefined,
+    listWebhookEndpoints: undefined,
+  });
+});
+
 it("accepts the committed derived artifacts of the current contract", async () => {
   expect(staleContractArtifacts(await renderContractArtifacts(openApi()), root)).toEqual([]);
 });

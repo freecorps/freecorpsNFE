@@ -160,8 +160,8 @@ A tolerância padrão é de <Tolerance /> minutos para passado e futuro, então 
 
 As rotas de destino e de entrega pedem `webhooks:manage` na chave e na concessão, e o corpo JSON vai até 8 KiB. Os exemplos usam as variáveis do [passo a passo com curl](/docs/importar-xml#curl); no SDK, os métodos ficam em `client.webhooks`, como `client.webhooks.createEndpoint`.
 
-<Op id="createWebhookEndpoint" /> cadastra o destino e devolve o segredo, que aparece só nesta
-resposta:
+<Op id="createWebhookEndpoint" /> cadastra o destino e devolve o segredo, que nenhuma consulta
+mostra depois:
 
 ```bash title="Cadastrar o destino"
 curl -sS -X POST "$FREECORPS_BASE_URL/v1/webhook-endpoints" \
@@ -193,7 +193,7 @@ curl -sS -X POST "$FREECORPS_BASE_URL/v1/webhook-endpoints" \
 
 Guarde `secret` e `secretVersion` no cofre do receptor e copie o ID: `ENDPOINT_ID='…'`.
 
-O cadastro aceita uma `Idempotency-Key` opcional, no formato da do teste abaixo. Com ela, repetir o mesmo pedido, por exemplo depois de perder a resposta, devolve o mesmo destino e o mesmo segredo, sem cadastrar outro. A mesma chave com outro corpo responde `IDEMPOTENCY_CONFLICT`, e a repetição depois de rotacionar o segredo ou excluir o destino responde `ENDPOINT_CHANGED`. Sem a chave, cada pedido cadastra um destino novo: confira a lista antes de repetir.
+O cadastro aceita uma `Idempotency-Key` opcional, no formato da do teste abaixo. Com ela, repetir o mesmo pedido, por exemplo depois de perder a resposta, devolve o mesmo destino e o mesmo segredo, sem cadastrar outro. A mesma chave com outro corpo responde `IDEMPOTENCY_CONFLICT`, e a repetição depois de rotacionar o segredo ou excluir o destino responde `ENDPOINT_CHANGED`. Sem a chave, ou com o cabeçalho vazio, cada pedido cadastra um destino novo: confira a lista antes de repetir.
 
 <Op id="testWebhookEndpoint" /> envia o evento `webhook.test`, com `synthetic: true`. A
 `Idempotency-Key` é obrigatória, com 8 a 128 letras, dígitos, `-` ou `_`; a mesma chave devolve o
