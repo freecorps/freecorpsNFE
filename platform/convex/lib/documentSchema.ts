@@ -18,11 +18,10 @@ export const documentTables = {
     updatedAt: v.number(),
     // The next sweep, scheduled a day after this one ended; a manual `start` cancels it.
     next: v.optional(v.id("_scheduled_functions")),
+    // The one round of the bucket's collection ahead (`coldTier.scheduleCollection`). `safety`: it
+    // only covers the death of the round in progress.
+    collection: v.optional(v.object({ jobId: v.id("_scheduled_functions"), safety: v.boolean() })),
   }),
-  /**
-   * Objects of the cold tier to delete: written by the fiscal guard when it purges a cold
-   * version, consumed by the sweep. Never written for a hot version.
-   */
   /**
    * Intents of the passage (ADR 0010, phase C): written before each object goes to the bucket,
    * removed when a version points at it. One left behind past `retryAt` is an orphan candidate:
@@ -37,10 +36,16 @@ export const documentTables = {
   })
     .index("by_objectKey", ["objectKey"])
     .index("by_retryAt", ["retryAt"]),
+  /**
+   * Objects of the cold tier to delete: written by the fiscal guard when it purges a cold
+   * version, consumed by the collection. Never written for a hot version. No deletion is tried
+   * before `requestedAt`, which each refusal moves forward; `refusals` counts them.
+   */
   coldObjectDeletions: defineTable({
     organizationId: v.id("organizations"),
     objectKey: v.string(),
     requestedAt: v.number(),
+    refusals: v.optional(v.number()),
   }).index("by_requestedAt", ["requestedAt"]),
   documentFiscalEvidence: defineTable({
     ...archiveOriginFields,

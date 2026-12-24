@@ -7,7 +7,7 @@ import { DOCUMENT_CONTENT_MIME } from "./lib/documentValues";
 import { coldObjects } from "./lib/coldObjects";
 import { sha256Hex } from "./lib/sha256";
 import { encodeOriginal, ORIGINAL_OBJECT_MIME } from "./lib/documentOriginalRead";
-import { COLD_SLICE } from "./coldTier";
+import { COLD_SLICE, coldTierEnabled } from "./coldTier";
 
 type Bucket = ReturnType<typeof coldObjects>;
 type Plan = {
@@ -188,12 +188,18 @@ export const move = internalAction({
   },
 });
 
-/** Deletes the objects the fiscal guard queued when it purged cold versions. */
+/**
+ * Deletes the objects the fiscal guard queued when it purged cold versions, once each is due, and
+ * the orphans. It schedules its own next round (`coldTier.collected`), so it reads the gate first,
+ * as every scheduled step does: with the tier off, the queue waits for the next sweep.
+ */
 export const collect = internalAction({
   args: {},
   returns: v.number(),
   handler: async (ctx): Promise<number> => {
-    const rows = await ctx.runQuery(internal.coldTier.deletions, {});
+    if (!coldTierEnabled()) return 0;
+    await ctx.runMutation(internal.coldTier.collecting, {});
+    const rows = await ctx.runQuery(internal.coldTier.deletions, { now: Date.now() });
     const orphans = await ctx.runMutation(internal.coldTier.orphans, {});
     const bucket = coldObjects();
     const remove = async (key: string) => {
@@ -207,7 +213,11 @@ export const collect = internalAction({
     let done = 0;
     for (const row of rows) {
       const ok = await remove(row.objectKey);
-      await ctx.runMutation(internal.coldTier.deleted, { id: row.id, failed: !ok });
+      await ctx.runMutation(internal.coldTier.deleted, {
+        id: row.id,
+        requestedAt: row.requestedAt,
+        failed: !ok,
+      });
       if (ok) done++;
     }
     for (const orphan of orphans) {
@@ -215,8 +225,7 @@ export const collect = internalAction({
       await ctx.runMutation(internal.coldTier.orphanDone, { id: orphan.id, deleted: ok });
       if (ok) done++;
     }
-    if (rows.length === 32 || orphans.length === 32)
-      await ctx.scheduler.runAfter(60_000, internal.coldTierWorker.collect, {});
+    await ctx.runMutation(internal.coldTier.collected, {});
     return done;
   },
 });

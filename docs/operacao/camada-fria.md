@@ -108,7 +108,14 @@ as credenciais do bucket com notas frias**: elas ficariam indisponíveis.
 
 Quando a guarda fiscal expurga uma versão fria ou um original frio, ela grava
 o objeto em `coldObjectDeletions`, na mesma transação. A próxima varredura agenda
-`coldTierWorker:collect`, que apaga esses objetos do bucket.
+`coldTierWorker:collect`, que apaga esses objetos do bucket. Uma exclusão que o
+bucket recusa, pelo lock ou por indisponibilidade, volta para a fila com o
+horário da próxima tentativa em `requestedAt`: depois do lock e com um atraso
+que cresce a cada recusa, até um dia. A coleta agenda a si mesma para quando a
+próxima exclusão vence, sem cron, com uma só rodada agendada por vez; se a
+action cai no meio, uma rodada de segurança retoma em 15 minutos. Com o gate
+desligado, ela não apaga nem se agenda; a primeira varredura depois de religar
+retoma a fila.
 
 ## Backup
 
@@ -186,8 +193,8 @@ expurgo:
 - senão, o objeto é apagado e a intenção sai.
 
 Enquanto a coleta apaga uma chave, uma nova gravação da mesma chave é
-recusada, e a nota volta para a varredura seguinte. Uma exclusão que o bucket
-recusa volta para a fila depois do lock.
+recusada, e a nota volta para a varredura seguinte. A exclusão de um órfão que
+o bucket recusa é tentada de novo na primeira coleta depois de um dia.
 
 ## Na reidratação
 
