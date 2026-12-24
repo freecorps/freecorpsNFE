@@ -46,8 +46,8 @@ const TERMS_REASON = "organization-terms-reason";
 const termsQuery = { terms: { query: api.termsOfUse.current, args: {} } };
 /**
  * The version of the terms of use a new organization accepts; null while none is current. A
- * failed read stays in the form (#1141), with the list and what was typed; losing the session or
- * the access still takes the page.
+ * failed read stays in the form (#1141) and leaves the list usable; losing the session or the
+ * access still takes the page.
  */
 function useCurrentTerms() {
   const answer = useQueries(termsQuery).terms as
@@ -289,7 +289,13 @@ function OrganizationList() {
               />
             </FormField>
             {termsFailed ? (
-              <Callout tone="danger" role="alert">
+              <Callout
+                tone="danger"
+                role="alert"
+                actions={
+                  <Button onClick={() => window.location.reload()}>Recarregar a página</Button>
+                }
+              >
                 Não foi possível carregar os termos de uso. Recarregue a página para tentar de novo.
               </Callout>
             ) : terms === undefined ? (

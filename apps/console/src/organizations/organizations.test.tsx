@@ -2,11 +2,13 @@
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vite-plus/test";
 import { getFunctionName } from "convex/server";
+import { ConvexError } from "convex/values";
 import {
   TERMS_OF_USE_ARCHIVE,
   TERMS_OF_USE_VERSION,
 } from "../../../../platform/convex/lib/termsOfUseArchive";
 import { formatIsoDate } from "../lib/format";
+import { ErrorBoundary } from "../lib/route-errors";
 import { OrganizationFrame } from "./organization-layout";
 import { OrganizationHome } from "./organization-list";
 import { OrganizationSettingsRoute } from "./organization-settings";
@@ -192,9 +194,15 @@ describe("termos de uso baixados sob demanda (#566)", () => {
     expect(document.getElementById(send.getAttribute("aria-describedby")!)?.textContent).toBe(
       reason,
     );
-    expect(screen.queryByRole("alert")?.textContent ?? "").toContain(
-      terms ? "Recarregue a página" : "",
-    );
+    if (terms) {
+      expect(screen.getByRole("alert").textContent).toContain(
+        "Não foi possível carregar os termos",
+      );
+      expect(screen.getByRole("button", { name: "Recarregar a página" })).toBeTruthy();
+    } else {
+      expect(screen.getByText("Carregando os termos de uso…")).toBeTruthy();
+      expect(screen.queryByRole("alert")).toBeNull();
+    }
     // The answer releases the button, asks for the acceptance and keeps what was typed.
     state.terms = current;
     view.rerender(<OrganizationHome />);
@@ -207,6 +215,19 @@ describe("termos de uso baixados sob demanda (#566)", () => {
     ).toBeTruthy();
     expect(screen.getByDisplayValue("Equipe Ipê")).toBeTruthy();
     expect(state.mutate).not.toHaveBeenCalled();
+  });
+
+  it("sessão perdida na consulta dos termos leva ao aviso de acesso, não ao formulário", () => {
+    state.terms = new ConvexError({ code: "UNAUTHENTICATED" });
+    render(
+      <ErrorBoundary>
+        <OrganizationHome />
+      </ErrorBoundary>,
+    );
+    expect(
+      screen.getByRole("heading", { name: "Não foi possível confirmar o acesso" }),
+    ).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Criar organização" })).toBeNull();
   });
 
   it.each([
