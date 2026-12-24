@@ -270,6 +270,17 @@ describe("corte geral (#1132)", () => {
     expect(screen.getByText(/está desativada e não volta sozinha/)).toBeTruthy();
     expect(screen.queryByRole("button")).toBeNull();
   });
+  it("retirada por outra pessoa com a confirmação aberta: ela não volta na próxima ativação", () => {
+    const { rerender, props } = show({ ...cut, releaseRecorded: true });
+    fireEvent.click(screen.getByRole("button", { name: "Desativar captura fiscal" }));
+    expect(screen.getByRole("alertdialog")).toBeTruthy();
+    rerender(<FiscalCapture {...props} status={status(cut) as never} />);
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    rerender(<FiscalCapture {...props} status={status({ state: "released" }) as never} />);
+    expect(screen.getByRole("button", { name: "Desativar captura fiscal" })).toBeTruthy();
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(state.mutate).not.toHaveBeenCalled();
+  });
   it("os demais papéis só veem", () => {
     show({ ...cut, releaseRecorded: true, canManage: false });
     expect(screen.getByText(/volta a valer quando a interrupção terminar/)).toBeTruthy();

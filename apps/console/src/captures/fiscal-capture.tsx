@@ -113,6 +113,9 @@ export function FiscalCapture({
     [failure, setFailure] = useState<{ message: string } | null>(null),
     [disabling, setDisabling] = useState(false);
   const fields = useFieldErrors(busy);
+  // The release can end while the dialog is open, by this withdrawal or by someone else's: left
+  // open, the dialog would come back by itself when the company turns it on again.
+  if (disabling && !status.releaseRecorded) setDisabling(false);
   const released = status.state === "released";
   const ready = status.requirements.declared && status.requirements.certificate;
   const termsShown = archivedTerms[status.terms] !== undefined;
@@ -145,8 +148,6 @@ export function FiscalCapture({
   async function deactivate() {
     try {
       await disable({ organizationId, companyId });
-      // The new status can arrive first and unmount the dialog, which then cannot close itself.
-      setDisabling(false);
       return "";
     } catch (e) {
       return releaseError(e);

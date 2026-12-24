@@ -57,13 +57,13 @@ export function NfseRelease({
 }) {
   const disable = useMutation(api.nfseCaptureRelease.disable);
   const [disabling, setDisabling] = useState(false);
+  // The release can end while the dialog is open, by this withdrawal or by someone else's: left
+  // open, the dialog would come back by itself when the company turns it on again.
+  if (disabling && !status.releaseRecorded) setDisabling(false);
   /** The dialog waits for the server and keeps a refusal inside it. */
   async function deactivate() {
     try {
       await disable({ organizationId, companyId });
-      // The new status usually arrives first and unmounts the dialog, which then cannot close
-      // itself: left open here, it would come back when the company turns the capture on again.
-      setDisabling(false);
       return "";
     } catch (e) {
       return releaseError(e);

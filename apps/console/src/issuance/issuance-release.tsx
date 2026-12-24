@@ -121,6 +121,9 @@ export function IssuanceRelease({
     // A new object per refusal: the same message twice still takes the focus again.
     [failure, setFailure] = useState<{ message: string } | null>(null),
     [disabling, setDisabling] = useState(false);
+  // The release can end while the dialog is open, by this withdrawal or by someone else's: left
+  // open, the dialog would come back by itself when the company turns it on again.
+  if (disabling && !status.releaseRecorded) setDisabling(false);
   const fields = useFieldErrors(busy);
   const cutNotice = useRef<HTMLDivElement>(null);
   const termsShown = issuanceTerms[status.terms] !== undefined;
@@ -150,8 +153,6 @@ export function IssuanceRelease({
   async function deactivate() {
     try {
       await disable({ organizationId, companyId });
-      // The new status can arrive first and unmount the dialog, which then cannot close itself.
-      setDisabling(false);
       return "";
     } catch (e) {
       return errorMessage(e);

@@ -103,6 +103,7 @@ const release = (stateName: string, overrides: Record<string, unknown> = {}) => 
   state: stateName,
   blocked: false,
   minIntervalHours: 1,
+  releaseRecorded: stateName === "released",
   updatedAt: null,
   canManage: false,
   requirements: { declared: true, certificate: true },
