@@ -17,6 +17,8 @@ import { development, foreignKey, site, siteFixture, stub } from "../../tests/he
 import * as certificateRuntime from "./lib/certificateRuntime";
 import { NFSE_SITE_CAPTURE_ACTION, NFSE_SITE_CAPTURE_HOURLY_LIMIT } from "./lib/siteCapture";
 import { retryDelay } from "./nfseCaptureProcessing";
+import { emitEvent } from "./lib/webhookOutbox";
+import type { WebhookEventType } from "@freecorps/contracts";
 
 /**
  * NFS-e capture of the ADN (ADR 0018, §4): its own stream beside the NF-e, the page through the
@@ -730,6 +732,166 @@ describe("produção no site", () => {
       "connections.read",
     ]);
     expect(JSON.parse(await call())).toMatchObject({ id: view.id, state: "paused" });
+  });
+
+  describe("webhooks connection.* com uma só captura liberada (#1130)", () => {
+    const CONNECTION_EVENTS = [
+      "connection.attention_required",
+      "connection.release_withdrawn",
+      "connection.history_limited",
+    ] as const;
+    type Hosted = Awaited<ReturnType<typeof hosted>>;
+    const destination = (events: readonly WebhookEventType[]) => ({
+      name: "ERP sintético",
+      url: "https://receiver.operator.invalid/hook",
+      events: [...events],
+    });
+    /** The integration's project in production, where the destinations are kept. */
+    const target = (f: Hosted) => ({
+      organizationId: f.scope.organizationId,
+      companyId: f.scope.companyId,
+      projectId: f.scope.projectId,
+      environment: "production" as const,
+    });
+    const create = (f: Hosted, events: readonly WebhookEventType[]) =>
+      f.owner.client.mutation(api.webhooks.create, { ...target(f), ...destination(events) });
+    const createByKey = async (f: Hosted, events: readonly WebhookEventType[]) =>
+      JSON.parse(
+        await f.t.mutation(internal.webhookRest.dispatch, {
+          keyHash: f.keyHash,
+          environment: "production",
+          path: "/v1/webhook-endpoints",
+          search: "",
+          method: "POST",
+          key: "",
+          body: JSON.stringify({ companyId: f.scope.companyId, ...destination(events) }),
+        }),
+      ) as { endpoint: { id: Id<"webhookEndpoints"> } };
+    /** The event of a connection of `service`, as its stream would emit it. */
+    const emit = (
+      f: Hosted,
+      service: string | undefined,
+      key: string,
+      type: (typeof CONNECTION_EVENTS)[number] = "connection.attention_required",
+    ) =>
+      f.t.run((ctx) =>
+        emitEvent(ctx, {
+          ...target(f),
+          type,
+          resourceType: "connection",
+          resourceId: "conexao-sintetica",
+          ...(service ? { service } : {}),
+          resourceVersion: 1,
+          logicalKey: key,
+        }),
+      );
+    /** Deliveries of each event, by type, in creation order. */
+    const deliveries = (f: Hosted) =>
+      f.t.run(async (ctx) =>
+        Promise.all(
+          (await ctx.db.query("webhookDeliveries").take(20)).map(async (row) => ({
+            id: row._id,
+            endpointId: row.endpointId,
+            type: (await ctx.db.get("outboxEvents", row.eventId))!.type,
+          })),
+        ),
+      );
+    const claimed = async (f: Hosted, deliveryId: Id<"webhookDeliveries">) =>
+      (await f.t.mutation(internal.webhookDelivery.claim, { deliveryId, generation: 1 }))?.event
+        .type;
+    const only = async () => {
+      const f = await hosted();
+      stub({ WEBHOOK_MODE: "https", FNFE_WEBHOOK_MASTER_KEY: "ab".repeat(32) });
+      return f;
+    };
+
+    it("só com a da NFS-e, assina pelo Painel e pela REST e recebe a atenção e a retirada", async () => {
+      const f = await only();
+      await expect(create(f, CONNECTION_EVENTS)).rejects.toThrow(/NOT_FOUND/);
+      await f.enable();
+      await f.t.mutation(internal.captureRest.dispatch, {
+        keyHash: f.keyHash,
+        environment: "production",
+        companyId: f.scope.companyId,
+        service: SERVICE,
+        action: "activate",
+      });
+      const byPerson = (await create(f, CONNECTION_EVENTS)).endpoint.id;
+      const byKey = (await createByKey(f, CONNECTION_EVENTS)).endpoint.id;
+      const listed = await f.owner.client.query(api.webhooks.list, target(f));
+      expect(listed.map((row) => [row.state, row.refusedEvents])).toEqual([
+        ["active", []],
+        ["active", []],
+      ]);
+      f.answer({ status: 401, body: "" });
+      for (let n = 0; n < 3; n++) await f.step();
+      expect(await f.stream()).toMatchObject({ state: "attention", code: "ADN_ACCESS_DENIED" });
+      const attention = await deliveries(f);
+      expect(attention.map((row) => row.endpointId).sort()).toEqual([byPerson, byKey].sort());
+      expect(await claimed(f, attention[0]!.id)).toBe("connection.attention_required");
+      await f.disable();
+      const withdrawn = (await deliveries(f)).slice(2);
+      expect(withdrawn.map((row) => row.type)).toEqual([
+        "connection.release_withdrawn",
+        "connection.release_withdrawn",
+      ]);
+      // Sent after the withdrawal, which cuts every other event.
+      expect(await claimed(f, withdrawn[0]!.id)).toBe("connection.release_withdrawn");
+      expect(await claimed(f, attention[1]!.id)).toBeUndefined();
+    });
+
+    it("cada liberação entrega só os eventos da própria captura", async () => {
+      const f = await only();
+      await f.enable();
+      await create(f, CONNECTION_EVENTS);
+      // An event without the service predates the NFS-e connection.
+      for (const service of ["nfe", "cte", undefined]) {
+        await emit(f, service, `a:${service}`);
+        // The notice skips `webhooks:manage` in the environment, never the capture's own release.
+        await emit(f, service, `w:${service}`, "connection.release_withdrawn");
+      }
+      expect(await deliveries(f)).toEqual([]);
+      await emit(f, "nfse", "a:nfse");
+      expect(await deliveries(f)).toHaveLength(1);
+
+      vi.unstubAllEnvs();
+      stub(development);
+      const nfe = await only();
+      stub({ FNFE_CAPTURE_FISCAL: "enabled", FNFE_CAPTURE_TRANSPORT: "sefaz" });
+      await nfe.setRelease(true);
+      await create(nfe, CONNECTION_EVENTS);
+      await emit(nfe, "nfse", "b:nfse");
+      await emit(nfe, "nfse", "w:nfse", "connection.release_withdrawn");
+      expect(await deliveries(nfe)).toEqual([]);
+      await emit(nfe, "nfe", "b:nfe");
+      expect(await deliveries(nfe)).toHaveLength(1);
+    });
+
+    it("a liberação da NFS-e não dispensa o escopo da chave nem abre outros eventos", async () => {
+      const f = await only();
+      await f.enable();
+      await expect(create(f, ["import.completed"])).rejects.toThrow(/NOT_FOUND/);
+      await f.t.run(async (ctx) => {
+        const key = (await ctx.db.get("apiKeys", f.scope.keyId))!;
+        await ctx.db.patch("apiKeys", key._id, {
+          scopes: key.scopes.filter((scope) => scope !== "connections:read"),
+        });
+      });
+      await expect(createByKey(f, CONNECTION_EVENTS)).rejects.toThrow(/SCOPE_DENIED/);
+      const grant = (await f.t.run((ctx) => ctx.db.query("projectCompanies").take(5))).find(
+        (row) => row.projectId === f.scope.projectId,
+      )!;
+      await create(f, CONNECTION_EVENTS);
+      await f.t.run((ctx) =>
+        ctx.db.patch("projectCompanies", grant._id, {
+          scopes: grant.scopes.filter((scope) => scope !== "connections:read"),
+        }),
+      );
+      await emit(f, "nfse", "c:nfse");
+      expect(await deliveries(f)).toEqual([]);
+      const [listed] = await f.owner.client.query(api.webhooks.list, target(f));
+      expect(listed!.refusedEvents).toEqual([...CONNECTION_EVENTS]);
+    });
   });
 
   it("cota de consultas esgotada pausa e volta sozinha no período seguinte", async () => {

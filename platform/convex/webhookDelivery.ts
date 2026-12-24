@@ -111,7 +111,7 @@ export const claim = internalMutation({
     const e = await ctx.db.get("webhookEndpoints", d.endpointId),
       event = await ctx.db.get("outboxEvents", d.eventId);
     const code =
-      !e || !event || !(await endpointAllowed(ctx, e, event.type))
+      !e || !event || !(await endpointAllowed(ctx, e, event))
         ? "ACCESS_REVOKED"
         : requirePlatformEnvironment().webhookMode !== "https"
           ? "DELIVERY_DISABLED"
@@ -338,7 +338,7 @@ export const canSend = internalQuery({
       !!event &&
       e.version === args.endpointVersion &&
       requirePlatformEnvironment().webhookMode === "https" &&
-      (await endpointAllowed(ctx, e, event.type))
+      (await endpointAllowed(ctx, e, event))
     );
   },
 });

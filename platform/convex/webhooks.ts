@@ -23,6 +23,7 @@ import {
   keptWebhookAccess,
   webhookAccess,
   subscribedAccess,
+  subscribedTasks,
   validateEndpoint,
   type WebhookScope,
 } from "./lib/webhookAccess";
@@ -208,7 +209,7 @@ export const list = query({
         const lost = await lostScopes(
           ctx,
           e,
-          state === "active" ? e.events.map(webhookEventScope) : [],
+          state === "active" ? await subscribedTasks(ctx, e, e.events) : [],
         );
         return {
           ...summarizeEndpoint(e),
