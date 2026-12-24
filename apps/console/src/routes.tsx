@@ -50,6 +50,7 @@ import {
   usageArgs,
 } from "./lib/page-queries";
 import { hourClock } from "./organizations/pending-items";
+import type { ReferenceSearch } from "./documents/references";
 import { Notice } from "./lib/route-errors";
 import { HomeLink } from "./organizations/home-link";
 import { RouteError } from "./session/route-error";
@@ -609,6 +610,14 @@ const referencesRoute = createRoute({
     (m, { org, contextKey }) => <m.References org={org} contextKey={contextKey} />,
   ),
   loader: companyChoiceLoader,
+  // The consultation, not the company (`References`); `filtersFrom` drops what no table accepts.
+  validateSearch: (search: Record<string, unknown>): ReferenceSearch => ({
+    table: typeof search.table === "string" ? search.table : undefined,
+    // The router reads a code typed by hand in the address (`q=5102`) as a number.
+    q: typeof search.q === "string" || typeof search.q === "number" ? String(search.q) : undefined,
+    mode: search.mode === "exact" ? "exact" : undefined,
+    date: typeof search.date === "string" ? search.date : undefined,
+  }),
 });
 const developerPage = organizationPage(
   () => import("./projects/projects"),

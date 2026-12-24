@@ -1,4 +1,5 @@
-import { useState, type ReactNode, type FormEvent } from "react";
+import { useEffect, useEffectEvent, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useNavigate, useSearch } from "@tanstack/react-router";
 import { useQuery } from "../lib/convex-query";
 import { ErrorBoundary } from "../lib/route-errors";
 import { api } from "../../../../platform/convex/_generated/api";
@@ -25,7 +26,6 @@ import {
   Select,
   SkeletonBlock,
   StatusBadge,
-  controlProps,
 } from "../ui";
 import { invalidFields, useFieldErrors } from "../ui/form";
 
@@ -293,7 +293,8 @@ function ReferenceError({
   );
 }
 export function References({ org, contextKey }: { org: Organization; contextKey: string }) {
-  // No company in this route's URL: the choice stays in the screen and in the remembered context.
+  // The consultation lives in the URL (`Search`), but no company does: the choice stays in the
+  // screen and in the remembered context.
   // The choice belongs to one organization: another organization starts from its own memory,
   // even if this screen is not remounted. `CompanyContext` reads that memory.
   const [choice, setChoice] = useState({ organizationId: org.id, companyId: "" });
@@ -318,6 +319,7 @@ export function References({ org, contextKey }: { org: Organization; contextKey:
         {(company) => (
           <Search
             key={`${contextKey}:${company.id}`}
+            organizationSlug={org.slug}
             organizationId={org.id}
             companyId={company.id}
             contextKey={contextKey}
@@ -332,30 +334,118 @@ type Scope = {
   companyId: Id<"companies">;
   contextKey: string;
 };
-function Search(scope: Scope) {
-  const [dataset, setDataset] = useState<ReferenceDataset>("municipalities");
-  const [search, setSearch] = useState({
-    // The tables' validity is a civil date of Brasília: after 21:00 there, UTC is already tomorrow.
-    date: todayInBrasilia(),
-    text: "",
-    exact: false,
-  });
-  const [cursor, setCursor] = useState<string | undefined>();
+/** The consultation as the URL carries it; `mode` is absent for the search by prefix. */
+export type ReferenceSearch = { table?: string; q?: string; mode?: "exact"; date?: string };
+type Filters = { dataset: ReferenceDataset; text: string; exact: boolean; date: string };
+
+const exactCode = (dataset: ReferenceDataset, text: string) =>
+  text.length === tables[dataset].digits && /^\d+$/.test(text);
+/** `referenceDate` of the contracts, whose module would bring zod: no 30/02, a year of four digits. */
+function isDay(value: string) {
+  const time = /^\d{4}-\d{2}-\d{2}$/.test(value) ? Date.parse(`${value}T00:00:00Z`) : NaN;
+  return Number.isFinite(time) && new Date(time).toISOString().startsWith(value);
+}
+/**
+ * What the URL asks, with what the server would refuse left out: an unknown table opens the first
+ * one, a date that is not a day opens `today`, and "exact" without a whole code of that table is
+ * the search by prefix.
+ */
+function filtersFrom(search: ReferenceSearch, today: string): Filters {
+  const dataset =
+    search.table && Object.hasOwn(tables, search.table)
+      ? (search.table as ReferenceDataset)
+      : "municipalities";
+  const text = search.q?.trim() ?? "";
+  return {
+    dataset,
+    text: text.length > 100 ? "" : text,
+    exact: search.mode === "exact" && exactCode(dataset, text),
+    date: search.date && isDay(search.date) ? search.date : today,
+  };
+}
+const consultationOf = ({ dataset, text, exact, date }: Filters) =>
+  JSON.stringify([dataset, text, exact, date]);
+function Search({ organizationSlug, ...scope }: Scope & { organizationSlug: string }) {
+  const navigate = useNavigate();
+  // The tables' validity is a civil date of Brasília: after 21:00 there, UTC is already tomorrow.
+  const [today] = useState(() => todayInBrasilia());
+  const filters = filtersFrom(useSearch({ strict: false }) as ReferenceSearch, today);
+  const { dataset, text, exact, date } = filters;
+  // The page stays in memory, as in the other lists: its cursor belongs to one consultation and one
+  // version of the table, so another consultation, also by going back, starts at the first page.
+  const consultation = consultationOf(filters);
+  const [page, setPage] = useState<{ of: string; cursor?: string }>({ of: consultation });
+  if (page.of !== consultation) setPage({ of: consultation });
+  const cursor = page.of === consultation ? page.cursor : undefined;
+  const setCursor = (next?: string) => setPage({ of: consultation, cursor: next });
   const [retry, setRetry] = useState(0);
   const fields = useFieldErrors();
+  // The fields are the form's, and follow the URL, also after going back in the history. They are
+  // written in place, without remounting the form, so the focus stays on the control that was used.
+  // A consultation asked here writes them at once (`consult`): the router delivers the address a
+  // moment later, and what the person typed meanwhile stays.
+  const form = useRef<HTMLFormElement>(null);
+  const shown = useRef(consultation);
+  function show(next: Filters) {
+    shown.current = consultationOf(next);
+    const values = {
+      table: next.dataset,
+      mode: next.exact ? "exact" : "prefix",
+      q: next.text,
+      date: next.date,
+    };
+    for (const [name, value] of Object.entries(values)) {
+      const field = form.current?.elements.namedItem(name);
+      if (!(field instanceof HTMLInputElement || field instanceof HTMLSelectElement)) continue;
+      field.value = value;
+      fields.forget(field.id);
+    }
+  }
+  const follow = useEffectEvent(() => {
+    if (shown.current !== consultation) show(filters);
+  });
+  useEffect(() => follow(), [consultation]);
+  function consult(next: Filters) {
+    // The same consultation again returns to its first page, without another entry in the history.
+    const again = consultationOf(next) === consultation;
+    if (again) setCursor();
+    show(next);
+    void navigate({
+      to: "/app/$organizationSlug/references",
+      params: { organizationSlug },
+      search: {
+        table: next.dataset,
+        ...(next.text ? { q: next.text } : {}),
+        ...(next.exact ? { mode: "exact" as const } : {}),
+        date: next.date,
+      },
+      replace: again,
+      resetScroll: false,
+    });
+  }
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const missing = { "reference-date": "Informe a data de referência." };
-    if (fields.refuse(invalidFields(event.currentTarget, missing))) return;
-    const form = new FormData(event.currentTarget);
-    const date = form.get("date"),
-      text = form.get("q");
-    setSearch({
-      date: typeof date === "string" ? date : "",
-      text: typeof text === "string" ? text.trim() : "",
-      exact: form.get("mode") === "exact",
+    const data = new FormData(event.currentTarget);
+    const value = (name: string) => {
+      const entry = data.get(name);
+      return typeof entry === "string" ? entry.trim() : "";
+    };
+    const next = {
+      dataset: value("table") as ReferenceDataset,
+      text: value("q"),
+      exact: value("mode") === "exact",
+      date: value("date"),
+    };
+    const refused = invalidFields(event.currentTarget, {
+      "reference-date": "Informe a data de referência.",
     });
-    setCursor(undefined);
+    if (next.date && !isDay(next.date))
+      refused["reference-date"] = "Informe uma data com o ano em quatro dígitos.";
+    if (next.exact && !exactCode(next.dataset, next.text))
+      refused["reference-query"] =
+        `Informe os ${tables[next.dataset].digits} dígitos do código, sem pontuação.`;
+    if (fields.refuse(refused)) return;
+    consult(next);
   }
   const queryHelp = `Busca por início da descrição, sem distinguir maiúsculas ou acentos. Código exato usa ${tables[dataset].digits} dígitos, sem pontuação.`;
   return (
@@ -364,20 +454,23 @@ function Search(scope: Scope) {
         <form
           className="fiscal-filters reference-search"
           onSubmit={submit}
-          key={dataset}
+          ref={form}
           {...fields.props}
         >
           <FormField id="reference-dataset" label="Tabela">
             <Select
               id="reference-dataset"
-              value={dataset}
-              onChange={(e) => {
-                setDataset(e.target.value as ReferenceDataset);
-                setSearch({ ...search, text: "", exact: false });
-                setCursor(undefined);
-                // The form is drawn again, with the last date searched.
-                fields.forget("reference-date");
-              }}
+              name="table"
+              defaultValue={dataset}
+              // Another table has other codes: the text and the exact code stay behind.
+              onChange={(e) =>
+                consult({
+                  dataset: e.target.value as ReferenceDataset,
+                  text: "",
+                  exact: false,
+                  date,
+                })
+              }
             >
               {Object.entries(tables).map(([value, table]) => (
                 <option key={value} value={value}>
@@ -387,18 +480,28 @@ function Search(scope: Scope) {
             </Select>
           </FormField>
           <FormField id="reference-mode" label="Tipo de pesquisa">
-            <Select id="reference-mode" name="mode">
+            <Select
+              id="reference-mode"
+              name="mode"
+              defaultValue={exact ? "exact" : "prefix"}
+              // What the exact code refused may be a fine prefix.
+              onChange={() => fields.forget("reference-query")}
+            >
               <option value="prefix">Início do código ou da descrição</option>
               <option value="exact">Código exato</option>
             </Select>
           </FormField>
           <div className="reference-search__query">
-            <FormField id="reference-query" label="Código ou descrição">
+            <FormField
+              id="reference-query"
+              label="Código ou descrição"
+              error={fields.errors["reference-query"]}
+            >
               <Input
-                {...controlProps("reference-query", undefined, queryHelp)}
+                {...fields.control("reference-query", queryHelp)}
                 name="q"
                 maxLength={100}
-                defaultValue={search.text}
+                defaultValue={text}
               />
             </FormField>
           </div>
@@ -411,7 +514,7 @@ function Search(scope: Scope) {
               {...fields.control("reference-date")}
               name="date"
               type="date"
-              defaultValue={search.date}
+              defaultValue={date}
               required
             />
           </FormField>
@@ -427,36 +530,31 @@ function Search(scope: Scope) {
         </form>
       </Card>
       <ReferenceError
-        resetKey={`${dataset}:${JSON.stringify(search)}:${cursor ?? ""}:${retry}`}
+        resetKey={`${consultation}:${cursor ?? ""}:${retry}`}
         retry={() => setRetry(retry + 1)}
       >
         <Results
           {...scope}
-          dataset={dataset}
-          search={search}
+          filters={filters}
           cursor={cursor}
           next={setCursor}
-          classifications={(cst) => {
-            // A cClassTrib starts with its CST: the prefix search lists that CST's classifications.
-            setDataset("cclasstrib");
-            setSearch({ ...search, text: cst, exact: false });
-            setCursor(undefined);
-          }}
+          // A cClassTrib starts with its CST: the prefix search lists that CST's classifications.
+          classifications={(cst) =>
+            consult({ dataset: "cclasstrib", text: cst, exact: false, date })
+          }
         />
       </ReferenceError>
     </>
   );
 }
 function Results({
-  dataset,
-  search,
+  filters: { dataset, text, exact, date },
   cursor,
   next,
   classifications,
   ...scope
 }: Scope & {
-  dataset: ReferenceDataset;
-  search: { date: string; text: string; exact: boolean };
+  filters: Filters;
   cursor?: string;
   next: (cursor: string | undefined) => void;
   classifications: (cst: string) => void;
@@ -464,8 +562,8 @@ function Results({
   const result = useQuery(api.references.search, {
     ...scope,
     dataset,
-    date: search.date,
-    ...(search.exact ? { code: search.text } : { q: search.text, cursor, limit: 20 }),
+    date,
+    ...(exact ? { code: text } : { q: text, cursor, limit: 20 }),
   });
   if (result === undefined)
     return (
