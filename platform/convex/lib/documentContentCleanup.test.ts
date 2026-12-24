@@ -468,6 +468,8 @@ describe("a blob attached and never verified", () => {
       await ctx.db.patch("documentVersions", cold!._id, {
         contentStorageId: undefined,
         contentObjectKey: "documents/sandbox/synthetic/content.gz",
+        contentObjectSha256: "0".repeat(64),
+        contentObjectSize: 1,
       });
       await ctx.db.patch("documentVersions", partial!._id, { contentSha256: undefined });
       await ctx.db.patch("documentVersions", cleared!._id, { result: undefined });

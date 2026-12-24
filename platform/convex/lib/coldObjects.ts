@@ -1,4 +1,5 @@
 import { ConvexError } from "convex/values";
+import { readLimitedBody } from "./limitedBody";
 import { sha256Hex } from "./sha256";
 
 /**
@@ -117,9 +118,56 @@ const unavailable = (reason: string): never => {
   throw new ConvexError({ code: "UNAVAILABLE", reason });
 };
 
-/** The bucket client. Every failure that is not a clean answer is `UNAVAILABLE`, never empty. */
+/**
+ * Whether a read ended as `UNAVAILABLE`, which a retry may solve: the bucket did not serve it, or a
+ * cold original did not check. A missing or damaged version content has its own codes.
+ */
+export const bucketUnavailable = (error: unknown) =>
+  error instanceof ConvexError && (error.data as { code?: unknown } | null)?.code === "UNAVAILABLE";
+
+/**
+ * How long the bucket has to answer one call, body included. One silent call ends a REST read well
+ * before the 100 s the Worker waits (`apps/console/api-proxy.ts`); several slow ones may still add
+ * up to more. A whole round of the collection (64 deletions, `coldTierWorker.collect`) fits in the
+ * 10 minutes of an action.
+ */
+export const COLD_DEADLINE_MS = { GET: 20_000, PUT: 30_000, DELETE: 8_000 } as const;
+
+/**
+ * Runs `call` for at most `ms`. The race ends the wait even where the runtime does not carry the
+ * signal to a body already being read; the signal lets go of the connection. A timer and not
+ * `AbortSignal.timeout`, so an answered call leaves nothing pending.
+ */
+async function withDeadline<T>(ms: number, call: (signal: AbortSignal) => Promise<T>) {
+  const controller = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const expired = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      reject(new ConvexError({ code: "UNAVAILABLE", reason: "cold tier timeout" }));
+      controller.abort();
+    }, ms);
+  });
+  try {
+    return await Promise.race([call(controller.signal), expired]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * The bucket client. Every failure that is not a clean answer is `UNAVAILABLE`, never empty. A
+ * write or a deletion that fails without an answer may still have happened: the caller reads the
+ * key, or repeats the call, before it takes anything for granted.
+ */
 export function coldObjects(config: ColdConfig | null = coldConfig()) {
-  const send = async (method: string, key: string, body?: Uint8Array, contentType?: string) => {
+  /** One call under its deadline; `read` takes what it needs of the answer before it ends. */
+  const send = async <T>(
+    method: keyof typeof COLD_DEADLINE_MS,
+    key: string,
+    read: (response: Response) => Promise<T> | T,
+    body?: Uint8Array,
+    contentType?: string,
+  ): Promise<T> => {
     if (!config) return unavailable("cold tier not configured");
     const payloadHash = await sha256Hex(body ?? new Uint8Array());
     const signed = await signColdRequest(
@@ -131,33 +179,63 @@ export function coldObjects(config: ColdConfig | null = coldConfig()) {
       new Date(),
     );
     try {
-      return await fetch(signed.url, {
-        method,
-        headers: signed.headers,
-        ...(body ? { body: body as Uint8Array<ArrayBuffer> } : {}),
-      });
-    } catch {
+      return await withDeadline(COLD_DEADLINE_MS[method], async (signal) =>
+        read(
+          await fetch(signed.url, {
+            method,
+            headers: signed.headers,
+            signal,
+            ...(body ? { body: body as Uint8Array<ArrayBuffer> } : {}),
+          }),
+        ),
+      );
+    } catch (error) {
+      if (error instanceof ConvexError) throw error;
       return unavailable("cold tier unreachable");
     }
   };
+  /** The object, `"missing"` on a 404, or `"larger"` when it passes `size` bytes. */
+  const fetchObject = (key: string, size: number) =>
+    send("GET", key, async (response) => {
+      if (response.status === 404) return "missing";
+      if (!response.ok) return unavailable(`cold tier get ${response.status}`);
+      return (await readLimitedBody(response.body, size)) ?? "larger";
+    });
   return {
     /** Writes the bytes under `key`. R2 checks the signed payload hash before storing. */
     async put(key: string, bytes: Uint8Array, contentType: string) {
-      const response = await send("PUT", key, bytes, contentType);
-      if (!response.ok) unavailable(`cold tier put ${response.status}`);
+      const { ok, status } = await send("PUT", key, (response) => response, bytes, contentType);
+      if (!ok) unavailable(`cold tier put ${status}`);
     },
-    /** The object, or `null` when R2 answers that it does not exist. */
-    async get(key: string): Promise<Uint8Array | null> {
-      const response = await send("GET", key);
-      if (response.status === 404) return null;
-      if (!response.ok) return unavailable(`cold tier get ${response.status}`);
-      return new Uint8Array(await response.arrayBuffer());
+    /**
+     * The object, or `null` when R2 answers that it does not exist. `size` is that of the object's
+     * own bytes (the gzip), as its row records it: a larger object is refused without being read
+     * whole. The caller checks the hash.
+     */
+    async get(key: string, size: number): Promise<Uint8Array | null> {
+      const object = await fetchObject(key, size);
+      if (object === "larger") return unavailable("cold object larger than its row");
+      return object === "missing" ? null : object;
     },
-    /** Deletes `key`; a missing object is already deleted. */
-    async delete(key: string) {
-      const response = await send("DELETE", key);
-      if (!response.ok && response.status !== 404)
-        unavailable(`cold tier delete ${response.status}`);
+    /** Whether the object under `key` is there with exactly this size and hash. */
+    async holds(key: string, size: number, sha256: string) {
+      const object = await fetchObject(key, size);
+      return (
+        typeof object !== "string" && object.length === size && (await sha256Hex(object)) === sha256
+      );
+    },
+    /**
+     * Deletes `key`; a missing object is already deleted. `"unanswered"` (the deadline, the
+     * network, a 5xx) proves nothing: the object may be gone, or go after this returns.
+     */
+    async delete(key: string): Promise<"deleted" | "refused" | "unanswered"> {
+      try {
+        const { ok, status } = await send("DELETE", key, (response) => response);
+        if (ok || status === 404) return "deleted";
+        return status >= 500 ? "unanswered" : "refused";
+      } catch {
+        return "unanswered";
+      }
     },
   };
 }

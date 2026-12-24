@@ -37,7 +37,8 @@ type PlannedObject =
  * there is one an earlier passage wrote and never attached (a refused item, a claim that changed):
  * under the lock of a Production guard year the bucket refuses to overwrite it, so writing it
  * again would fail at every sweep. A different object there is written over: on Sandbox the put
- * replaces it; under the lock the bucket refuses (409) and the object is not attached.
+ * replaces it; under the lock the bucket refuses (409) and the object is not attached. A put that
+ * ran out of time may have stored the object: nothing is attached, and the next passage finds it.
  */
 async function place(
   bucket: Bucket,
@@ -46,11 +47,9 @@ async function place(
   objectSha256: string,
   contentType: string,
 ) {
-  const there = await bucket.get(key);
-  if (!there || there.length !== bytes.length || (await sha256Hex(there)) !== objectSha256)
+  if (!(await bucket.holds(key, bytes.length, objectSha256)))
     await bucket.put(key, bytes, contentType);
-  const back = await bucket.get(key);
-  if (!back || (await sha256Hex(back)) !== objectSha256)
+  if (!(await bucket.holds(key, bytes.length, objectSha256)))
     throw new Error("COLD_TIER_READBACK_MISMATCH");
 }
 
@@ -202,17 +201,9 @@ export const collect = internalAction({
     const rows = await ctx.runQuery(internal.coldTier.deletions, { now: Date.now() });
     const orphans = await ctx.runMutation(internal.coldTier.orphans, {});
     const bucket = coldObjects();
-    const remove = async (key: string) => {
-      try {
-        await bucket.delete(key);
-        return true;
-      } catch {
-        return false;
-      }
-    };
     let done = 0;
     for (const row of rows) {
-      const ok = await remove(row.objectKey);
+      const ok = (await bucket.delete(row.objectKey)) === "deleted";
       await ctx.runMutation(internal.coldTier.deleted, {
         id: row.id,
         requestedAt: row.requestedAt,
@@ -221,9 +212,13 @@ export const collect = internalAction({
       if (ok) done++;
     }
     for (const orphan of orphans) {
-      const ok = await remove(orphan.objectKey);
-      await ctx.runMutation(internal.coldTier.orphanDone, { id: orphan.id, deleted: ok });
-      if (ok) done++;
+      const outcome = await bucket.delete(orphan.objectKey);
+      await ctx.runMutation(internal.coldTier.orphanDone, {
+        id: orphan.id,
+        deleted: outcome === "deleted",
+        unanswered: outcome === "unanswered",
+      });
+      if (outcome === "deleted") done++;
     }
     await ctx.runMutation(internal.coldTier.collected, {});
     return done;

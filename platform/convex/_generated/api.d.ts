@@ -173,6 +173,7 @@ import type * as lib_issuanceRules from "../lib/issuanceRules.js";
 import type * as lib_issuanceSchema from "../lib/issuanceSchema.js";
 import type * as lib_issuanceTerms from "../lib/issuanceTerms.js";
 import type * as lib_issuanceValues from "../lib/issuanceValues.js";
+import type * as lib_limitedBody from "../lib/limitedBody.js";
 import type * as lib_listingCount from "../lib/listingCount.js";
 import type * as lib_manifestation from "../lib/manifestation.js";
 import type * as lib_manifestationSchema from "../lib/manifestationSchema.js";
@@ -519,6 +520,7 @@ declare const fullApi: ApiFromModules<{
   "lib/issuanceSchema": typeof lib_issuanceSchema;
   "lib/issuanceTerms": typeof lib_issuanceTerms;
   "lib/issuanceValues": typeof lib_issuanceValues;
+  "lib/limitedBody": typeof lib_limitedBody;
   "lib/listingCount": typeof lib_listingCount;
   "lib/manifestation": typeof lib_manifestation;
   "lib/manifestationSchema": typeof lib_manifestationSchema;

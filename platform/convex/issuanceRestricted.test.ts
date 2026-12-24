@@ -491,6 +491,64 @@ describe("produção restrita (fase 3)", () => {
     });
   });
 
+  // O limite é de 262.144 bytes; "é" ocupa dois em UTF-8 e uma unidade em UTF-16.
+  it.each([
+    ["no limite, em bytes, converte pela cotação", 0, "USD"],
+    ["um byte além do limite, mesmo com menos caracteres, não vira cotação", 1, null],
+  ])("resposta da PTAX %s", async (_, extra, currency) => {
+    const f = await fixture();
+    await installCertificate(f);
+    openRestricted(f.where.companyId);
+    const authority = fakeAuthority();
+    const bulletin = (pad: string) =>
+      JSON.stringify({ value: [{ cotacaoVenda: 5.4321, tipoBoletim: "Fechamento" }], pad });
+    const room = 256 * 1024 - Buffer.byteLength(bulletin(""));
+    const body = bulletin("é".repeat(Math.floor(room / 2)) + "x".repeat((room % 2) + extra));
+    expect(Buffer.byteLength(body)).toBe(256 * 1024 + extra);
+    vi.spyOn(globalThis, "fetch").mockImplementation(async () => new Response(body));
+    const accepted = await request(f, "ptax-limite", exported());
+    const op = await drive(f.t, accepted.issuance.operationId);
+    const { exchange } = await view(f, accepted.issuance.id);
+    if (currency) expect(exchange).toMatchObject({ rate: "5.432100", brlAmount: "5432.10" });
+    else {
+      expect(op).toMatchObject({ code: "PTAX_UNAVAILABLE" });
+      expect(exchange).toBeNull();
+      expect(authority).not.toHaveBeenCalled();
+    }
+  });
+
+  it("para de ler a resposta da PTAX ao passar do limite", async () => {
+    const f = await fixture();
+    await installCertificate(f);
+    openRestricted(f.where.companyId);
+    fakeAuthority();
+    let chunks = 0;
+    let cancelled = false;
+    vi.spyOn(globalThis, "fetch").mockImplementation(
+      async () =>
+        new Response(
+          new ReadableStream(
+            {
+              pull(controller) {
+                // Sem o corte, a leitura termina e a asserção abaixo falha, em vez de travar.
+                if (++chunks > 100) controller.close();
+                else controller.enqueue(new Uint8Array(64 * 1024));
+              },
+              cancel() {
+                cancelled = true;
+              },
+            },
+            { highWaterMark: 0 },
+          ),
+        ),
+    );
+    const accepted = await request(f, "ptax-sem-fim", exported());
+    expect(await drive(f.t, accepted.issuance.operationId)).toMatchObject({
+      code: "PTAX_UNAVAILABLE",
+    });
+    expect({ chunks, cancelled }).toEqual({ chunks: 5, cancelled: true });
+  });
+
   it("o simulado nunca abre rede nem o cofre, da PTAX ao cancelamento", async () => {
     const f = await fixture();
     await installCertificate(f);

@@ -1,4 +1,5 @@
 import { registryData, type RegistryData } from "../../../packages/contracts/src/registry";
+import { readLimitedBody } from "./limitedBody";
 
 export type ProviderResult =
   | { status: "found"; data: RegistryData }
@@ -28,30 +29,8 @@ export async function lookupOpenCnpj(
       Number(response.headers.get("content-length")) > MAX_BYTES
     )
       return { status: "unavailable", data: null };
-    const reader = response.body?.getReader();
-    if (!reader) return { status: "unavailable", data: null };
-    let length = 0;
-    const chunks: Uint8Array[] = [];
-    try {
-      while (true) {
-        const part = await reader.read();
-        if (part.done) break;
-        length += part.value.length;
-        if (length > MAX_BYTES) {
-          await reader.cancel();
-          return { status: "unavailable", data: null };
-        }
-        chunks.push(part.value);
-      }
-    } finally {
-      reader.releaseLock();
-    }
-    const bytes = new Uint8Array(length);
-    let offset = 0;
-    for (const chunk of chunks) {
-      bytes.set(chunk, offset);
-      offset += chunk.length;
-    }
+    const bytes = await readLimitedBody(response.body, MAX_BYTES);
+    if (!bytes) return { status: "unavailable", data: null };
     const value: unknown = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
     if (!value || typeof value !== "object" || !("cnpj" in value) || value.cnpj !== cnpj)
       throw new Error("INVALID_PROVIDER_RESPONSE");

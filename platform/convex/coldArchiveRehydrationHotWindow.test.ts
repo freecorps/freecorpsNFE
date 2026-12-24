@@ -311,7 +311,7 @@ async function readBack(t: T, bucket: Bucket, back: Back) {
     const content = await readStoredContent(
       storage,
       version.contentObjectKey !== undefined
-        ? { objectKey: version.contentObjectKey }
+        ? { objectKey: version.contentObjectKey, objectSize: version.contentObjectSize! }
         : { storageId: version.contentStorageId! },
       {
         contentSha256: version.contentSha256!,

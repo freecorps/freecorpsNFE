@@ -38,6 +38,7 @@ import { certificateTlsPem } from "./lib/certificateValidation";
 import { dpsInputOf, type FrozenSnapshot } from "./lib/issuanceDps";
 import { exchangeRuleOf, ptaxReferenceDate } from "./lib/issuanceExchange";
 import { VER_APLIC } from "./lib/issuanceValues";
+import { readLimitedBody } from "./lib/limitedBody";
 import type { Claim } from "./lib/operationCore";
 import { claimFields, outcome } from "./lib/operationValues";
 
@@ -284,9 +285,9 @@ const olinda: NfseTransport = async (request) => {
     redirect: "error",
     signal: AbortSignal.timeout(15_000),
   });
-  const body = await response.text();
-  if (body.length > 256 * 1024) throw new Error("PTAX_RESPONSE_LIMIT");
-  return { status: response.status, body };
+  const body = await readLimitedBody(response.body, 256 * 1024);
+  if (!body) throw new Error("PTAX_RESPONSE_LIMIT");
+  return { status: response.status, body: new TextDecoder().decode(body) };
 };
 
 // ---------------------------------------------------------------------------------------------

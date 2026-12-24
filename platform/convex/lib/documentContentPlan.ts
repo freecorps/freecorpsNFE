@@ -64,9 +64,10 @@ export function storedRef(version: Doc<"documentVersions">): StoredContentRef | 
     contentSize: version.contentSize!,
     format: version.contentFormat!,
   };
-  return version.contentStorageId !== undefined
-    ? { storageId: version.contentStorageId, ...ref }
-    : { objectKey: version.contentObjectKey!, ...ref };
+  if (version.contentStorageId !== undefined)
+    return { storageId: version.contentStorageId, ...ref };
+  if (version.contentObjectSize === undefined) return corrupt("object size");
+  return { objectKey: version.contentObjectKey!, objectSize: version.contentObjectSize, ...ref };
 }
 
 /** Takes items from `from` while under `limit` and, after the first, under `maxBytes`. */

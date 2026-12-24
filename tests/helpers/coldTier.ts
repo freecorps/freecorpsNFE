@@ -32,6 +32,9 @@ type BucketHook = (call: {
   method: string;
   key: string;
   n: number;
+  /** The bytes a PUT carries. */
+  body?: Uint8Array;
+  signal?: AbortSignal | null;
 }) => Promise<Response | void> | Response | void;
 
 /**
@@ -65,7 +68,13 @@ export function useBucket() {
         return new Response(null, { status: 403 });
       const n = (counts.get(method) ?? 0) + 1;
       counts.set(method, n);
-      const answered = await state.hook?.({ method, key, n });
+      const answered = await state.hook?.({
+        method,
+        key,
+        n,
+        signal: init?.signal,
+        ...(method === "PUT" ? { body: new Uint8Array(init!.body as ArrayBuffer) } : {}),
+      });
       if (answered) return answered;
       // As the bucket's lock rules: a Production key stays until the end of its guard year, so
       // overwriting or deleting an object there is refused.

@@ -22,8 +22,13 @@ Ficam no banco a linha da nota, a listagem, o cartão e a chave de
 deduplicação. O detalhe, os itens, as versões, os eventos e o original são lidos
 do bucket, com o SHA-256 conferido em toda leitura. Um objeto ausente ou
 divergente responde `UNAVAILABLE` (503), e a leitura nunca cai para outra
-cópia. Um objeto indisponível na projeção fiscal ou no reprocessamento é falha
-temporária, repetida, e não original perdido.
+cópia. O mesmo vale para o bucket que não responde no prazo de cada chamada
+(`COLD_DEADLINE_MS`, que inclui o corpo) e para o objeto maior que o tamanho
+guardado na linha, cuja leitura para nesse tamanho. Um objeto indisponível no
+reprocessamento é falha temporária, repetida, e não original perdido. Na
+projeção fiscal, o bucket que não responde faz a projeção recomeçar uma vez; se
+falhar de novo, ela fica `unavailable`, sem trocar a situação que já existia,
+até a próxima publicação ou um novo pedido.
 
 Uma nota não passa enquanto a organização tem um run da ADR 0009 fora de
 `hot` ou uma retenção legal ativa, nem enquanto a nota tem versão em
@@ -80,7 +85,9 @@ Antes de gravar, a action lê a chave. Se o objeto já está lá com o mesmo
 SHA-256 e o mesmo tamanho, ela não grava de novo e só confere a releitura.
 Isso importa em Produção: o lock do ano de guarda recusa sobrescrever a
 chave, e um objeto gravado e não vinculado por uma passagem anterior fica no
-bucket até o fim do lock. Uma falha deixa a nota em `moving`, e a varredura
+bucket até o fim do lock. Uma gravação que estoura o prazo pode ter acontecido:
+nada é vinculado, o arquivo quente fica, e a passagem seguinte encontra o
+objeto pela mesma leitura. Uma falha deixa a nota em `moving`, e a varredura
 retoma depois; o que já foi vinculado fica.
 
 Dois casos não convergem antes do fim do lock: um objeto diferente na chave
@@ -109,11 +116,11 @@ as credenciais do bucket com notas frias**: elas ficariam indisponíveis.
 Quando a guarda fiscal expurga uma versão fria ou um original frio, ela grava
 o objeto em `coldObjectDeletions`, na mesma transação. A próxima varredura agenda
 `coldTierWorker:collect`, que apaga esses objetos do bucket. Uma exclusão que o
-bucket recusa, pelo lock ou por indisponibilidade, volta para a fila com o
-horário da próxima tentativa em `requestedAt`: depois do lock e com um atraso
-que cresce a cada recusa, até um dia. A coleta agenda a si mesma para quando a
-próxima exclusão vence, sem cron, com uma só rodada agendada por vez; se a
-action cai no meio, uma rodada de segurança retoma em 15 minutos. Com o gate
+bucket recusa, pelo lock ou por indisponibilidade, ou não responde no prazo
+volta para a fila com o horário da próxima tentativa em `requestedAt`: depois do
+lock e com um atraso que cresce a cada recusa, até um dia. A coleta agenda a si
+mesma para quando a próxima exclusão vence, sem cron, com uma só rodada agendada
+por vez; se a action cai no meio, uma rodada de segurança retoma em 15 minutos. Com o gate
 desligado, ela não apaga nem se agenda; a primeira varredura depois de religar
 retoma a fila.
 
@@ -194,7 +201,10 @@ expurgo:
 
 Enquanto a coleta apaga uma chave, uma nova gravação da mesma chave é
 recusada, e a nota volta para a varredura seguinte. A exclusão de um órfão que
-o bucket recusa é tentada de novo na primeira coleta depois de um dia.
+o bucket recusa é tentada de novo na primeira coleta depois de um dia. A que
+fica sem resposta certa (prazo, rede ou erro 5xx) ainda pode acontecer depois:
+a chave continua recusada para gravação até uma tentativa ser respondida, na
+primeira coleta depois de 15 minutos.
 
 ## Na reidratação
 
