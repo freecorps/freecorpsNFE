@@ -20,7 +20,7 @@ const descriptions: Record<string, [string, string, string]> = {
   imports: [
     "Arquivos importados",
     "Cada arquivo XML ou lote enviado e aceito conta uma vez.",
-    "Um arquivo confirmado. Retry da mesma intenção não conta novamente.",
+    "Um arquivo confirmado. Nova tentativa da mesma intenção não conta novamente.",
   ],
   documents: [
     "Documentos únicos",

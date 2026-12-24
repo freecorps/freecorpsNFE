@@ -30,6 +30,7 @@ afterEach(() => {
   state.enabled = false;
   state.user = "ana";
   vi.clearAllMocks();
+  vi.unstubAllGlobals();
 });
 
 function password(value = typed) {
@@ -126,6 +127,36 @@ describe("verificação em duas etapas na conta", () => {
     cleanup();
     render(<TwoFactorCard />);
     expect(screen.queryByText("codigo-0")).toBeNull();
+  });
+
+  it("copia os dez códigos, um por linha, e pede a cópia manual quando ela é negada (#1141)", async () => {
+    vi.mocked(authClient.twoFactor.generateBackupCodes).mockResolvedValue({
+      data: { backupCodes: codes },
+      error: null,
+    } as never);
+    const writeText = vi
+      .fn()
+      .mockResolvedValueOnce(undefined)
+      .mockRejectedValueOnce(new DOMException("negado", "NotAllowedError"));
+    vi.stubGlobal("navigator", { clipboard: { writeText } });
+    state.enabled = true;
+    render(<TwoFactorCard />);
+    fireEvent.click(screen.getByRole("button", { name: "Gerar novos códigos de recuperação" }));
+    password();
+    fireEvent.click(screen.getByRole("button", { name: "Gerar códigos" }));
+    const copy = await screen.findByRole("button", { name: "Copiar códigos" });
+    fireEvent.click(copy);
+    expect(await screen.findByText("Copiado.")).toBeTruthy();
+    expect(writeText).toHaveBeenCalledWith(codes.join("\n"));
+    fireEvent.click(copy);
+    const denied = await screen.findByText(
+      "Não foi possível copiar. Selecione o texto e copie manualmente.",
+    );
+    expect(denied.getAttribute("role")).toBe("status");
+    // Copying dismisses nothing: the codes stay until the person says they were kept.
+    expect(screen.getByText("codigo-9")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Já guardei os códigos" }));
+    expect(screen.queryByText("codigo-9")).toBeNull();
   });
 
   it("senha errada não ativa; com a verificação ativa, desativa com a senha", async () => {

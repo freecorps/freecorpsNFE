@@ -100,6 +100,9 @@ describe("verificação em duas etapas na conta", () => {
     await expect
       .poll(() => document.activeElement?.textContent)
       .toContain("Guarde estes códigos de recuperação");
+    // Copying comes before the button that takes the codes off the screen.
+    await userEvent.tab();
+    await expect.element(screen.getByRole("button", { name: "Copiar códigos" })).toHaveFocus();
     await userEvent.tab();
     await userEvent.keyboard("{Enter}");
     await expect.element(title).toHaveFocus();

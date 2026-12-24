@@ -65,6 +65,13 @@ vi.mock("convex/react", () => ({
   useConvexConnectionState: () => ({ isWebSocketConnected: true, connectionCount: 1 }),
   useQuery: (fn: Parameters<typeof getFunctionName>[0], args: unknown) =>
     args === "skip" ? undefined : state.queries[getFunctionName(fn)],
+  useQueries: (queries: Record<string, { query: Parameters<typeof getFunctionName>[0] }>) =>
+    Object.fromEntries(
+      Object.entries(queries).map(([key, { query }]) => [
+        key,
+        state.queries[getFunctionName(query)],
+      ]),
+    ),
   usePaginatedQuery: (fn: Parameters<typeof getFunctionName>[0]) => ({
     results: state.paginated[getFunctionName(fn)] ?? [],
     status: "Exhausted",
