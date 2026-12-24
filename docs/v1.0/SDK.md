@@ -653,7 +653,8 @@ Quem trata erros da 0.3.0 precisa conferir três pontos:
   chega na hora com a recusa recebida. Trate `RATE_LIMITED` e espere
   `retryAfterMs` antes de chamar de novo.
 - **429 sem `Retry-After`.** Não é mais repetido, com qualquer `maxRetries`
-  (#1146). Quem quer insistir espera o minuto seguinte e chama de novo.
+  (#1146). Espere o minuto seguinte ou, com duas exportações em andamento, o fim
+  de uma delas, e chame de novo.
 
 ### Leitura tolerante a campo novo
 
