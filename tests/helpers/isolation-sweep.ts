@@ -12,7 +12,8 @@ import { modulePath, modules as platformModules } from "./convex-modules";
  * organizações, A e B, recebem um documento mínimo de cada tabela do schema, gerado do
  * validador, com os ids apontando para documentos da mesma organização e todo texto marcado com
  * o inquilino. Cada função pública é chamada como owner de A e como operator de A sem concessão
- * de empresa, com ids de A, de B e misturados; `sweepIsolation` lista o oráculo.
+ * de empresa, com ids de A, de B e misturados, e sem sessão, com ids de B; `sweepIsolation`
+ * lista o oráculo.
  */
 
 type Validator = {
@@ -559,7 +560,7 @@ export const plainText = new Set([
  * `c4:<tabela>`: ids de A, salvo o daquela tabela, de B (confere o pai e confia no filho).
  */
 type Case = "c0" | "c1" | "c2" | "c3" | `c4:${string}`;
-type Caller = "owner" | "operator";
+type Caller = "owner" | "operator" | "sem sessão";
 type Finding = { fn: string; caller: Caller; case: Case; problem: string };
 
 /** Resolve um seletor (`tabela` ou `tabela#forma`) para o valor passado à função. */
@@ -807,7 +808,7 @@ export async function sweepIsolation(
     const plan: [Caller, Case][] = [
       ["owner", "c0"],
       ...(differs("c1")
-        ? (["owner", "operator"] as const).map((c) => [c, "c1"] as [Caller, Case])
+        ? (["owner", "operator", "sem sessão"] as const).map((c) => [c, "c1"] as [Caller, Case])
         : []),
       ...(differs("c2")
         ? (["owner", "operator"] as const).map((c) => [c, "c2"] as [Caller, Case])
@@ -819,7 +820,7 @@ export async function sweepIsolation(
         : []),
     ];
     const call = async (caller: Caller, args: Record<string, unknown>): Promise<Outcome> => {
-      const client = caller === "owner" ? owner : operator;
+      const client = caller === "owner" ? owner : caller === "operator" ? operator : t;
       try {
         const value =
           fn.kind === "query"

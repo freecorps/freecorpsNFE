@@ -42,7 +42,8 @@ import { getNfeIssuance, nfeIssuanceRows } from "./nfeIssuance";
 
 /**
  * Console of the NF-e 55 issuance (ADR 0016, slice 3): the company's NF-e profile, its sandbox
- * numbering and the issuances of every project. Reading needs access to the company; the profile
+ * numbering and the issuances of every project. Reading the profile, the logo and the numbering
+ * needs access to the company; the issuances and voidings, also a reading role. Changing the profile
  * and the first number, owner or admin (ADR 0016, §8). Issuing stays with the REST and the SDK in
  * this delivery; production has no NF-e issuance and is refused by the helpers. Cancelling and
  * voiding one number (#595): owner, admin or operator; voiding a range, owner or admin. The
@@ -443,12 +444,15 @@ export const releaseHold = mutation({
     releaseNfeEventHold(ctx, await consoleScope(ctx, where), { ...target, evidence }),
 });
 
-/** The company's voidings in the sandbox, newest first, with their range and preserved XML. */
+/**
+ * The company's voidings in the sandbox, newest first, with their range and preserved XML, for
+ * whoever reads the issuances (`list`).
+ */
 export const voidings = query({
   args: scope,
   returns: v.array(nfeVoidingViewValidator),
   handler: async (ctx, { organizationId, companyId }) => {
-    await requireCompany(ctx, organizationId, companyId);
+    await nfeIssuanceAccess(ctx, { organizationId, companyId, environment: "sandbox" }, "read");
     const rows = await ctx.db
       .query("nfeVoidings")
       .withIndex("by_organizationId_and_companyId_and_environment_and_createdAt", (q) =>

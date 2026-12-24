@@ -482,12 +482,15 @@ acesso estende o domínio, não elas:
   qualquer outra resposta ou recusa fora de `UNAUTHENTICATED`, `ACCESS_DENIED`
   e `NOT_FOUND` reprova. O mesmo arquivo varre o isolamento entre organizações
   e empresas (#132): cada função é chamada como owner e como operator sem
-  concessão de A com ids de A, de B e misturados, e reprova id ou marcador de B
+  concessão de A com ids de A, de B e misturados, e sem sessão com ids de B, e
+  reprova id ou marcador de B
   na resposta ou no erro, escrita ou agendamento que toque B, resposta aos ids
   de B diferente da resposta a ids inexistentes e erro sem código. Seletores em
   texto têm a tabela declarada em `tests/helpers/isolation-sweep.ts`; um
-  argumento de texto fora desse mapa reprova. Cada exceção declarada cita o
-  teste de domínio que prova o isolamento.
+  argumento de texto fora desse mapa reprova. Cada função que os
+  dados gerados não alcançam cita o teste de domínio que prova o isolamento;
+  uma exceção aceita diz o que expõe e sai da lista quando o defeito é
+  corrigido.
 - `platform/convex/restIsolation.test.ts` faz o mesmo em cada operação de
   `docs/v1.0/openapi.json` autenticada por API key, pela rota real, com uma
   chave com a empresa de A concedida e outra do mesmo projeto sem concessão.

@@ -1,6 +1,6 @@
 import type { Doc } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
-import { deny, requireMembership, requireManager } from "./organizationAccess";
+import { deny, requireInsider, requireMembership, requireManager } from "./organizationAccess";
 import { findCompany } from "./companyAccess";
 import { READ_ROLES, authenticateKey, keyAccess, projectAccess } from "./operationAccess";
 import { ISSUE_SCOPE } from "./issuanceValues";
@@ -137,11 +137,13 @@ export async function exportActor(ctx: QueryCtx, job: Doc<"documentExports">, ke
     const key = await authenticateKey(ctx, keyHash);
     if (key._id !== job.keyId) return deny("NOT_FOUND");
   } else {
+    // The caller loaded the job by its id: without a session or a membership, the answer is the
+    // one of an id that does not exist.
+    await requireInsider(ctx, job.organizationId);
     // An assisted export is the one export an archived organization's owner downloads (ADR 0009,
     // §2 and §7); every other one keeps the archive refusal.
     const { membership } = await requireMembership(ctx, job.organizationId, {
       closed: "export",
-      outsider: "NOT_FOUND",
       ...(job.assistedRequestId ? { archived: "allowed" as const } : {}),
     });
     if (membership._id !== job.membershipId) return deny("NOT_FOUND");
