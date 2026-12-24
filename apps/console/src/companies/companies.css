@@ -49,7 +49,7 @@
   .company-head__bar .company-switcher > :not(.ui-field) {
     grid-column: 1 / -1;
   }
-  /* Na lista, só a demonstração leva selo, ao lado do nome. */
+  /* Na lista, ao lado do nome só a demonstração e a arquivada levam selo; os das capturas têm coluna. */
   .company-list-name,
   .company-list-captures {
     display: inline-flex;

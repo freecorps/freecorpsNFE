@@ -240,8 +240,9 @@ export async function scopedStream(
  * their releases are. `null` when there is none to show (never released, withdrawn by the company
  * or by the Freecorps, or a role that does not read captures), `not-started` while released and
  * never started, otherwise the situation of the panel. The caller already proved the member
- * reaches the company; each badge reads three documents at most (release, stream and its
- * operation), plus the general stop of its capture.
+ * reaches the company; each badge makes a fixed number of point reads (release, stream, its operation
+ * and, on the site, the general stop and the NF-e's terms), measured in
+ * `companiesList.benchmark.test.ts`.
  */
 export const captureBadge = v.union(
   v.null(),
