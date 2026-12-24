@@ -113,7 +113,14 @@ const situations: Record<NfseEntry["state"], string> = {
 };
 /** Decimal text with a comma, as spreadsheets in pt-BR read it; never through a float. */
 const brDecimal = (value: string | null) => (value === null ? "" : value.replace(".", ","));
-function field(value: string) {
+/**
+ * A spreadsheet runs a cell that starts with one of these as a formula, quoted or not. The
+ * apostrophe makes it text; a decimal, negative included, is a number and stays as it is.
+ */
+const FORMULA = /^[=+\-@\t\r]/;
+const DECIMAL = /^-?\d+(?:,\d+)?$/;
+function field(text: string) {
+  const value = FORMULA.test(text) && !DECIMAL.test(text) ? `'${text}` : text;
   return /[;"\r\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value;
 }
 const line = (values: string[]) => values.map(field).join(";");
