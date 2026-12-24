@@ -484,11 +484,14 @@ operação ou versão (#44). Um lote NFS-e ABRASF aceito antes da retirada tamb�
 fica sem documento próprio, mas não é recusa: ele leva `nfseBatch` e fica fora
 desse índice.
 
-A lista mostra o ambiente escolhido no seletor da lateral; os documentos de
-uma empresa com a captura fiscal liberada ficam em Produção
-([CAPTURE.md](CAPTURE.md#liberação-fiscal-no-site)), e todo link de dentro da
-lista leva `env=`. Num ambiente que a página de importação não lê (Produção da
-captura liberada), os arquivos recusados ficam na aba Captura da empresa.
+A lista mostra o ambiente escolhido no seletor da lateral, e todo link de
+dentro dela leva `env=`. Se a empresa tem Produção é o servidor que diz
+(`documents.served`, a mesma regra de `environmentServed` que toda leitura
+aplica): basta uma das duas capturas ou a emissão real ter sido liberada uma
+vez, também depois de retirada. A tela não refaz essa conta (#1131). Num
+ambiente que a página de importação não lê (Produção do site), os arquivos
+recusados das duas capturas ficam na aba Captura da empresa, fora dos cartões
+delas.
 
 `documents.summaryCount` conta as notas que chegaram como resumo para o painel
 da captura, sem as que a lista esconde. O total vem de uma árvore por

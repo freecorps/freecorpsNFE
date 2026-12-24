@@ -100,9 +100,9 @@ beforeEach(() => {
   state.loading = false;
   state.company = true;
   state.canRead = true;
-  // No fiscal capture released: only the default environment.
+  // No release opened Produção: only the default environment.
   state.queries = {
-    "captureRelease:status": { state: "none" },
+    "documents:served": false,
     "deployment:current": { environment: "sandbox" },
   };
   state.environment = "sandbox";
@@ -114,14 +114,51 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("o ambiente escolhido na lateral (ADR 0007, §1)", () => {
-  it("reads no environment while the release status is loading", () => {
+  it("reads no environment while the server has not said whether it serves Produção", () => {
     state.environment = "production";
-    state.queries["captureRelease:status"] = undefined;
+    state.queries["documents:served"] = undefined;
     render(<Documents org={org} contextKey="test" />);
     expect(state.args).not.toHaveProperty("documents:list");
+    expect(screen.getByText("Carregando documentos…")).toBeTruthy();
+  });
+  it("Produção aberta só pela emissão, valendo ou retirada, lista e abre a nota (#1131)", () => {
+    state.environment = "production";
+    // The server's answer for a company whose captures were never released.
+    state.queries["documents:served"] = true;
+    state.queries["nfseCaptureRelease:status"] = { state: "none" };
+    render(<Documents org={org} contextKey="test" />);
+    expect(state.args["documents:served"]).toEqual({
+      organizationId: "organization",
+      companyId: "company",
+      environment: "production",
+    });
+    expect(state.args["documents:list"]).toMatchObject({ environment: "production" });
+    expect(screen.getByText("Ainda não há documentos para consultar")).toBeTruthy();
+    expect(screen.getByText(/chegam pela captura e pela emissão real/)).toBeTruthy();
+    cleanup();
+    state.search = { company: "company", env: "production", document: "document" };
+    state.queries["documents:detail"] = detailFixture;
+    state.queries["documents:canProcess"] = false;
+    state.queries["documents:canReprocess"] = false;
+    render(<Documents org={org} contextKey="test" />);
+    expect(screen.getByRole("button", { name: "Exportar documento e histórico" })).toBeTruthy();
+  });
+  it("a empresa que nunca abriu Produção lê o que falta ativar, sem afirmar sobre documentos", () => {
+    state.environment = "production";
+    state.queries["documents:served"] = false;
+    render(<Documents org={org} contextKey="test" />);
+    expect(state.args).not.toHaveProperty("documents:list");
+    const notice = screen.getByText(/ainda não usa Produção/).textContent;
+    expect(notice).toMatch(/nem uma captura nem a emissão real/);
+    expect(notice).not.toMatch(/não tem documentos/);
+  });
+  it("no ambiente do deployment, não pergunta por Produção", () => {
+    render(<Documents org={org} contextKey="test" />);
+    expect(state.args).toHaveProperty("documents:list");
+    expect(state.args).not.toHaveProperty("documents:served");
   });
   it("an address of the other environment does not move the console: it offers the switch", () => {
-    state.queries["captureRelease:status"] = { state: "released" };
+    state.queries["documents:served"] = true;
     state.search = { company: "company", env: "production", document: "document" };
     render(<Documents org={org} contextKey="test" />);
     expect(state.args).not.toHaveProperty("documents:list");
@@ -208,7 +245,7 @@ const detailFixture = {
 
 it("exports a production document in its own environment", async () => {
   state.environment = "production";
-  state.queries["captureRelease:status"] = { state: "released" };
+  state.queries["documents:served"] = true;
   state.search = { company: "company", env: "production", document: "document" };
   state.queries["documents:detail"] = detailFixture;
   state.queries["documents:canProcess"] = false;
@@ -244,7 +281,7 @@ it("lets a person rebuild a situation whose projection is still pending (#942)",
 
 it("offers the reprocessing of a captured production document without the import's rebuild (#962)", () => {
   state.environment = "production";
-  state.queries["captureRelease:status"] = { state: "withdrawn" };
+  state.queries["documents:served"] = true;
   state.search = { company: "company", env: "production", document: "document" };
   state.queries["documents:detail"] = detailFixture;
   state.queries["documents:canProcess"] = false;
@@ -588,7 +625,7 @@ describe("documento que não abre (#1029)", () => {
 
   it("o aviso é do ambiente em que o documento falta: no outro, o mesmo endereço abre a nota", () => {
     vi.spyOn(console, "error").mockImplementation(() => undefined);
-    state.queries["captureRelease:status"] = { state: "released" };
+    state.queries["documents:served"] = true;
     state.queries["documents:canProcess"] = false;
     state.queries["documents:canReprocess"] = false;
     state.queries["documents:detail"] = new ConvexError({ code: "NOT_FOUND" });

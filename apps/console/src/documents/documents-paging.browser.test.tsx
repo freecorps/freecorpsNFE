@@ -58,7 +58,7 @@ const pagers = {
 function server() {
   const convex = new FakeConvex();
   convex.answer(api.deployment.current, { environment: "sandbox" });
-  convex.answer(api.captureRelease.status, { state: "none" });
+  convex.answer(api.documents.served, false);
   convex.answer(api.documents.unclassifiedCount, { count: 0, more: false, latestAt: null });
   convex.answer(api.consoleCompany.context, {
     id: "company",

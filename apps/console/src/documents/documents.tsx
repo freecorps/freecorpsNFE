@@ -39,7 +39,7 @@ import { documentError } from "./document-errors";
 import { useFiscalRead } from "./fiscal-read";
 import { kindLabels, Original } from "./document-original";
 import { documentName, FiscalStatusLabel, modelLabels, statusLabels } from "./document-labels";
-import { RefusedFiles, RefusedNotice } from "../imports/refused-files";
+import { RefusedNotice } from "../imports/refused-files";
 import {
   CopyButton,
   CursorPager,
@@ -57,6 +57,7 @@ import {
   openCompany,
   useCompanyChoice,
   type CompanyScope,
+  type ConsoleCompany,
 } from "../companies/company-context";
 import {
   formatBRL,
@@ -237,7 +238,7 @@ export function Documents({ org, contextKey }: { org: Organization; contextKey: 
           <DocumentEnvironments
             key={`${contextKey}:${company.id}`}
             org={org}
-            companyName={company.name}
+            company={company}
             scope={scope}
             search={search}
             change={change}
@@ -250,35 +251,27 @@ export function Documents({ org, contextKey }: { org: Organization; contextKey: 
 }
 /**
  * The documents of the environment chosen in the shell (ADR 0007, §1): Produção holds what the
- * fiscal capture received, for a company whose capture was released. A company without Produção
- * says so there and lists nothing. A link that names the other environment (`env=`, written by
- * every link inside, a bookmark or a shared address) does not move the console by itself: it
- * says which environment it is from and offers the switch.
+ * captures received and what the real issuance published. Whether the company has it is the
+ * server's answer (`documents.served`); a company without Produção says so and lists nothing. A
+ * link that names the other environment (`env=`, written by every link inside, a bookmark or a
+ * shared address) does not move the console by itself: it says which environment it is from and
+ * offers the switch.
  */
 function DocumentEnvironments(props: {
   org: Organization;
-  companyName: string;
+  company: ConsoleCompany;
   scope: Scope;
   search: Search;
   change: (search: Search, options?: { resetScroll?: boolean }) => void;
   /** The environment read: the shell's choice, or Produção on a production deployment. */
   environment: ProductEnvironment;
 }) {
-  const { scope, search, environment, ...rest } = props;
+  const { company, scope, search, environment, ...rest } = props;
   const { offered, choose } = useProductEnvironment();
-  const release = useQuery(api.captureRelease.status, {
-    organizationId: scope.organizationId,
-    companyId: scope.companyId,
-  });
-  // The two captures are released apart (ADR 0018): either one leaves documents in Produção.
-  const nfseRelease = useQuery(api.nfseCaptureRelease.status, {
-    organizationId: scope.organizationId,
-    companyId: scope.companyId,
-  });
-  const served =
-    environment === scope.environment ||
-    (!!release && release.state !== "none") ||
-    (!!nfseRelease && nfseRelease.state !== "none");
+  // The deployment's own environment is always served.
+  const own = environment === scope.environment;
+  const answer = useQuery(api.documents.served, own ? "skip" : { ...scope, environment });
+  const served = own || answer;
   if (search.env && search.env !== environment && scope.environment !== "production")
     return (
       <Callout tone="info" title={`Endereço de ${environmentNames[search.env]}`} headingLevel={3}>
@@ -293,21 +286,23 @@ function DocumentEnvironments(props: {
         ) : null}
       </Callout>
     );
-  // Neither environment is read before the release answers.
-  if (environment !== scope.environment && (!release || !nfseRelease))
-    return <SkeletonBlock label="Carregando documentos…" lines={4} />;
+  // Neither environment is read before the server answers.
+  if (served === undefined) return <SkeletonBlock label="Carregando documentos…" lines={4} />;
   if (!served)
     return (
       <Callout tone="info">
         <p>
-          {props.companyName} não tem documentos em Produção: nenhuma captura foi ativada para ela.
-          Ative em Empresas › Captura, ou troque para o Sandbox na lateral.
+          {company.kind === "demonstration"
+            ? `${company.name} é uma empresa de demonstração, que só existe no Sandbox.`
+            : `${company.name} ainda não usa Produção: nem uma captura nem a emissão real foram ativadas para ela.${company.archived ? "" : " Um Proprietário ou Administrador ativa a captura em Empresas › Captura e a emissão real em Emissões NFS-e."}`}{" "}
+          Para ver os documentos de teste, troque para o Sandbox na lateral.
         </p>
       </Callout>
     );
   return (
     <DocumentScope
       {...rest}
+      companyName={company.name}
       scope={{ ...scope, environment }}
       search={{ ...search, env: environment }}
     />
@@ -518,14 +513,10 @@ function DocumentList({
   }
   const perPage = search.perPage === "50" ? 50 : 20;
   const importable = scope.environment === useDeployment().environment;
-  // Produção's refusals, outside the import page's environment, come from the capture (ADR 0007):
-  // the Captura tab lists them, for every role that sees that tab. Any other case (a developer,
-  // who does not see it; an environment the Captura tab does not list) reads them here.
-  const refusedPlace = importable
-    ? "imports"
-    : scope.environment === "production" && org.role !== "developer"
-      ? "capture"
-      : null;
+  // The refused files are listed where they came from. Outside the import page's environment is
+  // only Produção of the site, whose refusals come from a capture: the Captura tab lists them for
+  // every role that reads documents.
+  const refusedPlace = importable ? "imports" : "capture";
   const tableTop = useRef<HTMLDivElement>(null);
   const result = useQuery(
     api.documents.list,
@@ -712,9 +703,7 @@ function DocumentList({
           </Disclosure>
         </form>
       </Card>
-      {/* The refused files are listed where they came from; only a developer, without the
-          Captura tab, reads another environment's here, below the documents. */}
-      {refusedPlace ? <RefusedNotice org={org} scope={scope} place={refusedPlace} /> : null}
+      <RefusedNotice org={org} scope={scope} place={refusedPlace} />
       {invalid ? (
         <Callout tone="danger" role="alert">
           <p>
@@ -768,7 +757,7 @@ function DocumentList({
                 hasFilters
                   ? "Tente outro período, situação fiscal ou identidade. Você também pode limpar os filtros para ver todos os documentos."
                   : !importable
-                    ? "Os documentos de Produção chegam pela captura fiscal da empresa. Acompanhe em Empresas › Captura."
+                    ? "Os documentos de Produção chegam pela captura e pela emissão real da empresa. Acompanhe em Empresas › Captura e em Emissões NFS-e."
                     : "Importe um XML para consultar seus itens e acompanhar a situação fiscal. Arquivos não reconhecidos ficam disponíveis no resultado da importação."
               }
               actions={
@@ -921,7 +910,6 @@ function DocumentList({
           )}
         </div>
       )}
-      {refusedPlace ? null : <RefusedFiles org={org} scope={scope} />}
     </div>
   );
 }

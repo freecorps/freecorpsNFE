@@ -293,10 +293,25 @@ describe("NFS-e emitida em documents/1", () => {
     const [authorized] = await webhooks();
     expect(authorized!.type).toBe("issuance.authorized");
     expect(resourceOf(authorized!)).not.toHaveProperty("documentId");
+    // The console's detail links the document by the same rule (#1131).
+    const viewer = await person(t, f.scope.organizationId, "viewer", {
+      companyId: f.scope.companyId,
+    });
+    const linked = async () =>
+      (
+        await viewer.query(api.issuanceConsole.detail, {
+          organizationId: f.scope.organizationId,
+          companyId: f.scope.companyId,
+          environment: "sandbox",
+          issuanceId: id,
+        })
+      ).issuance.documentId;
+    expect(await linked()).toBeNull();
 
     expect((await drive(t, artifact.processingOperationId!)).state).toBe("succeeded");
     const { documentId } = await read(id);
     expect(documentId).toBeDefined();
+    expect(await linked()).toBe(documentId);
     expect((await listed())[0]).toMatchObject({ id, documentId });
     const opened = await f.call(`/v1/documents/${documentId}?${company}`);
     expect(opened.status).toBe(200);
