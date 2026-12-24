@@ -428,7 +428,7 @@ function logDeletion(
 }
 
 /**
- * Only the holder, with a verified e-mail, typing the address to confirm. Refused while any
+ * Only the holder, with a verified e-mail and a recent login, typing the address to confirm. Refused while any
  * membership is active; the check reads the same index the invitation acceptance writes, so a
  * concurrent acceptance conflicts with this transaction instead of slipping past it.
  */
@@ -446,6 +446,8 @@ export const remove = mutation({
       )
       .first();
     if (active) deny("ACCOUNT_HAS_MEMBERSHIPS");
+    // The address is on the screen: typing it does not tell the holder from a taken session (#1149).
+    await requireRecentLogin(ctx);
     logDeletion(user._id, await eraseAccount(ctx, user._id, [email]), "holder");
     return null;
   },

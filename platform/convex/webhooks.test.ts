@@ -2039,3 +2039,34 @@ it("cadastrar destino ou trocar o endereço pelo Painel pede login recente; por 
     await again.mutation(api.webhooks.update, { ...edit, url: moved, expectedVersion: 4 }),
   ).toMatchObject({ url: moved });
 });
+it("rotacionar o segredo pelo Painel pede login recente e, recusado, não troca nada; por chave de API, não pede (#1149)", async () => {
+  const f = await fixture();
+  const { user, client } = await signedIn(f.t, { sessionExpiresAt: Date.now() + 3600_000 });
+  await membership(f.t, f.scope.organizationId, user, "owner");
+  const { endpoint } = await f.create();
+  const row = () => f.t.run((ctx) => ctx.db.get("webhookEndpoints", endpoint.id));
+  const trail = () => f.t.run((ctx) => ctx.db.query("organizationAudit").collect());
+  const rotation = { endpointId: endpoint.id, expectedVersion: 1, overlapMs: 0 };
+  vi.setSystemTime(Date.now() + 16 * 60_000);
+  const before = { row: await row(), trail: await trail() };
+  // More refusals than the rotations a minute allows: none of them spends the limit.
+  for (let attempt = 0; attempt < 4; attempt++)
+    await expect(client.mutation(api.webhooks.rotate, rotation)).rejects.toThrow(
+      "RECENT_LOGIN_REQUIRED",
+    );
+  expect({ row: await row(), trail: await trail() }).toEqual(before);
+  const byKey = await f.rest(`/v1/webhook-endpoints/${endpoint.id}/rotate-secret`, "POST", {
+    expectedVersion: 1,
+    overlapMs: 0,
+  });
+  expect(byKey.status).toBe(200);
+  const again = await loginAgain(f.t, user._id);
+  const rotated = await again.mutation(api.webhooks.rotate, { ...rotation, expectedVersion: 2 });
+  expect(rotated.endpoint).toMatchObject({ secretVersion: 3, version: 3 });
+  // Without the role, a recent login adds nothing.
+  const viewer = await signedIn(f.t);
+  await membership(f.t, f.scope.organizationId, viewer.user, "viewer");
+  await expect(
+    viewer.client.mutation(api.webhooks.rotate, { ...rotation, expectedVersion: 3 }),
+  ).rejects.toThrow(/DENIED|NOT_FOUND/);
+});

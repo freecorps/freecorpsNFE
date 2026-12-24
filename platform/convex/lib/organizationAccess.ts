@@ -70,9 +70,10 @@ export async function sessionUser(
 export const RECENT_LOGIN_MS = 15 * 60_000;
 /**
  * The caller logged in within `RECENT_LOGIN_MS`: the session's `createdAt` is the password
- * login, which renewals keep. The actions that leave access or trust behind when the session ends
- * ask for it, so a session token taken from the browser cannot do them alone; the list is in
- * docs/plataforma/ORGANIZATIONS.md. Undoing them never asks. A query cannot read the clock. It adds to the access check of the action, never replaces
+ * login, which renewals keep. The actions that leave access or trust behind when the session ends,
+ * and the two that end the organization or the account for good, ask for it, so a session token
+ * taken from the browser cannot do them alone; the list is in docs/plataforma/ORGANIZATIONS.md.
+ * Undoing access never asks. A query cannot read the clock. It adds to the access check of the action, never replaces
  * it: the lint lists it as a utility, so a function still needs its own access helper.
  */
 export async function requireRecentLogin(ctx: MutationCtx | ActionCtx) {

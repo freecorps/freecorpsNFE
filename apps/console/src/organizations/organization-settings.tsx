@@ -796,6 +796,7 @@ function Settings({ org, contextKey }: { org: Organization; contextKey: string }
 }
 function CloseOrganization({ org }: { org: Organization }) {
   const close = useMutation(api.organizationClosure.close);
+  const { guard, dialog } = useRecentLogin();
   // The terms of use 1.5 turn the closure into the one without guard (#499) while the page is open.
   const unguarded = useNow(UNGUARDED_CLOSURE_FROM) >= UNGUARDED_CLOSURE_FROM;
   const [busy, setBusy] = useState(false),
@@ -810,7 +811,9 @@ function CloseOrganization({ org }: { org: Organization }) {
     setBusy(true);
     try {
       // The context subscription shows the closure as soon as it commits.
-      await close({ organizationId: org.id, confirmation: textField(form, "confirmation") });
+      await guard(() =>
+        close({ organizationId: org.id, confirmation: textField(form, "confirmation") }),
+      );
     } catch (error) {
       setError(
         fields.place(
@@ -827,6 +830,7 @@ function CloseOrganization({ org }: { org: Organization }) {
       className="gestao-danger ui-card--split"
       description="Desativa as operações na hora e abre 30 dias para exportar os dados."
     >
+      {dialog}
       <form className="ui-form" onSubmit={submit} aria-busy={busy} {...fields.props}>
         <p className="gestao-help">
           O encerramento desativa na hora as operações, os projetos, as chaves de API, os webhooks e

@@ -3,7 +3,13 @@ import { v } from "convex/values";
 import { internalMutation, internalQuery, mutation, type MutationCtx } from "./_generated/server";
 import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
-import { audit, deny, limitOrganizationAction, requireMembership } from "./lib/organizationAccess";
+import {
+  audit,
+  deny,
+  limitOrganizationAction,
+  requireMembership,
+  requireRecentLogin,
+} from "./lib/organizationAccess";
 import { EXPORT_WINDOW, PURGE_WINDOW, closureOf } from "./lib/organizationClosure";
 import { closureState } from "./lib/closureSchema";
 import { purger, type Budget } from "./lib/purge";
@@ -144,9 +150,11 @@ export const close = mutation({
     if (membership.role !== "owner") return deny();
     if (args.confirmation.trim().toLowerCase() !== organization.slug)
       return deny("CONFIRMATION_MISMATCH");
-    await limitOrganizationAction(ctx, "close", user._id, 3);
     // An annual term ends through support ("Rescindir"), which computes the refund (30/10/2026).
     if (await activeTerm(ctx, organization._id, Date.now())) return deny("ANNUAL_TERM_ACTIVE");
+    // The slug is on the screen: typing it does not tell the owner from a taken session (#1149).
+    await requireRecentLogin(ctx);
+    await limitOrganizationAction(ctx, "close", user._id, 3);
     const { exportUntil, purgeBy } = await requestClosure(ctx, {
       organizationId: organization._id,
       requestedBy: `member:${membership._id}`,

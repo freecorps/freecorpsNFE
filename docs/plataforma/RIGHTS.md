@@ -261,6 +261,7 @@ nenhum caminho altere o nome sem as cópias.
 2. **Excluir.** O titular digita o e-mail da conta e confirma.
    `account:remove` relista os memberships ativos na mesma transação que
    apaga, então um aceite de convite concorrente conflita em vez de passar.
+   Exige também [login recente](ORGANIZATIONS.md).
    Na mesma transação:
    - revoga os convites ainda abertos ao e-mail em todas as organizações,
      com `invitation.revoked` na auditoria de cada uma: um convite válido
