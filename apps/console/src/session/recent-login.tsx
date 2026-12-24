@@ -2,8 +2,8 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { authClient } from "./auth";
 import { errorCode } from "../lib/errors";
 import { ConfirmDialog } from "../ui/dialog";
-import { FormField, Input } from "../ui/form";
-import { SecondFactorField, verifySecondFactor } from "./second-factor";
+import { FormField, Input, focusField } from "../ui/form";
+import { SecondFactorField, secondFactorMessage, verifySecondFactor } from "./second-factor";
 
 /** Code the server answers when the action needs a password login from the last 15 minutes. */
 export const RECENT_LOGIN_REQUIRED = "RECENT_LOGIN_REQUIRED";
@@ -41,6 +41,11 @@ export function useRecentLogin() {
     }
   }, [sessionId]);
 
+  // The code step takes the place of the password inside the dialog, which holds the focus.
+  useEffect(() => {
+    if (step === "code") focusField(fieldId);
+  }, [step, fieldId]);
+
   const guard = useCallback(async <T,>(run: () => Promise<T>): Promise<T> => {
     try {
       return await run();
@@ -72,10 +77,10 @@ export function useRecentLogin() {
     });
     try {
       if (step === "code") {
-        const failure = await verifySecondFactor(code, backup);
-        if (failure) {
+        const refusal = await verifySecondFactor(code, backup);
+        if (refusal) {
           switched.current = null;
-          return failure;
+          return secondFactorMessage(refusal.status);
         }
         await switchedSession;
         setPassword("");

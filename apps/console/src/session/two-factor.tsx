@@ -1,8 +1,8 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { authClient } from "./auth";
-import { secondFactorMessage } from "./second-factor";
+import { refusedCode, secondFactorMessage } from "./second-factor";
 import { Button } from "../ui/button";
-import { FormField, Input, useFieldErrors } from "../ui/form";
+import { FormField, Input, useFieldErrors, useStepFocus } from "../ui/form";
 import { Callout, Card } from "../ui/layout";
 
 type Stage =
@@ -19,6 +19,12 @@ type CodesStage = Extract<Stage, { kind: "codes" }>;
  * They come back only for the account that received them.
  */
 let shownCodes: (CodesStage & { owner: string }) | null = null;
+
+/**
+ * Turning it off ends the session it was asked in, and the page is mounted again under the new
+ * one: the outcome waits here for that mount, once, and only for the same account (#1138).
+ */
+let shownOutcome: { owner: string; message: string } | null = null;
 
 function codesFor(userId: string): CodesStage | null {
   if (!shownCodes || !userId) return null;
@@ -81,13 +87,35 @@ export function TwoFactorCard() {
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const fields = useFieldErrors(busy);
+  const title = useRef<HTMLHeadingElement>(null);
+  // What the new step says first: the password to type, how to read the QR code (the field comes
+  // after it), the warning about the backup codes; the card itself when it is over.
+  const lead = useRef<HTMLDivElement>(null);
+  useStepFocus(
+    stage.kind === "idle" && message ? "done" : stage.kind,
+    () =>
+      stage.kind === "password"
+        ? document.getElementById("two-factor-password")
+        : (lead.current ?? title.current),
+    // The page may mount again with the codes or the outcome to show (`shownCodes`, `shownOutcome`).
+    "idle",
+  );
   const refusedPassword = (status: number | undefined) =>
     setError(
       fields.place(refusedInput(status) ? "two-factor-password" : undefined, passwordError(status)),
     );
+  // Leaving the page is not the swap of session: the outcome does not wait for another visit.
+  useEffect(() => {
+    const { pathname } = window.location;
+    return () => {
+      if (window.location.pathname !== pathname) shownOutcome = null;
+    };
+  }, []);
   // The session may arrive after the remount, or belong to someone else: show only their codes.
   useEffect(() => {
     if (!userId) return;
+    if (shownOutcome?.owner === userId) setMessage(shownOutcome.message);
+    shownOutcome = null;
     const codes = codesFor(userId);
     setStage((current) =>
       codes && current.kind === "idle"
@@ -99,6 +127,7 @@ export function TwoFactorCard() {
   }, [userId]);
 
   function reset(next: Stage = { kind: "idle" }) {
+    shownOutcome = null;
     shownCodes = next.kind === "codes" && userId ? { ...next, owner: userId } : null;
     setStage(next);
     setPassword("");
@@ -135,7 +164,9 @@ export function TwoFactorCard() {
         const result = await authClient.twoFactor.disable({ password });
         if (result.error) return refusedPassword(result.error.status);
         reset();
-        setMessage("Verificação em duas etapas desativada. O login volta a pedir só a senha.");
+        const outcome = "Verificação em duas etapas desativada. O login volta a pedir só a senha.";
+        shownOutcome = { owner: userId, message: outcome };
+        setMessage(outcome);
       }
     } catch {
       setError("Não foi possível conectar. Verifique sua conexão e tente novamente.");
@@ -160,9 +191,7 @@ export function TwoFactorCard() {
       if (result.error)
         return setError(
           fields.place(
-            result.error.status === 400 || result.error.status === 401
-              ? "two-factor-code"
-              : undefined,
+            refusedCode(result.error.status) ? "two-factor-code" : undefined,
             secondFactorMessage(result.error.status),
           ),
         );
@@ -177,6 +206,7 @@ export function TwoFactorCard() {
   return (
     <Card
       title="Verificação em duas etapas"
+      titleRef={title}
       description="Além da senha, o login pede o código de um aplicativo autenticador. É opcional."
     >
       <div className="ui-stack">
@@ -213,7 +243,13 @@ export function TwoFactorCard() {
           </div>
         ) : null}
         {stage.kind === "password" ? (
-          <form className="ui-form" onSubmit={submitPassword} aria-busy={busy} {...fields.props}>
+          <form
+            key="password"
+            className="ui-form"
+            onSubmit={submitPassword}
+            aria-busy={busy}
+            {...fields.props}
+          >
             <FormField
               id="two-factor-password"
               label="Senha da conta"
@@ -253,11 +289,17 @@ export function TwoFactorCard() {
           </form>
         ) : null}
         {stage.kind === "scan" ? (
-          <form className="ui-form" onSubmit={confirmApp} aria-busy={busy} {...fields.props}>
-            <p>
+          <form
+            key="scan"
+            className="ui-form"
+            onSubmit={confirmApp}
+            aria-busy={busy}
+            {...fields.props}
+          >
+            <div ref={lead} tabIndex={-1}>
               Leia o QR code no aplicativo autenticador ou digite a chave. Depois, informe o código
               que ele mostrar para concluir.
-            </p>
+            </div>
             <TotpQr uri={stage.uri} />
             <p>
               Chave: <code className="two-factor__secret">{stage.secret}</code>
@@ -289,9 +331,11 @@ export function TwoFactorCard() {
         ) : null}
         {stage.kind === "codes" ? (
           <div className="ui-stack">
-            <Callout tone="warning" title="Guarde estes códigos de recuperação">
-              Cada um entra uma vez, se você perder o aplicativo. Eles não aparecem de novo.
-            </Callout>
+            <div ref={lead} tabIndex={-1}>
+              <Callout tone="warning" title="Guarde estes códigos de recuperação">
+                Cada um entra uma vez, se você perder o aplicativo. Eles não aparecem de novo.
+              </Callout>
+            </div>
             <ul className="two-factor__codes" aria-label="Códigos de recuperação">
               {stage.backupCodes.map((backupCode) => (
                 <li key={backupCode}>

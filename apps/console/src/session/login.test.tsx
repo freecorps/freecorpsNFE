@@ -231,9 +231,7 @@ describe("verificação em duas etapas no login", () => {
     const field = await screen.findByLabelText("Código do aplicativo autenticador");
     fireEvent.change(field, { target: { value: "123 456" } });
     fireEvent.click(screen.getByRole("button", { name: "Confirmar e entrar" }));
-    expect((await screen.findByRole("alert")).textContent).toBe(
-      "Código incorreto ou expirado. Confira e tente novamente.",
-    );
+    await screen.findByText("Código incorreto ou expirado. Confira e tente novamente.");
     expect(vi.mocked(client.twoFactor.verifyTotp)).toHaveBeenCalledWith({ code: "123456" });
     fireEvent.click(screen.getByRole("button", { name: "Usar um código de recuperação" }));
     vi.mocked(client.twoFactor.verifyBackupCode).mockResolvedValueOnce({

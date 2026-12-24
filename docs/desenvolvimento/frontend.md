@@ -813,6 +813,11 @@ consulta deve esquecer a falha, um `resetKey`.
   ativo e o foco ainda está no `body`. Trocar de página em Documentos o leva,
   quando a página chega, ao número dela no paginador, que o leitor de tela lê
   uma vez (#1033).
+- Etapa que troca sem trocar de endereço (#1138), como a senha pelo código no
+  login: `useStepFocus` leva o foco ao campo ou ao título da etapa nova, e é
+  essa leitura que anuncia o desfecho. Dê uma `key` a cada etapa: sem ela o
+  React reaproveita o botão da anterior, e o clique em curso pode enviar o
+  formulário novo.
 - Página atual (#658): o `Link` do TanStack Router põe `aria-current="page"`
   em todo link cujo destino é prefixo da rota aberta, e o valor passado à mão
   não vence. Link para uma rota acima da tela leva

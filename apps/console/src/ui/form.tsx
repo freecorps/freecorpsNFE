@@ -8,6 +8,7 @@ export {
   focusField,
   invalidFields,
   useFieldErrors,
+  useStepFocus,
   type FieldErrors,
 } from "../lib/field";
 

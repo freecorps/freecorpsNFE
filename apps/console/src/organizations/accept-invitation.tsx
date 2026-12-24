@@ -1,11 +1,11 @@
-import { useEffect, useEffectEvent, useState, type FormEvent } from "react";
+import { useEffect, useEffectEvent, useRef, useState, type FormEvent } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { useAction, useConvexConnectionState } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "../../../../platform/convex/_generated/api";
 import { formatDateTime } from "../lib/format";
 import { Button } from "../ui/button";
-import { FormField, Input, controlProps } from "../ui/form";
+import { FormField, Input, controlProps, useStepFocus } from "../ui/form";
 import { Card, DescriptionList, Page, PageHeader, SkeletonBlock } from "../ui/layout";
 import {
   invitationCodePattern,
@@ -39,6 +39,17 @@ function InvitationAcceptance() {
   const [accepted, setAccepted] = useState<{ organizationName: string; result: Accepted } | null>(
     null,
   );
+  const step = accepted
+    ? "accepted"
+    : details
+      ? "details"
+      : busy && opened && !error
+        ? "checking"
+        : "code";
+  // Reading the title is what announces the organization found and the acceptance: a live region
+  // on top of the focus would say the same twice.
+  const title = useRef<HTMLHeadingElement>(null);
+  useStepFocus(step, () => title.current ?? document.getElementById("invitation-code"));
   async function check(code: string) {
     const normalized = normalizeInvitationCode(code);
     setError("");
@@ -96,6 +107,8 @@ function InvitationAcceptance() {
       <div className="gestao-narrow-page">
         {accepted ? (
           <Card
+            key="accepted"
+            titleRef={title}
             title={`Você entrou em ${accepted.organizationName}`}
             description="O acesso abaixo vale a partir de agora."
           >
@@ -117,7 +130,12 @@ function InvitationAcceptance() {
             </div>
           </Card>
         ) : details ? (
-          <Card title={details.organizationName} description="Confira antes de aceitar.">
+          <Card
+            key="details"
+            titleRef={title}
+            title={details.organizationName}
+            description="Confira antes de aceitar."
+          >
             <div className="ui-stack">
               <DescriptionList
                 items={[
@@ -152,7 +170,7 @@ function InvitationAcceptance() {
               </div>
             </div>
           </Card>
-        ) : busy && opened && !error ? (
+        ) : step === "checking" ? (
           <Card>
             <SkeletonBlock label="Conferindo o convite…" />
           </Card>

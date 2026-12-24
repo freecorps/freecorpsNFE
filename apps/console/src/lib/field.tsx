@@ -8,7 +8,7 @@ import {
   type SetStateAction,
 } from "react";
 import { Icon } from "../ui/icons";
-import { focusLost } from "./screen";
+import { focusLost, personActed } from "./screen";
 
 /** A edição dos campos não deve roubar o foco após uma recusa. */
 export function useFocusOnRequest(request: number | null, focus: () => void) {
@@ -16,6 +16,32 @@ export function useFocusOnRequest(request: number | null, focus: () => void) {
   useEffect(() => {
     if (request) moveFocus();
   }, [request]);
+}
+
+/**
+ * The next step of a screen that changes without changing its address (#1138): the control that
+ * was used leaves with its step, and the focus goes to `target` of the new one. Give each step its
+ * own `key`, or React hands the old control over to the new step, with the focus and the pending
+ * click. Like after a navigation (`ScreenAnnouncer`), the focus stays where it is on a cold load
+ * and when the person moved on to another control; the page's `h1`, where a navigation leaves it, is
+ * not one. A screen that can be mounted again in the middle of its steps passes where it starts,
+ * `from`.
+ */
+export function useStepFocus(step: string, target: () => HTMLElement | null, from = step) {
+  const shown = useRef(from);
+  const due = useRef(false);
+  // On every render, not only when the step changes: a wait may stand in the place of the new step
+  // (the login checks the session again after the password), and its field comes later.
+  useEffect(() => {
+    if (shown.current !== step) {
+      shown.current = step;
+      due.current = true;
+    }
+    const next = due.current && target();
+    if (!next) return;
+    due.current = false;
+    if (personActed() && (focusLost() || document.activeElement?.matches("h1"))) next.focus();
+  });
 }
 
 export const describedBy = (id: string, error?: string, help?: unknown) =>

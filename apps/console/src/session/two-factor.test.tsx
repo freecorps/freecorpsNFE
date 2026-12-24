@@ -145,5 +145,41 @@ describe("verificação em duas etapas na conta", () => {
       "Verificação em duas etapas desativada. O login volta a pedir só a senha.",
     );
     expect(vi.mocked(authClient.twoFactor.disable)).toHaveBeenCalledWith({ password: typed });
+    // The session it was asked in ends and the page mounts again: the outcome is still said, once.
+    cleanup();
+    state.enabled = false;
+    render(<TwoFactorCard />);
+    expect(screen.getByRole("status").textContent).toContain(
+      "Verificação em duas etapas desativada",
+    );
+    cleanup();
+    render(<TwoFactorCard />);
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+
+  it("o aviso de desativada não aparece para outra conta nem numa visita posterior", async () => {
+    state.enabled = true;
+    vi.mocked(authClient.twoFactor.disable).mockResolvedValue({ data: {}, error: null } as never);
+    render(<TwoFactorCard />);
+    fireEvent.click(screen.getByRole("button", { name: "Desativar" }));
+    password();
+    fireEvent.click(screen.getByRole("button", { name: "Desativar" }));
+    await screen.findByRole("status");
+    cleanup();
+    state.user = "bia";
+    render(<TwoFactorCard />);
+    expect(screen.queryByRole("status")).toBeNull();
+    cleanup();
+    state.user = "ana";
+    render(<TwoFactorCard />);
+    fireEvent.click(screen.getByRole("button", { name: "Desativar" }));
+    password();
+    fireEvent.click(screen.getByRole("button", { name: "Desativar" }));
+    await screen.findByRole("status");
+    window.history.pushState(null, "", "/app");
+    cleanup();
+    window.history.pushState(null, "", "/");
+    render(<TwoFactorCard />);
+    expect(screen.queryByRole("status")).toBeNull();
   });
 });

@@ -1,34 +1,40 @@
 import { authClient } from "./auth";
 import { Button } from "../ui/button";
-import { FormField, Input } from "../ui/form";
+import { FormField, Input, controlProps, useStepFocus } from "../ui/form";
+
+/** The refusal is about the code typed, not about the limit or the connection. */
+export const refusedCode = (status: number | undefined) => status === 400 || status === 401;
 
 /** What a refused second-factor code means to the person. */
 export function secondFactorMessage(status: number | undefined) {
   if (status === 429)
     return "Muitas tentativas. A verificação fica bloqueada por alguns minutos; aguarde e tente novamente.";
-  if (status === 400 || status === 401)
-    return "Código incorreto ou expirado. Confira e tente novamente.";
+  if (refusedCode(status)) return "Código incorreto ou expirado. Confira e tente novamente.";
   return "Não foi possível confirmar agora. Tente novamente em instantes.";
 }
 
 /**
  * Sends the code of the pending sign-in (the two-factor cookie of `/sign-in/email`): the app's
- * code, or one of the backup codes. Resolves with the error to show, empty on success.
+ * code, or one of the backup codes. Resolves with the refusal, or `null` on success.
  */
 export async function verifySecondFactor(code: string, backup: boolean) {
   const result = backup
     ? await authClient.twoFactor.verifyBackupCode({ code: code.trim() })
     : await authClient.twoFactor.verifyTotp({ code: code.replace(/\s/g, "") });
-  return result.error ? secondFactorMessage(result.error.status) : "";
+  return result.error;
 }
 
-/** The code field of the second step, with the switch to a backup code. */
+/**
+ * The code field of the second step, with the switch to a backup code: the kind of code changes, and
+ * the focus goes back to the field (#1138).
+ */
 export function SecondFactorField({
   id,
   code,
   setCode,
   backup,
   setBackup,
+  error,
   disabled = false,
 }: {
   id: string;
@@ -36,8 +42,10 @@ export function SecondFactorField({
   setCode: (code: string) => void;
   backup: boolean;
   setBackup: (backup: boolean) => void;
+  error?: string;
   disabled?: boolean;
 }) {
+  useStepFocus(String(backup), () => document.getElementById(id));
   return (
     <>
       <FormField
@@ -48,9 +56,10 @@ export function SecondFactorField({
             ? "Cada código de recuperação vale uma vez."
             : "Os seis dígitos que o aplicativo mostra agora."
         }
+        error={error}
       >
         <Input
-          id={id}
+          {...controlProps(id, error, true)}
           name="code"
           autoComplete="one-time-code"
           inputMode={backup ? "text" : "numeric"}
@@ -61,6 +70,7 @@ export function SecondFactorField({
         />
       </FormField>
       <Button
+        key={String(backup)}
         type="button"
         variant="link"
         disabled={disabled}
