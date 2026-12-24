@@ -159,7 +159,8 @@ describe("liberação da emissão real", () => {
 describe("corte geral (#1132)", () => {
   it("com a liberação gravada, o gestor desativa, e só isso", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
-    state.mutate.mockResolvedValue({ version: 2 });
+    let answer: (result: { version: number }) => void = () => {};
+    state.mutate.mockReturnValue(new Promise((resolve) => (answer = resolve)));
     const cut = { ...base, available: false, state: "cut" } as const;
     const { rerender } = render(
       <IssuanceRelease {...ids} status={{ ...cut, releaseRecorded: true }} />,
@@ -182,9 +183,17 @@ describe("corte geral (#1132)", () => {
     });
     vi.useRealTimers();
     expect(state.mutate.mock.calls).toEqual([["issuanceFiscal:disable", ids]]);
+    // Convex applies the new status before the mutation resolves: the dialog leaves first.
     rerender(<IssuanceRelease {...ids} status={cut} />);
+    await act(async () => answer({ version: 2 }));
     expect(screen.getByText(/está desativada e não volta sozinha/)).toBeTruthy();
     expect(screen.queryByRole("button")).toBeNull();
+    // Turned on again after the cut: the confirmation of the withdrawal does not come back.
+    rerender(
+      <IssuanceRelease {...ids} status={{ ...base, state: "released", releaseRecorded: true }} />,
+    );
+    expect(screen.getByRole("button", { name: "Desativar" })).toBeTruthy();
+    expect(screen.queryByRole("alertdialog")).toBeNull();
   });
 
   it("os demais papéis só veem; a empresa bloqueada não oferece a retirada", () => {
