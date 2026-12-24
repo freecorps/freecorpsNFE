@@ -171,7 +171,8 @@ in `AGENTS.md` › "Como você trabalha").
 
 - Any Convex command that publishes functions, changes variables or writes outside the local worktree deployment;
   any Cloudflare resource (Workers, DNS, secrets) beyond local development.
-- Anything touching fiscal production: the issuance or capture release, `FNFE_ISSUANCE_FISCAL`, the
+- Anything touching fiscal production: the release of the NFS-e issuance, the NF-e capture or the NFS-e
+  capture, `FNFE_ISSUANCE_FISCAL`, `FNFE_CAPTURE_*`, `FNFE_MANIFEST_FISCAL`, the
   `nfse-fiscal.yml` and `capture-fiscal.yml` workflows, or a real call to SEFAZ or a municipal authority.
 - Anything needing credentials or accounts: A1 certificates, CSC, integration keys or any paid service.
 - A decision the ADRs and contracts don't settle and that is expensive to reverse.

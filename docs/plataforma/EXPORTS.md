@@ -16,12 +16,14 @@ projeto do console ([ADR 0005](../adr/0005-console-sem-projeto.md)). A API aceit
 documento com `documents:read`, empresa e ambiente concedidos à chave.
 Exportações pertencem ao solicitante.
 
-No site, `production` existe só para as empresas com a captura fiscal
-liberada ou já desativada ([liberação fiscal](CAPTURE.md#liberação-fiscal-no-site)):
-desativar a captura mantém a leitura e a exportação do que foi capturado. A
+No site, `production` existe só para as empresas com a captura de NF-e
+([liberação fiscal](CAPTURE.md#liberação-fiscal-no-site)), a captura de NFS-e
+([ADR 0018](CAPTURE.md#liberação-da-captura-nfs-e-adr-0018)) ou a emissão real
+([ISSUANCE.md](ISSUANCE.md#liberação-da-emissão-real)) liberada ou já
+desativada: desativar mantém a leitura e a exportação do que ficou guardado. A
 chave de produção exporta documentos dessas empresas; ela só é criada depois
-da liberação, que revoga as chaves de `production` anteriores da empresa
-([PROJECTS.md](PROJECTS.md#projetos-no-painel)). A exportação da
+de uma das liberações, e quais chaves anteriores cada uma revoga está em
+[PROJECTS.md](PROJECTS.md#projetos-no-painel). A exportação da
 organização em `production` lê só essas empresas e é recusada com
 `ENVIRONMENT_DENIED` quando nenhuma empresa da organização está nesse estado.
 `exports.environments` devolve ao console os ambientes que o gestor pode

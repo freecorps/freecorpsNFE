@@ -44,9 +44,11 @@ Tudo verdadeiro no último commit:
 - a branch está atualizada com a `main` e mergeável (`BEHIND` ou `DIRTY`:
   rebase e prove de novo).
 
-Se a PR toca a produção fiscal (liberação da emissão ou da captura,
-`FNFE_ISSUANCE_FISCAL`, `nfse-fiscal.yml`, `capture-fiscal.yml`), pare e
-pergunte mesmo com tudo verde: o merge publica esse efeito.
+Se a PR toca a produção fiscal (liberação da emissão NFS-e, da
+captura de NF-e ou da captura de NFS-e, `FNFE_ISSUANCE_FISCAL`,
+`FNFE_CAPTURE_*`, `FNFE_MANIFEST_FISCAL`, `nfse-fiscal.yml`,
+`capture-fiscal.yml`), pare e pergunte mesmo com tudo verde: o merge publica
+esse efeito.
 
 ## Confira a publicação
 

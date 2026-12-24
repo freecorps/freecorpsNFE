@@ -12,9 +12,11 @@ As rotas, parâmetros e respostas estão na
 projeto, `X-Environment` igual ao ambiente da chave (outro valor responde
 `ENVIRONMENT_DENIED`), `companyId` na query e concessão vigente
 `documents:read`; o reprocessamento exige também `documents:import`. No site,
-`production` atende só a empresa com a captura fiscal liberada, ou já
-desativada, para ler o que foi capturado
-([liberação fiscal](CAPTURE.md#liberação-fiscal-no-site)); outra empresa
+`production` atende só a empresa com a captura de NF-e
+([liberação fiscal](CAPTURE.md#liberação-fiscal-no-site)), a captura de NFS-e
+([ADR 0018](CAPTURE.md#liberação-da-captura-nfs-e-adr-0018)) ou a emissão real
+([ISSUANCE.md](ISSUANCE.md#liberação-da-emissão-real)) liberada, ou já
+desativada, para ler o que ficou guardado; outra empresa
 responde `NOT_FOUND`. Importação não roda em `production` no site, então o
 reprocessamento pela API também não. Pelo console, owner, admin e operator
 reprocessam ali o documento cujo original veio da captura, com a liberação em

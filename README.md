@@ -67,13 +67,17 @@ Quer rodar a plataforma na sua própria infraestrutura? Siga a
 > ([ISSUANCE.md](docs/plataforma/ISSUANCE.md)).
 
 O serviço hospedado roda no perfil sandbox, com transporte fiscal e crons
-desligados. Há duas exceções, cada uma ligada por empresa no console com o
+desligados. Há três exceções, cada uma ligada por empresa no console com o
 próprio A1. A captura de NF-e lê, desde 22/10/2026, a distribuição real da
 Receita em consultas agendadas por stream
 ([ADR 0007](docs/adr/0007-captura-fiscal-no-site.md),
 [runbook](docs/operacao/captura-fiscal.md)). A emissão de NFS-e vai à Sefin
 Nacional desde 08/12/2026
-([ADR 0013](docs/adr/0013-emissao-fiscal-no-site.md)). A entrega de webhooks por HTTPS
+([ADR 0013](docs/adr/0013-emissao-fiscal-no-site.md)). A captura de NFS-e, que lê a
+distribuição do Ambiente Nacional, está pronta no código e ainda não foi
+ligada no serviço hospedado
+([ADR 0018](docs/adr/0018-captura-nfse-no-site.md),
+[runbook](docs/operacao/captura-fiscal.md#captura-nfs-e)). A entrega de webhooks por HTTPS
 está ativa desde 07/10/2026.
 
 A importação de lotes NFS-e ABRASF saiu em 02/11/2026; as NFS-e já importadas

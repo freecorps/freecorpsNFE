@@ -24,7 +24,7 @@ Liste os arquivos tocados e marque as áreas:
 | Importação NF-e | `packages/fiscal-nfe`, `imports*`, `documents*`, schemas, eventos, DANFE |
 | Emissão NFS-e | `packages/fiscal-nfse`, `issuance*`, DPS, DANFSe, gate de produção |
 | ABRASF | documentos `model: nfse` com `payload.kind: service-invoice` |
-| Captura | `capture*`, NSU, `captureFiscalHalts`, liberação por empresa |
+| Captura | `capture*`, `nfseCapture*`, NSU, `captureFiscalHalts`, `nfseCaptureFiscalHalts`, liberação por empresa |
 | Certificados | cofre, `certificate*`, `withCertificate` |
 | Guarda | `retention*`, expurgo, versões, artefatos, auditoria |
 

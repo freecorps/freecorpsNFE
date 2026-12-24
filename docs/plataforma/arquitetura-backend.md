@@ -293,13 +293,20 @@ Há dois eixos de ambiente, e toda operação conhece ambos:
   (`platform/convex/lib/fiscalCaptureRelease.ts`), para captura, documentos,
   webhooks e monitores, ou com a emissão real liberada ao menos uma vez
   (`issuancePurposes` em `platform/convex/lib/environmentAccess.ts`), para
-  emitir, cancelar e ler as NFS-e; importação, cadastro, referências e
+  emitir, cancelar e ler as NFS-e, ou com a captura de NFS-e liberada
+  (`platform/convex/lib/nfseCaptureRelease.ts`, ADR 0018), para a conexão, os
+  documentos, os webhooks e os monitores dela, sem que uma captura abra a outra
+  (prova: `platform/convex/capturesNfse.test.ts` › "a liberação da NF-e não abre
+  a NFS-e, nem o contrário"); importação, cadastro, referências e
   certificados nunca (prova: `platform/convex/environmentIsolation.test.ts` ›
   "opens production for a released company only for the capture and its
-  documents"). Depois de retirada a liberação, sobra só a leitura do que foi
+  documents"). Depois de retirada a captura de NF-e, sobra só a leitura do que foi
   capturado (prova: `platform/convex/environmentIsolation.test.ts` › "keeps only
   reading, and processing what was received, after the release is withdrawn or
-  cut"; [CAPTURE.md](CAPTURE.md#liberação-fiscal-no-site)). As verificações de
+  cut"; [CAPTURE.md](CAPTURE.md#liberação-fiscal-no-site)); a de NFS-e mantém
+  também os webhooks das notas já capturadas (prova:
+  `platform/convex/capturesNfse.test.ts` › "retirada a da NFS-e, os documentos já
+  capturados ainda chegam e o destino não muda"). As verificações de
   acesso não leem `PRODUCT_ENV` (prova:
   `platform/convex/environmentIsolation.test.ts` › "reads PRODUCT_ENV only in
   the deployment gates, never in an access check").
