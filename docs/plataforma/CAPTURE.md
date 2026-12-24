@@ -696,6 +696,8 @@ da NF-e. O que um mantenedor precisa saber e o código não mostra:
   `FNFE_CAPTURE_NFSE_TRANSPORT=adn` além do corte, sob as mesmas portas da
   NF-e (`lib/siteCapture.ts`), com finalidade do cofre e teto por hora
   próprios.
+- **Retirar não corta os webhooks das notas já capturadas**, ao contrário da
+  NF-e ([WEBHOOKS.md](WEBHOOKS.md#eventos-e-identidade)).
 
 A emergência, o desbloqueio e a parada saem do mesmo workflow da NF-e, nas
 operações `nfse_*` ([runbook](../operacao/captura-fiscal.md#captura-nfs-e)).
@@ -1056,7 +1058,8 @@ ou mais, enquanto a liberação vale
 emergência da Freecorps, emite `connection.release_withdrawn` do stream de
 produção, mesmo pausado, com a chave `connection:<stream>:release_withdrawn:<versão
 da liberação>`. Ele é emitido antes de a liberação mudar e é o único evento
-cuja entrega sobrevive à retirada ([WEBHOOKS.md](WEBHOOKS.md#eventos-e-identidade)).
+cuja entrega sobrevive à retirada da captura de NF-e
+([WEBHOOKS.md](WEBHOOKS.md#eventos-e-identidade)).
 Bloquear uma empresa nunca liberada não emite nada.
 
 **Monitores.** Um monitor de `production` de empresa cuja captura foi

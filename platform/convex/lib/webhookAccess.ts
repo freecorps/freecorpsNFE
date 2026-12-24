@@ -203,7 +203,8 @@ export async function subscribedAccess(
  * `webhooks:manage` away from production (`environmentServed`), so this event is checked
  * with the reading either withdrawn release keeps (`SWITCH_OFF`), plus the grant's own
  * `webhooks:manage` (the NFS-e already captured have their own rule, `deliveryPurpose`): it
- * reaches, and is retried to, the endpoints that subscribed to it while the release held. Every other check (active endpoint, project, grant, epochs, closure) stays.
+ * reaches, and is retried to, the endpoints that subscribed to it while the release held. Every
+ * other check (active endpoint, project, grant, epochs, closure) stays.
  */
 export const RELEASE_WITHDRAWN_EVENT = "connection.release_withdrawn" satisfies WebhookEventType;
 /** What delivering an NFS-e already stored asks of the environment (ADR 0018, §3). */

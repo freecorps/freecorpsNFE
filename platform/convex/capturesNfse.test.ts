@@ -937,6 +937,14 @@ describe("produção no site", () => {
       // The console says so; what the destination is stays as it was, but for switching it off.
       const [listed] = await f.owner.client.query(api.webhooks.list, target(f));
       expect(listed).toMatchObject({ state: "active", refusedEvents: [] });
+      const { organizationId, projectId } = target(f);
+      const granted = await f.owner.client.query(api.projects.companies, {
+        organizationId,
+        projectId,
+        contextKey: "test",
+        paginationOpts: { numItems: 10, cursor: null },
+      });
+      expect(granted.page[0]!.webhookProduction).toBe("nfse_capture_withdrawn");
       await emit(f, "nfse", "d:attention");
       expect(await deliveries(f)).toHaveLength(3);
       await expect(create(f, DOCUMENT_EVENTS)).rejects.toThrow(/NOT_FOUND/);
@@ -962,6 +970,48 @@ describe("produção no site", () => {
       await client.mutation(api.webhooks.update, { ...edit, active: false });
       expect(await claimed(f, published[1]!.id)).toBeUndefined();
       expect(await delivery(f, published[1]!.id)).toMatchObject({ code: "ACCESS_REVOKED" });
+      await client.mutation(api.webhooks.remove, {
+        endpointId: endpoint.id,
+        expectedVersion: endpoint.version + 1,
+      });
+      expect(await f.owner.client.query(api.webhooks.list, target(f))).toEqual([]);
+    });
+
+    it.each<[string, (f: Hosted) => Promise<unknown>]>([
+      [
+        "corte geral da captura de NFS-e",
+        async () => vi.stubEnv("FNFE_CAPTURE_NFSE_FISCAL", "disabled"),
+      ],
+      [
+        "captura de NFS-e retirada com a de NF-e liberada",
+        async (f) => {
+          await f.disable();
+          stub({ FNFE_CAPTURE_FISCAL: "enabled" });
+          await f.setRelease(true);
+        },
+      ],
+      [
+        "só a emissão, já retirada",
+        (f) =>
+          f.t.run(async (ctx) => {
+            const release = (await ctx.db.query("nfseCaptureReleases").first())!;
+            await ctx.db.delete("nfseCaptureReleases", release._id);
+            await ctx.db.insert("issuanceGates", {
+              organizationId: f.scope.organizationId,
+              companyId: f.scope.companyId,
+              production: false,
+              releasedBefore: true,
+              actor: "operator:freecorps",
+              reason: "Liberação sintética da emissão",
+              version: 1,
+              updatedAt: Date.now(),
+            });
+          }),
+      ],
+    ])("a NFS-e guardada chega com %s", async (_, change) => {
+      const { f, pending } = await captured();
+      await change(f);
+      expect(await claimed(f, pending.id)).toBe("document.received");
     });
 
     it("sem a captura de NFS-e retirada, ou fora do escopo dela, o documento não chega", async () => {

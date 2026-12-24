@@ -198,7 +198,9 @@ export function webhookError(error: unknown, action: WebhookAction) {
 const productionBlockers: Record<Exclude<Grant["webhookProduction"], "served">, string> = {
   demonstration: "A empresa de demonstração só tem Sandbox.",
   capture_withdrawn:
-    "A captura fiscal desta empresa não está mais liberada em Produção. Até uma nova liberação, os destinos só podem ser desativados ou excluídos. Os que assinam eventos de documento ainda recebem os das NFS-e já capturadas.",
+    "Esta empresa não tem mais webhooks em Produção: a captura fiscal dela não está liberada. Os destinos voltam com uma nova liberação; até lá, eles só podem ser desativados ou excluídos.",
+  nfse_capture_withdrawn:
+    "A captura de NFS-e desta empresa não está liberada em Produção. Os destinos que assinam eventos de documento ainda recebem os das NFS-e já capturadas, e nenhum outro. Até uma nova liberação, eles só podem ser desativados ou excluídos.",
   never_released:
     "Esta empresa não tem Produção: nem a captura fiscal nem a emissão de NFS-e foram liberadas para ela.",
 };
@@ -255,7 +257,10 @@ export function Webhooks({
     ? grants.find((g) => g.companyId === company)
     : (active.find((g) => !blockerOf(g)) ?? active[0]);
   const productionBlocker = selected ? webhookProductionBlocker(selected, environment) : "";
-  const withdrawn = !!productionBlocker && selected?.webhookProduction === "capture_withdrawn";
+  const withdrawn =
+    !!productionBlocker &&
+    (selected?.webhookProduction === "capture_withdrawn" ||
+      selected?.webhookProduction === "nfse_capture_withdrawn");
   const accessBlocker = selected ? webhookCompanyBlocker(selected, environment) : "";
   // Either way the server still lists the destinations (`webhooks.list`) and takes both actions.
   const offOnly = (withdrawn || (!!selected?.archived && !productionBlocker)) && !accessBlocker;
@@ -314,8 +319,8 @@ export function Webhooks({
                     {g.name}
                     {g.archived ? " · arquivada" : ""}
                     {webhookProductionBlocker(g, environment)
-                      ? g.webhookProduction === "capture_withdrawn"
-                        ? " · captura não liberada"
+                      ? g.webhookProduction === "nfse_capture_withdrawn"
+                        ? " · captura de NFS-e não liberada"
                         : ` · sem webhooks em ${environmentNames[environment]}`
                       : webhookCompanyBlocker(g, environment)
                         ? " · sem permissão de webhooks"
