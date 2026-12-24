@@ -369,8 +369,8 @@ import { DANFE_GENERATOR_VERSION, renderDanfe } from "@freecorps/fiscal-nfe/danf
 const pdf = await renderDanfe(xml, { events: [procEventoNFe], origin, logo });
 ```
 
-`logo` é opcional: PNG ou JPEG da logomarca do emitente, conferido por
-`inspectDanfeLogo`, que `./issuance-request` também exporta.
+`logo` é opcional: PNG ou JPEG da logomarca do emitente. Para guardar uma logo
+e usá-la depois, confira antes com `checkDanfeLogo`.
 
 A situação impressa vem de `processNfe` e `deriveFiscalSituation`, as mesmas
 da importação: sem assinatura XML válida e protocolo completo da mesma chave e

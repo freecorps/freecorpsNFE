@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { useMutation } from "convex/react";
+import { useAction, useMutation } from "convex/react";
 import { ConvexError } from "convex/values";
 import type { FunctionReturnType } from "convex/server";
 import { useQuery } from "../lib/convex-query";
@@ -320,7 +320,7 @@ const logoMessages: Record<string, string> = {
     "Somente proprietários e administradores com acesso à empresa alteram a logomarca.",
   NFE_PROFILE_REQUIRED: "Salve o perfil NF-e antes de enviar a logomarca.",
   NFE_LOGO_INVALID:
-    "Envie uma imagem PNG ou JPEG de até 2000 × 2000 pixels. SVG, GIF e WebP não são aceitos.",
+    "O DANFE não aceita esta imagem. Envie um PNG ou JPEG comum, sem animação, com até 1 milhão de pixels e 2000 de lado.",
   NFE_LOGO_TOO_LARGE: "A imagem passa de 128 KB. Reduza o tamanho e envie de novo.",
   COMPANY_ARCHIVED: "A logomarca de uma empresa arquivada não pode ser alterada.",
 };
@@ -351,7 +351,7 @@ export function NfeLogoCard({
 }) {
   const logo = useQuery(api.nfeIssuanceConsole.logo, scope);
   const profile = useQuery(api.nfeIssuanceConsole.profile, scope);
-  const setLogo = useMutation(api.nfeIssuanceConsole.setLogo);
+  const setLogo = useAction(api.nfeLogoWorker.setLogo);
   const removeLogo = useMutation(api.nfeIssuanceConsole.removeLogo);
   const [busy, setBusy] = useState(false),
     [fileName, setFileName] = useState(""),
@@ -456,7 +456,8 @@ export function NfeLogoCard({
                   </span>
                 </div>
                 <p id="nfe-logo-help" className="ui-help">
-                  PNG ou JPEG de até 128 KB e 2000 × 2000 pixels. A proporção é mantida.
+                  PNG ou JPEG de até 128 KB, 1 milhão de pixels (1000 × 1000) e 2000 de lado. A
+                  proporção é mantida.
                 </p>
               </div>
               {feedback && (

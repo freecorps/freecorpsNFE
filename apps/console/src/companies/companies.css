@@ -340,6 +340,8 @@
     max-width: 160px;
     max-height: 96px;
     object-fit: contain;
+    /* O PDF não lê a orientação EXIF do JPEG; a prévia mostra o que vai sair. */
+    image-orientation: none;
   }
 
   /* Cartão sem recuo (lista até a borda): o que não é lista ganha o recuo do cartão. */

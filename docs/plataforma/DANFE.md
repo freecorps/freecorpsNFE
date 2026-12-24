@@ -51,12 +51,15 @@ logo.
 A logo é opcional e fica à esquerda do quadro de identificação do emitente,
 em todas as folhas, com a proporção mantida; nome e endereço ocupam o que
 sobra à direita e podem diminuir de corpo ou terminar em "…" mais cedo do que
-sem logo. O formato vem da assinatura dos bytes, nunca do nome:
-`inspectDanfeLogo` aceita PNG e JPEG e confere o tamanho e as dimensões sem
-decodificar a imagem, e é a mesma regra que a plataforma aplica ao receber a
-logo (exportada também por `./issuance-request`, que roda fora do Node). Uma
-imagem que passa nessa conferência mas o `pdf-lib` não decodifica é recusada
-no gerador com `DANFE_LOGO_INVALID`. O DANFSe não tem logo: o leiaute nacional
+sem logo. O formato, PNG ou JPEG, vem da assinatura dos bytes, nunca do nome.
+O PDF regrava os pixels sem os filtros do PNG, e uma imagem pequena em bytes pode
+gerar um PDF enorme; por isso há um limite de pixels além do de bytes.
+
+Quem guarda uma logo para usar depois confere antes com `checkDanfeLogo`, que a
+decodifica com o mesmo código de `renderDanfe`. Conferir só o cabeçalho não
+basta: o `pdf-lib` recusa imagens de cabeçalho correto, como o PNG animado, e a
+recusa deixaria todas as NF-e emitidas da empresa sem DANFE. A orientação EXIF
+do JPEG não é aplicada. O DANFSe não tem logo: o leiaute nacional
 fixa o quadro.
 
 ## Entrega

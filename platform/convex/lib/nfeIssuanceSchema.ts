@@ -9,6 +9,7 @@ import {
   nfeEventState,
   nfeIssuanceEventKind,
   nfeIssuanceState,
+  nfeLogoFields,
   nfeProfileFields,
   nfeProtocolFields,
   nfeTransport,
@@ -44,12 +45,7 @@ export const nfeIssuanceTables = {
   nfeLogos: defineTable({
     organizationId: v.id("organizations"),
     companyId: v.id("companies"),
-    bytes: v.bytes(),
-    sha256: v.string(),
-    format: v.union(v.literal("png"), v.literal("jpeg")),
-    width: v.number(),
-    height: v.number(),
-    size: v.number(),
+    ...nfeLogoFields,
     updatedBy: v.string(),
     updatedAt: v.number(),
   })

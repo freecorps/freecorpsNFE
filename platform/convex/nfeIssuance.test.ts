@@ -695,7 +695,7 @@ describe("logomarca do DANFE (#1129)", () => {
     const other = await nfeFixture(t);
     const mine = { organizationId: f.where.organizationId, companyId: f.where.companyId };
     const send = (who: typeof f.owner, logo: Uint8Array, where = mine) =>
-      code(who.mutation(api.nfeIssuanceConsole.setLogo, { ...where, bytes: bytesOf(logo) }));
+      code(who.action(api.nfeLogoWorker.setLogo, { ...where, bytes: bytesOf(logo) }));
     // Sem perfil NF-e não há onde a logo entrar.
     expect(await send(f.owner, png())).toBe("NFE_PROFILE_REQUIRED");
     await nfeProfile(t, mine);
@@ -706,6 +706,10 @@ describe("logomarca do DANFE (#1129)", () => {
     const admin = await person(t, mine.organizationId, "admin");
     expect(await send(f.owner, new TextEncoder().encode("<svg/>"))).toBe("NFE_LOGO_INVALID");
     expect(await send(f.owner, solidLogo("png", 2001, 1))).toBe("NFE_LOGO_INVALID");
+    // More pixels than the PDF can hold, and a PNG whose header is right but has no image: both
+    // are refused here, before they could take down the DANFE of every issued NF-e.
+    expect(await send(f.owner, solidLogo("png", 1001, 1000))).toBe("NFE_LOGO_INVALID");
+    expect(await send(f.owner, png().slice(0, 33))).toBe("NFE_LOGO_INVALID");
     const big = new Uint8Array(128 * 1024 + 1);
     big.set(png());
     expect(await send(f.owner, big)).toBe("NFE_LOGO_TOO_LARGE");
@@ -717,7 +721,7 @@ describe("logomarca do DANFE (#1129)", () => {
 
     expect(await send(admin, png())).toBe("OK");
     expect(
-      await f.owner.mutation(api.nfeIssuanceConsole.setLogo, { ...mine, bytes: bytesOf(png()) }),
+      await f.owner.action(api.nfeLogoWorker.setLogo, { ...mine, bytes: bytesOf(png()) }),
     ).toEqual({ changed: false });
     const viewer = await person(t, mine.organizationId, "viewer", { companyId: mine.companyId });
     expect(await viewer.query(api.nfeIssuanceConsole.logo, mine)).toMatchObject({
@@ -737,7 +741,7 @@ describe("logomarca do DANFE (#1129)", () => {
       "company.nfe_logo_removed",
     ]);
     // Archived (#1040): the logo is only read, as the profile.
-    await f.owner.mutation(api.nfeIssuanceConsole.setLogo, { ...mine, bytes: bytesOf(png()) });
+    await f.owner.action(api.nfeLogoWorker.setLogo, { ...mine, bytes: bytesOf(png()) });
     await archiveCompany(t, mine.companyId);
     expect(await send(f.owner, solidLogo("jpeg", 30, 30))).toBe("COMPANY_ARCHIVED");
     expect(await code(f.owner.mutation(api.nfeIssuanceConsole.removeLogo, mine))).toBe(
@@ -760,7 +764,7 @@ describe("logomarca do DANFE (#1129)", () => {
     const hash = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
     const plain = await danfe();
     expect((await redPixels(plain)).every((count) => count === 0)).toBe(true);
-    await f.owner.mutation(api.nfeIssuanceConsole.setLogo, { ...mine, bytes: bytesOf(png()) });
+    await f.owner.action(api.nfeLogoWorker.setLogo, { ...mine, bytes: bytesOf(png()) });
     const first = await danfe();
     expect((await redPixels(first)).every((count) => count > 100)).toBe(true);
     // Served again from the cache while the logo stays, by the console and by the REST.
@@ -784,7 +788,7 @@ describe("logomarca do DANFE (#1129)", () => {
     );
     expect(rest.status).toBe(200);
     expect(hash(new Uint8Array(await rest.arrayBuffer()))).toBe(hash(first));
-    await f.owner.mutation(api.nfeIssuanceConsole.setLogo, {
+    await f.owner.action(api.nfeLogoWorker.setLogo, {
       ...mine,
       bytes: bytesOf(solidLogo("jpeg", 40, 120)),
     });

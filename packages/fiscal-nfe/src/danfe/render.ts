@@ -38,7 +38,7 @@ import {
   formatPhone,
   formatSeries,
 } from "./format.js";
-import { inspectDanfeLogo } from "./logo.js";
+import { inspectDanfeLogo, type DanfeLogoInfo } from "./logo.js";
 import { readNfeForDanfe, type DanfeData, type DanfeEvidence, type DanfeItem } from "./read.js";
 
 /**
@@ -309,13 +309,24 @@ export interface DanfeOptions extends DanfeEvidence {
 }
 
 /** A imagem que o pdf-lib não decodifica é recusada como a que `inspectDanfeLogo` recusa. */
-async function embedLogo(doc: PDFDocument, bytes: Uint8Array): Promise<PDFImage> {
-  const { format } = inspectDanfeLogo(bytes);
+async function embedLogo(doc: PDFDocument, source: Uint8Array): Promise<PDFImage> {
+  const { format } = inspectDanfeLogo(source);
+  // Cópia própria: o `embedJpg` lê o ArrayBuffer inteiro e ignora o deslocamento de um subarray.
+  const bytes = new Uint8Array(source);
   try {
     return format === "png" ? await doc.embedPng(bytes) : await doc.embedJpg(bytes);
   } catch {
     return fail("DANFE_LOGO_INVALID", "logo");
   }
+}
+
+/**
+ * Confere uma logo com o mesmo decodificador de `renderDanfe`, para quem a guarda antes de usar:
+ * a que passa aqui não é recusada depois, no DANFE. Lança os erros de `inspectDanfeLogo`.
+ */
+export async function checkDanfeLogo(bytes: Uint8Array): Promise<DanfeLogoInfo> {
+  await embedLogo(await PDFDocument.create({ updateMetadata: false }), bytes);
+  return inspectDanfeLogo(bytes);
 }
 
 /**

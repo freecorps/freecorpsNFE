@@ -124,7 +124,8 @@ Decisões que o código não mostra:
   `environmentServed` não atende os escopos NF-e fora do sandbox. Nada aqui lê
   `FNFE_ISSUANCE_FISCAL` nem as liberações da NFS-e e da captura.
 - **Logomarca do DANFE (#1129).** Proprietário e Administrador enviam e
-  retiram a logo no painel, com o perfil NF-e salvo; não há rota REST. A
+  retiram a logo no painel, com o perfil NF-e salvo; não há rota REST. O envio
+  (`nfeLogoWorker.setLogo`) decodifica a imagem com o gerador antes de gravar. A
   imagem fica no próprio registro (`nfeLogos`, até 128 KB), sem arquivo no
   storage para ficar órfão, e sai com a empresa e no expurgo. Só o DANFE da
   NF-e emitida aqui a usa; a emissão não a lê nem a congela no snapshot, então

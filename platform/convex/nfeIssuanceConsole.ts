@@ -1,7 +1,12 @@
 import { v, type Infer } from "convex/values";
-import { inspectDanfeLogo, type DanfeLogoInfo } from "@freecorps/fiscal-nfe/issuance-request";
 import type { Id } from "./_generated/dataModel";
-import { mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
+import {
+  internalMutation,
+  mutation,
+  query,
+  type MutationCtx,
+  type QueryCtx,
+} from "./_generated/server";
 import { issueTicket } from "./documentDownloads";
 import { refuseArchived } from "./lib/companyArchive";
 import { companyAudit, requireCompany } from "./lib/companyAccess";
@@ -23,14 +28,15 @@ import {
   nfeIssuanceState,
   nfeIssuanceView,
   nfeProfileFields,
+  NFE_LOGOS_PER_MINUTE,
+  nfeLogoFields,
   nfeLogoView,
   nfeProfileView,
   nfeSequenceView,
   nfeVoidingView as nfeVoidingViewValidator,
 } from "./lib/nfeIssuanceValues";
-import { deny, requireMembership } from "./lib/organizationAccess";
+import { deny, limitOrganizationAction, requireMembership } from "./lib/organizationAccess";
 import { ensureConsoleProject } from "./lib/projectAccess";
-import { sha256Hex } from "./lib/sha256";
 import { releaseNfeEventHold, requestNfeCancellation, requestNfeVoiding } from "./nfeEvents";
 import { getNfeIssuance, nfeIssuanceRows } from "./nfeIssuance";
 
@@ -150,36 +156,33 @@ async function logoManager(
   return access;
 }
 
+/** Before `nfeLogoWorker.setLogo` decodes anything: who sends, and a budget for the decoding. */
+export const authorizeLogo = internalMutation({
+  args: scope,
+  returns: v.null(),
+  handler: async (ctx, { organizationId, companyId }) => {
+    await logoManager(ctx, organizationId, companyId);
+    await limitOrganizationAction(ctx, "nfe-logo", organizationId, NFE_LOGOS_PER_MINUTE);
+    return null;
+  },
+});
+
 /**
- * Sends or replaces the logo printed on the DANFE of the NF-e the company issued here. PNG or
- * JPEG by the bytes' signature, checked with the generator's own rule; the DANFE cache key takes
- * its SHA-256, so a new logo renders a new PDF and the old one is never served for it.
+ * Stores the logo `nfeLogoWorker.setLogo` decoded, checking the access again: it may have changed
+ * meanwhile. The DANFE cache key takes its SHA-256, so a new logo renders a new PDF and the old
+ * one is never served for it.
  */
-export const setLogo = mutation({
-  args: { ...scope, bytes: v.bytes() },
+export const storeLogo = internalMutation({
+  args: { ...scope, ...nfeLogoFields },
   returns: v.object({ changed: v.boolean() }),
-  handler: async (ctx, { organizationId, companyId, bytes }) => {
+  handler: async (ctx, { organizationId, companyId, ...fields }) => {
     const { user, company } = await logoManager(ctx, organizationId, companyId);
-    const data = new Uint8Array(bytes);
-    let info: DanfeLogoInfo;
-    try {
-      info = inspectDanfeLogo(data);
-    } catch (error) {
-      const code = (error as { code?: unknown }).code;
-      return deny(code === "DANFE_LOGO_TOO_LARGE" ? "NFE_LOGO_TOO_LARGE" : "NFE_LOGO_INVALID");
-    }
-    const sha256 = await sha256Hex(data);
     const current = await nfeLogoOf(ctx, organizationId, companyId);
-    if (current?.sha256 === sha256) return { changed: false };
+    if (current?.sha256 === fields.sha256) return { changed: false };
     const row = {
       organizationId,
       companyId,
-      bytes,
-      sha256,
-      format: info.format,
-      width: info.width,
-      height: info.height,
-      size: data.byteLength,
+      ...fields,
       updatedBy: user._id,
       updatedAt: Date.now(),
     };

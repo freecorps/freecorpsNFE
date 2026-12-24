@@ -349,15 +349,17 @@ export const nfeProfileView = v.object({
   version: v.number(),
   updatedAt: v.number(),
 });
-export const nfeLogoView = v.object({
+/** One organization decodes at most this many logos per minute. */
+export const NFE_LOGOS_PER_MINUTE = 10;
+export const nfeLogoFields = {
   bytes: v.bytes(),
   sha256: v.string(),
   format: v.union(v.literal("png"), v.literal("jpeg")),
   width: v.number(),
   height: v.number(),
   size: v.number(),
-  updatedAt: v.number(),
-});
+};
+export const nfeLogoView = v.object({ ...nfeLogoFields, updatedAt: v.number() });
 export const nfeSequenceView = v.object({
   environment,
   series: v.string(),

@@ -16,6 +16,7 @@ vi.mock("../lib/convex-query", () => ({
 }));
 vi.mock("convex/react", () => ({
   useMutation: (fn: Fn) => (args: unknown) => state.mutate(getFunctionName(fn), args),
+  useAction: (fn: Fn) => (args: unknown) => state.mutate(getFunctionName(fn), args),
 }));
 
 const scope = { organizationId: "org", companyId: "company" } as unknown as NfeScope;
@@ -56,7 +57,7 @@ it("envia a logo como bytes e recusa no formulário a que passa de 128 KB", asyn
   expect(screen.getByRole("alert").textContent).toContain("passa de 128 KB");
   expect(state.mutate).not.toHaveBeenCalled();
   await choose(new File([PNG], "logo.png", { type: "image/png" }));
-  expect(state.mutate).toHaveBeenCalledWith("nfeIssuanceConsole:setLogo", {
+  expect(state.mutate).toHaveBeenCalledWith("nfeLogoWorker:setLogo", {
     ...scope,
     bytes: expect.any(ArrayBuffer),
   });

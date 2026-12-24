@@ -6,17 +6,16 @@ import { redPixels, solidLogo as solidImage } from "../../tests/helpers/logo";
 import { inspectPdf, readPdfText } from "../../tests/helpers/pdf";
 import {
   DANFE_GENERATOR_VERSION,
-  MAX_DANFE_LOGO_BYTES,
-  MAX_DANFE_LOGO_SIDE,
-  inspectDanfeLogo,
   MAX_EVENTS,
   MAX_ORIGIN_LENGTH,
+  checkDanfeLogo,
   code128Values,
   readNfeForDanfe,
   renderDanfe,
 } from "./src/danfe";
 import { code128Bars, code128Widths } from "./src/danfe/code128";
 import { breakLines } from "./src/danfe/draw";
+import { MAX_DANFE_LOGO_BYTES, MAX_DANFE_LOGO_SIDE } from "./src/danfe/logo";
 import { accessKey, eventXml, nfeXml, type FixtureOptions } from "./tests/danfeFixtures";
 
 const KEY = accessKey();
@@ -675,12 +674,20 @@ describe("logomarca do emitente (#1129)", () => {
     const big = new Uint8Array(MAX_DANFE_LOGO_BYTES + 1);
     big.set(png);
     expect(await refused(big)).toBe("DANFE_LOGO_TOO_LARGE");
-    expect(inspectDanfeLogo(png)).toEqual({ format: "png", width: 10, height: 10 });
-    expect(inspectDanfeLogo(solidImage("jpeg", 33, 17))).toEqual({
+    expect(await checkDanfeLogo(png)).toEqual({ format: "png", width: 10, height: 10 });
+    expect(await checkDanfeLogo(solidImage("jpeg", 33, 17))).toEqual({
       format: "jpeg",
       width: 33,
       height: 17,
     });
+    // Quem guarda a logo recebe a mesma recusa que o DANFE daria depois.
+    for (const logo of [corrupted, png.slice(0, 33), solidImage("png", 1001, 1000), big])
+      await expect(checkDanfeLogo(logo)).rejects.toMatchObject({ code: await refused(logo) });
+    // Um JPEG dentro de um buffer maior, como o do pool do Node.
+    const jpeg = solidImage("jpeg", 33, 17);
+    const pool = new Uint8Array(jpeg.length + 16);
+    pool.set(jpeg, 16);
+    expect(await refused(pool.subarray(16))).toBe("OK");
     // O XML recusado vem antes da logo: a recusa diz o que impede o DANFE.
     await expect(renderDanfe("<x/>", { logo: corrupted })).rejects.toMatchObject({
       code: "DANFE_XML_INVALID",
