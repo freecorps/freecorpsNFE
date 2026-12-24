@@ -58,6 +58,15 @@ desconhecida continua recusada, mesmo com a senha certa: aceitá-la diria ao
 atacante que acertou. O titular numa rede nova sai do bloqueio recuperando a
 senha por e-mail, o que registra a faixa, ou esperando a janela.
 
+A senha só muda pela recuperação por e-mail, que encerra as sessões:
+`/change-password`, que por padrão manteria as outras, e `/verify-password`
+ficam desligadas. As rotas da verificação em duas etapas que pedem a senha têm
+só o limite por endereço, sem teto por conta: exigem uma sessão viva e uma
+senha de 16 caracteres ou mais, e um teto, da conta ou da faixa, deixaria quem
+tomou uma sessão impedir o titular de mudar a própria verificação. Cada rota de
+autenticação tem uma grafia só; caminho com barra final ou repetida, maiúscula
+ou caractere codificado recebe 404 antes de qualquer limite (`authRoute`).
+
 ## Papéis
 
 O que cada papel faz está em `canManageRole` (`@freecorps/contracts`) e nos

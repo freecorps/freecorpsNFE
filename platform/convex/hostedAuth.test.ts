@@ -817,6 +817,50 @@ it("makes invalid code outcomes generic and disables unused email-link/change fl
   expect(results[0]?.status).toBe(400);
   expect((await request(t, "/send-verification-email", { email })).status).toBe(404);
 });
+
+it("refuses the unused password routes to a signed-in person and keeps the password", async () => {
+  const t = platformTest();
+  const otp = await signup(t);
+  expect((await request(t, "/email-otp/verify-email", { email, otp })).status).toBe(200);
+  const cookie = cookiesOf(await request(t, "/sign-in/email", { email, password }));
+  const replacement = "replacement-synthetic-hosted-password";
+  for (const [path, body] of [
+    ["/change-password", { currentPassword: password, newPassword: replacement }],
+    ["/verify-password", { password }],
+  ] as const)
+    expect((await request(t, path, body, undefined, cookie)).status).toBe(404);
+  expect((await request(t, "/sign-in/email", { email, password: replacement })).status).toBe(401);
+  expect((await request(t, "/sign-in/email", { email, password })).status).toBe(200);
+});
+
+it("accepts one spelling per route: aliases are refused and spend no limit", async () => {
+  const t = platformTest();
+  const otp = await signup(t);
+  expect((await request(t, "/email-otp/verify-email", { email, otp })).status).toBe(200);
+  const signIn = (path: string, word = password) =>
+    request(t, path, { email, password: word }, "203.0.113.20");
+  const aliases = [
+    "/sign-in/email/",
+    "/sign-in/email//",
+    "//sign-in/email",
+    "/sign-in//email",
+    "/Sign-In/Email",
+    "/sign-in/%65mail",
+    "/sign-in%2Femail",
+    "/sign-in/email%2F",
+    "/sign-in/email;a",
+  ];
+  // More than any window of one address allows: none of them reaches a limit.
+  for (let round = 0; round < 4; round++)
+    for (const alias of aliases)
+      expect([alias, (await signIn(alias)).status]).toEqual([alias, 404]);
+  // Spellings the URL parser itself resolves arrive as the route, in the same window.
+  const wrong = "wrong-password-1";
+  const statuses: number[] = [];
+  for (const path of ["/sign-in/email", "/x/../sign-in/email", "/sign-in\\email"])
+    for (let i = 0; i < 2; i++) statuses.push((await signIn(path, wrong)).status);
+  expect(statuses).toEqual([401, 401, 401, 401, 401, 429]);
+});
 it("records date, time and IP of authenticated access and purges them after six months", async () => {
   const t = platformTest();
   const otp = await signup(t);

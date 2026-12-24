@@ -13,33 +13,36 @@ import { recipientAllowed } from "../../account-policy.mjs";
 import { requirePlatformEnvironment } from "../environment";
 
 const limiter = new RateLimiter(components.rateLimiter);
-// Match Better Auth's trailing-slash normalization so aliases are the same route.
-const authPath = (request: Request) => new URL(request.url).pathname.replace(/\/+$/, "");
+/**
+ * The route of an auth request, or null when the path is not in the one spelling the routes use:
+ * lowercase segments, with no trailing or repeated slash and no percent-encoding. Better Auth
+ * normalizes the path in some of its checks and not in others, so an alias never reaches it, nor
+ * the limits below: every accepted request has a single route name.
+ */
+export function authRoute(request: Request) {
+  return /^\/api\/auth((?:\/[a-z0-9._-]+)+)$/.exec(new URL(request.url).pathname)?.[1] ?? null;
+}
 /** Only these reads transfer their local budget out of Better Auth. */
 export function localSessionRoute(request: Request) {
   if (request.method !== "GET") return null;
-  const path = authPath(request);
-  return ["/api/auth/get-session", "/api/auth/convex/token"].includes(path) ? path : null;
+  const route = authRoute(request);
+  return route === "/get-session" || route === "/convex/token" ? route : null;
 }
 /**
  * The public keys the Convex backend fetches, server to server, to validate the JWTs (#272).
  * They name no session or account, so locally they spend no budget, as in production.
  */
 export function localPublicKeys(request: Request) {
-  return request.method === "GET" && authPath(request) === "/api/auth/convex/jwks";
+  return request.method === "GET" && authRoute(request) === "/convex/jwks";
 }
 
-const publicMetadata = new Set([
-  "/api/auth/convex/jwks",
-  "/api/auth/convex/.well-known/openid-configuration",
-]);
+const publicMetadata = new Set(["/convex/jwks", "/convex/.well-known/openid-configuration"]);
 const knownRoutes = new Set([
   "/sign-in/email",
   "/sign-up/email",
   "/sign-out",
   "/get-session",
   "/convex/token",
-  "/change-password",
   "/change-email",
   "/revoke-session",
   "/revoke-sessions",
@@ -62,7 +65,6 @@ const knownRoutes = new Set([
 const credentialRoutes = new Set([
   "/sign-in/email",
   "/sign-up/email",
-  "/change-password",
   "/change-email",
   "/two-factor/enable",
   "/two-factor/disable",
@@ -105,6 +107,7 @@ export function accountRequestAccepted() {
 export async function prepareAuthRequest(
   ctx: GenericCtx<DataModel>,
   request: Request,
+  requestedRoute: string,
 ): Promise<Request | Response> {
   const { local, accounts, siteUrl } = requirePlatformEnvironment();
   if (local) {
@@ -127,8 +130,7 @@ export async function prepareAuthRequest(
     }
     return request;
   }
-  const path = new URL(request.url).pathname;
-  if (request.method === "GET" && publicMetadata.has(path)) return request;
+  if (request.method === "GET" && publicMetadata.has(requestedRoute)) return request;
   let ip: string | null = null;
   let body: Uint8Array;
   try {
@@ -144,7 +146,6 @@ export async function prepareAuthRequest(
     return Response.json({ code: "INVALID_ORIGIN" }, { status: 403 });
   // Off mode keeps the historical shared bucket. It never trusts caller-supplied IPs.
   if (!("runMutation" in ctx)) return Response.json({ code: "AUTH_UNAVAILABLE" }, { status: 503 });
-  const requestedRoute = path.replace(/^\/api\/auth/, "");
   const route = knownRoutes.has(requestedRoute) ? requestedRoute : "other";
   const max = route.includes("email-otp") ? 3 : credentialRoutes.has(route) ? 5 : 30;
   const result = await limiter.limit(ctx, "auth-request", {
