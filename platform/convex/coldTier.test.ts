@@ -331,6 +331,201 @@ describe("cold tier passage (ADR 0010, phase C1)", () => {
   });
 });
 
+describe("retries of the bucket's deletions (#1143)", () => {
+  type Fixture = Awaited<ReturnType<typeof setup>>;
+  const MINUTE = 60_000;
+  const HOUR = 60 * MINUTE;
+  const down = () => new Response(null, { status: 503 });
+  const deletes = () => bucket.calls.filter((call) => call.startsWith("DELETE")).length;
+  /** The tier on and one sweep done, whose next one is cancelled: nothing else runs the collection. */
+  async function idle() {
+    const f = await setup();
+    enable();
+    await f.sweep(13);
+    await f.t.run(async (ctx) => {
+      await ctx.scheduler.cancel((await ctx.db.query("coldTierSweeps").first())!.next!);
+    });
+    expect(deletes()).toBe(0);
+    return f;
+  }
+  const sandboxKey = (n: number) => `documents/sandbox/org/v${n}/content-${"0".repeat(64)}.gz`;
+  const lockedKey = (n: number) =>
+    `documents/production/guard-2099/org/v${n}/content-${"1".repeat(64)}.gz`;
+  /** Queues the deletion of these objects, each in the bucket, in this order. */
+  const queue = (f: Fixture, keys: string[], requestedAt = Date.now()) =>
+    f.t.run(async (ctx) => {
+      for (const objectKey of keys) {
+        bucket.objects.set(objectKey, new Uint8Array([1, 2, 3]));
+        await ctx.db.insert("coldObjectDeletions", {
+          organizationId: f.doc.organizationId,
+          objectKey,
+          requestedAt,
+        });
+      }
+    });
+  const queued = (f: Fixture) => f.t.run((ctx) => ctx.db.query("coldObjectDeletions").collect());
+  const collect = (f: Fixture) => f.t.action(internal.coldTierWorker.collect, {});
+  /** When each collection still scheduled runs. */
+  const wakes = (f: Fixture) =>
+    f.t.run(async (ctx) =>
+      (await ctx.db.system.query("_scheduled_functions").collect())
+        .filter((job) => job.state.kind === "pending" && /coldTierWorker.*collect/.test(job.name))
+        .map((job) => job.scheduledTime),
+    );
+  /** Whole minutes from now: a transaction's clock may be some milliseconds ahead of the test's. */
+  const minutesTo = (at: number) => Math.round((at - Date.now()) / MINUTE);
+  /** Moves the clock to the only collection scheduled, runs it, and returns the minutes it took. */
+  async function wake(f: Fixture) {
+    const [at, ...others] = await wakes(f);
+    expect(others).toEqual([]);
+    expect(at).toBeDefined();
+    const minutes = minutesTo(at!);
+    vi.advanceTimersByTime(at! - Date.now());
+    await f.t.finishInProgressScheduledFunctions();
+    return minutes;
+  }
+
+  it("tries a refused deletion only from the time recorded, and one due behind 32 is not stuck", async () => {
+    const f = await idle();
+    const locked = Array.from({ length: 32 }, (_, n) => lockedKey(n));
+    await queue(f, locked);
+    await queue(f, [sandboxKey(0)], Date.now() + 1);
+    vi.advanceTimersByTime(1);
+    expect(await collect(f)).toBe(0);
+    expect(deletes()).toBe(32);
+    // The one that was behind the 32 goes a minute later, alone.
+    expect(await wake(f)).toBe(1);
+    expect(deletes()).toBe(33);
+    expect(bucket.objects.has(sandboxKey(0))).toBe(false);
+    // The 32 wait for the end of their lock: no round of the next hours tries them.
+    expect((await queued(f)).map((row) => row.requestedAt)).toEqual(
+      locked.map(() => Date.UTC(2100, 0, 1, 3)),
+    );
+    for (let n = 0; n < 12; n++) {
+      vi.advanceTimersByTime(HOUR);
+      await f.t.finishInProgressScheduledFunctions();
+    }
+    // Nor does a sweep, which starts with 32 rows queued and none due, nor a round by hand.
+    await f.sweep(14);
+    await collect(f);
+    expect(deletes()).toBe(33);
+    expect(await wakes(f)).toHaveLength(1);
+    for (const key of locked) expect(bucket.objects.has(key)).toBe(true);
+  });
+
+  it("comes back by itself when the next deletion is due, and stops with the queue empty", async () => {
+    const f = await idle();
+    await queue(f, [sandboxKey(1)]);
+    bucket.stepInto(({ method, n }) => (method === "DELETE" && n === 1 ? down() : undefined));
+    expect(await collect(f)).toBe(0);
+    vi.advanceTimersByTime(14 * MINUTE);
+    await f.t.finishInProgressScheduledFunctions();
+    expect(deletes()).toBe(1);
+    expect(await wake(f)).toBe(1);
+    expect(bucket.objects.has(sandboxKey(1))).toBe(false);
+    expect(await queued(f)).toEqual([]);
+    expect(await wakes(f)).toEqual([]);
+  });
+
+  it("waits longer after each refusal, up to a day", async () => {
+    const f = await idle();
+    await queue(f, [sandboxKey(2)]);
+    bucket.stepInto(({ method }) => (method === "DELETE" ? down() : undefined));
+    await collect(f);
+    const waits = [];
+    for (let n = 0; n < 9; n++) waits.push((await wake(f)) / 60);
+    expect(waits).toEqual([0.25, 0.5, 1, 2, 4, 8, 16, 24, 24]);
+    expect(deletes()).toBe(10);
+    // The bucket is back: the row leaves at its next time.
+    bucket.stepInto(null);
+    await wake(f);
+    expect(await queued(f)).toEqual([]);
+  });
+
+  it.each([
+    ["refused by both", true],
+    ["deleted by the other", false],
+  ])("two rounds over the same row count once: %s", async (_, refused) => {
+    const f = await idle();
+    await queue(f, [sandboxKey(3)]);
+    // The other round reads, tries and settles the row while this one waits for the bucket.
+    bucket.stepInto(async ({ method, n }) => {
+      if (method !== "DELETE") return;
+      if (n === 1) {
+        await collect(f);
+        return down();
+      }
+      if (refused) return down();
+    });
+    expect(await collect(f)).toBe(0);
+    expect(deletes()).toBe(2);
+    expect((await queued(f)).map((row) => minutesTo(row.requestedAt))).toEqual(refused ? [15] : []);
+    expect((await wakes(f)).map(minutesTo)).toEqual(refused ? [15] : []);
+  });
+
+  it("with the tier off, a scheduled round does nothing; the next sweep takes the queue back", async () => {
+    const f = await idle();
+    await queue(f, [sandboxKey(4)]);
+    bucket.stepInto(({ method, n }) => (method === "DELETE" && n === 1 ? down() : undefined));
+    await collect(f);
+    vi.stubEnv("FNFE_COLD_TIER", "");
+    await wake(f);
+    expect(deletes()).toBe(1);
+    expect(await wakes(f)).toEqual([]);
+    vi.stubEnv("FNFE_COLD_TIER", "enabled");
+    await f.sweep(14);
+    expect(deletes()).toBe(2);
+    expect(await queued(f)).toEqual([]);
+  });
+
+  it("a sweep schedules the round of a deletion not due yet, once", async () => {
+    const f = await idle();
+    const due = f.doc.createdAt + 14 * MONTH + 5 * HOUR;
+    await queue(f, [sandboxKey(5)], due);
+    await f.sweep(14);
+    expect(deletes()).toBe(0);
+    expect(await wakes(f)).toEqual([due]);
+    // Another sweep before it, started by hand, keeps the same round.
+    expect(await f.t.mutation(internal.coldTier.start, {})).toBe("started");
+    expect(await wakes(f)).toEqual([due]);
+    // One due sooner brings the round forward.
+    await queue(f, [sandboxKey(6)]);
+    // The sweep started by hand ends first.
+    for (let n = 0; n < 6; n++) {
+      vi.advanceTimersByTime(10 * MINUTE);
+      await f.t.finishInProgressScheduledFunctions();
+    }
+    expect(deletes()).toBe(0);
+    expect(await f.t.mutation(internal.coldTier.start, {})).toBe("started");
+    vi.advanceTimersByTime(MINUTE);
+    await f.t.finishInProgressScheduledFunctions();
+    expect(deletes()).toBe(1);
+    expect(bucket.objects.has(sandboxKey(6))).toBe(false);
+  });
+
+  it("a sweep leaves the next round to the one in progress", async () => {
+    const f = await idle();
+    await queue(f, [sandboxKey(7)]);
+    let started: string | null = null;
+    bucket.stepInto(async ({ method }) => {
+      if (method !== "DELETE") return;
+      started ??= await f.t.mutation(internal.coldTier.start, {});
+      return down();
+    });
+    await f.t.mutation(internal.coldTier.start, {});
+    // The first sweep of the pair, done: the second one starts while the round waits.
+    await f.t.run(async (ctx) => {
+      const row = (await ctx.db.query("coldTierSweeps").first())!;
+      await ctx.db.patch("coldTierSweeps", row._id, { state: "done" });
+    });
+    vi.advanceTimersByTime(1000);
+    await f.t.finishInProgressScheduledFunctions();
+    expect(started).toBe("started");
+    expect(deletes()).toBe(1);
+    expect((await wakes(f)).map(minutesTo)).toEqual([15]);
+  });
+});
+
 describe("cold XML originals (ADR 0010, decision 8)", () => {
   type Fixture = Awaited<ReturnType<typeof setup>>;
   /** A console member of the note's organization, with a download ticket for the original. */
@@ -643,6 +838,7 @@ describe("cold XML originals (ADR 0010, decision 8)", () => {
     expect(await f.t.run((ctx) => ctx.db.get("fiscalDocuments", f.doc._id))).toBeNull();
     const queued = await f.t.run((ctx) => ctx.db.query("coldObjectDeletions").collect());
     expect(queued.map((row) => row.objectKey)).toContain(key);
+    vi.advanceTimersByTime(1000);
     await f.t.action(internal.coldTierWorker.collect, {});
     expect(bucket.objects.has(key)).toBe(false);
   });

@@ -155,6 +155,7 @@ export const start = internalMutation({
     if (sweep?.next) await ctx.scheduler.cancel(sweep.next);
     const generation = (sweep?.generation ?? 0) + 1;
     const fields = {
+      ...(sweep?.collection ? { collection: sweep.collection } : {}),
       generation,
       state: "running" as const,
       phase: 0,
@@ -166,14 +167,14 @@ export const start = internalMutation({
     if (sweep) await ctx.db.replace("coldTierSweeps", sweep._id, fields);
     else await ctx.db.insert("coldTierSweeps", fields);
     await ctx.scheduler.runAfter(0, internal.coldTier.step, { generation, phase: 0, cursor: null });
-    if (
-      (await ctx.db.query("coldObjectDeletions").first()) ||
-      (await ctx.db
-        .query("coldObjectUploads")
-        .withIndex("by_retryAt", (q) => q.lt("retryAt", now))
-        .first())
-    )
-      await ctx.scheduler.runAfter(0, internal.coldTierWorker.collect, {});
+    const orphan = await ctx.db
+      .query("coldObjectUploads")
+      .withIndex("by_retryAt", (q) => q.lt("retryAt", now))
+      .first();
+    const at = orphan ? now : await nextDeletionAt(ctx);
+    // A round in progress schedules the next one when it ends (`collected`).
+    if (at !== null && (await collectionJob(ctx, sweep))?.state.kind !== "inProgress")
+      await scheduleCollection(ctx, Math.max(now, at));
     return "started";
   },
 });
@@ -1027,28 +1028,103 @@ export const orphanDone = internalMutation({
   },
 });
 
-/** The queued deletions of the bucket, a page at a time (`coldTierWorker.collect`). */
+/** The bucket's deletions due at `now`, a page at a time (`coldTierWorker.collect`). */
 export const deletions = internalQuery({
-  args: {},
-  returns: v.array(v.object({ id: v.id("coldObjectDeletions"), objectKey: v.string() })),
-  handler: async (ctx) =>
-    (await ctx.db.query("coldObjectDeletions").withIndex("by_requestedAt").take(32)).map((row) => ({
+  args: { now: v.number() },
+  returns: v.array(
+    v.object({
+      id: v.id("coldObjectDeletions"),
+      objectKey: v.string(),
+      requestedAt: v.number(),
+    }),
+  ),
+  handler: async (ctx, args) =>
+    (
+      await ctx.db
+        .query("coldObjectDeletions")
+        .withIndex("by_requestedAt", (q) => q.lte("requestedAt", args.now))
+        .take(32)
+    ).map((row) => ({
       id: row._id,
       objectKey: row.objectKey,
+      requestedAt: row.requestedAt,
     })),
 });
+/** The wait after a deletion's first refusal; it doubles at each one, up to a day. */
+const REFUSED_WAIT_MS = 15 * 60 * 1000;
+const REFUSED_WAIT_MAX_MS = 24 * 60 * 60 * 1000;
+/**
+ * Ends a deletion the bucket did, or puts one it refused (a lock still in force, or the bucket
+ * unavailable) back for later. `requestedAt` is the one the round read: when another round has
+ * already put the row back, this refusal is the same one and changes nothing.
+ */
 export const deleted = internalMutation({
-  args: { id: v.id("coldObjectDeletions"), failed: v.optional(v.boolean()) },
+  args: { id: v.id("coldObjectDeletions"), requestedAt: v.number(), failed: v.boolean() },
   returns: v.null(),
   handler: async (ctx, args) => {
     const row = await ctx.db.get("coldObjectDeletions", args.id);
     if (!row) return null;
-    // A deletion the bucket refused (a lock still in force) goes to the end of the queue.
-    if (args.failed)
-      await ctx.db.patch("coldObjectDeletions", row._id, {
-        requestedAt: Math.max(Date.now(), keyLockedUntil(row.objectKey)),
-      });
-    else await ctx.db.delete("coldObjectDeletions", row._id);
+    if (!args.failed) {
+      await ctx.db.delete("coldObjectDeletions", row._id);
+      return null;
+    }
+    if (row.requestedAt !== args.requestedAt) return null;
+    const refusals = row.refusals ?? 0;
+    const wait = Math.min(REFUSED_WAIT_MS * 2 ** refusals, REFUSED_WAIT_MAX_MS);
+    await ctx.db.patch("coldObjectDeletions", row._id, {
+      requestedAt: Math.max(Date.now() + wait, keyLockedUntil(row.objectKey)),
+      refusals: refusals + 1,
+    });
+    return null;
+  },
+});
+
+/** Room between rounds of the collection while there is work due. */
+const COLLECT_SPACING_MS = 60_000;
+/**
+ * A lock can outlast what the scheduler accepts (5 years), so a round this far ahead at most
+ * finds nothing due and schedules the next.
+ */
+const COLLECT_AHEAD_MS = 7 * 24 * 60 * 60 * 1000;
+
+/** When the first queued deletion is due, or `null` with the queue empty. */
+async function nextDeletionAt(ctx: Pick<QueryCtx, "db">) {
+  const row = await ctx.db.query("coldObjectDeletions").withIndex("by_requestedAt").first();
+  return row?.requestedAt ?? null;
+}
+async function collectionJob(ctx: Pick<QueryCtx, "db">, sweep: Doc<"coldTierSweeps"> | null) {
+  return sweep?.collection
+    ? ctx.db.system.get("_scheduled_functions", sweep.collection.jobId)
+    : null;
+}
+/**
+ * Schedules a round of the collection for `at`, keeping only one ahead: the one already scheduled
+ * stays when it comes first, and is replaced otherwise. It lives in the sweep's row, which `start`
+ * creates; before the first sweep there is nothing in the bucket to collect.
+ */
+async function scheduleCollection(ctx: MutationCtx, at: number) {
+  const sweep = await ctx.db.query("coldTierSweeps").first();
+  if (!sweep) return;
+  const when = Math.min(at, Date.now() + COLLECT_AHEAD_MS);
+  if ((await collectionJob(ctx, sweep))?.state.kind === "pending") {
+    if (sweep.collection!.at <= when) return;
+    await ctx.scheduler.cancel(sweep.collection!.jobId);
+  }
+  const jobId = await ctx.scheduler.runAt(when, internal.coldTierWorker.collect, {});
+  await ctx.db.patch("coldTierSweeps", sweep._id, { collection: { at: when, jobId } });
+}
+/**
+ * Ends a round of the collection: the next one runs when the next deletion is due, with no cron
+ * and no sweep in between. `more`: the round took a full page of orphans.
+ */
+export const collected = internalMutation({
+  args: { more: v.boolean() },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    if (!coldTierEnabled()) return null;
+    const soon = Date.now() + COLLECT_SPACING_MS;
+    const at = args.more ? soon : await nextDeletionAt(ctx);
+    if (at !== null) await scheduleCollection(ctx, Math.max(soon, at));
     return null;
   },
 });
