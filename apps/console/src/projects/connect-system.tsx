@@ -50,6 +50,7 @@ import {
   type Props,
   Loading,
   environmentLabel,
+  productionReach,
   errorText,
   text,
 } from "./project-common";
@@ -231,6 +232,8 @@ export function resumeChoice(input: {
     targets: chosen.map((g) => ({ companyId: g.companyId, name: g.name })),
   };
 }
+/** What opens Produção for a company on the site (`environmentOffered`), after "não tem". */
+const productionOpeners = "uma captura (NF-e ou NFS-e) nem a emissão real ativada";
 /**
  * Environments the person can pick: the deployment's and, on the hosted Sandbox, Produção while
  * some company offers it (`offers[i]` is undefined while that company is still loading).
@@ -247,8 +250,8 @@ export function environmentChoices(
     : offers.some((o) => o === undefined)
       ? "Conferindo quais empresas têm Produção…"
       : morePages
-        ? "Nenhuma empresa carregada tem a Captura fiscal liberada. Carregue mais empresas para conferir as demais."
-        : "Indisponível: nenhuma empresa tem a Captura fiscal liberada, a única forma de Produção nesta instalação.";
+        ? `Nenhuma empresa carregada tem ${productionOpeners}. Carregue mais empresas para conferir as demais.`
+        : `Indisponível: nenhuma empresa tem ${productionOpeners}, as formas de abrir Produção nesta instalação.`;
   return [
     { environment: "sandbox", reason: "" },
     { environment: "production", reason: production },
@@ -295,7 +298,7 @@ export function connectPlan(input: {
   );
   const added = pending.filter((s) => s.kind === "new").length;
   const unavailable = (t: Target) =>
-    `${environmentLabel[input.environment]} não está disponível para ${t.name}: a Captura fiscal dela não está liberada. Desmarque a empresa ou escolha outro ambiente.`;
+    `${environmentLabel[input.environment]} não está disponível para ${t.name}: ela não tem ${productionOpeners}. Desmarque a empresa ou escolha outro ambiente.`;
   const blocker = !input.projectActive
     ? "Reative o projeto em Empresas e acesso para conceder empresas e gerar chaves."
     : !input.targets.length
@@ -924,7 +927,7 @@ function ConnectSteps({
                 Ambiente: {environmentLabel[environment]}, o escolhido na lateral.{" "}
                 {environment === "sandbox"
                   ? "Importação, consulta, emissão simulada e webhooks."
-                  : "Documentos capturados, captura e webhooks para empresas com a Captura fiscal ativada; emissão e cancelamento de NFS-e para as com a emissão real ativada."}
+                  : `Nele, a chave alcança ${productionReach}`}
               </p>
               {choices.find((c) => c.environment === environment)?.reason ? (
                 <Callout tone="warning">
@@ -1153,7 +1156,7 @@ function CompanyChoice({
     !keeps && !company.offeredEnvironments.includes(environment)
       ? company.kind === "demonstration"
         ? "A empresa de demonstração só funciona em Sandbox."
-        : `${environmentLabel[environment]} indisponível: a Captura fiscal desta empresa não está liberada.`
+        : `${environmentLabel[environment]} indisponível: esta empresa não tem ${productionOpeners}.`
       : "";
   const note = grant
     ? `Já concedida: ${grant.scopes.join(", ")} · ${grant.environments.map((e) => environmentLabel[e]).join(", ")}`

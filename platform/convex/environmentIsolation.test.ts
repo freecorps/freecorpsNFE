@@ -95,6 +95,49 @@ const release = (f: Fixture, released: boolean, companyId = f.scope.companyId) =
     else await ctx.db.insert("captureReleases", state);
   });
 
+/** The NFS-e capture release of the company, as its manager would leave it (ADR 0018). */
+const releaseNfse = (f: Fixture) =>
+  f.t.run(async (ctx) => {
+    const { organizationId, companyId } = f.scope;
+    const state = { released: true, blocked: false, minIntervalHours: 6 };
+    const base = {
+      organizationId,
+      companyId,
+      actor: "operator:freecorps",
+      reason: "Liberação sintética da captura de NFS-e",
+      version: 1,
+    };
+    const eventId = await ctx.db.insert("nfseCaptureReleaseEvents", {
+      ...base,
+      kind: "console_release",
+      ...state,
+      previous: null,
+      buildSha: null,
+      deployment: "",
+      createdAt: Date.now(),
+    });
+    await ctx.db.insert("nfseCaptureReleases", {
+      ...base,
+      ...state,
+      releasedBefore: true,
+      updatedAt: Date.now(),
+      eventId,
+    });
+  });
+const releaseIssuance = (f: Fixture) =>
+  f.t.run(async (ctx) => {
+    await ctx.db.insert("issuanceGates", {
+      organizationId: f.scope.organizationId,
+      companyId: f.scope.companyId,
+      production: true,
+      releasedBefore: true,
+      actor: "operator:freecorps",
+      reason: "Liberação sintética da emissão",
+      version: 1,
+      updatedAt: Date.now(),
+    });
+  });
+
 const releasedPurposes: EnvironmentPurpose[] = [
   "companies:read",
   "documents:read",
@@ -650,11 +693,16 @@ describe("project grants and keys", () => {
     await grant(["sandbox"]);
   });
 
-  it("names the capture and the issuance releases that offer Produção to the grant (#479)", async () => {
+  it("names every release that offers Produção to the grant, and what each one serves (#479, #1135)", async () => {
     const f = await fixture();
     await f.t.run((ctx) => ctx.db.patch("companies", f.scope.companyId, { kind: "declared" }));
-    // The hosted site, where both releases may open Produção.
-    stub({ ...hostedIssuance, FNFE_CAPTURE_FISCAL: "enabled" });
+    // The hosted site, where the three releases may open Produção.
+    const site = {
+      ...hostedIssuance,
+      FNFE_CAPTURE_FISCAL: "enabled",
+      FNFE_CAPTURE_NFSE_FISCAL: "enabled",
+    };
+    stub(site);
     const owner = await actor(f);
     const args = {
       organizationId: f.scope.organizationId,
@@ -662,40 +710,66 @@ describe("project grants and keys", () => {
       companyId: f.scope.companyId,
     };
     const releases = () => owner.client.query(api.projects.productionReleases, args);
-    const issuance = (production: boolean) =>
-      f.t.run(async (ctx) => {
-        const prior = await ctx.db
-          .query("issuanceGates")
-          .withIndex("by_companyId", (q) => q.eq("companyId", f.scope.companyId))
-          .unique();
-        if (prior) await ctx.db.patch("issuanceGates", prior._id, { production });
-        else
-          await ctx.db.insert("issuanceGates", {
-            organizationId: f.scope.organizationId,
-            companyId: f.scope.companyId,
-            production,
-            releasedBefore: true,
-            actor: "operator:freecorps",
-            reason: "Liberação sintética da emissão",
-            version: 1,
-            updatedAt: Date.now(),
+    const offered = () => owner.client.query(api.projects.offeredEnvironments, args);
+    const serves = (purpose: EnvironmentPurpose) =>
+      f.t.run(async (ctx) =>
+        environmentServed(
+          ctx,
+          (await ctx.db.get("companies", f.scope.companyId))!,
+          "production",
+          purpose,
+        ),
+      );
+    expect(await releases()).toEqual({ capture: false, nfseCapture: false, issuance: false });
+    expect(await offered()).toEqual(["sandbox"]);
+    for (const capture of [false, true])
+      for (const nfseCapture of [false, true])
+        for (const issuance of [false, true]) {
+          // Never released, not withdrawn: a withdrawn release would still serve reading.
+          await f.t.run(async (ctx) => {
+            for (const table of [
+              "captureReleases",
+              "nfseCaptureReleases",
+              "issuanceGates",
+            ] as const)
+              for (const row of await ctx.db.query(table).collect())
+                await ctx.db.delete(table, row._id);
           });
-      });
-    expect(await releases()).toEqual({ capture: false, issuance: false });
-    await issuance(true);
-    expect(await releases()).toEqual({ capture: false, issuance: true });
-    expect(await owner.client.query(api.projects.offeredEnvironments, args)).toEqual([
-      "sandbox",
-      "production",
-    ]);
-    await release(f, true);
-    expect(await releases()).toEqual({ capture: true, issuance: true });
-    await issuance(false);
-    expect(await releases()).toEqual({ capture: true, issuance: false });
-    // The general cut closes the issuance release for every company.
-    await issuance(true);
-    vi.stubEnv("FNFE_ISSUANCE_FISCAL", "disabled");
-    expect(await releases()).toEqual({ capture: true, issuance: false });
+          if (capture) await release(f, true);
+          if (nfseCapture) await releaseNfse(f);
+          if (issuance) await releaseIssuance(f);
+          const any = capture || nfseCapture || issuance;
+          const state = JSON.stringify({ capture, nfseCapture, issuance });
+          expect(await releases(), state).toEqual({ capture, nfseCapture, issuance });
+          // A release the form does not know would offer Produção and deny it in the help.
+          expect(await offered(), state).toEqual(any ? ["sandbox", "production"] : ["sandbox"]);
+          // What the grant form says of each release (`releasedProductionHelp`).
+          expect(
+            {
+              read: await serves("documents:read"),
+              webhooks: await serves("webhooks:manage"),
+              capture: await serves("connections:write"),
+              nfseCapture: await serves("nfse-connections:write"),
+              issue: await serves("documents:issue"),
+              cancel: await serves("documents:cancel"),
+              import: await serves("documents:import"),
+            },
+            state,
+          ).toEqual({
+            read: any,
+            webhooks: any,
+            capture,
+            nfseCapture,
+            issue: issuance,
+            cancel: issuance,
+            import: false,
+          });
+        }
+    // Each general cut closes its own release, for every company, and no other.
+    stub({ ...site, FNFE_ISSUANCE_FISCAL: "disabled" });
+    expect(await releases()).toEqual({ capture: true, nfseCapture: true, issuance: false });
+    stub({ ...site, FNFE_CAPTURE_NFSE_FISCAL: "disabled" });
+    expect(await releases()).toEqual({ capture: true, nfseCapture: false, issuance: true });
     // Isolation between organizations and company grants: publicSurface.test.ts sweeps it.
   });
 

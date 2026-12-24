@@ -38,6 +38,7 @@ import {
   Loading,
   text,
   environmentLabel,
+  productionReach,
 } from "./project-common";
 import { useProductEnvironment } from "../lib/product-environment";
 import { useRecentLogin } from "../session/recent-login";
@@ -387,7 +388,7 @@ export function KeyForm({
       }),
     );
   }
-  // Produção opens on the hosted site for a granted company whose capture or issuance is released.
+  // Produção opens on the hosted site for a granted company with a capture or the issuance released.
   const environmentOpen = (env: IntegrationEnvironment) =>
     env === project.deploymentEnvironment || offeredFor(env).usable.length > 0;
   return (
@@ -439,7 +440,7 @@ export function KeyForm({
                   : project.deploymentEnvironment === "production"
                     ? "A chave vale para um único ambiente."
                     : environment === "production"
-                      ? "A chave nasce em Produção, o ambiente escolhido na lateral: documentos capturados, captura e webhooks nas empresas com a captura fiscal ativada; emissão e cancelamento de NFS-e nas com a emissão real ativada."
+                      ? `A chave nasce em Produção, o ambiente escolhido na lateral: ${productionReach}`
                       : "A chave nasce no Sandbox, o ambiente escolhido na lateral. Para uma chave de Produção, troque o ambiente na lateral."
               }
             >

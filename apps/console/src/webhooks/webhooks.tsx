@@ -227,7 +227,7 @@ export function webhookCompanyBlocker(
 export function webhookEventsBlocker(available: readonly WebhookEventType[]) {
   return available.length
     ? ""
-    : "Nenhum evento disponível. Além de Webhooks, conceda a esta empresa Importar e consultar documentos, Emitir e cancelar NFS-e ou Captura de NF-e.";
+    : "Nenhum evento disponível. Além de Webhooks, conceda a esta empresa Importar e consultar documentos, Emitir e cancelar NFS-e ou Captura de NF-e e NFS-e.";
 }
 export function Webhooks({
   org,

@@ -7,7 +7,7 @@ import { CompanyGrants, type GrantSelection } from "./project-grants";
 const state = vi.hoisted(() => ({
   existing: undefined as { version: number; active: boolean } | null | undefined,
   offered: undefined as string[] | undefined,
-  releases: undefined as { capture: boolean; issuance: boolean } | undefined,
+  releases: undefined as { capture: boolean; nfseCapture: boolean; issuance: boolean } | undefined,
   releasesArgs: [] as unknown[],
   mutate: vi.fn(),
 }));
@@ -138,13 +138,74 @@ it("libera Produção na concessão da empresa com a captura fiscal ativada", ()
   expect(screen.getByRole("checkbox", { name: /Produção/ })).toHaveProperty("disabled", true);
   cleanup();
   state.offered = ["sandbox", "production"];
-  state.releases = { capture: true, issuance: false };
+  state.releases = { capture: true, nfseCapture: false, issuance: false };
   render(
     <CompanyGrants org={org} contextKey="k" project={project} grants={[]} selection={selection} />,
   );
   const production = screen.getByRole("checkbox", { name: "Produção" });
   expect(production).toHaveProperty("disabled", false);
-  expect(screen.getByText(/A empresa ativou a Captura fiscal \(Produção\)/)).toBeTruthy();
+  expect(screen.getByText(/A empresa ativou a captura de NF-e\./)).toBeTruthy();
+});
+
+const nfe = "a captura de NF-e",
+  nfse = "a captura de NFS-e",
+  issuance = "a emissão real de NFS-e";
+it.each([
+  { on: [nfe], active: nfe, off: "A captura de NFS-e e a emissão real de NFS-e não estão ativas." },
+  {
+    on: [nfse],
+    active: nfse,
+    off: "A captura de NF-e e a emissão real de NFS-e não estão ativas.",
+  },
+  {
+    on: [issuance],
+    active: issuance,
+    off: "A captura de NF-e e a captura de NFS-e não estão ativas.",
+  },
+  { on: [nfe, nfse], active: `${nfe} e ${nfse}`, off: "A emissão real de NFS-e não está ativa." },
+  {
+    on: [nfe, issuance],
+    active: `${nfe} e ${issuance}`,
+    off: "A captura de NFS-e não está ativa.",
+  },
+  {
+    on: [nfse, issuance],
+    active: `${nfse} e ${issuance}`,
+    off: "A captura de NF-e não está ativa.",
+  },
+  { on: [nfe, nfse, issuance], active: `${nfe}, ${nfse} e ${issuance}`, off: "" },
+])("explica Produção só pelo que está ativo: $active (#1135)", ({ on, active, off }) => {
+  state.existing = null;
+  state.offered = ["sandbox", "production"];
+  state.releases = {
+    capture: on.includes(nfe),
+    nfseCapture: on.includes(nfse),
+    issuance: on.includes(issuance),
+  };
+  render(
+    <CompanyGrants org={org} contextKey="k" project={project} grants={[]} selection={selection} />,
+  );
+  const help = screen.getByText(/importação continua só no Sandbox/).textContent!;
+  expect(help).toContain(`A empresa ativou ${active}. `);
+  expect(help).not.toMatch(/não tem agora liberação/);
+  // The commands reach only the captures that are on; issuing, only the released issuance.
+  const [reach] = help.split("A importação");
+  expect(reach!.includes("consulta e controla a captura de NF-e")).toBe(on.includes(nfe));
+  expect(/controla (a captura de NF-e e )?a captura de NFS-e/.test(reach!)).toBe(on.includes(nfse));
+  expect(reach!.includes("emite e cancela NFS-e")).toBe(on.includes(issuance));
+  expect(help.endsWith(off || "só no Sandbox.")).toBe(true);
+  expect(/não est(á|ão) ativas?/.test(help)).toBe(Boolean(off));
+});
+
+it("enquanto as liberações carregam, não nega nenhuma das três (#1135)", () => {
+  state.existing = null;
+  state.offered = ["sandbox", "production"];
+  render(
+    <CompanyGrants org={org} contextKey="k" project={project} grants={[]} selection={selection} />,
+  );
+  const help = screen.getByText(/importação continua só no Sandbox/).textContent!;
+  expect(help).toContain("por uma captura (NF-e ou NFS-e) ou pela emissão real");
+  expect(help).not.toMatch(/não/);
 });
 
 it("a empresa arquivada fica na lista, marcada, só para revogar o acesso (#1040)", () => {
