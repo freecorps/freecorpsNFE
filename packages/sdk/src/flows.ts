@@ -4,7 +4,7 @@
 // operation, download an export and import XML in one call. Each step is one `call` of the client,
 // with its validation, retries, timeout and idempotency; these functions only decide the next step.
 import type { RequestOf, ResponseOf } from "../../contracts/src/external.js";
-import { FreecorpsError, maxDelay, rebuild, sleep } from "./errors.js";
+import { FreecorpsError, maxDelay, rebuild, refused, sleep } from "./errors.js";
 import type { CallOptions, FreecorpsClient } from "./index.js";
 import { paginatedRoutes } from "./resources.js";
 
@@ -22,8 +22,6 @@ export type PageItem<K extends PaginatedRoute> = ItemOf<ResponseOf<K>>;
 
 const invalid = (requestId: string | null, detail: string) =>
   new FreecorpsError(200, "INVALID_RESPONSE", requestId, false, null, [], null, null, detail);
-const refused = (detail: string) =>
-  new FreecorpsError(0, "INVALID_REQUEST", null, false, null, [], null, null, detail);
 
 /** The longest `Retry-After` a flow waits for by itself; a longer one fails with the 429. */
 const maxRetryAfterMs = 60_000;
@@ -115,8 +113,6 @@ export interface WaitOptions {
 }
 const finished = (operation: Operation): operation is FinishedOperation =>
   operation.state === "succeeded" || operation.state === "failed" || operation.state === "paused";
-const integer = (value: number, min: number) =>
-  Number.isSafeInteger(value) && value >= min && value <= maxDelay;
 /** A read that can be repeated: the SDK said so, or it ran out of time without an answer. */
 const transient = (error: unknown): error is FreecorpsError =>
   error instanceof FreecorpsError && (error.retryable || error.code === "TIMEOUT");
@@ -127,8 +123,17 @@ function waitSettings(options: Omit<WaitOptions, "signal">) {
   const maxIntervalMs = options.maxIntervalMs ?? Math.max(10_000, intervalMs);
   // The key admits 60 REST calls a minute, shared with every other call it makes: one read a
   // second is the fastest this wait goes, and it slows down from there.
-  if (!integer(timeoutMs, 1) || !integer(intervalMs, 1_000) || !integer(maxIntervalMs, intervalMs))
-    throw refused("timeoutMs, intervalMs (mínimo 1000) ou maxIntervalMs inválido");
+  for (const [field, value, min, from] of [
+    ["timeoutMs", timeoutMs, 1, "1"],
+    ["intervalMs", intervalMs, 1_000, "1000"],
+    ["maxIntervalMs", maxIntervalMs, intervalMs, "intervalMs"],
+  ] as const)
+    if (!Number.isSafeInteger(value) || value < min || value > maxDelay)
+      throw refused(
+        "INVALID_VALUE",
+        field,
+        `${field} precisa ser um inteiro, em milissegundos, de ${from} a ${maxDelay}.`,
+      );
   return { timeoutMs, intervalMs, maxIntervalMs };
 }
 
@@ -281,17 +286,17 @@ const uncertain = (error: unknown) =>
   (["NETWORK_ERROR", "TIMEOUT"].includes(error.code) || [502, 503, 504].includes(error.status));
 
 /** The reservation lasted its 24 hours: only a new key imports the file again. */
-const uploadExpired = (name: string, cause?: unknown) =>
+const uploadExpired = (field: string, cause?: unknown) =>
   new FreecorpsError(
     0,
     "UPLOAD_EXPIRED",
     null,
     false,
-    null,
+    field,
     [],
     null,
     null,
-    `a reserva de ${name} venceu; importe com outra chave de idempotência`,
+    `a reserva de ${field} venceu; importe com outra chave de idempotência`,
     cause === undefined ? {} : { cause },
   );
 
@@ -368,6 +373,8 @@ export async function importXml(
     const path = { importId, fileId };
     let file = fileOf(batch, fileId);
     const local = files[index]!;
+    // By position: the name of an NF-e file is often its access key, and errors end up in logs.
+    const field = `files.${index}`;
     // The API refuses other content under the same key (IDEMPOTENCY_CONFLICT); this check only
     // makes sure no byte goes to a file reserved for something else, with a clear message.
     if (file.size !== local.size || file.sha256 !== local.sha256)
@@ -376,13 +383,13 @@ export async function importXml(
         "IDEMPOTENCY_CONFLICT",
         null,
         false,
-        null,
+        field,
         [],
         null,
         null,
-        `a chave ${idempotencyKey} reserva outro conteúdo para ${file.name}; use outra chave`,
+        `a chave de idempotência reserva outro conteúdo para ${field}; use outra chave`,
       );
-    if (file.state === "expired") throw uploadExpired(file.name);
+    if (file.state === "expired") throw uploadExpired(field);
     if (file.state === "reserved") {
       // A new ticket replaces the previous one of the same file, so asking again is harmless.
       const { data: ticket } = await admitted(
@@ -395,7 +402,7 @@ export async function importXml(
         // A lost answer may hide stored bytes: the persisted state decides (IMPORTS.md).
         batch = await reread(error);
         file = fileOf(batch, fileId);
-        if (file.state === "expired") throw uploadExpired(file.name, error);
+        if (file.state === "expired") throw uploadExpired(field, error);
         if (file.state === "reserved") throw error;
       }
     }

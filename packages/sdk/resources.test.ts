@@ -60,16 +60,22 @@ describe("generated resource methods (#149)", () => {
         companyId: "company",
         files: [{ name: "a.xml", size: 1, sha256: "a".repeat(64) }],
       }),
-    ).rejects.toMatchObject({ code: "IDEMPOTENCY_KEY_REQUIRED" });
+    ).rejects.toMatchObject({ code: "INVALID_REQUEST", reason: "IDEMPOTENCY_KEY_REQUIRED" });
     await expect(sdk.documents.get("", { companyId: "company" })).rejects.toMatchObject({
       code: "INVALID_REQUEST",
+      reason: "BELOW_MINIMUM",
+      field: "documentId",
     });
     // A field the route does not have goes to the body, which the contract rejects.
     await expect(sdk.companies.list({ limit: 20, extra: true } as never)).rejects.toMatchObject({
       code: "INVALID_REQUEST",
+      reason: "UNKNOWN_FIELD",
+      field: "extra",
     });
     await expect(sdk.companies.list("20" as never)).rejects.toMatchObject({
       code: "INVALID_REQUEST",
+      reason: "INVALID_TYPE",
+      detail: expect.any(String),
     });
     expect(send).not.toHaveBeenCalled();
   });

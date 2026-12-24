@@ -1,20 +1,22 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 FREECORPS TECNOLOGIA DA INFORMACAO LTDA
 
+import type { PublicErrorReason } from "../../contracts/src/errors.js";
+
 export class FreecorpsError extends Error {
   readonly status: number;
   readonly code: string;
   readonly requestId: string | null;
   readonly retryable: boolean;
-  /** Request field the API rejected (`taker.document`), when it said which. */
+  /** Request field refused (`taker.document`), by the API or before the request, when known. */
   readonly field: string | null;
   /** Profile fields the issuance still needs (`NFSE_ROUTE_PROFILE_INCOMPLETE`). */
   readonly missing: readonly string[];
   /** Epoch ms from which the capture may be resumed (`SOURCE_COOLDOWN`), when the API said. */
   readonly nextAllowedAt: number | null;
-  /** Which check refused the request (`MALFORMED_JSON`, `REQUIRED`), when the API said. */
+  /** Which check refused the request (`MALFORMED_JSON`, `REQUIRED`), when known. */
   readonly reason: string | null;
-  /** The API's own message, also appended to `message`; null when it sent none. */
+  /** The API's or the SDK's own message, also appended to `message`; null when there is none. */
   readonly detail: string | null;
   /** Milliseconds the API asked to wait (`Retry-After`, as on `RATE_LIMITED`); null when absent. */
   readonly retryAfterMs: number | null;
@@ -53,6 +55,13 @@ export class FreecorpsError extends Error {
     this.cursor = extra.cursor ?? null;
   }
 }
+
+/**
+ * A refusal decided before any request: `INVALID_REQUEST` with status 0 and the API's `reason`.
+ * `detail` never carries the refused value, which may be a secret or fiscal data.
+ */
+export const refused = (reason: PublicErrorReason, field: string | null, detail: string) =>
+  new FreecorpsError(0, "INVALID_REQUEST", null, false, field, [], null, reason, detail);
 
 /** The same error with another detail, cursor or cause; the rest is kept. */
 export function rebuild(
@@ -96,20 +105,12 @@ export function retryAfterMs(header: string | null): number | null {
   return Number.isFinite(delay) ? Math.min(delay, maxDelay) : null;
 }
 
-/** Waits `ms`, or fails with `ABORTED` (or `TIMEOUT`, for a deadline signal) when cancelled. */
+/** Waits `ms`, or fails with `ABORTED` when the caller's `signal` is cancelled. */
 export const sleep = (ms: number, signal?: AbortSignal) =>
   new Promise<void>((resolve, reject) => {
     const abort = () => {
       clearTimeout(timer);
-      reject(
-        new FreecorpsError(
-          0,
-          signal?.reason instanceof DOMException && signal.reason.name === "TimeoutError"
-            ? "TIMEOUT"
-            : "ABORTED",
-          null,
-        ),
-      );
+      reject(new FreecorpsError(0, "ABORTED", null));
     };
     const timer = setTimeout(() => {
       signal?.removeEventListener("abort", abort);

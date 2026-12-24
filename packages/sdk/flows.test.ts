@@ -235,6 +235,22 @@ describe("waitForOperation", () => {
     expect(Date.now() - times[0]!).toBe(5_000);
   });
 
+  it("diz qual opção de espera foi recusada, antes de qualquer chamada", async () => {
+    const send = vi.fn<typeof fetch>();
+    for (const [field, options] of [
+      ["timeoutMs", { timeoutMs: 0 }],
+      ["intervalMs", { intervalMs: 999 }],
+      ["maxIntervalMs", { intervalMs: 5_000, maxIntervalMs: 4_999 }],
+    ] as const)
+      await expect(client(send).waitForOperation("op", options)).rejects.toMatchObject({
+        code: "INVALID_REQUEST",
+        reason: "INVALID_VALUE",
+        field,
+        detail: expect.stringContaining(field),
+      });
+    expect(send).not.toHaveBeenCalled();
+  });
+
   it("cancela a espera pelo signal, sem outra leitura", async () => {
     const controller = new AbortController();
     const { send } = operations(ok(operation("running")));
@@ -653,7 +669,9 @@ describe("importXml", () => {
       client(send).importXml({ companyId: "company", files }, { idempotencyKey: "pedido-42" }),
     ).rejects.toMatchObject({
       code: "IDEMPOTENCY_CONFLICT",
-      detail: expect.stringContaining("reserva outro conteúdo"),
+      field: "files.0",
+      // Nem a chave nem o nome do arquivo, que numa NF-e costuma ser a chave de acesso.
+      detail: "a chave de idempotência reserva outro conteúdo para files.0; use outra chave",
     });
     expect(send.mock.calls.some(([url]) => href(url).endsWith("/upload"))).toBe(false);
   });
@@ -675,7 +693,7 @@ describe("importXml", () => {
     const { send } = importApi();
     await expect(
       client(send).importXml({ companyId: "company", files }, { idempotencyKey: "" }),
-    ).rejects.toMatchObject({ code: "IDEMPOTENCY_KEY_REQUIRED" });
+    ).rejects.toMatchObject({ code: "INVALID_REQUEST", reason: "IDEMPOTENCY_KEY_REQUIRED" });
     expect(send).not.toHaveBeenCalled();
   });
 });
