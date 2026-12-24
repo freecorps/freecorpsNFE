@@ -121,7 +121,11 @@ ou divergência de hash falha a operação inteira, sem pacote parcial anunciado
 como completo. O usuário pode revogar a exportação em andamento.
 
 Exportações em andamento, admissões e tickets têm limites técnicos por
-organização e solicitante, independentes do plano; cada lote, cada original e
+organização e solicitante, independentes do plano. O teto de exportações em
+andamento é um estado, não uma taxa: a recusa é `EXPORTS_RUNNING`, que a REST
+publica como `RATE_LIMITED`, sem trocar o código de quem já o trata, com mensagem
+própria e sem `Retry-After`, porque ninguém sabe quando uma delas termina
+(#1146). Cada lote, cada original e
 a exportação inteira têm teto de tamanho, e exceder falha explicitamente. Os
 valores ficam no código de `platform/convex/exports*.ts`.
 

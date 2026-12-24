@@ -78,6 +78,9 @@ Quando o pedido é recusado pela forma, `reason` diz qual verificação o recuso
 | Chamadas REST por organização       | 120 por minuto                |
 | Novas reservas de importação        | 20 por minuto por organização |
 | Arquivos por reserva                | 20 XMLs, até 2 MiB cada       |
+| Novas exportações                   | 2 por minuto por organização  |
+| Exportações em andamento            | 2 por organização             |
+| Tickets de exportação               | 60 por minuto por chave       |
 | Destinos de webhook ativos          | 20 por empresa e ambiente     |
 | Destinos de webhook não excluídos   | 50 por empresa e ambiente     |
 | Criar destino de webhook            | 10 por minuto por projeto     |
@@ -88,13 +91,14 @@ Quando o pedido é recusado pela forma, `reason` diz qual verificação o recuso
 | Reenvios manuais de uma entrega     | 3                             |
 | Corpo JSON das rotas de webhook     | 8 KiB                         |
 
-`RATE_LIMITED` (HTTP 429) tem três origens nas chamadas com chave, e cada uma pede uma espera diferente:
+`RATE_LIMITED` (HTTP 429) tem quatro origens nas chamadas com chave, e cada uma pede uma espera diferente:
 
-| Origem                                                  | `retryable` | `Retry-After`    | O que fazer                                                            |
-| ------------------------------------------------------- | ----------- | ---------------- | ---------------------------------------------------------------------- |
-| Chamadas REST por chave ou por organização              | `true`      | Sim, em segundos | Espere o `Retry-After` e repita.                                       |
-| Limite por ação (reservas e rotas de webhook da tabela) | `true`      | Não              | O limite vale por minuto: espere o minuto seguinte e repita.           |
-| Cota do plano contratado                                | `false`     | Não              | Repetir não adianta: espere a renovação mensal ou peça um plano maior. |
+| Origem                                              | `retryable` | `Retry-After`    | O que fazer                                                                                                 |
+| --------------------------------------------------- | ----------- | ---------------- | ----------------------------------------------------------------------------------------------------------- |
+| Chamadas REST por chave ou por organização          | `true`      | Sim, em segundos | Espere o `Retry-After` e repita.                                                                            |
+| Limite por ação (os da tabela que valem por minuto) | `true`      | Não              | Espere o minuto seguinte e repita.                                                                          |
+| Duas exportações em andamento na organização        | `true`      | Não              | Esperar um minuto não basta: espere [uma delas terminar](/docs/exportar-documentos#limites) ou revogue uma. |
+| Cota do plano contratado                            | `false`     | Não              | Repetir não adianta: espere a renovação mensal ou peça um plano maior.                                      |
 
 Fora delas, o envio dos bytes e os downloads por ticket também respondem `RATE_LIMITED`, com `Retry-After`, depois de 30 tickets desconhecidos ou vencidos por minuto vindos do mesmo endereço.
 

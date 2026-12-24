@@ -160,7 +160,15 @@ const reasonSet: ReadonlySet<string> = new Set(publicErrorReasons);
 /** `field` and `missing` are fixed by the alias, never copied from the domain error. */
 const aliases: Record<
   string,
-  { code: string; status: number; message: string; field?: string; missing?: string[] }
+  {
+    code: string;
+    status: number;
+    message: string;
+    /** Only for a refusal that ends by itself; the others stay `false`. */
+    retryable?: boolean;
+    field?: string;
+    missing?: string[];
+  }
 > = {
   // #402: past the limits of one rendering (100 event versions, 20 distinct cancellations).
   DANFE_EVIDENCE_LIMIT: {
@@ -180,6 +188,14 @@ const aliases: Record<
     status: 429,
     message:
       "Cota do plano atingida. Consulte Uso e plano. Documentos e exportações autorizadas continuam disponíveis.",
+  },
+  // #1146: a state, not a rate. No `Retry-After`, because nobody knows when an export ends.
+  EXPORTS_RUNNING: {
+    code: "RATE_LIMITED",
+    status: 429,
+    retryable: true,
+    message:
+      "A organização já tem duas exportações em andamento. Espere uma delas terminar, ou revogue uma, antes de pedir outra.",
   },
   PLAN_INACTIVE: {
     code: "SCOPE_DENIED",
@@ -263,7 +279,7 @@ export function publicError(error: unknown, notFound = "Recurso não encontrado.
       error: {
         code: alias.code,
         message: alias.message,
-        retryable: false,
+        retryable: alias.retryable ?? false,
         ...(alias.field ? { field: alias.field } : {}),
         ...(alias.missing ? { missing: alias.missing } : {}),
       },

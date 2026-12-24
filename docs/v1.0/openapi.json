@@ -1437,7 +1437,7 @@
       "post": {
         "operationId": "createExport",
         "summary": "Criar exportação",
-        "description": "Aceita a exportação de um documento da empresa em partes gzip JSONL e devolve o pedido em `running`. Exige `Idempotency-Key`: repetir o pedido com a mesma chave devolve a mesma exportação. Acompanhe com `getExport` até `succeeded` e baixe as partes por `exportTicket`.",
+        "description": "Aceita a exportação de um documento da empresa em partes gzip JSONL e devolve o pedido em `running`. Exige `Idempotency-Key`: repetir o pedido com a mesma chave devolve a mesma exportação. Acompanhe com `getExport` até `succeeded` e baixe as partes por `exportTicket`. A organização pede até duas exportações novas por minuto e tem até duas em `running`; além disso, a resposta é `RATE_LIMITED`.",
         "tags": ["Exportação"],
         "parameters": [
           {
@@ -2100,7 +2100,7 @@
                     "page": [
                       {
                         "id": "jq82w8e2r5t9y3u7i0o4p8a1s5d9f2g6",
-                        "sequence": 1,
+                        "sequence": 0,
                         "sha256": "880c4d94ecf1b4eb967793cb8db6e1adb849d3f28cc2e8f0d925a00f0e62b8e0",
                         "size": 6144
                       }

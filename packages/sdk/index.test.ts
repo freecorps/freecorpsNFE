@@ -232,6 +232,27 @@ describe("a wait that does not fit in the deadline (#1147)", () => {
     });
     expect(send).toHaveBeenCalledTimes(1);
   });
+  it("does not repeat a 429 without Retry-After: no short wait resolves it (#1146)", async () => {
+    const send = vi
+      .fn<typeof fetch>()
+      .mockImplementation(async () =>
+        Response.json(
+          { error: { code: "RATE_LIMITED", message: "Aguarde", retryable: true }, requestId },
+          { status: 429 },
+        ),
+      );
+    const create = client(send).exports.create(
+      { companyId: "company", documentId: "document" },
+      { idempotencyKey: "exportacao-42" },
+    );
+    await expect(create).rejects.toMatchObject({
+      status: 429,
+      code: "RATE_LIMITED",
+      retryAfterMs: null,
+      retryable: true,
+    });
+    expect(send).toHaveBeenCalledTimes(1);
+  });
   it("waits a Retry-After that fits, and counts what the earlier attempts spent", async () => {
     const send = vi
       .fn<typeof fetch>()

@@ -88,8 +88,9 @@ falha a checagem de tipos até a descrição pública ser revista. A importaçã
 interno de documentação para o site.
 
 Cada regra tem uma página dona: limites gerais e erros em `contrato`,
-assinatura e entrega em `webhooks`, disponibilidade do XML em `importar-xml`;
-as outras páginas ligam para ela. `importar-pelo-painel` é o guia de quem opera
+assinatura e entrega em `webhooks`, disponibilidade do XML em `importar-xml`,
+exportação em `exportar-documentos`; as outras páginas ligam para ela.
+`importar-pelo-painel` é o guia de quem opera
 sem chave e não ensina reserva e ticket como tarefa manual. Os termos fiscais
 (#424) são explicações, não tutoriais, com o exemplo sintético de
 `/examples/nfe-demonstracao.xml`, e seguem as mesmas regras de texto dos guias.

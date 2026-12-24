@@ -428,7 +428,10 @@ export class FreecorpsClient {
         [429, 502, 503, 504].includes(response.status) &&
         (!failure.success || failure.data.error.retryable);
       const refusedBy = refusal(response, data, retryable);
-      if (attempt >= retries || !retryable) throw refusedBy;
+      // Without `Retry-After`, a 429 is an action limit of the whole minute or two exports still
+      // running (#1146): a retry within a second meets the same refusal and spends the key's calls.
+      const noInstant = response.status === 429 && refusedBy.retryAfterMs === null;
+      if (attempt >= retries || !retryable || noInstant) throw refusedBy;
       await pause(refusedBy.retryAfterMs ?? 200 * 2 ** attempt, refusedBy);
     }
   }

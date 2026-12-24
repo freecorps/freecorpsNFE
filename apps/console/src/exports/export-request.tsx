@@ -16,15 +16,17 @@ import { Callout, type Tone } from "../ui/layout";
 // The request of one export and what happened to it, for the pages that ask for one without the
 // code of the Exportações page (#1022).
 
+const exportLimits =
+  "A organização chegou ao limite de exportações: duas por minuto e duas em preparo ao mesmo tempo. Aguarde um minuto, ou o fim de uma exportação em preparo na lista, e solicite de novo.";
 /**
  * Recusas do pedido de exportação (`createExport` em `platform/convex/exports.ts`). Dois pedidos
- * no mesmo minuto ou duas exportações em preparo respondem `RATE_LIMITED`: esperar um minuto
- * resolve o primeiro caso, e o segundo pede o fim de uma delas, na lista. Uma organização
- * encerrada só exporta enquanto a janela de exportação está aberta, e é ela que recusa aqui.
+ * no mesmo minuto respondem `RATE_LIMITED`, que um minuto resolve, e duas exportações em preparo,
+ * `EXPORTS_RUNNING`, que pede o fim de uma delas, na lista. Uma organização encerrada só exporta
+ * enquanto a janela de exportação está aberta, e é ela que recusa aqui.
  */
 const exportMessages: Record<string, string> = {
-  RATE_LIMITED:
-    "A organização chegou ao limite de exportações: duas por minuto e duas em preparo ao mesmo tempo. Aguarde um minuto, ou o fim de uma exportação em preparo na lista, e solicite de novo.",
+  RATE_LIMITED: exportLimits,
+  EXPORTS_RUNNING: exportLimits,
   SCOPE_DENIED: "Seu acesso a esta empresa mudou. Recarregue a página para ver o acesso atual.",
   ENVIRONMENT_DENIED:
     "Este ambiente não tem dados para exportar nesta organização. Escolha outro ambiente no topo da página.",
