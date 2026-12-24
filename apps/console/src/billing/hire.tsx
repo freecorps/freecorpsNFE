@@ -332,6 +332,8 @@ export function Hire({
               Pagar com cartão no Stripe
             </Button>
             {sandbox}
+            {/* Refused with a Checkout still recorded, maybe another tab's: it is given up there. */}
+            {data.checkout && !action.busy ? usage : null}
           </div>
           {refusal}
           <p className="gestao-help">

@@ -180,6 +180,7 @@ it("o Checkout registrado antes da resposta do Stripe não esconde a espera, a r
   expect(state.calls).toHaveLength(1);
   await act(async () => refuse(new ConvexError({ code: "BILLING_UNAVAILABLE" })));
   expect(document.activeElement!.textContent).toContain("O Stripe não respondeu");
+  expect(screen.getByRole("link", { name: "Ir para Uso e plano" })).toBeTruthy();
   // The Checkout may exist at Stripe: the retry asks for the same one.
   fireEvent.click(pay());
   // Refused for good, the server closes it: only a new key can start another.
