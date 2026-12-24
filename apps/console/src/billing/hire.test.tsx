@@ -114,7 +114,10 @@ it("o anual pede o ciclo, e uma falha do Stripe repete a mesma chave", async () 
   await act(async () => {
     fireEvent.click(pay());
   });
-  expect(screen.getByRole("alert").textContent).toContain("O Stripe não respondeu");
+  // The refusal has the focus, which reads it out, right after the buttons.
+  expect(document.activeElement!.textContent).toContain("O Stripe não respondeu");
+  expect(pay().parentElement!.nextElementSibling).toBe(document.activeElement);
+  expect(screen.queryByRole("alert")).toBeNull();
   await act(async () => {
     fireEvent.click(pay());
   });
@@ -147,6 +150,25 @@ it("de volta do Stripe, confere uma vez, espera a confirmação e então abre Us
     replace: true,
   });
   expect(state.calls.filter((call) => call.name === "billing:refresh")).toHaveLength(1);
+});
+
+it("esperando a confirmação, a recusa de Conferir pagamento fica junto dos botões, com o foco", async () => {
+  show({ back: "retorno" });
+  state.results["billing:refresh"] = () =>
+    Promise.reject(new ConvexError({ code: "RATE_LIMITED" }));
+  const check = screen.getByRole("button", { name: "Conferir pagamento" });
+  await act(async () => {
+    fireEvent.click(check);
+  });
+  const notice = document.activeElement!;
+  expect(notice.textContent).toBe("Muitas tentativas. Aguarde um minuto e tente novamente.");
+  expect(check.parentElement!.nextElementSibling).toBe(notice);
+  // The next attempt takes the refusal away.
+  state.results["billing:refresh"] = () => Promise.resolve(null);
+  await act(async () => {
+    fireEvent.click(check);
+  });
+  expect(screen.queryByText(/Muitas tentativas/)).toBeNull();
 });
 
 it("um pagamento em análise não promete o plano", () => {

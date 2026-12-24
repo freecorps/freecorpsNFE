@@ -8,7 +8,7 @@ import { useQuery } from "../lib/convex-query";
 import { useAsyncAction } from "../lib/async-action";
 import { formatInteger } from "../lib/format";
 import { billingOverviewArgs, usageAsOf } from "../lib/page-queries";
-import { useServerClock, useSettled } from "../lib/product-components";
+import { ActionFailure, useServerClock, useSettled } from "../lib/product-components";
 import { ErrorBoundary } from "../lib/route-errors";
 import type { Organization } from "../organizations/organizations";
 import { Button, buttonClass } from "../ui/button";
@@ -161,6 +161,11 @@ export function Hire({
       Continuar no Sandbox por enquanto
     </Link>
   );
+  const refusal = (
+    <ActionFailure failure={action.error}>
+      <Callout tone="warning">{action.error}</Callout>
+    </ActionFailure>
+  );
   const header = (title: string, description: string) => (
     <PageHeader eyebrow={org.name} title={title} description={description} />
   );
@@ -192,7 +197,6 @@ export function Hire({
                 <span className="ui-spinner" aria-hidden="true" />
                 Esperando a confirmação do Stripe…
               </p>
-              {action.error ? <Callout tone="warning">{action.error}</Callout> : null}
               <div className="ui-actions">
                 <Button
                   disabled={action.busy}
@@ -204,6 +208,7 @@ export function Hire({
                 </Button>
                 {usage}
               </div>
+              {refusal}
             </Card>
           )}
         </div>
@@ -303,11 +308,6 @@ export function Hire({
               },
             ]}
           />
-          {action.error ? (
-            <Callout role="alert" tone="warning">
-              {action.error}
-            </Callout>
-          ) : null}
           <div className="ui-actions">
             <Button
               variant="primary"
@@ -320,6 +320,7 @@ export function Hire({
             </Button>
             {sandbox}
           </div>
+          {refusal}
           <p className="gestao-help">
             Você digita o cartão na página do Stripe; ele não passa pela Freecorps. Sem multa para
             cancelar a renovação depois.

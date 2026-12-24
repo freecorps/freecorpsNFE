@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen, within } from "@testing-librar
 import { afterAll, afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { getFunctionName } from "convex/server";
 import { ConvexError } from "convex/values";
-import { Captures } from "./captures";
+import { Captures, CteCaptures, NfseCaptures } from "./captures";
 
 // Relógio fixo: as fixtures são relativas a este instante, longe de virada de dia e de mês
 // (freecorps/no-wall-clock-in-tests).
@@ -312,6 +312,80 @@ describe("falhas de ação", () => {
       fireEvent.click(screen.getByRole("button", { name: "Sincronizar" }));
     });
     expect(focusedFailure().textContent).toBe(notice.textContent);
+  });
+});
+
+describe("espera no botão clicado (#1137)", () => {
+  const services = [
+    { service: "NF-e", Screen: Captures, environment: "sandbox" },
+    { service: "CT-e", Screen: CteCaptures, environment: "sandbox" },
+    { service: "NFS-e", Screen: NfseCaptures, environment: "production" },
+  ] as const;
+  const actions = [
+    {
+      name: "Sincronizar",
+      waiting: "Sincronizando…",
+      action: "sync",
+      from: { nextAllowedAt: 0 },
+    },
+    {
+      name: "Retomar captura",
+      waiting: "Retomando…",
+      action: "resume",
+      from: { state: "paused", nextAllowedAt: 0 },
+    },
+  ];
+  it.each(services.flatMap((service) => actions.map((action) => ({ ...service, ...action }))))(
+    "$service: “$name” diz o que espera, não repete o pedido e aceita outra tentativa",
+    async ({ Screen, environment, name, waiting, action, from }) => {
+      let answer!: { resolve: (value: unknown) => void; reject: (error: unknown) => void };
+      state.mutate.mockImplementation(
+        () => new Promise((resolve, reject) => (answer = { resolve, reject })),
+      );
+      state.environment = environment;
+      state.queries[`captures:get:${environment}`] = stream({ environment, ...from });
+      state.queries["captureRelease:status"] = release("none", { available: false });
+      state.queries["nfseCaptureRelease:status"] = release("released");
+      render(<Screen org={manager} companyId={"company" as never} />);
+      const button = screen.getByRole<HTMLButtonElement>("button", { name });
+      const others = () =>
+        screen
+          .queryAllByRole<HTMLButtonElement>("button", { name: /Pausar|transferência/ })
+          .filter((item) => item !== button);
+      fireEvent.click(button);
+      expect(button.textContent).toBe(waiting);
+      expect(button.getAttribute("aria-busy")).toBe("true");
+      expect(others().every((item) => item.disabled && !item.getAttribute("aria-busy"))).toBe(true);
+      fireEvent.click(button);
+      expect(state.mutate).toHaveBeenCalledTimes(1);
+      expect(state.mutate.mock.calls[0]![1]).toMatchObject({ action, expectedVersion: 5 });
+
+      await act(async () => answer.reject(new ConvexError({ code: "OPERATION_CONFLICT" })));
+      expect(focusedFailure().textContent).toContain("A captura mudou em outra sessão");
+      expect(button.textContent).toBe(name);
+      expect(others().every((item) => !item.disabled)).toBe(true);
+
+      fireEvent.click(button);
+      expect(screen.queryByText(/A captura mudou em outra sessão/)).toBeNull();
+      await act(async () => answer.resolve({}));
+      expect(state.mutate).toHaveBeenCalledTimes(2);
+      expect(button.textContent).toBe(name);
+      expect(button.disabled).toBe(false);
+    },
+  );
+
+  it("receber a transferência espera no próprio botão, não no de ativar", () => {
+    state.mutate.mockReturnValue(new Promise(() => undefined));
+    sandbox(null, manager);
+    fireEvent.change(screen.getByLabelText("Código de transferência"), {
+      target: { value: "codigo" },
+    });
+    const start = screen.getByRole<HTMLButtonElement>("button", { name: /Ativar/ });
+    const label = start.textContent;
+    fireEvent.click(screen.getByRole("button", { name: "Receber transferência" }));
+    expect(screen.getByRole("button", { name: "Recebendo a transferência…" })).toBeTruthy();
+    expect(start.disabled).toBe(true);
+    expect(start.textContent).toBe(label);
   });
 });
 

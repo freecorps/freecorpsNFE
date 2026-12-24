@@ -304,3 +304,98 @@ it("a fatura recusada não promete que pagar reativa o plano, mesmo com a assina
     cleanup();
   }
 });
+
+/** An answer the test gives when it wants, as the server does. */
+function pendingAnswer(name: string) {
+  let resolve!: (value: unknown) => void, reject!: (error: unknown) => void;
+  state.results[name] = () =>
+    new Promise((yes, no) => {
+      resolve = yes;
+      reject = no;
+    });
+  return { resolve: (value: unknown) => resolve(value), reject: (error: unknown) => reject(error) };
+}
+it.each([
+  {
+    fn: "billing:portal",
+    name: "Cartão e faturas",
+    waiting: "Abrindo o Stripe…",
+    other: "Conferir pagamento",
+    answer: { url: "https://billing.stripe.com/p/session/1" },
+    done: () => expect(assign).toHaveBeenCalledWith("https://billing.stripe.com/p/session/1"),
+  },
+  {
+    fn: "billing:refresh",
+    name: "Conferir pagamento",
+    waiting: "Conferindo…",
+    other: "Cartão e faturas",
+    answer: null,
+    done: () => expect(screen.getByText("Situação conferida com o Stripe.")).toBeTruthy(),
+  },
+])(
+  "“$name” espera só no próprio botão, mostra a recusa junto dele com o foco e aceita outra tentativa (#1137)",
+  async ({ fn, name, waiting, other, answer, done }) => {
+    state.data = subscribed();
+    const server = pendingAnswer(fn);
+    show();
+    const button = screen.getByRole<HTMLButtonElement>("button", { name });
+    const row = [...button.parentElement!.querySelectorAll("button")];
+    const names = row.map((item) => item.textContent);
+    fireEvent.click(button);
+    expect(button.textContent).toBe(waiting);
+    // Every other action waits, with its own name and without the spinner.
+    expect(row.every((item) => item.disabled)).toBe(true);
+    expect(row.filter((item) => item.getAttribute("aria-busy"))).toEqual([button]);
+    expect(row.filter((item) => item !== button).map((item) => item.textContent)).toEqual(
+      names.filter((text) => text !== name),
+    );
+    // A second click, on it or on the neighbour, asks nothing more.
+    fireEvent.click(button);
+    fireEvent.click(screen.getByRole("button", { name: other }));
+    expect(state.calls).toEqual([{ name: fn, args: { organizationId: "org-one" } }]);
+
+    await act(async () => server.reject(new ConvexError({ code: "BILLING_UNAVAILABLE" })));
+    const notice = document.activeElement!;
+    expect(notice.textContent).toContain("O Stripe não respondeu");
+    expect(button.parentElement!.nextElementSibling).toBe(notice);
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(row.map((item) => item.textContent)).toEqual(names);
+    expect(button.disabled).toBe(false);
+
+    fireEvent.click(button);
+    expect(screen.queryByText(/O Stripe não respondeu/)).toBeNull();
+    await act(async () => server.resolve(answer));
+    done();
+    expect(state.calls).toHaveLength(2);
+  },
+);
+
+it("uma recusa não fica ao lado do resultado de uma conferência anterior", async () => {
+  state.data = subscribed();
+  show();
+  const check = screen.getByRole("button", { name: "Conferir pagamento" });
+  await act(async () => {
+    fireEvent.click(check);
+  });
+  expect(screen.getByText("Situação conferida com o Stripe.")).toBeTruthy();
+  state.results["billing:refresh"] = () =>
+    Promise.reject(new ConvexError({ code: "RATE_LIMITED" }));
+  await act(async () => {
+    fireEvent.click(check);
+  });
+  expect(screen.getByText(/Muitas tentativas/)).toBeTruthy();
+  expect(screen.queryByText("Situação conferida com o Stripe.")).toBeNull();
+});
+
+it("a confirmação de um diálogo não faz outro botão parecer em andamento", async () => {
+  state.data = subscribed();
+  show();
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Conferir pagamento" }));
+  });
+  pendingAnswer("billing:changeRenewal");
+  fireEvent.click(screen.getByRole("button", { name: "Cancelar renovação" }));
+  fireEvent.click(screen.getByRole("button", { name: "Confirmar" }));
+  expect(screen.getByText("Cancelando a renovação…")).toBeTruthy();
+  expect(screen.queryByText("Conferindo…")).toBeNull();
+});
