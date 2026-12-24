@@ -139,7 +139,8 @@ Uma pergunta com a recomendação primeiro, seguindo no que não depende dela:
 
 - comando Convex que publica, altera variáveis ou escreve fora do deployment
   local; recurso Cloudflare além do desenvolvimento;
-- produção fiscal: liberação da emissão ou da captura, `FNFE_ISSUANCE_FISCAL`,
+- produção fiscal: liberação da emissão NFS-e, da captura de NF-e ou da captura
+  de NFS-e, `FNFE_ISSUANCE_FISCAL`, `FNFE_CAPTURE_*`, `FNFE_MANIFEST_FISCAL`,
   workflows `nfse-fiscal.yml` e `capture-fiscal.yml`, chamada real ao fisco;
 - credencial, certificado A1, CSC ou serviço pago;
 - decisão cara de reverter que ADRs e contratos não resolvem (sugira

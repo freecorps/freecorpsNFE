@@ -88,8 +88,9 @@ termos de uso descrito abaixo.
 
 O perfil hospedado é sandbox com transporte fiscal desativado e crons
 desligados. O tipo `prod` do Convex não altera o ambiente sandbox do produto.
-A exceção é a captura de NF-e das empresas que a ligaram no console (ADR
-0007): com `FNFE_CAPTURE_FISCAL=enabled` e `FNFE_CAPTURE_TRANSPORT=sefaz` no
+As exceções são três, cada uma com liberação própria: a emissão NFS-e e a
+captura de NFS-e, descritas abaixo, e a captura de NF-e das empresas que a
+ligaram no console (ADR 0007): com `FNFE_CAPTURE_FISCAL=enabled` e `FNFE_CAPTURE_TRANSPORT=sefaz` no
 deployment, ela consulta a produção fiscal, agendada por stream e sem cron; o
 preflight não grava nenhuma das duas. Ligar, desligar e conferir estão em
 [captura-fiscal.md](captura-fiscal.md).

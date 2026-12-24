@@ -101,8 +101,10 @@ Fontes: [ISSUANCE.md](../../../docs/plataforma/ISSUANCE.md) e
 ## Captura
 
 Fontes: [CAPTURE.md](../../../docs/plataforma/CAPTURE.md),
-[ADR 0007](../../../docs/adr/0007-captura-fiscal-no-site.md) e
-[ADR 0008](../../../docs/adr/0008-perda-fiscal-em-captura-de-integracao.md).
+[ADR 0007](../../../docs/adr/0007-captura-fiscal-no-site.md),
+[ADR 0008](../../../docs/adr/0008-perda-fiscal-em-captura-de-integracao.md) e
+[ADR 0018](../../../docs/adr/0018-captura-nfse-no-site.md). As regras abaixo
+são da captura de NF-e; as da NFS-e estão no último item.
 
 - **Gates:** `FNFE_CAPTURE_FISCAL=enabled`, `FNFE_CAPTURE_TRANSPORT=sefaz`,
   sem `captureFiscalHalts`, liberação da empresa e A1 válido da própria
@@ -118,6 +120,12 @@ Fontes: [CAPTURE.md](../../../docs/plataforma/CAPTURE.md),
   sem documento: só o owner, motivo obrigatório, só pelo console, registrado
   como `history_limited`.
 - **Liberação:** ligar a liberação revoga as API keys de produção da empresa.
+- **Captura de NFS-e:** gates próprios (`FNFE_CAPTURE_NFSE_FISCAL=enabled`,
+  `FNFE_CAPTURE_NFSE_TRANSPORT=adn`, sem `nfseCaptureFiscalHalts`, liberação em
+  `nfseCaptureRelease.ts` e A1 da empresa). Nenhuma das três liberações
+  fiscais lê nem altera outra. Ligar não revoga API key, retirar mantém os
+  webhooks das notas já capturadas, e nenhuma regra de agenda ou de NSU da
+  NF-e vale por analogia.
 
 ## Certificados
 

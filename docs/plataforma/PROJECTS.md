@@ -90,10 +90,11 @@ deployment (`PRODUCT_ENV`; `sandbox` no site). Os ambientes que uma concessão
 ou chave nova pode nomear para cada empresa vêm de
 `projects.offeredEnvironments` e do campo `offeredEnvironments` de
 `projects.companies`: o ambiente base e, no site, `production` enquanto a
-captura fiscal ([liberação fiscal](CAPTURE.md#liberação-fiscal-no-site)) ou a
+captura de NF-e ([liberação fiscal](CAPTURE.md#liberação-fiscal-no-site)), a
+captura de NFS-e ([ADR 0018](CAPTURE.md#liberação-da-captura-nfs-e-adr-0018)) ou a
 emissão real ([liberação da emissão](ISSUANCE.md#liberação-da-emissão-real))
-da empresa estiver liberada. Ali, com a captura, a chave de produção lê
-empresa e documentos capturados, consulta e controla a captura e gerencia
+da empresa estiver liberada. Ali, com uma captura, a chave de produção lê
+empresa e documentos capturados, consulta e controla essa captura e gerencia
 webhooks; com a emissão, emite, cancela e lê as NFS-e e gerencia webhooks.
 Importação, referências e CNPJ continuam só no sandbox. A ajuda da concessão
 diz o que Produção alcança para a empresa escolhida, conforme
@@ -113,12 +114,12 @@ entregues as notas já capturadas (#1134). Ela segue o campo `webhookProduction`
 por `environmentServed`, que também diz o motivo quando Produção não é servida
 (#1012).
 
-O servidor confere a chave de produção no site: criar uma exige a captura
-fiscal liberada em cada empresa da chave (`environmentOffered`), senão
+O servidor confere a chave de produção no site: criar uma exige uma
+dessas liberações em cada empresa da chave (`environmentOffered`), senão
 `ENVIRONMENT_DENIED`; a rotação só exige que a empresa ainda seja atendida em
-leitura, o que inclui a captura desativada. Ligar a captura fiscal revoga as
-chaves de `production` da organização que alcançam a empresa: uma chave de
-produção existe só depois da liberação.
+leitura, o que inclui a captura desativada. Ligar a captura de NF-e revoga as
+chaves de `production` da organização que alcançam a empresa; ligar a
+emissão real, só as que têm escopo de emissão; ligar a de NFS-e, nenhuma.
 
 Desativar o projeto, revogar chave, remover o acesso de uma empresa, desativar
 destino de webhook e reenviar uma entrega pedem confirmação em diálogo modal

@@ -202,8 +202,9 @@ atribuí-lo a um Personalizado, que passa a seguir a mesma regra.
 - **Sandbox.** A cota de teste continua: 100 arquivos importados e 100
   consultas de captura por mês. O que entra no Sandbox não conta nota.
 
-A plataforma hospedada tem base Sandbox, e nela a Produção serve só a captura
-das empresas liberadas (ADR 0007); a importação em Produção só existe num
+A plataforma hospedada tem base Sandbox, e nela a Produção serve só as
+empresas liberadas para a captura de NF-e (ADR 0007), a emissão NFS-e (ADR 0013)
+ou a captura de NFS-e (ADR 0018); a importação em Produção só existe num
 deployment de base Produção. A regra vale nos dois casos, no núcleo de uso
 (`reserveUsage` e `requireQuota`, em `platform/convex/lib/usageCore.ts`),
 então REST, console e workers passam por ela.

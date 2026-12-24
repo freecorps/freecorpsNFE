@@ -13,9 +13,11 @@ Marque a PR como risco alto se ela muda código executável em:
   proxy de autenticação do console (`apps/console/auth-proxy*`, Worker do console).
 - **Emissão NFS-e e gates de produção:** `platform/convex/issuance*.ts`,
   `platform/convex/lib/issuance*.ts`, `packages/fiscal-nfse/src/`, e tudo que lê
-  `FISCAL_ENV`, `FNFE_ISSUANCE_FISCAL`, `PRODUCT_ENV` ou o perfil da plataforma.
+  `FISCAL_ENV`, `FNFE_ISSUANCE_FISCAL`, `FNFE_CAPTURE_*`, `PRODUCT_ENV` ou o perfil da
+  plataforma.
 - **Captura e certificados:** `platform/convex/capture*.ts`,
-  `platform/convex/certificate*.ts`, `platform/convex/lib/siteCapture*.ts`.
+  `platform/convex/nfseCapture*.ts`, `platform/convex/certificate*.ts`,
+  `platform/convex/lib/siteCapture*.ts`, `platform/convex/lib/nfseCapture*.ts`.
 - **Valores e identificadores fiscais:** `packages/fiscal-core/src/`,
   `packages/fiscal-nfe/src/` (parser, eventos, DANFE).
 - **Retentativa e efeito único:** `platform/convex/operations*.ts`,
