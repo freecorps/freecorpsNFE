@@ -70,7 +70,8 @@ tentativa só, porque repetir cadastraria outro destino.
 429/502/503/504 e falha de transporte permitem retry; Retry-After é respeitado
 inclusive se o gateway não retornar JSON. A partir da 0.4.0, a espera que não cabe
 no prazo falha na hora com a recusa recebida, como `RATE_LIMITED` com
-`retryAfterMs`, em vez de virar `TIMEOUT`. Um erro JSON com
+`retryAfterMs`, em vez de virar `TIMEOUT`, e um 429 sem `Retry-After`, de um limite
+por ação ou de duas exportações em andamento, falha na primeira tentativa. Um erro JSON com
 `retryable=false` impede retry automático. O erro exposto só anuncia `retryable`
 quando a operação permite repetição segura. Upload, confirmação, controles de operação, edição,
 exclusão e rotação de webhook não têm retry automático. `downloadOriginal` faz uma tentativa

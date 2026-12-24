@@ -81,6 +81,33 @@ it("download de exportação compartilha o limite REST da chave e preserva a rev
   vi.setSystemTime(Math.max(...before.map((row) => row.createdAt)) + 1000);
   expect((await f.download(token)).status).toBe(200);
 });
+it("com duas exportações em andamento, recusa a terceira até uma terminar, e a recusa não diz que um prazo resolve (#1146)", async () => {
+  const f = await fixture();
+  const ask = async (key: string) => {
+    const body = { companyId: f.scope.companyId, documentId: f.documentId };
+    const response = await f.request("/v1/exports", "POST", body, key);
+    const { error } = await response.json();
+    return { status: response.status, retryAfter: response.headers.get("Retry-After"), error };
+  };
+  const first = await f.create("export-running-1");
+  await f.create("export-running-2");
+  // The minute's limit answers first; the next minute leaves only the state.
+  const rate = await ask("export-running-3");
+  expect(rate).toMatchObject({ status: 429, error: { code: "RATE_LIMITED", retryable: true } });
+  vi.setSystemTime(Date.now() + 60_000);
+  const running = await ask("export-running-3");
+  expect(running).toMatchObject({
+    status: 429,
+    retryAfter: null,
+    error: { code: "RATE_LIMITED", retryable: true },
+  });
+  expect(running.error.message).toContain("duas exportações em andamento");
+  expect(rate.error.message).not.toContain("duas exportações em andamento");
+  // A repeated key still answers the export it created, with both places taken.
+  expect((await f.create("export-running-1")).id).toBe(first.id);
+  await f.finish(first.id);
+  expect((await ask("export-running-3")).status).toBe(200);
+});
 it("revoked key invalidates warmed metadata and already issued download tickets", async () => {
   const f = await fixture(),
     job = await f.create();

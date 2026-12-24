@@ -621,7 +621,11 @@ Desde a 0.4.0 (#1147), uma espera que não cabe no que resta do prazo falha na
 hora com a recusa recebida (`RATE_LIMITED` e `retryAfterMs`, por exemplo) ou com
 `NETWORK_ERROR`; `TIMEOUT` fica para o prazo que acaba durante uma tentativa. O
 recuo sem `Retry-After` é fixo, sem variação aleatória: são no máximo cinco
-repetições curtas, e a recusa em massa, o 429, traz o próprio instante.
+repetições curtas, e a recusa em massa, o 429 da admissão, traz o próprio
+instante. Um 429 sem `Retry-After` não se repete desde a 0.4.0 (#1146): vem de um
+limite por ação, que vale o minuto inteiro, ou de duas exportações em andamento,
+e a repetição curta só gastaria as chamadas da chave. O erro continua com
+`retryable`, porque o mesmo pedido pode ser aceito mais tarde.
 Edição, exclusão e rotação de webhook, upload, confirmação
 e controles de operação não são repetidos automaticamente. Os downloads binários
 `downloadOriginal` e `downloadDanfe` fazem uma tentativa; o chamador pode repetir essa leitura. Após perda de resposta
@@ -637,7 +641,7 @@ A classificação é a mesma função que a borda REST usa (`issueCause`, em
 `packages/contracts/src/errors.ts`). O valor recusado, que pode ser segredo ou
 dado fiscal, não aparece no erro.
 
-Quem trata erros da 0.3.0 precisa conferir dois pontos:
+Quem trata erros da 0.3.0 precisa conferir três pontos:
 
 - **Chave de idempotência.** O código local `IDEMPOTENCY_KEY_REQUIRED`, que valia
   para a chave ausente e para a malformada, deixou de existir. O `code` é
@@ -648,6 +652,9 @@ Quem trata erros da 0.3.0 precisa conferir dois pontos:
 - **Espera maior que o prazo.** O que chegava como `TIMEOUT` no fim do prazo
   chega na hora com a recusa recebida. Trate `RATE_LIMITED` e espere
   `retryAfterMs` antes de chamar de novo.
+- **429 sem `Retry-After`.** Não é mais repetido, com qualquer `maxRetries`
+  (#1146). Espere o minuto seguinte ou, com duas exportações em andamento, o fim
+  de uma delas, e chame de novo.
 
 ### Leitura tolerante a campo novo
 

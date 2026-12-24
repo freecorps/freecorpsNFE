@@ -105,7 +105,7 @@ for await (const { part, bytes } of client.downloadExport(exportId)) {
 }
 ```
 
-`client.downloadExport` baixa as partes de uma [exportação](/docs/contrato#operacoes) pronta, uma por vez e na sequência: pede o ticket de cada parte logo antes do download e confere tamanho e SHA-256 de cada parte e que o manifesto traz todas elas. Antes de a exportação terminar, falha com `EXPORT_NOT_READY`; depois de falhar, ser revogada ou vencer, com `EXPORT_UNAVAILABLE`.
+`client.downloadExport` baixa as partes de uma [exportação](/docs/exportar-documentos) pronta, uma por vez e na sequência: pede o ticket de cada parte logo antes do download e confere tamanho e SHA-256 de cada parte e que o manifesto traz todas elas. Antes de a exportação terminar, falha com `EXPORT_NOT_READY`; depois de falhar, ser revogada ou vencer, com `EXPORT_UNAVAILABLE`.
 
 ## Erros, timeout e retentativas [#erros]
 
@@ -130,7 +130,7 @@ try {
 }
 ```
 
-O timeout padrão é de 30 segundos para o conjunto de tentativas (`timeoutMs`, inteiro de 1 a 2.147.483.647 ms). Leituras e escritas idempotentes são repetidas até duas vezes por padrão (`maxRetries`, inteiro de 0 a 5), respeitando `Retry-After` e o `signal` de cancelamento; um valor fora dessas faixas é recusado ao criar o cliente. Desde a 0.4.0, quando a espera até a próxima tentativa não cabe no que resta do prazo, a chamada falha na hora com a recusa recebida, como um `RATE_LIMITED` com `retryAfterMs`, ou com `NETWORK_ERROR`: espere esse tempo e chame de novo. Escritas sem idempotência, envios de arquivo e downloads binários fazem uma tentativa só. Escritas idempotentes exigem `idempotencyKey` nas opções. No cadastro de destino de webhook a chave é opcional: desde a 0.4.0, ainda não publicada, o SDK repete o cadastro que a leva e faz uma tentativa só sem ela.
+O timeout padrão é de 30 segundos para o conjunto de tentativas (`timeoutMs`, inteiro de 1 a 2.147.483.647 ms). Leituras e escritas idempotentes são repetidas até duas vezes por padrão (`maxRetries`, inteiro de 0 a 5), respeitando `Retry-After` e o `signal` de cancelamento; um valor fora dessas faixas é recusado ao criar o cliente. Desde a 0.4.0, quando a espera até a próxima tentativa não cabe no que resta do prazo, a chamada falha na hora com a recusa recebida, como um `RATE_LIMITED` com `retryAfterMs`, ou com `NETWORK_ERROR`: espere esse tempo e chame de novo. Também desde a 0.4.0, um `RATE_LIMITED` sem `Retry-After` falha na primeira tentativa: ele vem de um [limite por ação](/docs/contrato#limites) ou de duas exportações em andamento, que não se resolvem em um segundo. Escritas sem idempotência, envios de arquivo e downloads binários fazem uma tentativa só. Escritas idempotentes exigem `idempotencyKey` nas opções. No cadastro de destino de webhook a chave é opcional: desde a 0.4.0, ainda não publicada, o SDK repete o cadastro que a leva e faz uma tentativa só sem ela.
 
 Além dos códigos da API, o SDK cria os seus, com `status` 0 quando nenhuma resposta chegou:
 
@@ -175,7 +175,8 @@ A 0.2.0 também recusa antes do envio, com `INVALID_REQUEST`, a data da fatura (
 Confira o seu tratamento de erros antes de atualizar:
 
 - a chave de idempotência ausente ou fora do formato deixa de ter o código `IDEMPOTENCY_KEY_REQUIRED`. O `code` passa a ser `INVALID_REQUEST`, como na API, e a causa fica em `reason`: `IDEMPOTENCY_KEY_REQUIRED` ou `IDEMPOTENCY_KEY_INVALID`. Troque `error.code === "IDEMPOTENCY_KEY_REQUIRED"` pela comparação com `error.reason`;
-- um `Retry-After` maior que o resto do prazo deixa de virar `TIMEOUT` no fim da espera. A chamada falha na hora com a recusa recebida, como `RATE_LIMITED`, e `retryAfterMs` diz quanto esperar. Se você trata só `TIMEOUT`, trate também a recusa.
+- um `Retry-After` maior que o resto do prazo deixa de virar `TIMEOUT` no fim da espera. A chamada falha na hora com a recusa recebida, como `RATE_LIMITED`, e `retryAfterMs` diz quanto esperar. Se você trata só `TIMEOUT`, trate também a recusa;
+- um 429 sem `Retry-After`, de um limite por ação ou de duas exportações em andamento, deixa de ser repetido sozinho. Se você contava com `maxRetries` nesse caso, espere o minuto seguinte ou, com duas exportações em andamento, o fim de uma delas, e chame de novo.
 
 O <a href="/developer/SDK.md">guia completo do SDK</a> detalha cada mudança.
 

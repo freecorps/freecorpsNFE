@@ -796,7 +796,7 @@ export const operationDocs: { [K in RouteName]: RouteDoc<K> } = {
   createExport: {
     summary: "Criar exportação",
     description:
-      "Aceita a exportação de um documento da empresa em partes gzip JSONL e devolve o pedido em `running`. Exige `Idempotency-Key`: repetir o pedido com a mesma chave devolve a mesma exportação. Acompanhe com `getExport` até `succeeded` e baixe as partes por `exportTicket`.",
+      "Aceita a exportação de um documento da empresa em partes gzip JSONL e devolve o pedido em `running`. Exige `Idempotency-Key`: repetir o pedido com a mesma chave devolve a mesma exportação. Acompanhe com `getExport` até `succeeded` e baixe as partes por `exportTicket`. A organização pede até duas exportações novas por minuto e tem até duas em `running`; além disso, a resposta é `RATE_LIMITED`.",
     example: {
       request: {
         path: none,
@@ -822,7 +822,7 @@ export const operationDocs: { [K in RouteName]: RouteDoc<K> } = {
     example: {
       request: { path: { exportId: ids.export }, query: { limit: 50 }, body: none },
       response: ok({
-        page: [{ id: ids.part, sequence: 1, sha256: hash.part, size: 6144 }],
+        page: [{ id: ids.part, sequence: 0, sha256: hash.part, size: 6144 }],
         nextCursor: null,
       }),
     },

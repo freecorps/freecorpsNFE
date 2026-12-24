@@ -1,0 +1,270 @@
+---
+title: Exportar documentos pela API
+description: Como pedir a exportação de um documento, esperar as partes ficarem prontas, baixar cada uma por ticket, conferir o SHA-256 e ler o conteúdo, com e sem o SDK.
+contract: true
+---
+
+A exportação reúne num pacote o que a plataforma guarda de um documento fiscal: o resumo, cada versão publicada, os itens, os eventos e os XMLs originais. Use-a para levar o documento a outro sistema ou para guardar uma cópia sua. Para ler só o JSON ou baixar um XML, [consulte o documento](/docs/importar-xml#ler), que é mais direto.
+
+Pela API, cada exportação leva um documento, de qualquer modelo que a chave leia. A organização inteira e os XMLs das NFS-e de uma competência saem pelo painel. A chave precisa do [escopo](/docs/conceitos#escopos) `documents:read` e de concessão para a empresa, e exporta documentos do próprio ambiente.
+
+## O fluxo [#fluxo]
+
+<Steps>
+<Step>
+
+### Peça a exportação [#pedir]
+
+<Op id="createExport" /> com `Idempotency-Key` e o JSON `{ companyId, documentId }`. A resposta traz o `id` da exportação, em `running`.
+
+Repetir o pedido com a mesma chave devolve a mesma exportação, no estado em que ela estiver, mesmo que tenha falhado ou vencido. Para tentar de novo depois de uma falha, use uma chave nova. A mesma chave com outro documento responde `IDEMPOTENCY_CONFLICT`.
+
+</Step>
+<Step>
+
+### Espere ficar pronta [#esperar]
+
+Consulte <Op id="getExport" /> até `state` sair de `running`, com intervalo crescente, de 1 segundo até uns 10. Não há webhook de exportação. Nenhuma parte pode ser baixada antes de `succeeded`.
+
+</Step>
+<Step>
+
+### Liste as partes [#partes]
+
+<Op id="exportParts" /> devolve o manifesto: `id`, `sequence`, `size` em bytes e `sha256` de cada
+parte. A sequência começa em 0. São até 50 partes por página; siga o `nextCursor` até `null`. O
+total está em `parts`, na exportação.
+
+</Step>
+<Step>
+
+### Baixe cada parte com o seu ticket [#baixar]
+
+<Op id="exportTicket" /> devolve um `token` que baixa só aquela parte e vale por até 60 segundos.
+Peça-o logo antes do download e envie-o a <Op id="downloadExportPart" /> no header
+`X-Download-Token`, sem `Authorization` nem `X-Environment`. Se vencer, a resposta é `NOT_FOUND`:
+peça outro.
+
+Baixe a partir do seu servidor. Uma página web de outra origem não consegue usar o ticket.
+
+</Step>
+<Step>
+
+### Confira o SHA-256 [#conferir]
+
+O `sha256` do manifesto cobre os bytes comprimidos, como chegaram. Calcule-o antes de descomprimir e compare também o tamanho. Se um dos dois diferir, descarte o arquivo e baixe a parte de novo, com outro ticket.
+
+</Step>
+</Steps>
+
+## Com curl, chamada a chamada [#curl]
+
+Num terminal Bash (no Windows, Git Bash ou WSL), com a chave e o ID da empresa da [primeira chamada](/docs/primeira-chamada#chave) e o `documentId` de um documento já importado. As respostas trazem `…` no lugar dos valores que mudam a cada execução.
+
+<Callout type="warn" title="A chave entra na linha de comando">
+  Nestes exemplos a chave vai no argumento do curl e fica visível para outros processos da mesma
+  máquina. Não os use numa máquina compartilhada.
+</Callout>
+
+```bash title="Variáveis"
+export FREECORPS_BASE_URL='https://api.nfe.freecorps.com.br'
+read -r -p 'ID da empresa: ' FREECORPS_COMPANY_ID
+read -r -p 'ID do documento: ' DOCUMENT_ID
+read -r -s -p 'Chave de API: ' FREECORPS_API_KEY; echo
+```
+
+**1. Peça a exportação.**
+
+```bash title="Pedir"
+curl -sS -X POST "$FREECORPS_BASE_URL/v1/exports" \
+  -H "Authorization: Bearer $FREECORPS_API_KEY" \
+  -H 'X-Environment: sandbox' \
+  -H 'Content-Type: application/json' \
+  -H 'Idempotency-Key: exportacao-curl-001' \
+  --data "{\"companyId\":\"$FREECORPS_COMPANY_ID\",\"documentId\":\"$DOCUMENT_ID\"}"
+```
+
+```json title="Resposta (alguns campos)"
+{
+  "data": { "id": "…", "state": "running", "expiresAt": 1765000000000, "parts": 0, "code": null },
+  "requestId": "…"
+}
+```
+
+**2. Acompanhe** com `EXPORT_ID='…'`, até `state` ser `succeeded`:
+
+```bash title="Estado"
+curl -sS "$FREECORPS_BASE_URL/v1/exports/$EXPORT_ID" \
+  -H "Authorization: Bearer $FREECORPS_API_KEY" \
+  -H 'X-Environment: sandbox'
+```
+
+**3. Liste as partes.**
+
+```bash title="Manifesto"
+curl -sS "$FREECORPS_BASE_URL/v1/exports/$EXPORT_ID/parts?limit=50" \
+  -H "Authorization: Bearer $FREECORPS_API_KEY" \
+  -H 'X-Environment: sandbox'
+```
+
+```json title="Resposta"
+{
+  "data": {
+    "page": [{ "id": "…", "sequence": 0, "sha256": "…", "size": 6144 }],
+    "nextCursor": null
+  },
+  "requestId": "…"
+}
+```
+
+**4. Peça o ticket da parte** com `PART_ID='…'` e `PART_SHA='…'`, copiados do manifesto:
+
+```bash title="Ticket de download"
+curl -sS -X POST "$FREECORPS_BASE_URL/v1/export-parts/$PART_ID/ticket" \
+  -H "Authorization: Bearer $FREECORPS_API_KEY" \
+  -H 'X-Environment: sandbox' \
+  -H 'Content-Type: application/json' \
+  --data '{}'
+```
+
+```json title="Resposta"
+{ "data": { "token": "…", "expiresAt": 1765000000000 }, "requestId": "…" }
+```
+
+**5. Baixe e confira**, em até 60 segundos, com `DOWNLOAD_TOKEN='…'`. O número no nome do arquivo é o `sequence` da parte:
+
+```bash title="Baixar e conferir a parte 0"
+curl -sS --fail "$FREECORPS_BASE_URL/v1/export-download" \
+  -H "X-Download-Token: $DOWNLOAD_TOKEN" \
+  -o exportacao-0.jsonl.gz
+echo "$PART_SHA  exportacao-0.jsonl.gz" | sha256sum -c -  # no macOS: shasum -a 256 -c -
+```
+
+Repita os passos 4 e 5 para cada parte. Com `--fail`, o curl termina com erro em vez de gravar a recusa no arquivo.
+
+## Com o SDK [#sdk]
+
+<Callout title="A partir da 0.4.0, ainda não publicada">
+  `client.downloadExport` chega na 0.4.0. Com a 0.3.0, use `client.exports.create`, `get`, `parts` e
+  `ticket`, e baixe cada parte com `fetch`, como no passo 5 do curl.
+</Callout>
+
+`client.downloadExport` lista as partes, pede o ticket de cada uma logo antes do download e confere tamanho e SHA-256. A espera pelo fim da exportação é sua:
+
+```ts title="Pedir, esperar e baixar"
+import { writeFile } from "node:fs/promises";
+import { setTimeout as sleep } from "node:timers/promises";
+import { FreecorpsClient } from "@freecorps/freecorpsnfe-sdk";
+
+const client = new FreecorpsClient({
+  baseUrl: "https://api.nfe.freecorps.com.br",
+  apiKey: process.env.FREECORPS_API_KEY!,
+  environment: "sandbox",
+});
+
+let { data: job } = await client.exports.create(
+  { companyId, documentId },
+  { idempotencyKey: "exportacao-42" },
+);
+for (let wait = 1_000; job.state === "running"; wait = Math.min(wait * 2, 10_000)) {
+  await sleep(wait);
+  ({ data: job } = await client.exports.get(job.id));
+}
+if (job.state !== "succeeded") throw new Error(`Exportação ${job.state}: ${job.code}`);
+
+for await (const { part, bytes } of client.downloadExport(job.id)) {
+  await writeFile(`exportacao-${part.sequence}.jsonl.gz`, bytes);
+}
+```
+
+Os erros próprios de `downloadExport` estão no [guia do SDK](/docs/sdk#erros).
+
+## O que vem em cada parte [#formato]
+
+Cada parte é um arquivo JSON Lines comprimido com gzip: um objeto JSON por linha, com o campo `type`. A primeira linha é sempre `manifest` e a última, `part-end`.
+
+| `type`     | Conteúdo                                                                                                                                 |
+| ---------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `manifest` | O formato (`freecorps-documents/1`), a exportação, o número da parte em `part`, a seleção, o ambiente e os prazos                        |
+| `document` | O documento: empresa, `model`, chave em `key`, `fiscalSituation` e o ID da versão publicada em `publishedVersionId`, que pode ser `null` |
+| `version`  | Uma versão publicada, com os metadados em `version` e o documento normalizado em `payload`. Um evento também é uma versão                |
+| `item`     | Um item da nota, em `data`, com `versionId` e `position`                                                                                 |
+| `artifact` | Os metadados de um XML original: `sha256`, `size`, `source` e `importedAt`                                                               |
+| `original` | Os bytes desse XML em base64, em `content`, com `artifactId` e o `sha256` dos bytes decodificados                                        |
+| `part-end` | O fim da parte. `final` é `true` só na última                                                                                            |
+
+Um documento grande se divide em várias partes, e os itens de uma versão podem continuar na parte seguinte. Leia todas, na ordem de `sequence`; uma parte sozinha não é o documento inteiro. Ignore um `type` que você não conhece.
+
+Os valores são texto decimal exato, iguais aos do [documento na API](/docs/contrato#numeros). Entram as versões e os originais guardados até o instante do pedido. A situação em `fiscalSituation` é a do momento da geração, em `observedAt`, e pode já refletir um evento que não está no pacote. Para incluir uma nota reprocessada ou um evento importado depois do pedido, peça outra exportação.
+
+Este script lê as partes baixadas, confere cada original e grava os XMLs na pasta atual. Use uma pasta por exportação, porque os nomes dos arquivos se repetem:
+
+```js title="ler-exportacao.mjs"
+import { createHash } from "node:crypto";
+import { readFileSync, writeFileSync } from "node:fs";
+import { gunzipSync } from "node:zlib";
+
+const files = process.argv.slice(2);
+const exports = new Set();
+const parts = new Set();
+let last = null;
+for (const file of files) {
+  const lines = gunzipSync(readFileSync(file)).toString("utf8").trimEnd().split("\n");
+  const records = lines.map((line) => JSON.parse(line));
+  const { exportId, part } = records[0];
+  exports.add(exportId);
+  parts.add(part);
+  if (records.at(-1).final) last = part;
+  for (const record of records) {
+    if (record.type !== "original") continue;
+    const xml = Buffer.from(record.content, "base64");
+    if (createHash("sha256").update(xml).digest("hex") !== record.sha256)
+      throw new Error(`O original ${record.artifactId} difere do SHA-256`);
+    writeFileSync(`${record.artifactId}.xml`, xml);
+  }
+}
+if (exports.size !== 1) throw new Error("Passe só as partes de uma exportação");
+if (last === null || parts.size !== last + 1) throw new Error("Faltam partes da exportação");
+console.log(`${parts.size} parte(s) lida(s)`);
+```
+
+```bash title="Executar"
+node ler-exportacao.mjs exportacao-*.jsonl.gz
+```
+
+## Estados e vencimento [#estados]
+
+| `state`     | O que significa                                                                  | O que fazer                            |
+| ----------- | -------------------------------------------------------------------------------- | -------------------------------------- |
+| `running`   | A plataforma está gerando as partes. `parts` e `bytes` crescem enquanto isso     | Consulte de novo                       |
+| `succeeded` | Todas as partes estão prontas                                                    | Baixe até `expiresAt`                  |
+| `failed`    | A geração parou, e nenhuma parte fica disponível. O motivo está em `code`        | Peça outra, com nova `Idempotency-Key` |
+| `revoked`   | Você a encerrou com <Op id="revokeExport" />                                     | Peça outra, se ainda precisar          |
+| `expired`   | Passaram 24 horas do pedido. As partes são apagadas e os tickets deixam de valer | Peça outra, com nova `Idempotency-Key` |
+
+As 24 horas contam do pedido, não do fim da geração. O registro da exportação some 30 dias depois do pedido, e a consulta passa a responder `NOT_FOUND`. Depois disso, a mesma `Idempotency-Key` cria outra exportação.
+
+Em `failed`, `EXPORT_LIMIT_EXCEEDED` indica que o pacote passou do tamanho máximo, de 2 GiB. `ACCESS_REVOKED` indica que o acesso mudou durante a geração. `EXPORT_FAILED` cobre as outras falhas, como a perda do acesso no meio de uma etapa, a falta de saldo no volume mensal de exportação do plano e um original que não confere com o SHA-256 guardado. A exportação falha inteira, sem entregar um pacote incompleto. Se uma nova tentativa falhar também, [peça ajuda](/docs/ajuda#pedir-ajuda) com o `id` da exportação.
+
+<Op id="revokeExport" /> interrompe uma exportação em andamento ou encerra uma pronta, com os
+tickets já emitidos. Revogue quando não precisar mais do pacote.
+
+A exportação pertence à chave de API que a pediu. Outra chave, mesmo do mesmo projeto, recebe `NOT_FOUND`. O acesso é conferido de novo na geração e em cada download: revogar a chave ou retirar a concessão da empresa encerra a exportação, e devolver a concessão não a traz de volta.
+
+## Limites [#limites]
+
+| Limite                               | Valor                                   |
+| ------------------------------------ | --------------------------------------- |
+| Novas exportações                    | 2 por minuto por organização            |
+| Exportações em andamento             | 2 por organização                       |
+| Tickets de download                  | 60 por minuto por chave de API          |
+| Quantidade e volume exportado no mês | [Cota do plano](/docs/contrato#limites) |
+
+Os dois primeiros somam as exportações de todas as chaves e as do painel, nos dois ambientes. Passar de qualquer um responde `RATE_LIMITED`, sem `Retry-After`:
+
+- **Duas novas no mesmo minuto:** espere o minuto seguinte e repita o pedido.
+- **Duas em andamento:** esperar um minuto não basta. O pedido só é aceito depois que uma delas sair de `running`. Acompanhe as suas com <Op id="getExport" />, ou revogue uma.
+
+Nos dois casos `retryable` é `true` e nada foi criado. Seu programa não precisa distinguir um do outro: repita uma vez por minuto, com a mesma `Idempotency-Key`, até o pedido ser aceito. Para exportar muitos documentos, peça um, espere terminar e então peça o próximo.
+
+O ticket e o download também contam nas [60 chamadas por minuto](/docs/contrato#limites) da chave, e o download consome a cota mensal de downloads do plano. Uma cota esgotada responde `RATE_LIMITED` com `retryable: false`.

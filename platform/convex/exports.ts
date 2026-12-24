@@ -171,7 +171,7 @@ export async function createExport(
       q.eq("organizationId", args.organizationId).eq("state", "running"),
     )
     .take(2);
-  if (running.length >= 2) return deny("RATE_LIMITED");
+  if (running.length >= 2) return deny("EXPORTS_RUNNING");
   await ensureCapacityReady(ctx, args.organizationId);
   const now = Date.now();
   const id = await ctx.db.insert("documentExports", {

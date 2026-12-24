@@ -2,6 +2,7 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
 import { getFunctionName } from "convex/server";
+import { ConvexError } from "convex/values";
 import { Exports } from "./exports";
 import { CompetenceExport, previousCompetence } from "../issuance/competence-export";
 
@@ -132,6 +133,16 @@ it("falha ao exportar mostra erro com estilo e preserva a chave para retentativa
   });
   const [first, second] = state.mutate.mock.calls.map(([, args]) => args.key);
   expect(second).toBe(first);
+});
+
+it("com duas exportações em preparo, a recusa diz para esperar o fim de uma (#1146)", async () => {
+  state.mutate.mockRejectedValue(new ConvexError({ code: "EXPORTS_RUNNING" }));
+  render(<Exports org={org(true)} />);
+  fireEvent.click(screen.getByRole("button", { name: "Exportar organização" }));
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Confirmar exportação" }));
+  });
+  expect(screen.getByRole("alert").textContent).toContain("o fim de uma exportação em preparo");
 });
 
 it("revogar exige confirmação e descreve o documento exportado", async () => {

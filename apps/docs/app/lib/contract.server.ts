@@ -86,7 +86,7 @@ const errorMeaning: { [K in Code]: [(typeof External.publicErrorStatus)[K], stri
   IDEMPOTENCY_CONFLICT: [409, "A mesma Idempotency-Key já foi usada com outro conteúdo."],
   RATE_LIMITED: [
     429,
-    "Limite de chamadas, limite por ação ou cota do plano. Respeite Retry-After quando vier; com retryable falso, repetir não adianta.",
+    "Limite de chamadas, limite por ação, duas exportações em andamento ou cota do plano. Respeite Retry-After quando vier; com retryable falso, repetir não adianta.",
   ],
   UNAVAILABLE: [
     503,

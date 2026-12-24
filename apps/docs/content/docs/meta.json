@@ -13,6 +13,7 @@
     "consultar-danfe",
     "visualizar-xml-nfe",
     "importar-xml",
+    "exportar-documentos",
     "webhooks",
     "emitir-nfse",
     "testar-falhas-no-sandbox",
