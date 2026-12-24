@@ -79,7 +79,8 @@ recusa com `INVALID_RESPONSE`:
 - o destino que assina um evento `nfe_issuance.*`, a lista de destinos e a de
   entregas que o trazem. O `verifyWebhook` dela recusa o evento com
   `BODY_INVALID`, mesmo com a assinatura correta;
-- `capabilities.get`, só com uma chave que tenha `nfe:issue` ou `nfe:cancel`.
+- `capabilities.get`, só com uma chave de sandbox que tenha `nfe:issue` ou
+  `nfe:cancel`.
 
 E traz as conexões de captura de CT-e no sandbox (`/v1/connections/cte`, #542) e
 de NFS-e (`/v1/connections/nfse`, #982), com o erro
@@ -88,13 +89,15 @@ de NFS-e (`/v1/connections/nfse`, #982), com o erro
 leitura.
 
 Em `getCapabilities`, `models` e `webhookEvents` passaram de enum a lista de texto
-no 10.0.0, e `webhookEvents` traz só os eventos cujo escopo a chave tem (#1144). A
+no 10.0.0, e `webhookEvents` traz só os eventos cujo escopo a chave tem e o ambiente dela atende (#1144). A
 lista de texto só vale para quem instalar a 0.4.0: a 0.3.0 já instalada leva o
 enum dentro do pacote, e nenhuma mudança no contrato o alcança. O que devolve a
 leitura a ela é o filtro por escopo do servidor, e por isso ela continua falhando
-com um escopo de NF-e na chave. Nesse caso, atualize o SDK, use uma chave sem
+com um escopo de NF-e numa chave de sandbox. Nesse caso, atualize o SDK, use uma chave sem
 esses escopos ou chame a rota por `fetch`. Um evento novo sob um escopo que já
-existe voltaria a quebrar a 0.3.0.
+existe, ou um modelo novo, voltaria a quebrar a 0.3.0. No TypeScript, um item de
+`webhookEvents` passa a ser `string`: confira-o antes de usá-lo em `events` de
+`webhooks.createEndpoint`, que continua enum.
 
 `packages/contracts/src/external.ts` é a única definição editável das estruturas
 REST. Os schemas Zod validam a borda HTTP e o cliente; `z.infer` deriva os
@@ -553,7 +556,7 @@ e o token de upload entram no curl por stdin, sem argumentos de processo ou URL.
 
 `GET /v1/capabilities` exige chave vigente e ambiente correto. Informa capacidades
 implementadas, não concede permissões nem depende dos escopos da chave, menos em
-`webhookEvents`, que traz os eventos cujo escopo a chave tem. Numa
+`webhookEvents`, que traz os eventos cujo escopo a chave tem e o ambiente atende. Numa
 chave de sandbox, `models` traz `55`, `57`, `65`, `67` e `nfse`; a NF-e 55, a
 NFC-e 65, o CT-e 57 e o CT-e OS 67 entram por importação,
 e a NFS-e é emitida em sandbox, com transporte simulado; numa chave de
@@ -561,8 +564,7 @@ e a NFS-e é emitida em sandbox, com transporte simulado; numa chave de
 importadas antes de 02/11/2026 continuam legíveis.
 `models` acompanha `capabilities`: `55` aparece com `documents.read`, `65`,
 `57` e `67` só com `documents.import` (#540, #560), e `nfse`
-só com `documents.issue`, o único caminho por onde uma NFS-e entra desde a
-retirada da importação ABRASF. Numa chave de sandbox, `capabilities` lista `companies.read`, `documents.import`,
+com `documents.issue` ou com a captura de NFS-e. Numa chave de sandbox, `capabilities` lista `companies.read`, `documents.import`,
 `documents.read`, `documents.issue`, `documents.cancel`, `webhooks`,
 `references.read`, `connections.read`, `connections.write` e `registry.read`. Conexões de captura NF-e, `connection.attention_required` e
 `connection.release_withdrawn` estão disponíveis; a consulta de CNPJ usa `/v1/registry/cnpj/{cnpj}`. Trate

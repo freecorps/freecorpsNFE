@@ -49,10 +49,11 @@ const modelCapabilities: Record<DocumentModel, (typeof capabilityPurposes)[numbe
  * companies; each call still checks its own company, scope and grant. Capabilities describe what
  * is implemented, never what the key's scopes grant.
  *
- * `webhookEvents` does follow the scopes: only the events whose scope the key holds, the ones an
- * endpoint of it could subscribe to. SDK 0.3.0 refuses the whole answer when it meets an event it
- * does not know (#1144), and a new feature's events come with a new scope that an older
- * integration does not hold. So an event added under a scope that already exists still breaks it.
+ * `webhookEvents` does follow the scopes: only the events whose scope the key holds and its
+ * environment serves. SDK 0.3.0 refuses the whole answer when it meets an event it does not know
+ * (#1144), and a new feature's events come with a new scope that an older integration does not
+ * hold. So an event added under a scope that already exists still breaks it, and so does a new
+ * model, which follows the environment alone.
  */
 export const authorize = internalQuery({
   args: { keyHash: v.string(), environment: v.string() },
@@ -83,7 +84,16 @@ export const authorize = internalQuery({
       (model) =>
         capabilities.includes(modelCapabilities[model]) || (model === "nfse" && nfseCaptured),
     );
-    const events = webhookEvents.filter((event) => key.scopes.includes(webhookEventScope(event)));
+    const reached = new Set<string>();
+    for (const scope of new Set(webhookEvents.map(webhookEventScope)))
+      if (
+        key.scopes.includes(scope) &&
+        ((await keyEnvironmentServed(ctx, key, scope)) ||
+          // The NFS-e capture sends the same `connection.*` events under its own release.
+          (scope === "connections:read" && nfseCaptured))
+      )
+        reached.add(scope);
+    const events = webhookEvents.filter((event) => reached.has(webhookEventScope(event)));
     return { environment: key.environment, models, capabilities, webhookEvents: events };
   },
 });

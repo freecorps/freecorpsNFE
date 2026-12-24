@@ -161,8 +161,9 @@ A versão atual é a <ContractVersion />, embutida na 0.4.0, ainda não publicad
 
 A 0.2.0 também recusa antes do envio, com `INVALID_REQUEST`, a data da fatura (`invoiceDate`) e o complemento do endereço do tomador na emissão, e não tem os métodos das tabelas novas de CFOP e do IBS/CBS. A 0.3.0 lê todas essas respostas, sem o `documentId` da emissão, com uma ressalva em `capabilities.get`. Ela recusa com `INVALID_RESPONSE`, e só a 0.4.0 lê:
 
-- `capabilities.get` com uma chave que tenha `nfe:issue` ou `nfe:cancel`, porque a resposta traz os eventos `nfe_issuance.*`. A lista de eventos fica dentro do pacote instalado: atualize o SDK, use uma chave sem esses escopos ou chame a rota pela API REST;
-- o documento da NF-e ou da NFS-e emitida e o da NFS-e capturada, e a página da lista de documentos que traz um deles;
+- `capabilities.get` com uma chave de sandbox que tenha `nfe:issue` ou `nfe:cancel`, porque a resposta traz os eventos `nfe_issuance.*`. A lista de eventos fica dentro do pacote instalado: atualize o SDK, use uma chave sem esses escopos ou chame a rota pela API REST;
+- o documento da NF-e ou da NFS-e emitida e o da NFS-e capturada, com as versões, os eventos e os arquivos dele, e a página da lista de documentos que traz um deles;
+- os erros com código que ela não conhece, como `COMPANY_ARCHIVED` (409): o `status` continua certo, mas `code` vira `INVALID_RESPONSE`;
 - os destinos de webhook que assinam eventos `nfe_issuance.*` e as entregas desses eventos.
 
 O <a href="/developer/SDK.md">guia completo do SDK</a> detalha cada mudança.

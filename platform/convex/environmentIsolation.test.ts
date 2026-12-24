@@ -388,6 +388,27 @@ describe("GET /v1/capabilities", () => {
     ]);
     expect(await events(integrationScopes)).toEqual([...webhookEvents]);
   });
+  it("lists no event production does not serve, whatever the key's scopes (#1144)", async () => {
+    const f = await fixture();
+    await productionKey(f);
+    await f.t.run((ctx) =>
+      ctx.db.patch("apiKeys", f.scope.keyId, { scopes: [...integrationScopes] }),
+    );
+    const events = async () => {
+      const response = await call(f, "/v1/capabilities", "production");
+      expect(response.status).toBe(200);
+      return routes.getCapabilities.output.parse(await response.json()).data.webhookEvents;
+    };
+    await release(f, true);
+    expect(await events()).toEqual(
+      webhookEvents.filter((event) => /^(document|connection)\./.test(event)),
+    );
+    // Not even a production deployment issues NF-e.
+    stub(proofProfile);
+    expect(await events()).toEqual(
+      webhookEvents.filter((event) => !event.startsWith("nfe_issuance.")),
+    );
+  });
   it("answers a released production key with production and only what it serves, no NFS-e", async () => {
     const f = await fixture();
     await productionKey(f);

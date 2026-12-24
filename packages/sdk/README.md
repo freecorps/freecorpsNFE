@@ -24,9 +24,9 @@ também `companies:read`.
 No serviço hospedado, `baseUrl` é `https://api.nfe.freecorps.com.br`, sem `/v1`.
 
 A 0.4.0 embute o contrato 10.0.0, o que a API responde. A 0.3.0, do contrato
-9.0.0, não lê as que trazem valor que ela não conhece: os documentos das NF-e e
+9.0.0, não lê as respostas que trazem valor que ela não conhece: os documentos das NF-e e
 NFS-e emitidas e das NFS-e capturadas, os destinos e entregas de webhook com
-eventos `nfe_issuance.*`, os códigos de erro novos e, com uma chave que tenha
+eventos `nfe_issuance.*`, os códigos de erro novos e, com uma chave de sandbox que tenha
 `nfe:issue` ou `nfe:cancel`, `client.capabilities.get`. A 0.2.0, do contrato 8.0.0, não lê
 capacidades, documentos, JSON, versões nem itens de NF-e. Nos dois casos o erro
 é `INVALID_RESPONSE`, mesmo com HTTP 200: atualize o SDK.

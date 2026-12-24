@@ -102,7 +102,7 @@ campos que não conhece, mantém a validação de tipo, enum e campo obrigatóri
 diz em `detail` o caminho do campo recusado por `INVALID_RESPONSE` (#659,
 [SDK.md](SDK.md#leitura-tolerante-a-campo-novo)); `packages/sdk/index.test.ts`
 prova a leitura, o upload e o corpo de erro com campo novo. A 0.3.0 não lê
-`GET /v1/capabilities` com uma chave que tenha `nfe:issue` ou `nfe:cancel`
+`GET /v1/capabilities` com uma chave de sandbox que tenha `nfe:issue` ou `nfe:cancel`
 (#1144, [SDK.md](SDK.md#fonte-e-atualização)).
 
 Código implementado, publicação em um ambiente e aceite são estados distintos.
