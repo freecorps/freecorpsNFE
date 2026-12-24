@@ -271,6 +271,57 @@ describe("liberação pelo console", () => {
       expect((await f.history()).events).toEqual([]);
   });
 
+  it("documents.served responde o que a lista de Produção aceita: nunca liberada, liberada, retirada, bloqueada e cortada (#1131)", async () => {
+    const f = await released();
+    const viewer = await person(f.t, f.ids.organizationId, "viewer", {
+      companyId: f.ids.companyId,
+    });
+    const where = { ...f.ids, environment: "production" as const };
+    /** O que a tela pergunta e o que o servidor faz com a lista e com os recusados. */
+    const answers = async (client = viewer) => ({
+      served: await client.query(api.documents.served, where),
+      list: await code(client.query(api.documents.list, { ...where, cursor: null, limit: 10 })),
+      refused: await code(client.query(api.documents.unclassifiedCount, where)),
+    });
+    const open = { served: true, list: "OK", refused: "OK" };
+    expect(await answers()).toEqual({ served: false, list: "NOT_FOUND", refused: "NOT_FOUND" });
+    expect(await viewer.query(api.documents.served, { ...where, environment: "sandbox" })).toBe(
+      true,
+    );
+    await f.enable();
+    expect(await answers()).toEqual(open);
+    await f.disable();
+    expect(await answers()).toEqual(open);
+    await f.gate("blocked");
+    expect(await answers()).toEqual(open);
+    vi.stubEnv("FNFE_ISSUANCE_FISCAL", "disabled");
+    expect(await answers()).toEqual(open);
+    // Sem concessão da empresa, ou de fora da organização, nem o estado aparece.
+    const ungranted = await person(f.t, f.ids.organizationId, "viewer");
+    expect(await code(ungranted.query(api.documents.served, where))).toBe("NOT_FOUND");
+    const otherOrganization = await f.t.run((ctx) =>
+      ctx.db.insert("organizations", {
+        name: "Outra organização sintética",
+        slug: `outra-${crypto.randomUUID()}`,
+        ownerCount: 1,
+        memberCount: 1,
+        createdAt: Date.now(),
+        updatedAt: Date.now(),
+      }),
+    );
+    const outsider = await person(f.t, otherOrganization, "owner");
+    expect(await code(outsider.query(api.documents.served, where))).toBe("ACCESS_DENIED");
+    expect(
+      await code(
+        outsider.query(api.documents.served, { ...where, organizationId: otherOrganization }),
+      ),
+    ).toBe("NOT_FOUND");
+    await f.t.run((ctx) =>
+      ctx.db.patch("companies", f.ids.companyId, { kind: "demonstration" as const }),
+    );
+    expect(await answers()).toEqual({ served: false, list: "NOT_FOUND", refused: "NOT_FOUND" });
+  });
+
   it("uma pessoa de outra organização não vê nem libera a empresa", async () => {
     const f = await released();
     const otherOrganization = await f.t.run((ctx) =>

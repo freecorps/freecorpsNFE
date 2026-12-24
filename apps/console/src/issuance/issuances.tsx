@@ -1246,36 +1246,58 @@ export function IssuanceDetail({
       </Section>
       <Cancellation scope={scope} detail={detail} />
       <Section id="issuance-artifacts-section" title="Arquivos">
-        {view.artifacts.length ? (
-          <ul className="fiscal-list">
-            {view.artifacts.map((artifact) => (
-              <li className="fiscal-item fiscal-artifact" key={artifact.id}>
-                <div className="fiscal-artifact__text">
-                  <p className="fiscal-item__title">{artifactLabels[artifact.kind]}</p>
-                  <p className="fiscal-note">
-                    {artifact.signed ? "Assinado" : "Sem assinatura"} ·{" "}
-                    <span className="fiscal-num">{artifact.size} bytes</span> ·{" "}
-                    {formatDateTime(artifact.createdAt)}
-                  </p>
-                  <p className="fiscal-note ui-mono" title={artifact.sha256}>
-                    SHA-256 {artifact.sha256.slice(0, 16)}…
-                  </p>
-                </div>
-                <ArtifactDownload
-                  scope={scope}
-                  issuanceId={view.id}
-                  artifactId={artifact.id}
-                  kind={artifact.kind}
-                  name={`${artifact.kind}-${view.series}-${view.number}`}
-                />
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="ui-help">
-            Nenhum XML preservado ainda. A DPS aparece antes do primeiro envio.
-          </p>
-        )}
+        <div className="ui-stack">
+          {view.artifacts.length ? (
+            <ul className="fiscal-list">
+              {view.artifacts.map((artifact) => (
+                <li className="fiscal-item fiscal-artifact" key={artifact.id}>
+                  <div className="fiscal-artifact__text">
+                    <p className="fiscal-item__title">{artifactLabels[artifact.kind]}</p>
+                    <p className="fiscal-note">
+                      {artifact.signed ? "Assinado" : "Sem assinatura"} ·{" "}
+                      <span className="fiscal-num">{artifact.size} bytes</span> ·{" "}
+                      {formatDateTime(artifact.createdAt)}
+                    </p>
+                    <p className="fiscal-note ui-mono" title={artifact.sha256}>
+                      SHA-256 {artifact.sha256.slice(0, 16)}…
+                    </p>
+                  </div>
+                  <ArtifactDownload
+                    scope={scope}
+                    issuanceId={view.id}
+                    artifactId={artifact.id}
+                    kind={artifact.kind}
+                    name={`${artifact.kind}-${view.series}-${view.number}`}
+                  />
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="ui-help">
+              Nenhum XML preservado ainda. A DPS aparece antes do primeiro envio.
+            </p>
+          )}
+          {view.documentId ? (
+            <p>
+              <Link
+                className="ui-link"
+                to="/app/$organizationSlug/documents"
+                params={{ organizationSlug }}
+                search={{
+                  company: scope.companyId,
+                  document: view.documentId,
+                  env: view.environment,
+                }}
+              >
+                <Icon name="document" /> Abrir o documento publicado em Documentos
+              </Link>
+            </p>
+          ) : view.state === "authorized" ? (
+            // Also an invoice whose publication ended without a version, which only an operator's
+            // migration publishes: nothing here says it is on its way.
+            <p className="ui-help">O documento desta NFS-e ainda não está em Documentos.</p>
+          ) : null}
+        </div>
       </Section>
       <Section id="issuance-history-section" title="Histórico">
         <div className="ui-stack">

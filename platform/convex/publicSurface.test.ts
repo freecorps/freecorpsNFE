@@ -239,6 +239,7 @@ const answersWithoutA: Record<string, string> = {
     "o arquivo gerado não tem histórico legível; imports.test.ts, 'isolates detail selectors by organization, company and file'",
   "documents:canProcess": flag,
   "documents:canReprocess": flag,
+  "documents:served": flag,
   "documents:summaryCount": count,
   "documents:unclassified":
     "o artefato gerado já tem documento; consoleAccess.test.ts, 'consulta de documentos, downloads e exportação'",

@@ -113,6 +113,53 @@ describe("captura em produção", () => {
     expect(screen.getByRole("heading", { name: "Captura fiscal (Produção)" })).toBeTruthy();
     expect(screen.queryByRole("heading", { name: "Captura de teste (Sandbox)" })).toBeNull();
   });
+  it.each([
+    ["owner", true],
+    ["operator", true],
+    ["viewer", false],
+  ])(
+    "os recusados de Produção aparecem para %s sem a captura de NF-e, e só quem pode os reprocessa (#1131)",
+    (role, canRequest) => {
+      state.queries["captureRelease:status"] = { ...release("none"), available: false };
+      state.queries["documents:served:production"] = true;
+      state.queries["documents:unclassifiedCount:production"] = {
+        count: 1,
+        more: false,
+        latestAt: 1,
+      };
+      state.queries["documents:unclassified:production"] = {
+        page: [
+          {
+            id: "file",
+            name: "Documento da distribuição.xml",
+            sha256: "ab".repeat(32),
+            importedAt: 1,
+            size: 10,
+            code: "IDENTITY_INVALID",
+            originalAvailable: true,
+          },
+        ],
+        nextCursor: null,
+      };
+      state.queries["refusalReprocess:canRead:production"] = true;
+      state.queries["refusalReprocess:canRequest:production"] = canRequest;
+      state.queries["refusalReprocess:status:production"] = null;
+      render(<Captures org={{ ...org, role } as typeof org} companyId={"company" as never} />);
+      expect(screen.getByRole("heading", { name: "Arquivos recusados" })).toBeTruthy();
+      expect(document.getElementById("arquivos-recusados")).toBeTruthy();
+      expect(screen.getByText("Documento da distribuição.xml")).toBeTruthy();
+      expect(!!screen.queryByRole("button", { name: "Reprocessar recusas técnicas" })).toBe(
+        canRequest,
+      );
+    },
+  );
+  it("sem Produção aberta, os recusados nem são pedidos ao servidor", () => {
+    state.queries["captureRelease:status"] = release("none");
+    state.queries["documents:served:production"] = false;
+    render(<Captures org={org} companyId={"company" as never} />);
+    expect(screen.getByRole("heading", { name: "Captura fiscal (Produção)" })).toBeTruthy();
+    expect(state.requested.has("documents:unclassifiedCount:production")).toBe(false);
+  });
   it("ativada, o operador inicia a captura em produção: falta um passo", async () => {
     state.queries["captures:get:sandbox"] = null;
     state.queries["captures:get:production"] = null;

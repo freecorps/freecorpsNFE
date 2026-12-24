@@ -18,6 +18,7 @@ import {
   issuanceAccess,
   issuanceListRow,
   issuanceView,
+  publishedDocumentId,
   productionRequestAllowed,
   scopedIssuance,
   transportModeFor,
@@ -405,7 +406,8 @@ export const detail = query({
     const view = await issuanceView(ctx, row);
     const taker = snapshot.taker;
     return {
-      issuance: view,
+      // Only once published, as in the REST: before that the document would not open.
+      issuance: { ...view, documentId: await publishedDocumentId(ctx, row) },
       snapshot: {
         acceptedAt: snapshot.acceptedAt,
         dhEmi: snapshot.dhEmi,

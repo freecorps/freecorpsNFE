@@ -351,6 +351,31 @@ describe("situação e detalhe", () => {
     expect(screen.queryByRole("button", { name: /Cancelar NFS-e/ })).toBeNull();
   });
 
+  it("leva ao documento publicado, no ambiente da nota; sem publicação, não promete o documento (#1131)", () => {
+    const show = (fields: Record<string, unknown>) => {
+      cleanup();
+      state.queries["issuanceConsole:detail"] = {
+        issuance: { ...view, code: null, ...fields },
+        snapshot,
+        events: [],
+        canCancel: false,
+      };
+      render(<IssuanceDetail scope={scope} issuanceId="i1" onBack={() => {}} />);
+      return screen.queryByRole("link", { name: "Abrir o documento publicado em Documentos" });
+    };
+    const unpublished = "O documento desta NFS-e ainda não está em Documentos.";
+    for (const state of ["authorized", "cancelled"])
+      expect(
+        show({ state, environment: "production", documentId: "doc-1" })?.getAttribute("href"),
+      ).toBe("/app/$organizationSlug/documents?company=company&document=doc-1&env=production");
+    expect(show({ state: "authorized" })).toBeNull();
+    expect(screen.getByText(unpublished)).toBeTruthy();
+    for (const state of ["processing", "rejected"]) {
+      expect(show({ state })).toBeNull();
+      expect(screen.queryByText(unpublished)).toBeNull();
+    }
+  });
+
   it("cancelamento por 'evento já registrado' sem o evento diz que ele será consultado de novo (#1001, #1056)", () => {
     const artifact = (id: string, kind: string) => ({
       id,

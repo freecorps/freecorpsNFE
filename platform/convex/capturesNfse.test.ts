@@ -594,6 +594,79 @@ describe("produção no site", () => {
     expect((await f.stream())!.checkpoint).toBe(nsu(3));
   });
 
+  it("recusa só da captura de NFS-e conta no aviso, é listada e se reprocessa, também retirada (#1131)", async () => {
+    const f = await hosted();
+    const { organizationId, companyId, environment } = f.args;
+    const where = { organizationId, companyId, environment };
+    const granted = { companyId };
+    const operator = await person(f.t, organizationId, "operator", granted);
+    const viewer = await person(f.t, organizationId, "viewer", granted);
+    const developer = await person(f.t, organizationId, "developer", granted);
+    await expect(viewer.query(api.documents.unclassifiedCount, where)).rejects.toThrow("NOT_FOUND");
+    await f.enable();
+    await f.activate();
+    // One invoice of the queue and one of the other environment, which the reader refuses.
+    f.answer(
+      page([
+        { nsu: 1, xml: invoice(1, "1") },
+        { nsu: 2, xml: invoice(2, "2") },
+      ]),
+    );
+    await f.step();
+    expect(await processEnvelopes(f.t)).toEqual(["IMPORTED", "IDENTITY_INVALID"]);
+    // The NF-e capture was never released: only the NFS-e one opened Produção.
+    expect(
+      await viewer.query(api.captureRelease.status, { organizationId, companyId }),
+    ).toMatchObject({ state: "none" });
+    const seen = async (client: typeof viewer) => ({
+      served: await client.query(api.documents.served, where),
+      count: (await client.query(api.documents.unclassifiedCount, where)).count,
+      codes: (
+        await client.query(api.documents.unclassified, { ...where, cursor: null, limit: 5 })
+      ).page.map((file) => file.code),
+      canRead: await client.query(api.refusalReprocess.canRead, where),
+      canRequest: await client.query(api.refusalReprocess.canRequest, where),
+    });
+    const listed = { served: true, count: 1, codes: ["IDENTITY_INVALID"], canRead: true };
+    for (const withdrawn of [false, true]) {
+      if (withdrawn) await f.disable();
+      expect(await seen(f.owner.client)).toEqual({ ...listed, canRequest: true });
+      expect(await seen(operator)).toEqual({ ...listed, canRequest: true });
+      expect(await seen(viewer)).toEqual({ ...listed, canRequest: false });
+      await expect(developer.query(api.documents.unclassifiedCount, where)).rejects.toThrow(
+        "SCOPE_DENIED",
+      );
+    }
+    // A refusal the reader could now accept goes through the whole reprocessing.
+    await f.t.run(async (ctx) => {
+      const versions = await ctx.db.query("documentVersions").take(10);
+      const refused = versions.find((version) => version.code === "IDENTITY_INVALID")!;
+      await ctx.db.patch("documentVersions", refused._id, {
+        code: "XML_SCHEMA_UNSUPPORTED",
+        parserVersion: "nfse-nacional-parser/0",
+      });
+    });
+    await expect(viewer.mutation(api.refusalReprocess.request, where)).rejects.toThrow(
+      "SCOPE_DENIED",
+    );
+    const { operationId } = await operator.mutation(api.refusalReprocess.request, where);
+    for (let n = 0; n < 5 && (await operation(f.t, operationId)).state !== "succeeded"; n++)
+      await run(f.t, operationId);
+    const child = await f.t.run(async (ctx) =>
+      (await ctx.db.query("idempotencyRecords").take(50)).find((row) =>
+        row.key.startsWith(`${operationId}:`),
+      ),
+    );
+    expect((await run(f.t, child!.operationId)).state).toBe("succeeded");
+    expect(await viewer.query(api.refusalReprocess.status, where)).toMatchObject({
+      done: true,
+      live: false,
+      requested: 1,
+      stillRefused: 1,
+      failed: 0,
+    });
+  });
+
   it("sem a chave de transporte ou a do corte, para antes da cota, da janela e do cofre", async () => {
     for (const name of ["FNFE_CAPTURE_NFSE_TRANSPORT", "FNFE_CAPTURE_NFSE_FISCAL"]) {
       vi.unstubAllEnvs();

@@ -4,11 +4,14 @@ import { documentModelOfKey, nfseNationalKeyPattern } from "@freecorps/contracts
 import { query, type QueryCtx } from "./_generated/server";
 import { refuseArchived } from "./lib/companyArchive";
 import { companyScopeFields } from "./lib/operationValues";
+import { findCompany } from "./lib/companyAccess";
+import { environmentServed } from "./lib/environmentAccess";
 import {
   documentAccess,
   loadDocument,
   loadScopedDocument,
   loadScopedRow,
+  readTask,
   resolveDocumentVersion,
   summary,
   versionInfo,
@@ -440,6 +443,24 @@ async function admits(check: () => Promise<unknown>) {
     throw error;
   }
 }
+/**
+ * Whether the deployment serves this environment for reading the company's documents, by the rule
+ * of every read here (`environmentServed`). The console asks it instead of joining the releases
+ * itself, which left out the issuance (#1131). It answers about the environment only: the role is
+ * checked by each read.
+ */
+export const served = query({
+  args: companyScopeFields,
+  returns: v.boolean(),
+  handler: async (ctx, args) => {
+    const { membership } = await requireMembership(ctx, args.organizationId, {
+      archived: "allowed",
+    });
+    const access = await findCompany(ctx, membership, args.companyId);
+    if (!access) return deny("NOT_FOUND");
+    return environmentServed(ctx, access.company, args.environment, readTask.scope);
+  },
+});
 export const canProcess = query({
   args: companyScopeFields,
   returns: v.boolean(),

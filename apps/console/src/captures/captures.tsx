@@ -1487,6 +1487,11 @@ export function Captures({
   const { environment: chosen, offered, choose } = useProductEnvironment();
   // A production deployment (#50) keeps its own page: there is no Produção beside it.
   const inProduction = deployment.environment !== "production" && chosen === "production";
+  // The refused files of Produção come from either capture (ADR 0018), not only from this card's.
+  const served = useQuery(
+    api.documents.served,
+    canRead && inProduction ? { ...ids, environment: "production" } : "skip",
+  );
   const productionStream = useStreamClock(
     useQuery(
       api.captures.get,
@@ -1581,10 +1586,10 @@ export function Captures({
             </Callout>
           </Card>
         )}
-        {/* What the capture kept without a recognized document, in Produção: the import page
+        {/* What the captures kept without a recognized document, in Produção: the import page
             reads the deployment's environment, so these are listed here, and Documentos points
             here. */}
-        {used ? <RefusedFiles org={org} scope={{ ...ids, environment: "production" }} /> : null}
+        {served ? <RefusedFiles org={org} scope={{ ...ids, environment: "production" }} /> : null}
       </>
     );
   return (
