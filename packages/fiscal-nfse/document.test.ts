@@ -1,6 +1,15 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vite-plus/test";
 import { parseNfse, parseNfseEvent } from "./src/index";
-import { CHAVE, PRESTADOR_CNPJ, eventXml, nationalInput, nfseXml } from "./tests/inputs";
+import {
+  CHAVE,
+  PRESTADOR_CNPJ,
+  campinasInput,
+  eventXml,
+  exportInput,
+  nationalInput,
+  nfseXml,
+} from "./tests/inputs";
 
 describe("parseNfse", () => {
   it("lê a NFS-e nacional no formato service-invoice, com valores declarados", () => {
@@ -60,6 +69,60 @@ describe("parseNfse", () => {
       xml.replace("<vLiq>67.6</vLiq>", "<vLiq>67,6</vLiq>"),
     ])
       expect(parseNfse(broken, PRESTADOR_CNPJ)).toEqual({ ok: false, code: "NFSE_INVALID" });
+  });
+});
+
+describe("conferência do XML antes do parser", () => {
+  const readers = [
+    ["nota", (xml: string) => parseNfse(xml, PRESTADOR_CNPJ), nfseXml(nationalInput)],
+    ["evento", parseNfseEvent, eventXml()],
+  ] as const;
+  // Logo depois da abertura da raiz, onde o leitor ignora o que não conhece.
+  const inject = (xml: string, extra: string) =>
+    xml.replace(/<(?:NFSe|evento)[^>]*>/, (root) => root + extra);
+
+  it.each(readers)("recusa DTD, profundidade e elementos em excesso (%s)", (_, read, xml) => {
+    expect(read(xml)).toMatchObject({ ok: true });
+    const doctype = (dtd: string) => xml.replace("?>", `?><!DOCTYPE ${dtd}>`);
+    for (const dtd of [`NFSe`, `x SYSTEM "file:///x"`, `x [<!ATTLIST NFSe versao CDATA "9">]`])
+      expect(read(doctype(dtd))).toEqual({ ok: false, code: "XML_UNSAFE" });
+    const nested = (levels: number) => "<a>".repeat(levels) + "</a>".repeat(levels);
+    expect(read(inject(xml, nested(63)))).toMatchObject({ ok: true });
+    expect(read(inject(xml, nested(64)))).toEqual({ ok: false, code: "XML_LIMIT_EXCEEDED" });
+    expect(read(inject(xml, "<a/>".repeat(200_000)))).toEqual({
+      ok: false,
+      code: "XML_LIMIT_EXCEEDED",
+    });
+    expect(read(inject(xml, "<!-- aberto"))).toEqual({ ok: false, code: "XML_INVALID" });
+  });
+
+  it("lê a nota cuja descrição cita um DOCTYPE em CDATA ou comentário", () => {
+    const text = "Página <!DOCTYPE html> <b>";
+    const parsed = parseNfse(
+      inject(nfseXml(nationalInput), `<!-- ${text} -->`).replace(
+        "<xDescServ>Servico de teste</xDescServ>",
+        `<xDescServ><![CDATA[${text}]]></xDescServ>`,
+      ),
+      PRESTADOR_CNPJ,
+    );
+    if (!parsed.ok) throw new Error(parsed.code);
+    expect(parsed.document.description).toBe(text);
+  });
+
+  it("aceita as listas do XSD de produção cheias e o que as fixtures trazem", () => {
+    // 1.000 documentos de dedução e 1.000 de reembolso, com 20 campos cada: o teto do leiaute.
+    const lists = ["docDedRed", "documentos"].map((name) =>
+      `<${name}>${"<x>1</x>".repeat(20)}</${name}>`.repeat(1_000),
+    );
+    const adn = readFileSync(new URL("./fixtures/adn/nfse-autorizada.xml", import.meta.url));
+    for (const xml of [
+      inject(nfseXml(nationalInput), lists.join("")),
+      nfseXml(campinasInput),
+      nfseXml(exportInput),
+    ])
+      expect(parseNfse(xml, PRESTADOR_CNPJ)).toMatchObject({ ok: true });
+    // A do ADN é mínima: passa da conferência e para nos campos que ela não tem.
+    expect(parseNfse(adn, PRESTADOR_CNPJ)).toEqual({ ok: false, code: "NFSE_INVALID" });
   });
 });
 

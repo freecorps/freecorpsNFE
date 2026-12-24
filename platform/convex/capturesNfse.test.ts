@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import { createHash } from "node:crypto";
 import { gunzipSync, gzipSync } from "node:zlib";
 import { api, internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
@@ -252,6 +253,112 @@ describe("fila no sandbox", () => {
     expect(await processEnvelopes(f.t)).toEqual(["XML_NAMESPACE_UNSUPPORTED", "IDENTITY_INVALID"]);
     expect(await documents(f.t)).toEqual([]);
     expect((await f.nfse()).checkpoint).toBe(nsu(2));
+  });
+
+  it("XML que o leitor recusa não trava a fila: original guardado, listado e reprocessável (#1151)", async () => {
+    const f = await sandbox();
+    const dtd = invoice(1).replace("?>", "?><!DOCTYPE NFSe [<!ENTITY e 'x'>]>");
+    const deep = invoice(2).replace(
+      "</infNFSe>",
+      `${"<a>".repeat(80)}${"</a>".repeat(80)}</infNFSe>`,
+    );
+    await f.answer(
+      page([
+        { nsu: 1, xml: dtd },
+        { nsu: 2, xml: deep },
+        { nsu: 3, xml: invoice(3) },
+      ]),
+    );
+    await f.step();
+    expect(await processEnvelopes(f.t)).toEqual(["XML_UNSAFE", "XML_LIMIT_EXCEEDED", "IMPORTED"]);
+    // The queue went on, with the reading after the refusals.
+    await f.answer(pages(4, 4));
+    await f.step();
+    await processEnvelopes(f.t);
+    expect(await f.nfse()).toMatchObject({ checkpoint: nsu(4), state: "active", code: null });
+    expect((await documents(f.t)).map((d) => d.fiscalKey)).toEqual([keyOf(3), keyOf(4)]);
+    const stored = (n: number) =>
+      f.t.run(async (ctx) => {
+        const row = (await ctx.db.query("documentArtifacts").take(10))[n]!;
+        return { row, xml: await (await ctx.storage.get(row.storageId!))!.text() };
+      });
+    expect((await stored(0)).xml).toBe(dtd);
+    expect((await stored(1)).xml).toBe(deep);
+
+    const { organizationId, companyId } = f.scope;
+    const where = { organizationId, companyId, environment: "sandbox" as const };
+    const client = await person(f.t, organizationId, "owner");
+    const listed = async () =>
+      (
+        await client.query(api.documents.unclassified, { ...where, cursor: null, limit: 5 })
+      ).page.map((file) => file.code);
+    expect((await listed()).sort()).toEqual(["XML_LIMIT_EXCEEDED", "XML_UNSAFE"]);
+
+    const reprocess = async () => {
+      const { operationId } = await client.mutation(api.refusalReprocess.request, where);
+      for (let n = 0; n < 5 && (await operation(f.t, operationId)).state !== "succeeded"; n++)
+        await run(f.t, operationId);
+      const children = await f.t.run(async (ctx) =>
+        (await ctx.db.query("idempotencyRecords").take(100)).filter((row) =>
+          row.key.startsWith(`${operationId}:`),
+        ),
+      );
+      for (const child of children) await run(f.t, child.operationId);
+      return client.query(api.refusalReprocess.status, where);
+    };
+    // Refused by the reader of today: reading again would only repeat it.
+    expect(await reprocess()).toMatchObject({ requested: 0 });
+    // Refused by an earlier reader, one of them in a form today's accepts.
+    const { row } = await stored(1);
+    await f.t.run(async (ctx) => {
+      for (const version of await ctx.db.query("documentVersions").take(10))
+        if (version.code.startsWith("XML_"))
+          await ctx.db.patch("documentVersions", version._id, {
+            parserVersion: "nfse-nacional-parser/0",
+          });
+      const xml = invoice(2);
+      await ctx.db.patch("documentArtifacts", row._id, {
+        storageId: await ctx.storage.store(new Blob([xml])),
+        sha256: createHash("sha256").update(xml).digest("hex"),
+      });
+    });
+    expect(await reprocess()).toMatchObject({
+      requested: 2,
+      reprocessed: 1,
+      stillRefused: 1,
+      failed: 0,
+    });
+    expect(await listed()).toEqual(["XML_UNSAFE"]);
+  });
+
+  it("reler a nota guardada dá o mesmo resultado, sem document.updated", async () => {
+    const f = await sandbox();
+    await f.answer(pages(1, 1));
+    await f.step();
+    await processEnvelopes(f.t);
+    const { organizationId, companyId } = f.scope;
+    const client = await person(f.t, organizationId, "owner");
+    const [note] = await documents(f.t);
+    const { operationId } = await client.mutation(api.documents.reprocess, {
+      organizationId,
+      companyId,
+      environment: "sandbox",
+      documentId: note!._id,
+      key: "reler",
+    });
+    expect((await run(f.t, operationId)).state).toBe("succeeded");
+    const { versions, updated } = await f.t.run(async (ctx) => ({
+      versions: await ctx.db.query("documentVersions").take(5),
+      updated: (await ctx.db.query("outboxEvents").take(20)).filter(
+        (event) => event.type === "document.updated",
+      ),
+    }));
+    expect(versions.map((v) => [v.code, v.documentId])).toEqual([
+      ["IMPORTED", note!._id],
+      ["IMPORTED", note!._id],
+    ]);
+    expect(versions[1]!.publicHash).toBe(versions[0]!.publicHash);
+    expect(updated).toEqual([]);
   });
 
   it.each([

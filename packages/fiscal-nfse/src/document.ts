@@ -5,11 +5,24 @@
  * confere assinatura e não consulta o fisco. Valores saem do texto declarado, sem ponto
  * flutuante.
  */
+import { scanMarkup } from "@freecorps/fiscal-core";
 import { DOMParser } from "@xmldom/xmldom";
 import { NFSE_NS } from "./dps.js";
 
 /** Versão do leitor, gravada em cada versão de documento que ele produz. */
 export const NFSE_PARSER_VERSION = "nfse-nacional-parser/1";
+
+/**
+ * O que o leitor aceita montar em memória. A maior NFS-e que o XSD de produção (v1.01-20260209)
+ * admite tem cerca de 40,6 mil elementos em até 12 níveis, por causa das listas de até 1.000
+ * documentos; o evento, menos de 100 em 10. O leiaute da produção restrita (20261124) admite mais no papel,
+ * mas os 8 MiB de `MAX_XML_BYTES` o seguram perto de 180 mil: subir um teto pede rever o outro.
+ * Sem este, um XML nesses 8 MiB ainda passaria de um milhão de elementos e de 1 GB de memória.
+ */
+const MARKUP_LIMITS = { depth: 64, nodes: 200_000 } as const;
+
+/** Recusas da leitura do XML, antes de qualquer campo da NFS-e. */
+export type NfseXmlRefusal = "XML_INVALID" | "XML_UNSAFE" | "XML_LIMIT_EXCEEDED";
 
 export interface NfseParty {
   kind: "CPF" | "CNPJ";
@@ -44,7 +57,7 @@ export type ParsedNfse =
       /** Papéis do CNPJ consultado, na ordem emitente, tomador, intermediário. */
       roles: NfseRole[];
     }
-  | { ok: false; code: "XML_INVALID" | "XML_NAMESPACE_UNSUPPORTED" | "NFSE_INVALID" };
+  | { ok: false; code: NfseXmlRefusal | "XML_NAMESPACE_UNSUPPORTED" | "NFSE_INVALID" };
 
 /**
  * O payload `service-invoice-event`: um evento registrado da NFS-e nacional (`evento`, TCEvento
@@ -75,7 +88,7 @@ export interface NationalNfseEvent {
 }
 export type ParsedNfseEvent =
   | { ok: true; document: NationalNfseEvent }
-  | { ok: false; code: "XML_INVALID" | "XML_NAMESPACE_UNSUPPORTED" | "NFSE_EVENT_INVALID" };
+  | { ok: false; code: NfseXmlRefusal | "XML_NAMESPACE_UNSUPPORTED" | "NFSE_EVENT_INVALID" };
 
 type El = {
   getElementsByTagNameNS(ns: string, name: string): ArrayLike<El>;
@@ -137,11 +150,18 @@ export function parseNfse(bytes: Uint8Array | string, cnpj: string): ParsedNfse 
     return { ok: false, code: "XML_NAMESPACE_UNSUPPORTED" };
   return readNfse(root, cnpj);
 }
-/** The document element of the XML, or why it has none. */
-function parseRoot(bytes: Uint8Array | string): El | "XML_INVALID" {
+/**
+ * O elemento raiz do XML, ou por que ele não é lido. Como o leitor da NF-e, recusa DTD e limita
+ * profundidade e elementos antes de o parser tocar o texto.
+ */
+function parseRoot(bytes: Uint8Array | string): El | NfseXmlRefusal {
   try {
     const xml =
       typeof bytes === "string" ? bytes : new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+    const scan = scanMarkup(xml, MARKUP_LIMITS);
+    if (scan === "declaration") return "XML_UNSAFE";
+    if (scan === "limit") return "XML_LIMIT_EXCEEDED";
+    if (scan === "malformed") return "XML_INVALID";
     const doc = new DOMParser({
       errorHandler: {
         warning: () => undefined,

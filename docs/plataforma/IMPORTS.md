@@ -289,7 +289,9 @@ Um evento de tipo ainda não aceito (`XML_EVENT_UNSUPPORTED`) ou um leiaute
 fora do catálogo (`XML_SCHEMA_UNSUPPORTED`) fica sem documento, com o
 original preservado. Quando o parser passa a aceitá-lo, vale a regra decidida
 em 26/10/2026 na #395: a interpretação nova substitui a recusa técnica, e as
-duas ficam no histórico do artefato (#499).
+duas ficam no histórico do artefato (#499). Na NFS-e nacional, que ninguém
+reenvia porque a importação manual está fechada, `XML_UNSAFE` e
+`XML_LIMIT_EXCEEDED` também contam como recusa técnica (#1151).
 
 O gatilho é uma pessoa, por empresa e ambiente: na página de importação
 (em Produção do site, na aba Captura da empresa), "Arquivos recusados" oferece "Reprocessar recusas técnicas" a owner, admin e
@@ -352,7 +354,7 @@ concluída e nenhuma filha pendente; acima do teto de filhas que ela lê, o
 resultado aparece como parcial, nunca como concluído.
 
 Limites: a recusa do leitor registra o parser e não o catálogo
-(`schema: null`), então a decisão usa só `nfe-parser/N`, e uma troca de
+(`schema: null`), então a decisão usa só a versão do leitor, e uma troca de
 catálogo sem novo parser não reabre essas recusas. Um XML de raiz
 desconhecida, recusado com `XML_SCHEMA_UNSUPPORTED`, continua recusado com o
 parser novo, mas, se reprocessado, ganha uma versão a mais a cada troca de

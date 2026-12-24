@@ -729,6 +729,13 @@ fonte, e nenhuma regra da NF-e vale por analogia:
 - **A fila autentica a empresa.** Um registro capturado vira documento mesmo
   quando o CNPJ dela não aparece no XML; o papel (`companyRole`) só sai quando o
   XML o diz. O `tpAmb` precisa ser o do ambiente do stream.
+- **Recusa do leitor não segura a fila.** O cursor avança quando o original é
+  guardado, antes da leitura. DTD (`XML_UNSAFE`) e excesso de profundidade ou de
+  elementos (`XML_LIMIT_EXCEEDED`) viram "Arquivos recusados", e só um leitor
+  posterior reabre o original, por
+  [Reprocessar recusas técnicas](IMPORTS.md#recusas-técnicas-de-um-leitor-anterior)
+  (prova: `platform/convex/capturesNfse.test.ts` › "XML que o leitor recusa não
+  trava a fila: original guardado, listado e reprocessável (#1151)").
 - **A nota emitida no site e depois capturada** é o mesmo documento. O XML do
   ADN entra como mais um original, e outra serialização da mesma nota é
   `DUPLICATE`, não `ARTIFACT_CONFLICT`.

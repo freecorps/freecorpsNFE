@@ -1,6 +1,6 @@
 import { DOMParser, XMLSerializer } from "@xmldom/xmldom";
 import { XmlDocument, ParseOption } from "libxml2-wasm";
-import { scanMarkup } from "./markup.js";
+import { scanMarkup } from "@freecorps/fiscal-core";
 
 export const NFE_NS = "http://www.portalfiscal.inf.br/nfe";
 export const DS_NS = "http://www.w3.org/2000/09/xmldsig#";
@@ -37,7 +37,7 @@ export function checkXml(xml: string): string {
   if (/<!\s*(?:DOCTYPE|ENTITY)\b/i.test(xml)) return fail("XML_UNSAFE");
   if (/<\?(?!xml\s)/i.test(xml)) return fail("XML_PROCESSING_INSTRUCTION_UNSUPPORTED");
   const scan = scanMarkup(xml, LIMITS);
-  if (scan === "malformed") return fail("XML_MALFORMED");
+  if (scan === "malformed" || scan === "declaration") return fail("XML_MALFORMED");
   if (scan === "limit") return fail("XML_LIMIT_EXCEEDED");
   let doc: XmlDocument | undefined;
   try {

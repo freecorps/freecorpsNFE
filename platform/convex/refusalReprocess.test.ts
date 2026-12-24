@@ -113,6 +113,18 @@ it("reprocesses technical refusals of an older parser into the NF-e history, onc
   const current = await f.importXml(
     Buffer.from(xmlFixture("event-112150").toString().replaceAll("112150", "110001")),
   );
+  // Refused for its content, by an older reader too: the person sends an NF-e again.
+  const unsafe = await f.importXml(
+    Buffer.from(
+      xmlFixture("event-112150")
+        .toString()
+        .replace(/<(?=[a-zA-Z])/, "<!DOCTYPE a><"),
+    ),
+  );
+  expect(unsafe.file.code).toBe("XML_UNSAFE");
+  await f.t.run((ctx) =>
+    ctx.db.patch("documentVersions", unsafe.version._id, { parserVersion: "nfe-parser/4" }),
+  );
   // Out of reach: another environment, another company of the organization, another organization.
   const production = await olderRefusal(f, "event-112150");
   const otherCompany = await olderRefusal(f, "event-summary-112150");
