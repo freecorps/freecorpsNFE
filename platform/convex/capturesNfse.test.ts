@@ -768,11 +768,16 @@ describe("produção no site", () => {
         }),
       ) as { endpoint: { id: Id<"webhookEndpoints"> } };
     /** The event of a connection of `service`, as its stream would emit it. */
-    const emit = (f: Hosted, service: string | undefined, key: string) =>
+    const emit = (
+      f: Hosted,
+      service: string | undefined,
+      key: string,
+      type: (typeof CONNECTION_EVENTS)[number] = "connection.attention_required",
+    ) =>
       f.t.run((ctx) =>
         emitEvent(ctx, {
           ...target(f),
-          type: "connection.attention_required",
+          type,
           resourceType: "connection",
           resourceId: "conexao-sintetica",
           ...(service ? { service } : {}),
@@ -840,7 +845,11 @@ describe("produção no site", () => {
       await f.enable();
       await create(f, CONNECTION_EVENTS);
       // An event without the service predates the NFS-e connection.
-      for (const service of ["nfe", "cte", undefined]) await emit(f, service, `a:${service}`);
+      for (const service of ["nfe", "cte", undefined]) {
+        await emit(f, service, `a:${service}`);
+        // The notice skips `webhooks:manage` in the environment, never the capture's own release.
+        await emit(f, service, `w:${service}`, "connection.release_withdrawn");
+      }
       expect(await deliveries(f)).toEqual([]);
       await emit(f, "nfse", "a:nfse");
       expect(await deliveries(f)).toHaveLength(1);
@@ -852,6 +861,7 @@ describe("produção no site", () => {
       await nfe.setRelease(true);
       await create(nfe, CONNECTION_EVENTS);
       await emit(nfe, "nfse", "b:nfse");
+      await emit(nfe, "nfse", "w:nfse", "connection.release_withdrawn");
       expect(await deliveries(nfe)).toEqual([]);
       await emit(nfe, "nfe", "b:nfe");
       expect(await deliveries(nfe)).toHaveLength(1);

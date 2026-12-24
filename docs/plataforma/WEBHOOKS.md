@@ -98,11 +98,13 @@ tinha se estava pausado). Usa recurso `connection`, `resource.version` é a
 versão do stream, que avança também quando o stream já estava pausado; a chave lógica é a do stream mais a versão da liberação
 retirada, e fica restrito ao projeto dono do stream, como o evento de
 atenção. Ele nasce na transação da retirada, antes de a liberação mudar. A
-retirada tira de `production` o `webhooks:manage`, e com ele a entrega de
-todo outro evento (`ACCESS_REVOKED`); só este continua entregue e retentado
+retirada, quando nenhuma outra liberação da empresa mantém `production`
+aberta, tira dela o `webhooks:manage`, e com ele a entrega de todo outro
+evento (`ACCESS_REVOKED`); só este continua entregue e retentado
 depois dela, para o destino ativo que o assinou, conferido com a leitura que
 a retirada da captura de origem mantém (`connections:read`), o
-`webhooks:manage` da própria concessão e as mesmas épocas de projeto e concessão (`endpointAllowed`).
+`webhooks:manage` da própria concessão e as mesmas épocas de projeto e
+concessão (`endpointAllowed`).
 Encerrar a organização, revogar a concessão ou desativar o destino continuam
 cortando. O corte geral por variável não emite o evento: nenhuma transação
 retira a liberação.
@@ -230,14 +232,15 @@ Workers sem adaptador; com a 0.2.0, passe o `fetch` de
 ## Destinos, permissões e segredos
 
 Cada destino pertence a organização, projeto, empresa e ambiente imutáveis.
-No site, um destino de `production` só é cadastrado para empresa com alguma
-liberação fiscal valendo ([captura](CAPTURE.md#liberação-fiscal-no-site) de NF-e
-ou de NFS-e, ou [emissão NFS-e](ISSUANCE.md)); importação não roda em
-`production` no site. Os eventos `connection.*` podem ser assinados com a
-liberação de qualquer das duas capturas, mas cada entrega é conferida pela
-captura que gerou o evento (`resource.service`): a liberação de uma não entrega
-os da outra (prova: `platform/convex/capturesNfse.test.ts` › "cada liberação
-entrega só os eventos da própria captura").
+No site, um destino de `production` só é cadastrado para empresa com a
+[captura](CAPTURE.md#liberação-fiscal-no-site) de NF-e ou de NFS-e liberada, ou
+que já liberou a [emissão NFS-e](ISSUANCE.md) alguma vez, mesmo que a tenha
+retirado; importação não roda em `production` no site. A liberação de qualquer
+das duas capturas basta para assinar os eventos `connection.*`, mas cada entrega
+é conferida pela captura que gerou o evento (`resource.service`): a liberação de
+uma não entrega os de outra que a empresa nunca liberou (prova:
+`platform/convex/capturesNfse.test.ts` › "cada liberação entrega só os eventos
+da própria captura").
 Cadastro e gestão exigem `webhooks:manage`. Eventos documentais exigem também
 `documents:read`; conclusão de importação exige `documents:import`; eventos
 de emissão exigem `documents:issue` ou, para cancelamento, `documents:cancel`
