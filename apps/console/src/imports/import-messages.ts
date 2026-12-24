@@ -13,8 +13,7 @@ export const importCodeMessages: Record<string, string> = {
   COMPANY_MISMATCH: "O XML não identifica esta empresa como emitente ou destinatária",
   IDENTITY_INVALID: "A chave ou a identidade fiscal do XML não confere com o conteúdo",
   XML_MALFORMED: "O arquivo não é um XML bem formado (está truncado ou corrompido)",
-  XML_UNSAFE:
-    "O XML traz declarações que não aceitamos por segurança. Envie o XML como o fisco o entregou",
+  XML_UNSAFE: "O XML traz declarações (DTD) que não aceitamos por segurança",
   XML_TOO_LARGE: "O XML passa do limite de 2 MB",
   XML_LIMIT_EXCEEDED: "O XML passa dos limites de profundidade ou de quantidade de elementos",
   XML_ENCODING_INVALID: "A codificação de caracteres do XML é inválida",

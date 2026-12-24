@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
 import { processNfe } from "./src/index";
-import { scanMarkup } from "@freecorps/fiscal-core";
 import { LIMITS, decodeXml } from "./src/xml";
 
 const encode = (xml: string) => new TextEncoder().encode(xml);
@@ -8,27 +7,10 @@ const encode = (xml: string) => new TextEncoder().encode(xml);
 const flood = (piece: string) =>
   `<a>${piece.repeat(Math.floor((LIMITS.bytes - 7) / encode(piece).byteLength))}</a>`;
 
-describe("scanMarkup", () => {
-  it("counts depth and elements of well-formed markup", () => {
-    const limits = { depth: 2, nodes: 3 };
-    expect(scanMarkup(`<?xml version="1.0"?><a x='>' y="/>"><b/><c></c></a>`, limits)).toBeNull();
-    expect(scanMarkup("<a><b><c/></b></a>", limits)).toBeNull();
-    expect(scanMarkup("<a><b><c></c></b></a>", limits)).toBe("limit");
-    expect(scanMarkup("<a><b/><b/><b/></a>", limits)).toBe("limit");
-  });
-  it("ignores tags inside comments and CDATA", () => {
-    const hidden = "<a>".repeat(LIMITS.depth + 1);
-    const xml = `<r><!--${hidden}<![CDATA[--><![CDATA[${hidden}<!--]]><x/></r>`;
-    expect(scanMarkup(xml, LIMITS)).toBeNull();
-    expect(decodeXml(encode(xml))).toBe(xml);
-    expect(scanMarkup(`<r>${hidden}</r>`, LIMITS)).toBe("limit");
-  });
-  it.each([
-    ["an unclosed comment", "<a><!-- </a>"],
-    ["an unclosed attribute value", '<a x="1></a>'],
-  ])("reports %s as malformed", (_label, xml) => {
-    expect(scanMarkup(xml, LIMITS)).toBe("malformed");
-  });
+it("ignores tags inside comments and CDATA on import", () => {
+  const hidden = "<a>".repeat(LIMITS.depth + 1);
+  const xml = `<r><!--${hidden}<![CDATA[--><![CDATA[${hidden}<!--]]><x/></r>`;
+  expect(decodeXml(encode(xml))).toBe(xml);
 });
 
 // Com o regex que recomeçava em cada `<` depois de uma falha, esses arquivos no

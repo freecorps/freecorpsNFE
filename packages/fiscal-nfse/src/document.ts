@@ -15,8 +15,9 @@ export const NFSE_PARSER_VERSION = "nfse-nacional-parser/1";
 /**
  * O que o leitor aceita montar em memória. A maior NFS-e que o XSD de produção (v1.01-20260209)
  * admite tem cerca de 40,6 mil elementos em 11 níveis, por causa das listas de até 1.000
- * documentos; o evento, 79 em 10. Sem teto, um XML dentro de `MAX_XML_BYTES` ainda passaria de um
- * milhão de elementos e de 1 GB de memória.
+ * documentos; o evento, 79 em 10. O leiaute da produção restrita (20261124) admite mais no papel,
+ * mas os 8 MiB de `MAX_XML_BYTES` o seguram perto de 180 mil: subir um teto pede rever o outro.
+ * Sem este, um XML nesses 8 MiB ainda passaria de um milhão de elementos e de 1 GB de memória.
  */
 const MARKUP_LIMITS = { depth: 64, nodes: 200_000 } as const;
 

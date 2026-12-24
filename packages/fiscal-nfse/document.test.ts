@@ -109,7 +109,7 @@ describe("conferência do XML antes do parser", () => {
     expect(parsed.document.description).toBe(text);
   });
 
-  it("lê a nota com as listas do XSD de produção cheias, e as fixtures", () => {
+  it("aceita as listas do XSD de produção cheias e o que as fixtures trazem", () => {
     // 1.000 documentos de dedução e 1.000 de reembolso, com 20 campos cada: o teto do leiaute.
     const lists = ["docDedRed", "documentos"].map((name) =>
       `<${name}>${"<x>1</x>".repeat(20)}</${name}>`.repeat(1_000),
