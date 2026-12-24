@@ -398,12 +398,14 @@ function Capture({
     control = useMutation(api.captures.control),
     release = useMutation(api.captures.release),
     accept = useMutation(api.captures.acceptGap);
-  const [busy, setBusy] = useState(false),
+  /** The direct action the server has not answered: every button waits, only its own shows it. */
+  const [waiting, setWaiting] = useState<DirectAction | "receive" | null>(null),
     [failure, setFailure] = useState<Failure | null>(null),
     [token, setToken] = useState(""),
     [accepting, setAccepting] = useState(false),
     [reason, setReason] = useState(""),
     [pausing, setPausing] = useState(false);
+  const busy = waiting !== null;
   const actions = useRef<HTMLDivElement>(null),
     statusLine = useRef<HTMLParagraphElement>(null),
     start = useRef<HTMLButtonElement>(null),
@@ -458,11 +460,11 @@ function Capture({
     transferToken?: string,
     placed?: (error: unknown) => boolean,
   ) {
-    setBusy(true);
+    setWaiting(transferToken === undefined ? action : "receive");
     const seen = stream?.version ?? -1;
     const error = await run(action, transferToken);
     if (!error && action !== "sync") refocus.current = seen;
-    setBusy(false);
+    setWaiting(null);
     if (error && !placed?.(error)) setFailure({ error, transfer: transferToken !== undefined });
   }
   /** A confirmed action: the dialog waits for the server and keeps a refusal inside it. */
@@ -531,7 +533,8 @@ function Capture({
               <Button
                 ref={start}
                 variant={main}
-                loading={busy}
+                disabled={busy}
+                loading={waiting === "activate"}
                 loadingLabel={production ? "Iniciando…" : "Ativando…"}
                 onClick={() => void act("activate")}
               >
@@ -548,6 +551,7 @@ function Capture({
           <ReceiveTransfer
             id={`${id}-transfer`}
             busy={busy}
+            receiving={waiting === "receive"}
             failure={failure?.transfer ? failure : null}
             act={act}
           >
@@ -619,6 +623,8 @@ function Capture({
                 <Button
                   variant={main}
                   disabled={busy || !!blocked}
+                  loading={waiting === "sync"}
+                  loadingLabel="Sincronizando…"
                   aria-describedby={blocked ? `${id}-sync-reason` : undefined}
                   onClick={() => void act("sync")}
                 >
@@ -656,6 +662,8 @@ function Capture({
                   ref={start}
                   variant={resume === "secondary" ? "secondary" : main}
                   disabled={busy || resume === "later"}
+                  loading={waiting === "resume"}
+                  loadingLabel="Retomando…"
                   aria-describedby={resume === "later" ? `${id}-resume-reason` : undefined}
                   onClick={() => void act("resume")}
                 >
@@ -828,6 +836,7 @@ function Capture({
       {writable && controlled && manager && nfe ? (
         <CaptureTransfer
           paused={paused}
+          busy={busy}
           token={token}
           clearToken={() => setToken("")}
           onConfirm={() => confirm("release")}
@@ -1125,12 +1134,15 @@ function Explained({
 function ReceiveTransfer({
   id,
   busy,
+  receiving,
   failure,
   act,
   children,
 }: {
   id: string;
   busy: boolean;
+  /** The action the capture waits for is this form's own. */
+  receiving: boolean;
   failure: Failure | null;
   act: (
     action: "activate",
@@ -1181,7 +1193,12 @@ function ReceiveTransfer({
           </div>
         </div>
         <div className="ui-actions">
-          <Button type="submit" disabled={busy}>
+          <Button
+            type="submit"
+            disabled={busy}
+            loading={receiving}
+            loadingLabel="Recebendo a transferência…"
+          >
             Receber transferência
           </Button>
         </div>
@@ -1198,11 +1215,14 @@ function ReceiveTransfer({
  */
 function CaptureTransfer({
   paused,
+  busy,
   token,
   clearToken,
   onConfirm,
 }: {
   paused: boolean;
+  /** Another action of the capture waits for the server. */
+  busy: boolean;
   token: string;
   clearToken: () => void;
   onConfirm: () => Promise<string>;
@@ -1261,7 +1281,7 @@ function CaptureTransfer({
         </div>
       ) : (
         <div>
-          <Button ref={opener} onClick={() => setConfirming(true)}>
+          <Button ref={opener} disabled={busy} onClick={() => setConfirming(true)}>
             {paused ? "Autorizar transferência" : "Pausar e autorizar transferência"}
           </Button>
         </div>

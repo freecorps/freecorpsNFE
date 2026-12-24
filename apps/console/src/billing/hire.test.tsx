@@ -114,7 +114,10 @@ it("o anual pede o ciclo, e uma falha do Stripe repete a mesma chave", async () 
   await act(async () => {
     fireEvent.click(pay());
   });
-  expect(screen.getByRole("alert").textContent).toContain("O Stripe não respondeu");
+  // The refusal has the focus, which reads it out, right after the buttons.
+  expect(document.activeElement!.textContent).toContain("O Stripe não respondeu");
+  expect(pay().parentElement!.nextElementSibling).toBe(document.activeElement);
+  expect(screen.queryByRole("alert")).toBeNull();
   await act(async () => {
     fireEvent.click(pay());
   });
@@ -147,6 +150,75 @@ it("de volta do Stripe, confere uma vez, espera a confirmação e então abre Us
     replace: true,
   });
   expect(state.calls.filter((call) => call.name === "billing:refresh")).toHaveLength(1);
+});
+
+it("o Checkout registrado antes da resposta do Stripe não esconde a espera, a recusa nem a nova tentativa", async () => {
+  let refuse!: (error: unknown) => void;
+  state.results["billing:checkout"] = () =>
+    new Promise((_, reject) => {
+      refuse = reject;
+    });
+  const screenWith = (data: BillingOverview) => (
+    <Hire org={{ ...owner }} data={data} tier="intermediate" cycle="monthly" back={undefined} />
+  );
+  // As `billing.overview` shows it while Stripe has not answered: no link yet.
+  const creating = overview({
+    checkout: {
+      tier: "intermediate",
+      cycle: "monthly",
+      kind: "start",
+      grantCents: 14900,
+      url: null,
+      expiresAt: NOV_10,
+    },
+  } as Partial<BillingOverview>);
+  const view = render(screenWith(overview()));
+  fireEvent.click(pay());
+  view.rerender(screenWith(creating));
+  const waiting = screen.getByRole<HTMLButtonElement>("button", { name: "Abrindo o Stripe…" });
+  fireEvent.click(waiting);
+  expect(state.calls).toHaveLength(1);
+  await act(async () => refuse(new ConvexError({ code: "BILLING_UNAVAILABLE" })));
+  expect(document.activeElement!.textContent).toContain("O Stripe não respondeu");
+  expect(screen.getByRole("link", { name: "Ir para Uso e plano" })).toBeTruthy();
+  // The Checkout may exist at Stripe: the retry asks for the same one.
+  fireEvent.click(pay());
+  // Refused for good, the server closes it: only a new key can start another.
+  view.rerender(screenWith(overview()));
+  await act(async () => refuse(new ConvexError({ code: "BILLING_UNAVAILABLE" })));
+  fireEvent.click(pay());
+  const [first, second, third] = state.calls.map((call) => (call.args as { key: string }).key);
+  expect(second).toBe(first);
+  expect(third).not.toBe(first);
+  // With a link to pay, the way on is that link, not another attempt.
+  await act(async () => refuse(new ConvexError({ code: "CHECKOUT_PENDING" })));
+  view.rerender(
+    screenWith({
+      ...creating,
+      checkout: { ...creating.checkout!, url: "https://checkout.stripe.com/c/pay/cs_open" },
+    }),
+  );
+  expect(screen.getByRole("link", { name: "Continuar no Stripe" })).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Pagar com cartão no Stripe" })).toBeNull();
+});
+
+it("esperando a confirmação, a recusa de Conferir pagamento fica junto dos botões, com o foco", async () => {
+  show({ back: "retorno" });
+  state.results["billing:refresh"] = () =>
+    Promise.reject(new ConvexError({ code: "RATE_LIMITED" }));
+  const check = screen.getByRole("button", { name: "Conferir pagamento" });
+  await act(async () => {
+    fireEvent.click(check);
+  });
+  const notice = document.activeElement!;
+  expect(notice.textContent).toBe("Muitas tentativas. Aguarde um minuto e tente novamente.");
+  expect(check.parentElement!.nextElementSibling).toBe(notice);
+  // The next attempt takes the refusal away.
+  state.results["billing:refresh"] = () => Promise.resolve(null);
+  await act(async () => {
+    fireEvent.click(check);
+  });
+  expect(screen.queryByText(/Muitas tentativas/)).toBeNull();
 });
 
 it("um pagamento em análise não promete o plano", () => {

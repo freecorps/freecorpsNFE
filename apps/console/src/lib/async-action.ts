@@ -10,6 +10,7 @@ import { flushSync } from "react-dom";
  */
 export function useAsyncAction(describe: (error: unknown) => string) {
   const [busy, setBusy] = useState(false),
+    [running, setRunning] = useState<string | null>(null),
     [error, setError] = useState("");
   const generation = useRef(0);
   useEffect(
@@ -22,15 +23,17 @@ export function useAsyncAction(describe: (error: unknown) => string) {
    * Runs `work` and resolves with the failure message, or an empty string on success. `done`
    * receives the result only while this run is still the current one; `current` lets `work` stop
    * between steps. `quiet` returns the failure without showing it, for a confirmation that shows
-   * its own.
+   * its own. `name` tells which action is `running`, when several buttons share this state: all
+   * of them wait, and only the one that was pressed shows it.
    */
   async function run<T>(
     work: (current: () => boolean) => Promise<T>,
-    options: { done?: (result: T) => void; quiet?: boolean } = {},
+    options: { done?: (result: T) => void; quiet?: boolean; name?: string } = {},
   ) {
     const mine = ++generation.current,
       current = () => mine === generation.current;
     setBusy(true);
+    setRunning(options.name ?? null);
     setError("");
     try {
       const result = await work(current);
@@ -48,7 +51,7 @@ export function useAsyncAction(describe: (error: unknown) => string) {
       return message;
     }
   }
-  return { busy, error, run, clearError: () => setError("") };
+  return { busy, running: busy ? running : null, error, run, clearError: () => setError("") };
 }
 
 /**

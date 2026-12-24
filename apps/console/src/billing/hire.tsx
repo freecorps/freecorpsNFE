@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useMemo, useRef } from "react";
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { useAction } from "convex/react";
 import { api } from "../../../../platform/convex/_generated/api";
@@ -8,7 +8,7 @@ import { useQuery } from "../lib/convex-query";
 import { useAsyncAction } from "../lib/async-action";
 import { formatInteger } from "../lib/format";
 import { billingOverviewArgs, usageAsOf } from "../lib/page-queries";
-import { useServerClock, useSettled } from "../lib/product-components";
+import { ActionFailure, useServerClock, useSettled } from "../lib/product-components";
 import { ErrorBoundary } from "../lib/route-errors";
 import type { Organization } from "../organizations/organizations";
 import { Button, buttonClass } from "../ui/button";
@@ -118,7 +118,18 @@ export function Hire({
   const refresh = useAction(api.billing.refresh);
   const action = useAsyncAction(failure);
   const navigate = useNavigate();
-  const key = useRef<string | null>(null);
+  const keys = useRef<Record<number, string>>({});
+  // As in Cobrança: a Checkout that closed cannot be reopened by its key, so the next one is new.
+  const [checkoutState, setCheckoutState] = useState({ open: !!data.checkout, generation: 0 });
+  if (checkoutState.open !== !!data.checkout) {
+    setCheckoutState({
+      open: !!data.checkout,
+      generation: checkoutState.generation + (data.checkout ? 0 : 1),
+    });
+  }
+  // The server records the Checkout before it asks Stripe, and keeps it after an uncertain answer.
+  // Neither takes this step away: the button shows the wait, and then the refusal and the retry.
+  const paying = action.busy || (!!action.error && !data.checkout?.url);
   const params = useMemo(() => ({ organizationSlug: org.slug }), [org.slug]);
   const { live, current } = cardState(data);
   const name = planName(tier, cycle);
@@ -161,6 +172,11 @@ export function Hire({
       Continuar no Sandbox por enquanto
     </Link>
   );
+  const refusal = (
+    <ActionFailure failure={action.error}>
+      <Callout tone="warning">{action.error}</Callout>
+    </ActionFailure>
+  );
   const header = (title: string, description: string) => (
     <PageHeader eyebrow={org.name} title={title} description={description} />
   );
@@ -192,7 +208,6 @@ export function Hire({
                 <span className="ui-spinner" aria-hidden="true" />
                 Esperando a confirmação do Stripe…
               </p>
-              {action.error ? <Callout tone="warning">{action.error}</Callout> : null}
               <div className="ui-actions">
                 <Button
                   disabled={action.busy}
@@ -204,6 +219,7 @@ export function Hire({
                 </Button>
                 {usage}
               </div>
+              {refusal}
             </Card>
           )}
         </div>
@@ -221,7 +237,7 @@ export function Hire({
         </div>
       </Page>
     );
-  if (data.checkout)
+  if (data.checkout && !paying)
     return (
       <Page>
         <div className="hire">
@@ -241,7 +257,9 @@ export function Hire({
       </Page>
     );
 
-  const offer = data.card ? cardAction(data, tier, cycle) : null;
+  const offer = data.card
+    ? cardAction(paying ? { ...data, checkout: null } : data, tier, cycle)
+    : null;
   const available = !!offer && !offer.held && offer.pending.kind === "checkout";
   if (!available)
     return (
@@ -262,12 +280,12 @@ export function Hire({
   const plan = PLATFORM_PLANS[tier];
   const today = cycle === "annual" ? annual[tier] : monthly[tier];
   async function pay() {
-    // One key per visit: a retry after an uncertain answer gets the same Checkout back.
-    key.current ??= crypto.randomUUID();
+    // The same key after an uncertain answer, so the server returns the same Checkout.
+    const key = (keys.current[checkoutState.generation] ??= crypto.randomUUID());
     const intention = {
       organizationId: org.id,
       tier,
-      key: key.current,
+      key,
       back: "contratar" as const,
     };
     return action.run(() => checkout(cycle === "annual" ? { ...intention, cycle } : intention), {
@@ -303,11 +321,6 @@ export function Hire({
               },
             ]}
           />
-          {action.error ? (
-            <Callout role="alert" tone="warning">
-              {action.error}
-            </Callout>
-          ) : null}
           <div className="ui-actions">
             <Button
               variant="primary"
@@ -319,7 +332,10 @@ export function Hire({
               Pagar com cartão no Stripe
             </Button>
             {sandbox}
+            {/* Refused with a Checkout still recorded, maybe another tab's: it is given up there. */}
+            {data.checkout && !action.busy ? usage : null}
           </div>
+          {refusal}
           <p className="gestao-help">
             Você digita o cartão na página do Stripe; ele não passa pela Freecorps. Sem multa para
             cancelar a renovação depois.

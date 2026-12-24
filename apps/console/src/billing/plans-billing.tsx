@@ -1,7 +1,7 @@
 import { messageForError } from "../lib/errors";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { useAction } from "convex/react";
-import { useServerClock, useSettled } from "../lib/product-components";
+import { ActionFailure, useServerClock, useSettled } from "../lib/product-components";
 import { billingOverviewArgs, usageAsOf } from "../lib/page-queries";
 import type { FunctionReturnType } from "convex/server";
 import { ConvexError } from "convex/values";
@@ -338,17 +338,20 @@ export function Billing({
   const canManage = org.role === "owner" || org.role === "admin";
   const refreshCard = useEffectEvent(async (organizationId: typeof org.id) => {
     setMessage("Conferindo o pagamento com o Stripe…");
-    await action.run(async (current) => {
-      try {
-        await refresh({ organizationId });
-        if (current()) setMessage("");
-      } catch {
-        if (current())
-          setMessage(
-            "Não foi possível conferir o pagamento. Use Conferir pagamento para tentar novamente.",
-          );
-      }
-    });
+    await action.run(
+      async (current) => {
+        try {
+          await refresh({ organizationId });
+          if (current()) setMessage("");
+        } catch {
+          if (current())
+            setMessage(
+              "Não foi possível conferir o pagamento. Use Conferir pagamento para tentar novamente.",
+            );
+        }
+      },
+      { name: "refresh" },
+    );
   });
   const returned = useRef(false);
   // The return from Stripe proves nothing: it only asks the server to read Stripe again.
@@ -392,6 +395,11 @@ export function Billing({
       ? pending.change
       : null;
 
+  /** An action straight from its button: what an earlier one answered leaves with the new wait. */
+  function start<T>(name: "portal" | "refresh", work: () => Promise<T>, done: (result: T) => void) {
+    setMessage("");
+    void action.run(work, { name, done });
+  }
   async function confirm() {
     if (!pending) return "";
     if (pending.kind === "abandon")
@@ -465,7 +473,6 @@ export function Billing({
           {message}
         </Callout>
       ) : null}
-      {action.error ? <Callout tone="warning">{action.error}</Callout> : null}
       <DescriptionList
         items={[
           { term: "Forma de pagamento", value: method },
@@ -569,64 +576,75 @@ export function Billing({
         </p>
       ) : null}
       {!canManage ? null : (
-        <div className="ui-actions">
-          {(["monthly", "annual"] as const).flatMap((cycle) =>
-            tiers.map((tier) => {
-              const offer = cardAction(data, tier, cycle);
-              if (!offer) return null;
-              const { pending: intention } = offer;
-              return (
-                <Button
-                  key={`${tier}-${cycle}`}
-                  variant={
-                    !live && cycle === "monthly" && tier === "intermediate"
-                      ? "primary"
-                      : "secondary"
-                  }
-                  disabled={blocked || !!offer.held}
-                  onClick={() => setPending(intention)}
-                >
-                  {offer.label}
-                </Button>
-              );
-            }),
-          )}
-          {live ? (
-            <Button
-              disabled={action.busy}
-              onClick={() =>
-                setPending({ kind: "renewal", change: renewing ? "cancel" : "resume" })
-              }
-            >
-              {renewing ? "Cancelar renovação" : "Retomar renovação"}
-            </Button>
-          ) : null}
-          {data.account ? (
-            <Button
-              disabled={action.busy}
-              onClick={() =>
-                action.run(() => portal({ organizationId: org.id }), {
-                  done: ({ url }) => window.location.assign(url),
-                })
-              }
-            >
-              Cartão e faturas
-            </Button>
-          ) : null}
-          {data.account ? (
-            <Button
-              disabled={action.busy}
-              loading={action.busy}
-              loadingLabel="Conferindo…"
-              onClick={() =>
-                action.run(() => refresh({ organizationId: org.id }), {
-                  done: () => setMessage("Situação conferida com o Stripe."),
-                })
-              }
-            >
-              Conferir pagamento
-            </Button>
-          ) : null}
+        <div className="ui-stack">
+          <div className="ui-actions">
+            {(["monthly", "annual"] as const).flatMap((cycle) =>
+              tiers.map((tier) => {
+                const offer = cardAction(data, tier, cycle);
+                if (!offer) return null;
+                const { pending: intention } = offer;
+                return (
+                  <Button
+                    key={`${tier}-${cycle}`}
+                    variant={
+                      !live && cycle === "monthly" && tier === "intermediate"
+                        ? "primary"
+                        : "secondary"
+                    }
+                    disabled={blocked || !!offer.held}
+                    onClick={() => setPending(intention)}
+                  >
+                    {offer.label}
+                  </Button>
+                );
+              }),
+            )}
+            {live ? (
+              <Button
+                disabled={action.busy}
+                onClick={() =>
+                  setPending({ kind: "renewal", change: renewing ? "cancel" : "resume" })
+                }
+              >
+                {renewing ? "Cancelar renovação" : "Retomar renovação"}
+              </Button>
+            ) : null}
+            {data.account ? (
+              <Button
+                disabled={action.busy}
+                loading={action.running === "portal"}
+                loadingLabel="Abrindo o Stripe…"
+                onClick={() =>
+                  start(
+                    "portal",
+                    () => portal({ organizationId: org.id }),
+                    ({ url }) => window.location.assign(url),
+                  )
+                }
+              >
+                Cartão e faturas
+              </Button>
+            ) : null}
+            {data.account ? (
+              <Button
+                disabled={action.busy}
+                loading={action.running === "refresh"}
+                loadingLabel="Conferindo…"
+                onClick={() =>
+                  start(
+                    "refresh",
+                    () => refresh({ organizationId: org.id }),
+                    () => setMessage("Situação conferida com o Stripe."),
+                  )
+                }
+              >
+                Conferir pagamento
+              </Button>
+            ) : null}
+          </div>
+          <ActionFailure failure={action.error}>
+            <Callout tone="warning">{action.error}</Callout>
+          </ActionFailure>
         </div>
       )}
       <ConfirmDialog
