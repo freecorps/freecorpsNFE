@@ -446,7 +446,8 @@ async function admits(check: () => Promise<unknown>) {
 /**
  * Whether the deployment serves this environment for reading the company's documents, by the rule
  * of every read here (`environmentServed`). The console asks it instead of joining the releases
- * itself, which left out the issuance (#1131).
+ * itself, which left out the issuance (#1131). It answers about the environment only: the role is
+ * checked by each read.
  */
 export const served = query({
   args: companyScopeFields,

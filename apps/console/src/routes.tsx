@@ -665,7 +665,7 @@ const importsRoute = createRoute({
     (m, { org, contextKey }) => (
       <SandboxOnly
         title="Importar XML"
-        reason="Em Produção, os documentos chegam pela captura fiscal da empresa. A importação de XML fica no Sandbox."
+        reason="Em Produção, os documentos chegam pela captura e pela emissão real da empresa. A importação de XML fica no Sandbox."
       >
         <m.Imports org={org} contextKey={contextKey} />
       </SandboxOnly>

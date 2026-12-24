@@ -291,8 +291,8 @@ original preservado. Quando o parser passa a aceitá-lo, vale a regra decidida
 em 26/10/2026 na #395: a interpretação nova substitui a recusa técnica, e as
 duas ficam no histórico do artefato (#499).
 
-O gatilho é uma pessoa, por empresa e ambiente: na página de importação,
-"Arquivos recusados" oferece "Reprocessar recusas técnicas" a owner, admin e
+O gatilho é uma pessoa, por empresa e ambiente: na página de importação
+(em Produção do site, na aba Captura da empresa), "Arquivos recusados" oferece "Reprocessar recusas técnicas" a owner, admin e
 operator com acesso à empresa. O console pergunta a `refusalReprocess.canRequest`,
 que faz a mesma verificação de `refusalReprocess.request`. Viewer, developer,
 quem não é membro e outra organização são recusados no servidor. Quem lê os
