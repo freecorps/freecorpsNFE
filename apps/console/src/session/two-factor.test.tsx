@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
 const state = vi.hoisted(() => ({ enabled: false, user: "ana" }));
@@ -36,10 +36,13 @@ function password(value = typed) {
   fireEvent.change(screen.getByLabelText("Senha da conta"), { target: { value } });
 }
 
-/** The message is tied to the field, which has the focus. */
-function refused(label: string, message: string) {
+/**
+ * The message is tied to the field, which has the focus. An effect moves it after the message is
+ * on the page, and `findBy` may answer between the two.
+ */
+async function refused(label: string, message: string) {
   const field = screen.getByLabelText(label);
-  expect(document.activeElement).toBe(field);
+  await waitFor(() => expect(document.activeElement).toBe(field));
   expect(field.getAttribute("aria-invalid")).toBe("true");
   expect(document.getElementById(`${field.id}-error`)?.textContent).toBe(message);
   expect(field.getAttribute("aria-describedby")).toContain(`${field.id}-error`);
@@ -60,7 +63,7 @@ describe("verificação em duas etapas na conta", () => {
     // Sending with nothing typed points at the field, without asking the server (#1028).
     fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
     expect(vi.mocked(authClient.twoFactor.enable)).not.toHaveBeenCalled();
-    refused("Senha da conta", "Informe a senha da conta.");
+    await refused("Senha da conta", "Informe a senha da conta.");
     password();
     fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
     expect(await screen.findByText(key)).toBeTruthy();
@@ -70,13 +73,16 @@ describe("verificação em duas etapas na conta", () => {
     expect(screen.queryByText("codigo-0")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Concluir ativação" }));
     expect(vi.mocked(authClient.twoFactor.verifyTotp)).not.toHaveBeenCalled();
-    refused("Código do aplicativo autenticador", "Informe o código do aplicativo autenticador.");
+    await refused(
+      "Código do aplicativo autenticador",
+      "Informe o código do aplicativo autenticador.",
+    );
     fireEvent.change(screen.getByLabelText("Código do aplicativo autenticador"), {
       target: { value: "000000" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Concluir ativação" }));
     await screen.findByText("Código incorreto ou expirado. Confira e tente novamente.");
-    refused(
+    await refused(
       "Código do aplicativo autenticador",
       "Código incorreto ou expirado. Confira e tente novamente.",
     );
@@ -132,7 +138,7 @@ describe("verificação em duas etapas na conta", () => {
     password();
     fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
     await screen.findByText("Senha incorreta. Confira e tente novamente.");
-    refused("Senha da conta", "Senha incorreta. Confira e tente novamente.");
+    await refused("Senha da conta", "Senha incorreta. Confira e tente novamente.");
     expect(screen.queryByAltText("QR code do autenticador")).toBeNull();
     state.enabled = true;
     view.rerender(<TwoFactorCard />);
