@@ -6,7 +6,7 @@ import { deny } from "./lib/organizationAccess";
 import { keyEnvironmentServed, type EnvironmentPurpose } from "./lib/environmentAccess";
 import { jsonRoute } from "./lib/externalHttp";
 import { apiVersion } from "@freecorps/contracts/external";
-import { webhookEvents } from "@freecorps/contracts/webhooks";
+import { webhookEvents, webhookEventScope } from "@freecorps/contracts/webhooks";
 import { documentModels, type DocumentModel } from "@freecorps/contracts";
 import { documentModel } from "./lib/documentValues";
 
@@ -48,6 +48,12 @@ const modelCapabilities: Record<DocumentModel, (typeof capabilityPurposes)[numbe
  * route, a capability is listed when the environment serves it for at least one of the key's
  * companies; each call still checks its own company, scope and grant. Capabilities describe what
  * is implemented, never what the key's scopes grant.
+ *
+ * `webhookEvents` does follow the scopes: only the events whose scope the key holds and its
+ * environment serves. SDK 0.3.0 refuses the whole answer when it meets an event it does not know
+ * (#1144), and a new feature's events come with a new scope that an older integration does not
+ * hold. So an event added under a scope that already exists still breaks it, and so does a new
+ * model, which follows the environment alone.
  */
 export const authorize = internalQuery({
   args: { keyHash: v.string(), environment: v.string() },
@@ -55,6 +61,7 @@ export const authorize = internalQuery({
     environment: v.union(v.literal("sandbox"), v.literal("production")),
     models: v.array(documentModel),
     capabilities: v.array(v.string()),
+    webhookEvents: v.array(v.string()),
   }),
   handler: async (ctx, args) => {
     // Capabilities describe the deployment, not fiscal data: kept in cold custody (ADR 0009, §2).
@@ -77,11 +84,21 @@ export const authorize = internalQuery({
       (model) =>
         capabilities.includes(modelCapabilities[model]) || (model === "nfse" && nfseCaptured),
     );
-    return { environment: key.environment, models, capabilities };
+    const reached = new Set<string>();
+    for (const scope of new Set(webhookEvents.map(webhookEventScope)))
+      if (
+        key.scopes.includes(scope) &&
+        ((await keyEnvironmentServed(ctx, key, scope)) ||
+          // Either capture lets a `connection.*` event be subscribed to (`subscribedTasks`).
+          (scope === "connections:read" && nfseCaptured))
+      )
+        reached.add(scope);
+    const events = webhookEvents.filter((event) => reached.has(webhookEventScope(event)));
+    return { environment: key.environment, models, capabilities, webhookEvents: events };
   },
 });
 export const route = jsonRoute({ notFound: "Rota não encontrada." }, async (input) => {
-  const { environment, models, capabilities } = await input.ctx.runQuery(
+  const { environment, models, capabilities, webhookEvents } = await input.ctx.runQuery(
     internal.capabilityRest.authorize,
     { keyHash: input.keyHash, environment: input.environment },
   );

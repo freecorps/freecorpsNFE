@@ -146,7 +146,7 @@ Além dos códigos da API, o SDK cria os seus, com `status` 0 quando nenhuma res
 
 ## Versão do contrato [#versao]
 
-O SDK confere cada resposta contra os schemas da versão do contrato com que foi gerado. Desde a 0.3.0, ele descarta os campos que não conhece: um campo que uma versão mais nova do contrato acrescentar não quebra a leitura, e `capabilities.get` aceita uma versão do contrato mais nova que a dele. Um valor que ele não conhece num campo de lista fechada, como um modelo de documento, um evento ou um estado novo, ainda faz a chamada falhar com `FreecorpsError` de código `INVALID_RESPONSE`, mesmo quando a API responde com sucesso; o `detail` do erro diz o caminho do campo recusado, como `data.payload.model`. Por isso, uma versão major nova do contrato ainda pede atualizar o SDK.
+O SDK confere cada resposta contra os schemas da versão do contrato com que foi gerado. Desde a 0.3.0, ele descarta os campos que não conhece: um campo que uma versão mais nova do contrato acrescentar não quebra a leitura, e `capabilities.get` aceita uma versão do contrato mais nova que a dele. Desde a 0.4.0, `capabilities.get` também aceita modelos e eventos que o SDK não conhece. Nas outras respostas, um valor que ele não conhece num campo de lista fechada, como um modelo de documento, um evento ou um estado novo, ainda faz a chamada falhar com `FreecorpsError` de código `INVALID_RESPONSE`, mesmo quando a API responde com sucesso; o `detail` do erro diz o caminho do campo recusado, como `data.payload.model`. Por isso, uma versão major nova do contrato ainda pede atualizar o SDK.
 
 A 0.2.0 não tem essa tolerância: qualquer campo novo faz a resposta falhar.
 
@@ -159,7 +159,14 @@ A versão atual é a <ContractVersion />, embutida na 0.4.0, ainda não publicad
 - toda emissão em moeda estrangeira, inclusive as antigas, que passam a trazer a regra de câmbio (`exchangeRule`), e a página da lista de emissões que traz uma delas;
 - toda emissão NFS-e cujo documento já foi publicado, que passa a trazer `documentId`, na consulta, na lista, na resposta do cancelamento e na de `createIssuance` repetido com a mesma `Idempotency-Key`.
 
-A 0.2.0 também recusa antes do envio, com `INVALID_REQUEST`, a data da fatura (`invoiceDate`) e o complemento do endereço do tomador na emissão, e não tem os métodos das tabelas novas de CFOP e do IBS/CBS. Nenhuma rota nem campo antigo mudou de significado: a 0.3.0 lê todas essas respostas, sem o `documentId` da emissão. Ela recusa, com `INVALID_RESPONSE`, o documento da NFS-e emitida e a página da lista de documentos que o traz, que só a 0.4.0 lê. O <a href="/developer/SDK.md">guia completo do SDK</a> detalha cada mudança.
+A 0.2.0 também recusa antes do envio, com `INVALID_REQUEST`, a data da fatura (`invoiceDate`) e o complemento do endereço do tomador na emissão, e não tem os métodos das tabelas novas de CFOP e do IBS/CBS. A 0.3.0 lê todas essas respostas, sem o `documentId` da emissão, com uma ressalva em `capabilities.get`. Ela recusa com `INVALID_RESPONSE`, e só a 0.4.0 lê:
+
+- `capabilities.get` com uma chave de sandbox que tenha `nfe:issue` ou `nfe:cancel`, porque a resposta traz os eventos `nfe_issuance.*`. A lista de eventos fica dentro do pacote instalado: atualize o SDK, use uma chave sem esses escopos ou chame a rota pela API REST;
+- o documento da NF-e ou da NFS-e emitida e o da NFS-e capturada, com as versões, os eventos e os arquivos dele, e a página da lista de documentos que traz um deles;
+- os erros com código que ela não conhece, como `COMPANY_ARCHIVED` (409): o `status` continua certo, mas `code` vira `INVALID_RESPONSE`;
+- os destinos de webhook que assinam eventos `nfe_issuance.*` e as entregas desses eventos.
+
+O <a href="/developer/SDK.md">guia completo do SDK</a> detalha cada mudança.
 
 ## Exemplos [#exemplos]
 

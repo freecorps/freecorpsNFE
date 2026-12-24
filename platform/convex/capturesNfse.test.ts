@@ -713,6 +713,12 @@ describe("produção no site", () => {
       "connections.read",
       "connections.write",
     ]);
+    // The events a destination of this key may subscribe to with this release alone (#1144).
+    expect(opened.webhookEvents.filter((event) => event.startsWith("connection."))).toEqual([
+      "connection.attention_required",
+      "connection.release_withdrawn",
+      "connection.history_limited",
+    ]);
     const view = JSON.parse(await call("activate")) as View;
     expect(view.state).toBe("active");
     for (const owner of ["project", "organization"] as const) {

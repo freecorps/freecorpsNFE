@@ -68,14 +68,44 @@ descarta `archived` e lê `COMPANY_ARCHIVED` (409) como `INVALID_RESPONSE`. A
 0.2.0 continua lendo a empresa ativa e recusa com `INVALID_RESPONSE` só a
 resposta que traz uma arquivada.
 
+O 10.0.0 também traz a emissão de NF-e 55 no sandbox (#593, #595): as rotas
+`/v1/nfe-issuances`, os escopos `nfe:issue` e `nfe:cancel`, sete eventos
+`nfe_issuance.*` e os códigos de erro próprios
+([NFE-ISSUANCE.md](../plataforma/NFE-ISSUANCE.md)). A 0.3.0 não tem os métodos e
+recusa com `INVALID_RESPONSE`:
+
+- o documento da NF-e emitida, as versões, os eventos e os arquivos dele, e a
+  página da lista que o traz, pelo `source: "issued-xml"`;
+- o destino que assina um evento `nfe_issuance.*`, a lista de destinos e a de
+  entregas que o trazem. O `verifyWebhook` dela recusa o evento com
+  `BODY_INVALID`, mesmo com a assinatura correta;
+- `capabilities.get`, só com uma chave de sandbox que tenha `nfe:issue` ou
+  `nfe:cancel`.
+
+E traz as conexões de captura de CT-e no sandbox (`/v1/connections/cte`, #542) e
+de NFS-e (`/v1/connections/nfse`, #982), com o erro
+`CAPTURE_COMPANY_UNSUPPORTED`. A NFS-e capturada tem a chave de 50 dígitos, que a
+0.3.0 também recusa. O `resource.service` dos webhooks `connection.*` não muda a
+leitura.
+
+Em `getCapabilities`, `models` e `webhookEvents` passaram de enum a lista de texto
+no 10.0.0, e `webhookEvents` traz só os eventos cujo escopo a chave tem e o ambiente dela atende (#1144). A
+lista de texto só vale para quem instalar a 0.4.0: a 0.3.0 já instalada leva o
+enum dentro do pacote, e nenhuma mudança no contrato o alcança. O que devolve a
+leitura a ela é o filtro por escopo do servidor, e por isso ela continua falhando
+com um escopo de NF-e numa chave de sandbox. Nesse caso, atualize o SDK, use uma chave sem
+esses escopos ou chame a rota por `fetch`. Um evento novo sob um escopo que já
+existe, ou um modelo novo, voltaria a quebrar a 0.3.0. No TypeScript, um item de
+`webhookEvents` passa a ser `string`: confira-o antes de usá-lo em `events` de
+`webhooks.createEndpoint`, que continua enum.
+
 `packages/contracts/src/external.ts` é a única definição editável das estruturas
-REST. Os schemas Zod 4.6.0 validam a borda HTTP e o cliente; `z.infer` deriva os
+REST. Os schemas Zod validam a borda HTTP e o cliente; `z.infer` deriva os
 tipos TypeScript. `documents.ts` conserva a projeção explícita do modelo fiscal,
 com tipos derivados dos schemas. Autorizações, concessões, transações, estados e
 deduplicação continuam no domínio, independentes dos schemas externos.
 
-Zod 4.6.0 já estava no lockfile e agora é uma dependência explícita dos contratos.
-Sua conversão nativa produz JSON Schema 2020-12, compatível com OpenAPI 3.1.
+A conversão nativa do Zod produz JSON Schema 2020-12, compatível com OpenAPI 3.1.
 Não há transforms/coerções nos schemas; a conversão de query string para número
 acontece somente na borda HTTP. [Conversão Zod](https://zod.dev/json-schema) e
 [OpenAPI 3.1](https://spec.openapis.org/oas/v3.1.0.html).
@@ -181,7 +211,7 @@ published, refuses removing or changing a declared error status, accepts
 adding one").
 
 Um incremento major não substitui a revisão
-de migração/versionamento da API pelo mantenedor. A versão do contrato é 9.0.0, publicada em 12/12/2026 com o SDK 0.3.0;
+de migração/versionamento da API pelo mantenedor. O último contrato publicado é o 9.0.0, em 12/12/2026 com o SDK 0.3.0;
 documentos usam `documents/1`, e o envelope webhook usa `1`.
 
 Pela política conservadora, a ampliação de enums de origem, eventos e erros
@@ -525,7 +555,8 @@ O curl usa Node apenas para coordenar os processos e ler JSON, sem SDK. A chave
 e o token de upload entram no curl por stdin, sem argumentos de processo ou URL.
 
 `GET /v1/capabilities` exige chave vigente e ambiente correto. Informa capacidades
-implementadas, não concede permissões nem depende dos escopos da chave. Numa
+implementadas, não concede permissões nem depende dos escopos da chave, menos em
+`webhookEvents`, que traz os eventos cujo escopo a chave tem e o ambiente atende. Numa
 chave de sandbox, `models` traz `55`, `57`, `65`, `67` e `nfse`; a NF-e 55, a
 NFC-e 65, o CT-e 57 e o CT-e OS 67 entram por importação,
 e a NFS-e é emitida em sandbox, com transporte simulado; numa chave de
@@ -533,8 +564,7 @@ e a NFS-e é emitida em sandbox, com transporte simulado; numa chave de
 importadas antes de 02/11/2026 continuam legíveis.
 `models` acompanha `capabilities`: `55` aparece com `documents.read`, `65`,
 `57` e `67` só com `documents.import` (#540, #560), e `nfse`
-só com `documents.issue`, o único caminho por onde uma NFS-e entra desde a
-retirada da importação ABRASF. Numa chave de sandbox, `capabilities` lista `companies.read`, `documents.import`,
+com `documents.issue` ou com a captura de NFS-e. Numa chave de sandbox, `capabilities` lista `companies.read`, `documents.import`,
 `documents.read`, `documents.issue`, `documents.cancel`, `webhooks`,
 `references.read`, `connections.read`, `connections.write` e `registry.read`. Conexões de captura NF-e, `connection.attention_required` e
 `connection.release_withdrawn` estão disponíveis; a consulta de CNPJ usa `/v1/registry/cnpj/{cnpj}`. Trate
@@ -605,7 +635,9 @@ contrato, e o OpenAPI mantém `additionalProperties: false`. A tolerância vale
 só para a leitura no SDK. `getCapabilities` devolve `apiVersion` como versão
 semântica, não como o literal da versão embutida, para que um SDK anterior
 leia a resposta de um major mais novo; compare-a com a do SDK se precisar
-saber se ele está atrasado. A 0.2.0, do contrato 8.0.0, não tem essa
+saber se ele está atrasado. `models`, `capabilities` e `webhookEvents` são listas de
+texto pelo mesmo motivo: um enum ali derruba a descoberta inteira a cada valor
+novo (#1144). A 0.2.0, do contrato 8.0.0, não tem essa
 tolerância.
 
 ### IDs depois da reativação

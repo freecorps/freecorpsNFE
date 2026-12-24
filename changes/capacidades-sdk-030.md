@@ -1,0 +1,2 @@
+- `GET /v1/capabilities` lista em `webhookEvents` só os eventos cujo escopo a chave tem e o ambiente dela atende, e não mais todos. Com isso, `client.capabilities.get` do SDK 0.3.0 volta a funcionar com chaves sem `nfe:issue` nem `nfe:cancel`; com um desses escopos no sandbox, ele ainda responde `INVALID_RESPONSE`, e é preciso atualizar para a 0.4.0, ainda não publicada, ou chamar a rota por `fetch` (#1144).
+- No contrato 10.0.0, `models` e `webhookEvents` de `GET /v1/capabilities` são listas de texto: o SDK 0.4.0 lê modelos e eventos que ainda não conhece (#1144).

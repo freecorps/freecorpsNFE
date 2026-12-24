@@ -23467,7 +23467,7 @@
       "get": {
         "operationId": "getCapabilities",
         "summary": "Consultar capacidades",
-        "description": "Devolve a versão do contrato, o ambiente da chave, os modelos e capacidades que ele atende para ao menos uma das empresas da chave, os eventos de webhook e os limites. Não concede acesso: cada chamada ainda confere empresa, escopo e concessão.",
+        "description": "Devolve a versão do contrato, o ambiente da chave, os modelos e capacidades que ele atende para ao menos uma das empresas da chave, os eventos de webhook e os limites. A lista de eventos traz só os que os escopos da chave alcançam e o ambiente dela atende. Não concede acesso: cada chamada ainda confere empresa, escopo e concessão.",
         "tags": ["Capacidades"],
         "parameters": [
           {
@@ -48506,10 +48506,9 @@
               "models": {
                 "type": "array",
                 "items": {
-                  "type": "string",
-                  "enum": ["55", "57", "65", "67", "nfse"],
-                  "description": "Modelo do documento: 55 (NF-e), 65 (NFC-e, desde #540), 57 (CT-e) e 67 (CT-e OS), desde #560, ou nfse. A lista cresce de forma aditiva; trate um valor desconhecido sem falhar."
-                }
+                  "type": "string"
+                },
+                "description": "Modelos de documento atendidos. A lista cresce: ignore o que não conhece."
               },
               "capabilities": {
                 "type": "array",
@@ -48520,28 +48519,9 @@
               "webhookEvents": {
                 "type": "array",
                 "items": {
-                  "type": "string",
-                  "enum": [
-                    "document.received",
-                    "document.updated",
-                    "document.event_received",
-                    "import.completed",
-                    "connection.attention_required",
-                    "connection.release_withdrawn",
-                    "connection.history_limited",
-                    "issuance.authorized",
-                    "issuance.rejected",
-                    "issuance.cancelled",
-                    "issuance.cancellation_rejected",
-                    "nfe_issuance.authorized",
-                    "nfe_issuance.rejected",
-                    "nfe_issuance.denied",
-                    "nfe_issuance.cancelled",
-                    "nfe_issuance.cancellation_rejected",
-                    "nfe_issuance.voided",
-                    "nfe_issuance.voiding_rejected"
-                  ]
-                }
+                  "type": "string"
+                },
+                "description": "Eventos de webhook que os escopos da chave alcançam e o ambiente dela atende. A lista cresce: ignore o que não conhece."
               },
               "limits": {
                 "type": "object",

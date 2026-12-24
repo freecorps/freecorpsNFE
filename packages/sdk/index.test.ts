@@ -220,6 +220,18 @@ describe("a response from a newer contract (#659)", () => {
       detail: expect.stringContaining("data.files.0.name"),
     });
   });
+  it("reads capabilities with models, capabilities and webhook events it does not know (#1144)", async () => {
+    const data = {
+      apiVersion: "99.0.0",
+      environment: "sandbox",
+      models: ["55", "future-model"],
+      capabilities: ["companies.read", "future.read"],
+      webhookEvents: ["document.received", "future.created"],
+      limits: { importFiles: 20, importBytes: 2097152, pageSize: 50 },
+    };
+    const send = vi.fn<typeof fetch>().mockResolvedValue(Response.json({ data, requestId }));
+    await expect(client(send).capabilities.get()).resolves.toEqual({ data, requestId });
+  });
   it("reads an upload receipt with a new field and still requires uploaded: true", async () => {
     const ticket = { url: "https://example.invalid/v1/import-upload", token: "synthetic" };
     const send = vi

@@ -211,6 +211,8 @@ export async function keyEnvironmentServed(
   key: Doc<"apiKeys">,
   purpose: EnvironmentPurpose,
 ): Promise<boolean> {
+  // As in `environmentServed`: no deployment has a production NF-e issuance.
+  if (NFE_SCOPES.has(purpose) && key.environment !== "sandbox") return false;
   const base = baseEnvironment();
   if (key.environment === base) return true;
   if (base === "production") return false;

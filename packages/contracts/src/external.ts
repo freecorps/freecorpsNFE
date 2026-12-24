@@ -1867,9 +1867,17 @@ export const routes = {
         .regex(/^\d+\.\d+\.\d+$/)
         .describe("Versão do contrato que a API responde; pode ser mais nova que a do SDK."),
       environment,
-      models: z.array(documentModel),
+      // Open lists: with an enum, each new model or event made every published SDK refuse the whole
+      // discovery (#1144). No enum of what the API grows into belongs in this response.
+      models: z
+        .array(text)
+        .describe("Modelos de documento atendidos. A lista cresce: ignore o que não conhece."),
       capabilities: z.array(text),
-      webhookEvents: z.array(z.enum(webhookEvents)),
+      webhookEvents: z
+        .array(text)
+        .describe(
+          "Eventos de webhook que os escopos da chave alcançam e o ambiente dela atende. A lista cresce: ignore o que não conhece.",
+        ),
       limits: object({ importFiles: integer, importBytes: integer, pageSize: integer }),
     }),
     "chave válida",

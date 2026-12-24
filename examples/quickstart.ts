@@ -75,7 +75,7 @@ const accepted = (await client.call("confirmImport", { path, query: {}, body: {}
 // The key admits 60 REST calls a minute, shared with every other call made with it: read the
 // operation after 1 s and double the interval up to 10 s. `call` already waits the Retry-After of
 // a 429 before repeating a read; a refusal that outlasts its retries waits for the next turn.
-// SDK 0.3.1 and later do all of this in `client.waitForOperation(operationId)`.
+// SDK 0.4.0 and later do all of this in `client.waitForOperation(operationId)`.
 const deadline = Date.now() + 120_000;
 for (let interval = 1_000; ; interval = Math.min(interval * 2, 10_000)) {
   await delay(Math.min(interval, Math.max(0, deadline - Date.now())));

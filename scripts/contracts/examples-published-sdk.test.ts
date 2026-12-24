@@ -2,6 +2,7 @@ import { describe, expect, it } from "vite-plus/test";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import ts from "typescript";
+import { apiVersion } from "../../packages/contracts/src/external";
 
 // /developer/quickstart.ts and /developer/nfse-issuance.ts are downloaded by people who then run
 // `npm install @freecorps/freecorpsnfe-sdk`, so they must compile against the version npm serves,
@@ -47,4 +48,31 @@ describe("exemplos públicos do SDK", () => {
   it(`compilam contra a versão publicada no npm (${published.version})`, () => {
     expect(diagnostics(published.declarations)).toEqual([]);
   }, 60_000);
+});
+
+describe("versões citadas no que o integrador recebe", () => {
+  const manifest = JSON.parse(readFileSync("packages/sdk/package.json", "utf8")) as {
+    version: string;
+  };
+  const readme = "packages/sdk/README.md";
+
+  it("o README do pacote diz a versão do package.json e o contrato que ela embute", () => {
+    const text = readFileSync(readme, "utf8").replace(/\s+/g, " ");
+    expect(text).toContain(`A ${manifest.version} embute o contrato ${apiVersion}`);
+    // O README sai dentro do tarball: quem o lê já tem a versão publicada.
+    expect(text).not.toMatch(/ainda não publicad/);
+  });
+
+  it.each([readme, ...examples])("%s não cita versão que não existe", (file) => {
+    const order = (version: string) =>
+      version.split(".").reduce((total, part) => total * 1000 + Number(part), 0);
+    const cited = [
+      ...readFileSync(file, "utf8").matchAll(/(?<![\d.])0\.\d+\.\d+(?![\d.]*\d)/g),
+    ].map(([version]) => version);
+    expect(cited).not.toEqual([]);
+    // Acima da publicada, só existe a do package.json.
+    expect(
+      cited.filter((v) => order(v) > order(published.version) && v !== manifest.version),
+    ).toEqual([]);
+  });
 });
