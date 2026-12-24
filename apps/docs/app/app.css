@@ -404,6 +404,11 @@ button[data-search-full] kbd {
   border-radius: 999px;
   cursor: pointer;
 }
+@media (pointer: coarse) {
+  .search-wait button {
+    min-height: 44px;
+  }
+}
 
 /* Search dialog: compact results, two lines of context each. */
 [role="dialog"]:has(#fd-search-list) {
@@ -1006,6 +1011,18 @@ figure.shiki button:hover {
   width: 16px;
   height: 16px;
 }
+/* 44px of touch; the margin keeps the icon where it is with a mouse. The
+   button then touches the card's edge, which clips: the focus ring goes inside. */
+@media (pointer: coarse) {
+  .api-example-copy {
+    width: 44px;
+    height: 44px;
+    margin-inline-end: -8px;
+  }
+  .api-example-copy:focus-visible {
+    outline-offset: -2px;
+  }
+}
 .api-example-variants {
   padding: 8px 8px 0;
 }
@@ -1121,6 +1138,19 @@ figure.shiki button:hover {
   stroke-width: 1.8;
   stroke-linecap: round;
   stroke-linejoin: round;
+}
+/* 44px of touch: the pill grows only in width, and an invisible band above and below takes the
+   rest, as in the landing's .btn-sm, so it still fits the 56px header. */
+@media (pointer: coarse) {
+  .theme-choice__option {
+    position: relative;
+    width: 44px;
+  }
+  .theme-choice__option::after {
+    content: "";
+    position: absolute;
+    inset: -8px 0;
+  }
 }
 
 /* Not found and error pages. */
