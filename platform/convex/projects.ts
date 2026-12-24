@@ -245,7 +245,8 @@ export const companyGrant = query({
 });
 /**
  * The environments a new grant or key of this project may name for the company: the
- * deployment's, plus Produção on the hosted site while its fiscal capture or issuance is released.
+ * deployment's, plus Produção on the hosted site while one of its captures or its issuance is
+ * released.
  */
 export const offeredEnvironments = query({
   args: { ...scope, companyId: v.id("companies") },
@@ -258,21 +259,23 @@ export const offeredEnvironments = query({
   },
 });
 /**
- * Which releases offer Produção for the company on the hosted sandbox: its fiscal capture, its
- * fiscal issuance, both or neither. The grant form says with it what Produção reaches (#479).
+ * Which releases offer Produção for the company on the hosted sandbox: its NF-e capture
+ * (`capture`), its NFS-e capture and its fiscal issuance, the ones `environmentOffered` accepts.
+ * The grant form says with it what Produção reaches (#479, #1135).
  */
 export const productionReleases = query({
   args: { ...scope, companyId: v.id("companies") },
-  returns: v.object({ capture: v.boolean(), issuance: v.boolean() }),
+  returns: v.object({ capture: v.boolean(), nfseCapture: v.boolean(), issuance: v.boolean() }),
   handler: async (ctx, args) => {
     const { membership } = await requireProject(ctx, args.organizationId, args.projectId, {
       archived: "allowed",
     });
     const company = await requireGrantableCompany(ctx, membership, args.companyId);
     if (baseEnvironment() !== "sandbox" || company.kind !== "declared")
-      return { capture: false, issuance: false };
+      return { capture: false, nfseCapture: false, issuance: false };
     return {
       capture: (await captureReleaseState(ctx, company)) === "released",
+      nfseCapture: (await nfseCaptureReleaseState(ctx, company)) === "released",
       issuance: (await issuanceReleaseState(ctx, company)) === "released",
     };
   },

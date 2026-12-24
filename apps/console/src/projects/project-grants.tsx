@@ -1,5 +1,6 @@
 import { useRef, useState, type FormEvent } from "react";
 import { useMutation, type UsePaginatedQueryReturnType } from "convex/react";
+import type { FunctionReturnType } from "convex/server";
 import { usePaginatedQuery, useQuery } from "../lib/convex-query";
 import {
   integrationEnvironments,
@@ -233,19 +234,37 @@ export function CompanyGrants({
     </>
   );
 }
+const list = new Intl.ListFormat("pt-BR");
 /** What a grant reaches in Produção, by the company's releases that opened it on the site. */
-function releasedProductionHelp(releases: { capture: boolean; issuance: boolean } | undefined) {
-  if (releases?.capture && releases.issuance)
-    return "A empresa ativou a Captura fiscal e a emissão real (Produção): ali, o projeto lê os documentos capturados, acompanha a captura, emite e cancela NFS-e e gerencia webhooks. A importação continua só no Sandbox.";
-  if (releases?.capture)
-    return "A empresa ativou a Captura fiscal (Produção): ali, o projeto lê os documentos capturados, acompanha a captura e gerencia webhooks. A importação continua só no Sandbox, e a emissão real não está ativa.";
-  if (releases?.issuance)
-    return "A empresa ativou a emissão real (Produção): ali, o projeto emite e cancela NFS-e com validade fiscal, lê as notas emitidas e gerencia webhooks. A importação continua só no Sandbox, e a Captura fiscal não está ativa.";
+function releasedProductionHelp(
+  releases: FunctionReturnType<typeof api.projects.productionReleases> | undefined,
+) {
+  const imports = "A importação continua só no Sandbox.";
+  // Still loading: a neutral text that denies no release.
+  if (!releases)
+    return `A empresa abriu Produção por uma captura (NF-e ou NFS-e) ou pela emissão real. ${imports}`;
+  const captures = [
+    { name: "a captura de NF-e", on: releases.capture },
+    { name: "a captura de NFS-e", on: releases.nfseCapture },
+  ];
+  const all = [...captures, { name: "a emissão real de NFS-e", on: releases.issuance }];
+  const names = (of: typeof all, on: boolean) => of.filter((r) => r.on === on).map((r) => r.name);
+  const active = names(all, true),
+    inactive = names(all, false),
+    controlled = names(captures, true);
   // Withdrawn between the two subscriptions: Produção leaves the offer next.
-  if (releases)
-    return "A empresa não tem agora liberação que abra Produção. A importação continua só no Sandbox.";
-  // Still loading: a neutral text that denies neither release.
-  return "A empresa liberou Produção pela Captura fiscal ou pela emissão real. A importação continua só no Sandbox.";
+  if (!active.length) return `A empresa não tem agora liberação que abra Produção. ${imports}`;
+  const closed = list.format(inactive);
+  return [
+    `A empresa ativou ${list.format(active)}.`,
+    "Em Produção, conforme as permissões marcadas, o projeto lê os documentos da empresa e gerencia webhooks.",
+    ...(controlled.length ? [`Também consulta e controla ${list.format(controlled)}.`] : []),
+    ...(releases.issuance ? ["Também emite e cancela NFS-e com validade fiscal."] : []),
+    imports,
+    ...(closed
+      ? [`A${closed.slice(1)} não ${inactive.length > 1 ? "estão ativas" : "está ativa"}.`]
+      : []),
+  ].join(" ");
 }
 
 function GrantForm({
@@ -295,7 +314,8 @@ function GrantForm({
     environments: environments.length,
   });
   const name = companies.results.find((c) => c.id === companyId)?.name ?? current?.name;
-  // Produção is offered on the hosted site while the company's fiscal capture or issuance is released.
+  // Produção is offered on the hosted site while a capture or the issuance of the
+  // company is released.
   const offered = useQuery(
     api.projects.offeredEnvironments,
     companyId

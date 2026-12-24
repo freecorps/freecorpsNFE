@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import type { ReactNode } from "react";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vite-plus/test";
 import { getFunctionName } from "convex/server";
-import { connectPlan, grantSteps, servedScopes } from "./connect-system";
+import { connectPlan, environmentChoices, grantSteps, servedScopes } from "./connect-system";
 import { Projects } from "./projects";
 
 // Relógio fixo: as fixtures são relativas a este instante, longe de virada de dia e de mês
@@ -271,6 +271,14 @@ describe("regras do percurso", () => {
     const result = plan({ environment: "production", steps: covered, offers: { c1: ["sandbox"] } });
     expect(result.accessDone).toBe(true);
     expect(result.keyBlocker).toMatch(/Produção não está disponível para c1/);
+  });
+
+  it("sem Produção, cita as duas capturas e a emissão real, não só a captura fiscal (#1135)", () => {
+    const production = (morePages: boolean) =>
+      environmentChoices("sandbox", [["sandbox"]], morePages)[1]!.reason;
+    for (const reason of [production(false), production(true)])
+      expect(reason).toMatch(/uma captura \(NF-e ou NFS-e\) nem a emissão real/);
+    expect(environmentChoices("sandbox", [["sandbox", "production"]])[1]!.reason).toBe("");
   });
 });
 

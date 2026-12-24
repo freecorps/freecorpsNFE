@@ -153,9 +153,7 @@ it.each([
 
 it("diz que nada foi liberado para a empresa sem captura nem emissão (#1012)", () => {
   tab(grant({ webhookProduction: "never_released", offeredEnvironments: ["sandbox"] }));
-  expect(
-    screen.getByText(/nem a captura fiscal nem a emissão de NFS-e foram liberadas/),
-  ).toBeTruthy();
+  expect(screen.getByText(/nenhuma captura \(NF-e ou NFS-e\) nem a emissão real/)).toBeTruthy();
   expect(state.requested).not.toContain("webhooks:list");
 });
 

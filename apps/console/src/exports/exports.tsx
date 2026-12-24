@@ -139,7 +139,7 @@ export function Exports({ org }: { org: Organization }) {
             <p className="ui-help">
               Ambiente: {environmentNames[environment]}.{" "}
               {environment === "production"
-                ? "Documentos reais das empresas com captura fiscal, inclusive as já desativadas."
+                ? "Documentos reais das empresas com uma captura (NF-e ou NFS-e) ou a emissão real ativada, inclusive as já desativadas."
                 : "Documentos importados no Sandbox e NFS-e do simulador."}
             </p>
           ) : null}

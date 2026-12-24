@@ -202,7 +202,7 @@ const productionBlockers: Record<Exclude<Grant["webhookProduction"], "served">, 
   nfse_capture_withdrawn:
     "A captura de NFS-e desta empresa não está liberada em Produção. Os destinos que assinam eventos de documento ainda recebem os das NFS-e já capturadas. Fora o aviso da retirada, os outros eventos param. Até uma nova liberação, eles só podem ser desativados ou excluídos.",
   never_released:
-    "Esta empresa não tem Produção: nem a captura fiscal nem a emissão de NFS-e foram liberadas para ela.",
+    "Esta empresa não tem Produção: nenhuma captura (NF-e ou NFS-e) nem a emissão real foi ativada para ela.",
 };
 export function webhookProductionBlocker(
   grant: Pick<Grant, "webhookProduction">,
@@ -227,7 +227,7 @@ export function webhookCompanyBlocker(
 export function webhookEventsBlocker(available: readonly WebhookEventType[]) {
   return available.length
     ? ""
-    : "Nenhum evento disponível. Além de Webhooks, conceda a esta empresa Importar e consultar documentos, Emitir e cancelar NFS-e ou Captura de NF-e.";
+    : "Nenhum evento disponível. Além de Webhooks, conceda a esta empresa Importar e consultar documentos, Emitir e cancelar NFS-e ou Captura de NF-e e NFS-e.";
 }
 export function Webhooks({
   org,

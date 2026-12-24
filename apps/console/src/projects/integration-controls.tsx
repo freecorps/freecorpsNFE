@@ -36,7 +36,8 @@ export const scopeGroups: readonly ScopeGroup[] = [
   {
     id: "documents",
     title: "Importar e consultar documentos",
-    description: "Enviar XML de NF-e e NFS-e e consultar documentos, itens, eventos e originais.",
+    description:
+      "Enviar XML de NF-e, NFC-e e CT-e e consultar documentos, itens, eventos e originais.",
     scopes: ["documents:import", "documents:read"],
   },
   {
@@ -66,8 +67,9 @@ export const scopeGroups: readonly ScopeGroup[] = [
   },
   {
     id: "capture",
-    title: "Captura de NF-e",
-    description: "Acompanhar e controlar a captura de notas destinadas à empresa.",
+    title: "Captura de NF-e e NFS-e",
+    description:
+      "Acompanhar e controlar as capturas de NF-e e de NFS-e da empresa e, no Sandbox, a de CT-e.",
     scopes: ["connections:read", "connections:write", "certificates:read", "certificates:write"],
   },
 ];
