@@ -198,7 +198,7 @@ export function webhookError(error: unknown, action: WebhookAction) {
 const productionBlockers: Record<Exclude<Grant["webhookProduction"], "served">, string> = {
   demonstration: "A empresa de demonstração só tem Sandbox.",
   capture_withdrawn:
-    "Esta empresa não tem mais webhooks em Produção: a captura fiscal dela não está liberada. Os destinos voltam com uma nova liberação; até lá, eles só podem ser desativados ou excluídos.",
+    "A captura fiscal desta empresa não está mais liberada em Produção. Até uma nova liberação, os destinos só podem ser desativados ou excluídos. Os que assinam eventos de documento ainda recebem os das NFS-e já capturadas.",
   never_released:
     "Esta empresa não tem Produção: nem a captura fiscal nem a emissão de NFS-e foram liberadas para ela.",
 };
@@ -314,7 +314,9 @@ export function Webhooks({
                     {g.name}
                     {g.archived ? " · arquivada" : ""}
                     {webhookProductionBlocker(g, environment)
-                      ? ` · sem webhooks em ${environmentNames[environment]}`
+                      ? g.webhookProduction === "capture_withdrawn"
+                        ? " · captura não liberada"
+                        : ` · sem webhooks em ${environmentNames[environment]}`
                       : webhookCompanyBlocker(g, environment)
                         ? " · sem permissão de webhooks"
                         : ""}
@@ -370,7 +372,7 @@ export function Webhooks({
           grant={selected}
           environment={environment}
           offOnly={offOnly}
-          // The server refuses the deliveries of a withdrawn Produção.
+          // The server refuses to list the deliveries of a withdrawn Produção.
           history={!withdrawn}
         />
       ) : null}

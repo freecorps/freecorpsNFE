@@ -113,6 +113,8 @@ const closedPurposes: EnvironmentPurpose[] = [
   "certificates:write",
   "references:read",
   "registry:read",
+  // Only the NFS-e capture and the issuance open it, in no state of the NF-e capture (#1134).
+  "nfse-documents:deliver",
 ];
 
 type Fixture = Awaited<ReturnType<typeof fixture>>;

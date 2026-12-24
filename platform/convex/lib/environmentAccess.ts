@@ -11,16 +11,18 @@ export type ProductEnvironment = "sandbox" | "production";
  * What a request does in an environment: an integration scope, a monitor of the company, the
  * processing of a document the capture already stored (`capture-processing`, only the
  * `documents.capture` continuation: it reads the stored XML, never the source nor a certificate),
- * or the NFS-e connection. The NFS-e connection uses the `connections:*` scopes for grants and
- * keys, but production opens it by its own release (ADR 0018, §2), so `connections:*` here is
- * always the NF-e's: neither release opens the other capture.
+ * the NFS-e connection, or delivering the webhooks of an NFS-e already stored
+ * (`nfse-documents:deliver`, never managing the destinations). The NFS-e connection uses the
+ * `connections:*` scopes for grants and keys, but production opens it by its own release (ADR
+ * 0018, §2), so `connections:*` here is always the NF-e's: neither release opens the other capture.
  */
 export type EnvironmentPurpose =
   | IntegrationScope
   | "observability"
   | "capture-processing"
   | "nfse-connections:read"
-  | "nfse-connections:write";
+  | "nfse-connections:write"
+  | "nfse-documents:deliver";
 
 /**
  * The environment every record of this deployment may use without a company release: its
@@ -54,12 +56,16 @@ const withdrawnPurposes: ReadonlySet<EnvironmentPurpose> = new Set([
   "capture-processing",
 ]);
 
-/** The same two sets for the NFS-e capture release (ADR 0018, §§1 and 3). */
+/**
+ * The same two sets for the NFS-e capture release (ADR 0018, §§1 and 3). Unlike the NF-e's, its
+ * withdrawal keeps delivering the webhooks of the documents already captured (#1134).
+ */
 const nfseReleasedPurposes: ReadonlySet<EnvironmentPurpose> = new Set<EnvironmentPurpose>([
   "companies:read",
   "documents:read",
   "nfse-connections:read",
   "nfse-connections:write",
+  "nfse-documents:deliver",
   "webhooks:manage",
   "observability",
   "capture-processing",
@@ -68,6 +74,7 @@ const nfseWithdrawnPurposes: ReadonlySet<EnvironmentPurpose> = new Set<Environme
   "companies:read",
   "documents:read",
   "nfse-connections:read",
+  "nfse-documents:deliver",
   "capture-processing",
 ]);
 
@@ -84,6 +91,7 @@ const issuancePurposes: ReadonlySet<EnvironmentPurpose> = new Set<EnvironmentPur
   "documents:read",
   "documents:issue",
   "documents:cancel",
+  "nfse-documents:deliver",
   "webhooks:manage",
   "observability",
 ]);

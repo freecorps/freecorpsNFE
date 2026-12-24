@@ -32,7 +32,7 @@ Cada destino assina os eventos que escolher. Cada evento exige um escopo na conc
 | `connection.release_withdrawn`                                             | A captura fiscal da empresa foi retirada                                                                       | `connections:read` |
 | `connection.history_limited`                                               | O Proprietário aceitou a perda de um trecho da fila                                                            | `connections:read` |
 
-`connection.release_withdrawn` é o último evento de uma captura em Produção: sai quando a liberação fiscal da empresa é retirada, por ela no painel ou pela Freecorps, e chega mesmo depois da retirada, que encerra os outros eventos de Produção. A captura fica pausada; os documentos já capturados continuam disponíveis para leitura.
+`connection.release_withdrawn` é o último evento de uma captura em Produção: sai quando a liberação fiscal da empresa é retirada, por ela no painel ou pela Freecorps, e chega mesmo depois da retirada. Retirar a captura de NF-e encerra os outros eventos de Produção; retirar a de NFS-e mantém os eventos `document.*` das notas já capturadas. A captura fica pausada; os documentos já capturados continuam disponíveis para leitura.
 
 `connection.history_limited` sai quando a captura que a sua integração ativou encontrou um trecho da fila que a Receita não guarda mais, e o Proprietário da organização aceitou a perda no painel. A captura segue com a sua chave. É o único evento com `data`: os NSU que não vão chegar e o papel de quem decidiu, sem o motivo nem a pessoa.
 

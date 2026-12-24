@@ -160,10 +160,11 @@ export async function integrationStateOf(
     "active" | "organizationId" | "projectId" | "companyId" | "environment"
   > & { projectEpoch: number; grantEpoch: number },
   scope: Task["scope"],
+  purpose?: EnvironmentPurpose,
 ): Promise<Infer<typeof integrationState>> {
   if (!row.active) return "disabled";
   try {
-    const { project, grant } = await projectAccess(ctx, { ...row, task: { scope } });
+    const { project, grant } = await projectAccess(ctx, { ...row, task: { scope } }, purpose);
     return project.accessEpoch === row.projectEpoch && grant.accessEpoch === row.grantEpoch
       ? "active"
       : "needs_confirmation";

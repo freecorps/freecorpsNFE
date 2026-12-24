@@ -740,7 +740,7 @@ describe("produção no site", () => {
     expect(JSON.parse(await call())).toMatchObject({ id: view.id, state: "paused" });
   });
 
-  describe("webhooks connection.* com uma só captura liberada (#1130)", () => {
+  describe("webhooks com uma só captura liberada (#1130, #1134)", () => {
     const CONNECTION_EVENTS = [
       "connection.attention_required",
       "connection.release_withdrawn",
@@ -871,6 +871,159 @@ describe("produção no site", () => {
       expect(await deliveries(nfe)).toEqual([]);
       await emit(nfe, "nfe", "b:nfe");
       expect(await deliveries(nfe)).toHaveLength(1);
+    });
+
+    const DOCUMENT_EVENTS = ["document.received", "document.updated"] as const;
+    /** Three notes captured, the first already a document, with its delivery queued. */
+    async function captured() {
+      const f = await only();
+      await f.enable();
+      await f.activate();
+      const { endpoint } = await create(f, [...DOCUMENT_EVENTS, "connection.attention_required"]);
+      f.answer(production(1, 3));
+      await f.step();
+      const [first] = await f.t.run((ctx) => ctx.db.query("captureEnvelopes").take(5));
+      await run(f.t, first!.operationId!);
+      const [pending] = await deliveries(f);
+      expect(pending).toMatchObject({ endpointId: endpoint.id, type: "document.received" });
+      return { f, endpoint, pending: pending! };
+    }
+    const delivery = async (f: Hosted, id: Id<"webhookDeliveries">) =>
+      (await f.t.run((ctx) => ctx.db.get("webhookDeliveries", id)))!;
+
+    it("retirada a da NFS-e, os documentos já capturados ainda chegam e o destino não muda", async () => {
+      const { f, endpoint, pending } = await captured();
+      await f.disable();
+      // Written before the withdrawal, attempted and retried after it.
+      expect(await claimed(f, pending.id)).toBe("document.received");
+      expect(
+        await f.t.query(internal.webhookDelivery.canSend, {
+          deliveryId: pending.id,
+          generation: 1,
+          endpointVersion: endpoint.version,
+          now: Date.now(),
+        }),
+      ).toBe(true);
+      await f.t.mutation(internal.webhookDelivery.outcome, {
+        deliveryId: pending.id,
+        generation: 1,
+        code: "HTTP_RESPONSE",
+        status: 503,
+        durationMs: 5,
+      });
+      const waiting = await delivery(f, pending.id);
+      expect(waiting).toMatchObject({ state: "retry_wait", generation: 2 });
+      vi.setSystemTime(waiting.nextAttemptAt);
+      expect(
+        await f.t.mutation(internal.webhookDelivery.claim, {
+          deliveryId: pending.id,
+          generation: 2,
+        }),
+      ).not.toBeNull();
+      // Received before the withdrawal, published after it.
+      await processEnvelopes(f.t);
+      const published = (await deliveries(f)).slice(1);
+      expect(published.map((row) => row.type)).toEqual(["document.received", "document.received"]);
+      expect(await claimed(f, published[0]!.id)).toBe("document.received");
+      // Frees one of the destination's two sending slots for the last delivery below.
+      await f.t.mutation(internal.webhookDelivery.outcome, {
+        deliveryId: published[0]!.id,
+        generation: 1,
+        code: "HTTP_RESPONSE",
+        status: 200,
+        durationMs: 5,
+      });
+      expect(await delivery(f, published[0]!.id)).toMatchObject({ state: "delivered" });
+      // The console says so; what the destination is stays as it was, but for switching it off.
+      const [listed] = await f.owner.client.query(api.webhooks.list, target(f));
+      expect(listed).toMatchObject({ state: "active", refusedEvents: [] });
+      await emit(f, "nfse", "d:attention");
+      expect(await deliveries(f)).toHaveLength(3);
+      await expect(create(f, DOCUMENT_EVENTS)).rejects.toThrow(/NOT_FOUND/);
+      const edit = {
+        endpointId: endpoint.id,
+        expectedVersion: endpoint.version,
+        ...destination(endpoint.events),
+      };
+      const { client } = f.owner;
+      for (const refused of [
+        () => client.mutation(api.webhooks.update, { ...edit, name: "Outro", active: true }),
+        () =>
+          client.mutation(api.webhooks.rotate, {
+            endpointId: endpoint.id,
+            expectedVersion: endpoint.version,
+            overlapMs: 0,
+          }),
+        () =>
+          client.mutation(api.webhooks.test, { endpointId: endpoint.id, key: "teste-retirada" }),
+        () => f.control("sync"),
+      ])
+        await expect(refused()).rejects.toThrow(/NOT_FOUND|DENIED/);
+      await client.mutation(api.webhooks.update, { ...edit, active: false });
+      expect(await claimed(f, published[1]!.id)).toBeUndefined();
+      expect(await delivery(f, published[1]!.id)).toMatchObject({ code: "ACCESS_REVOKED" });
+    });
+
+    it("sem a captura de NFS-e retirada, ou fora do escopo dela, o documento não chega", async () => {
+      type Change = (f: Hosted, documentId: Id<"fiscalDocuments">) => Promise<unknown>;
+      const row = (f: Hosted) =>
+        f.t.run(async (ctx) => (await ctx.db.query("nfseCaptureReleases").first())!);
+      const cases: Record<string, Change> = {
+        "nunca liberou": async (f) => {
+          const { _id } = await row(f);
+          await f.t.run((ctx) => ctx.db.delete("nfseCaptureReleases", _id));
+        },
+        "só a de NF-e retirada": async (f) => {
+          const { _id } = await row(f);
+          await f.t.run((ctx) => ctx.db.delete("nfseCaptureReleases", _id));
+          await f.setRelease(true);
+          await f.setRelease(false);
+        },
+        "documento de NF-e": (f, id) =>
+          f.t.run((ctx) => ctx.db.patch("fiscalDocuments", id, { model: "55" })),
+        "documento de outra empresa": (f, id) =>
+          f.t.run(async (ctx) => {
+            const { _id, _creationTime, ...company } = (await ctx.db.get(
+              "companies",
+              f.scope.companyId,
+            ))!;
+            const companyId = await ctx.db.insert("companies", company);
+            await ctx.db.patch("fiscalDocuments", id, { companyId });
+          }),
+        "concessão revogada": (f) =>
+          f.t.run(async (ctx) => {
+            const grants = await ctx.db.query("projectCompanies").take(5);
+            const own = grants.find((grant) => grant.projectId === f.scope.projectId)!;
+            await ctx.db.patch("projectCompanies", own._id, { active: false });
+          }),
+        "liberação de outra organização": async (f) => {
+          const { _id } = await row(f);
+          vi.unstubAllEnvs();
+          stub(development);
+          const other = await f.t.mutation(internal.testing.operationProof.prepare, {
+            keyHash: "e".repeat(64),
+            suffix: crypto.randomUUID(),
+          });
+          vi.unstubAllEnvs();
+          stub({ ...nfseSite, WEBHOOK_MODE: "https" });
+          await f.t.run((ctx) =>
+            ctx.db.patch("nfseCaptureReleases", _id, { organizationId: other.organizationId }),
+          );
+        },
+      };
+      for (const [name, change] of Object.entries(cases)) {
+        vi.unstubAllEnvs();
+        stub(development);
+        const { f, pending } = await captured();
+        const [document] = await documents(f.t);
+        await f.disable();
+        await change(f, document!._id);
+        expect(await claimed(f, pending.id), name).toBeUndefined();
+        expect(await delivery(f, pending.id), name).toMatchObject({
+          state: "paused",
+          code: "ACCESS_REVOKED",
+        });
+      }
     });
 
     it("a liberação da NFS-e não dispensa o escopo da chave nem abre outros eventos", async () => {
