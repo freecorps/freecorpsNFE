@@ -567,10 +567,11 @@ describe("retries of the bucket's deletions (#1143)", () => {
   it("a sweep leaves the next round to the one in progress", async () => {
     const f = await idle();
     await queue(f, [sandboxKey(7)]);
-    let started: string | null = null;
+    let during: { started: string; ahead: number[] } | null = null;
     bucket.stepInto(async ({ method }) => {
       if (method !== "DELETE") return;
-      started ??= await f.t.mutation(internal.coldTier.start, {});
+      const started = await f.t.mutation(internal.coldTier.start, {});
+      during = { started, ahead: (await wakes(f)).map(minutesTo) };
       return down();
     });
     await f.t.mutation(internal.coldTier.start, {});
@@ -581,7 +582,8 @@ describe("retries of the bucket's deletions (#1143)", () => {
     });
     vi.advanceTimersByTime(1000);
     await f.t.finishInProgressScheduledFunctions();
-    expect(started).toBe("started");
+    // Only the safety round is ahead: the sweep did not bring another one to now.
+    expect(during).toEqual({ started: "started", ahead: [15] });
     expect(deletes()).toBe(1);
     expect((await wakes(f)).map(minutesTo)).toEqual([15]);
   });
