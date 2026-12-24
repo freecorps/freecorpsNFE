@@ -369,7 +369,7 @@ export interface WebhooksResource {
     params: Params<"listWebhookEndpoints">,
     options?: CallOptions,
   ) => Promise<ResponseOf<"listWebhookEndpoints">>;
-  /** `POST /v1/webhook-endpoints` · `createWebhookEndpoint` · retry never */
+  /** `POST /v1/webhook-endpoints` · `createWebhookEndpoint` · retry with-key */
   readonly createEndpoint: (
     params: Params<"createWebhookEndpoint">,
     options?: CallOptions,

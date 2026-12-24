@@ -771,7 +771,11 @@ const importPath = { importId: id };
 const filePath = { ...importPath, fileId: id };
 const documentPath = { documentId: id };
 const endpointPath = { endpointId: id };
-export type RetryPolicy = "read" | "idempotent" | "never";
+/**
+ * `idempotent` requires `Idempotency-Key`; `with-key` accepts it, and only a request that carries
+ * it may be repeated; `never` ignores the header.
+ */
+export type RetryPolicy = "read" | "idempotent" | "with-key" | "never";
 function route<I extends z.ZodType, O extends z.ZodType>(
   method: "GET" | "POST" | "PATCH",
   path: string,
@@ -1814,6 +1818,7 @@ export const routes = {
     post({}, object({ companyId: id, ...endpointFields })),
     object({ endpoint, secret: text }),
     "webhooks:manage",
+    "with-key",
   ),
   editWebhookEndpoint: route(
     "PATCH",

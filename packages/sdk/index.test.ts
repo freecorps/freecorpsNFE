@@ -155,6 +155,61 @@ it("never repeats secret creation or upload after transport failure", async () =
   ).rejects.toMatchObject({ code: "UPLOAD_ORIGIN_INVALID" });
   expect(send).toHaveBeenCalledTimes(1);
 });
+describe("webhook creation with the optional Idempotency-Key (#1145)", () => {
+  const destination = {
+    path: {},
+    query: {},
+    body: {
+      companyId: "company",
+      name: "Endpoint",
+      url: "https://example.invalid",
+      events: ["document.received" as const],
+    },
+  };
+  it("retries with the same key and bytes after a lost response and a 503", async () => {
+    const created = {
+      data: {
+        endpoint: {
+          id: "endpoint",
+          name: "Endpoint",
+          url: "https://example.invalid",
+          events: ["document.received"],
+          active: true,
+          version: 1,
+          secretVersion: 1,
+          previousUntil: null,
+          createdAt: 1,
+        },
+        secret: "synthetic",
+      },
+      requestId,
+    };
+    const send = vi
+      .fn<typeof fetch>()
+      .mockRejectedValueOnce(new Error("response lost"))
+      .mockResolvedValueOnce(
+        new Response("Unavailable", { status: 503, headers: { "Retry-After": "0" } }),
+      )
+      .mockResolvedValueOnce(Response.json(created));
+    await expect(
+      client(send).call("createWebhookEndpoint", destination, { idempotencyKey: "destino-0001" }),
+    ).resolves.toEqual(created);
+    const sent = send.mock.calls.map(([, init]) => init!);
+    expect(sent).toHaveLength(3);
+    for (const init of sent) {
+      expect(init.headers).toMatchObject({ "Idempotency-Key": "destino-0001" });
+      expect(init.body).toBe(sent[0]!.body);
+    }
+  });
+  it("refuses an empty or malformed key before any request", async () => {
+    const send = vi.fn<typeof fetch>();
+    for (const idempotencyKey of ["", "curta", "com espaço 1"])
+      await expect(
+        client(send).call("createWebhookEndpoint", destination, { idempotencyKey }),
+      ).rejects.toMatchObject({ code: "IDEMPOTENCY_KEY_REQUIRED" });
+    expect(send).not.toHaveBeenCalled();
+  });
+});
 it("does not retry permanent failures or malformed success and preserves requestId", async () => {
   const send = vi
     .fn<typeof fetch>()

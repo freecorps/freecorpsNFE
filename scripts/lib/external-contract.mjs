@@ -194,11 +194,11 @@ export function openApi() {
             : {}),
         });
     }
-    if (route.retry === "idempotent")
+    if (route.retry === "idempotent" || route.retry === "with-key")
       parameters.push({
         name: "Idempotency-Key",
         in: "header",
-        required: true,
+        required: route.retry === "idempotent",
         schema: { type: "string", pattern: route.idempotencyPattern },
       });
     const headers = {

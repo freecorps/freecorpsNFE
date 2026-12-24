@@ -1879,6 +1879,44 @@ it("criação com Idempotency-Key devolve o mesmo destino e segredo, recusa outr
     ),
   ).toBe("409 ENDPOINT_CHANGED");
 });
+it("SDK: resposta perdida do cadastro com chave é repetida sem outro destino; sem chave, não se repete (#1145)", async () => {
+  const f = await fixture();
+  const rows = () => f.t.run((ctx) => ctx.db.query("webhookEndpoints").collect());
+  let requests = 0;
+  // The server accepts the first request of each call; the gateway loses its answer.
+  const sdk = () => {
+    let lost = false;
+    return new FreecorpsClient({
+      baseUrl: "http://localhost",
+      apiKey: f.secret,
+      environment: "sandbox",
+      fetch: async (input, init) => {
+        requests++;
+        const response = await f.t.fetch(new URL(input as URL).pathname, init);
+        if (lost) return response;
+        lost = true;
+        expect(response.status).toBe(200);
+        return new Response("Bad Gateway", { status: 502, headers: { "Retry-After": "0" } });
+      },
+    });
+  };
+  const input = {
+    companyId: f.scope.companyId,
+    ...body,
+    events: ["document.received" as const],
+  };
+  // The clock stays fixed; only the zero-delay timer of the retry runs.
+  vi.useFakeTimers({ toFake: ["Date"], now: Date.now() });
+  const { data } = await sdk().webhooks.createEndpoint(input, { idempotencyKey: "sdk-key-0001" });
+  expect(requests).toBe(2);
+  expect((await rows()).map((row) => row._id)).toEqual([data.endpoint.id]);
+  await expect(sdk().webhooks.createEndpoint(input)).rejects.toMatchObject({
+    status: 502,
+    retryable: false,
+  });
+  expect(requests).toBe(3);
+  expect(await rows()).toHaveLength(2);
+});
 it("REST: a empresa arquivada responde à criação repetida, recusa destino novo e religar, e deixa editar e desligar (#1040)", async () => {
   const f = await fixture(),
     other = await fixture(f.t),

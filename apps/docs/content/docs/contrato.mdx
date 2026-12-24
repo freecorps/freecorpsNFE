@@ -31,14 +31,16 @@ Valores fiscais e quantidades são **strings decimais exatas**, como `"1500.00"`
 
 ## Idempotência [#idempotencia]
 
-As escritas marcadas como `idempotent` na coluna <Ui>Repetição automática</Ui> da [tabela de operações](#operacoes) exigem o header `Idempotency-Key`; sem ele, a resposta é `INVALID_REQUEST`. A chave identifica a intenção por projeto e operação. A mesma chave com o mesmo pedido devolve o resultado original com `reused: true`. A mesma chave com outro conteúdo responde `IDEMPOTENCY_CONFLICT`.
+As escritas marcadas como `idempotent` na coluna <Ui>Repetição automática</Ui> da [tabela de operações](#operacoes) exigem o header `Idempotency-Key`; sem ele, a resposta é `INVALID_REQUEST`. A chave identifica a intenção por projeto e operação. A mesma chave com o mesmo pedido devolve o resultado original; onde a resposta tem `reused`, ele vem `true`. A mesma chave com outro conteúdo responde `IDEMPOTENCY_CONFLICT`.
+
+Em <Op id="createWebhookEndpoint" />, marcada como `with-key`, a chave é opcional. Com ela, repetir o mesmo pedido devolve o mesmo destino e o mesmo segredo. Sem ela, cada pedido cadastra outro destino.
 
 | Rotas                                                        | Formato da chave                                                           |
 | ------------------------------------------------------------ | -------------------------------------------------------------------------- |
 | Webhooks (`/v1/webhook-endpoints`, `/v1/webhook-deliveries`) | 8 a 128 caracteres entre letras, dígitos, `-` e `_`                        |
 | As demais                                                    | 1 a 128 caracteres ASCII visíveis, sem espaço, como `pedido-42` ou um UUID |
 
-As outras escritas não levam a chave: um header enviado a elas é ignorado e não deduplica nada.
+As escritas marcadas como `never` não levam a chave: um header enviado a elas é ignorado e não deduplica nada.
 
 Timeout não desfaz um pedido aceito. Depois de perder uma resposta, consulte o recurso antes de repetir.
 

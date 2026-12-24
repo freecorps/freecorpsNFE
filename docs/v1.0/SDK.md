@@ -35,6 +35,10 @@ ficam no SDK 0.4.0, ainda não publicado; com a 0.3.0, chame a rota por
 `fetch`. O cadastro de destino de webhook passou a aceitar `Idempotency-Key`
 opcional, e uma chave fora do formato, antes ignorada, agora é recusada com 400
 `INVALID_REQUEST` e `reason` `IDEMPOTENCY_KEY_INVALID`, sem criar o destino.
+O 10.0.0 declara essa chave (#1145): parâmetro opcional no OpenAPI e
+`x-retry-policy: with-key`, valor novo da extensão. O SDK 0.4.0 repete o cadastro
+que leva a chave e recusa, antes do envio, a chave vazia ou fora do formato; a
+0.3.0 envia a chave e não repete.
 
 No 10.0.0, ainda não publicado, a NFS-e que o site emite entra em
 `documents/1` (#980), com `source: "issued-xml"`, a chave nacional de 50
@@ -608,10 +612,12 @@ considera a segurança da operação: escritas sem idempotência e uploads de us
 único retornam `false`, mesmo se o erro HTTP permitir retry. Seu timeout
 padrão é de 30 segundos para o conjunto de tentativas. Leituras JSON e escritas
 explicitamente idempotentes admitem no máximo dois retries; a chave e o corpo são
-preservados. 429/502/503/504 e falha de transporte permitem retry, respeitando
-Retry-After e cancelamento, inclusive quando um gateway devolve HTML, texto ou
+preservados. Numa rota de chave opcional (`with-key`, hoje só
+`createWebhookEndpoint`), o SDK só repete quando a chave foi enviada: sem ela, a
+repetição criaria outro destino. 429/502/503/504 e falha de transporte
+permitem retry, respeitando Retry-After e cancelamento, inclusive quando um gateway devolve HTML, texto ou
 corpo vazio. Um erro JSON com `retryable=false` impede retry automático.
-Cadastro/edição/rotação de webhook, upload, confirmação
+Edição, exclusão e rotação de webhook, upload, confirmação
 e controles de operação não são repetidos automaticamente. Os downloads binários
 `downloadOriginal` e `downloadDanfe` fazem uma tentativa; o chamador pode repetir essa leitura. Após perda de resposta
 no upload, consulte a importação antes de obter outro ticket. Timeouts não apagam

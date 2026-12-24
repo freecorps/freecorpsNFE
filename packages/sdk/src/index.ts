@@ -289,10 +289,11 @@ export class FreecorpsClient {
     const route = routes[name];
     const parsed = route.input.safeParse(input);
     if (!parsed.success) throw new FreecorpsError(0, "INVALID_REQUEST", null);
-    if (
-      route.retry === "idempotent" &&
-      !new RegExp(route.idempotencyPattern).test(options.idempotencyKey ?? "")
-    )
+    const key = options.idempotencyKey;
+    // Without the key, repeating a `with-key` write would create a second resource. A key the
+    // caller did pass, even an empty one, is checked: dropping it would lose the protection.
+    const keyed = route.retry === "idempotent" || (route.retry === "with-key" && key !== undefined);
+    if (keyed && !new RegExp(route.idempotencyPattern).test(key ?? ""))
       throw new FreecorpsError(0, "IDEMPOTENCY_KEY_REQUIRED", null);
     const url = new URL(
       route.path.replace(/\{(\w+)\}/g, (_, key: string) =>
@@ -309,9 +310,10 @@ export class FreecorpsClient {
       "X-Environment": this.settings.environment,
       "Content-Type": "application/json",
     };
-    if (options.idempotencyKey) headers["Idempotency-Key"] = options.idempotencyKey;
+    if (key) headers["Idempotency-Key"] = key;
     const body = route.method === "GET" ? undefined : JSON.stringify(parsed.data.body);
-    const retries = route.retry === "never" ? 0 : (this.settings.maxRetries ?? 2);
+    const repeatable = route.retry === "read" || keyed;
+    const retries = repeatable ? (this.settings.maxRetries ?? 2) : 0;
     for (let attempt = 0; ; attempt++) {
       let response: Response;
       try {
@@ -324,8 +326,7 @@ export class FreecorpsClient {
       } catch {
         if (signal.aborted)
           throw new FreecorpsError(0, options.signal?.aborted ? "ABORTED" : "TIMEOUT", null);
-        if (attempt >= retries)
-          throw new FreecorpsError(0, "NETWORK_ERROR", null, route.retry !== "never");
+        if (attempt >= retries) throw new FreecorpsError(0, "NETWORK_ERROR", null, repeatable);
         await sleep(200 * 2 ** attempt, signal);
         continue;
       }
@@ -362,7 +363,7 @@ export class FreecorpsClient {
       }
       const failure = parseError(data);
       const retryable =
-        route.retry !== "never" &&
+        repeatable &&
         [429, 502, 503, 504].includes(response.status) &&
         (!failure.success || failure.data.error.retryable);
       if (attempt >= retries || !retryable) throw refusal(response, data, retryable);

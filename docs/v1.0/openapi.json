@@ -20878,7 +20878,7 @@
       "post": {
         "operationId": "createWebhookEndpoint",
         "summary": "Criar destino",
-        "description": "Cria o destino HTTPS que recebe os eventos escolhidos. O `secret` de assinatura aparece só nesta resposta: guarde-o no cofre do receptor. Endereço recusado responde `INVALID_REQUEST` com `field: url`.",
+        "description": "Cria o destino HTTPS que recebe os eventos escolhidos. O `secret` de assinatura aparece só nesta resposta: guarde-o no cofre do receptor. Aceita `Idempotency-Key` opcional, de 8 a 128 caracteres alfanuméricos, `_` ou `-`: repetir o mesmo pedido com a mesma chave devolve o mesmo destino e o mesmo segredo; sem a chave, cada pedido cria outro destino. Depois de rotacionar o segredo ou excluir o destino, a repetição responde `ENDPOINT_CHANGED`. Endereço recusado responde `INVALID_REQUEST` com `field: url`.",
         "tags": ["Webhooks"],
         "parameters": [
           {
@@ -20891,10 +20891,21 @@
               "enum": ["sandbox", "production"]
             },
             "example": "sandbox"
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Opcional. Chave escolhida pelo seu sistema para este cadastro: repetida com o mesmo pedido, devolve o mesmo destino e o mesmo segredo. Sem ela, repetir o pedido cria outro destino; confira `listWebhookEndpoints` antes.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{8,128}$"
+            },
+            "example": "teste-destino-0001"
           }
         ],
         "x-scope": "webhooks:manage",
-        "x-retry-policy": "never",
+        "x-retry-policy": "with-key",
         "requestBody": {
           "required": true,
           "content": {
