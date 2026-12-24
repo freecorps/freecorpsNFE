@@ -395,6 +395,16 @@ describe("mensagens da captura (#432)", () => {
     );
     expect(releaseFailureText("UNHEARD_OF")).toMatch(/Não foi possível concluir/);
   });
+  it("a recusa que as duas liberações dividem nomeia a captura do pedido (#1133)", () => {
+    expect(releaseFailureText("SCOPE_DENIED")).toMatch(/muda a captura fiscal\.$/);
+    expect(releaseFailureText("SCOPE_DENIED", "nfse-distribution")).toBe(
+      "Somente Proprietário ou Administrador ativa ou desativa a captura de NFS-e.",
+    );
+    // The rest is each release's own code, or common to both.
+    expect(releaseFailureText("RATE_LIMITED", "nfse-distribution")).toBe(
+      releaseFailureText("RATE_LIMITED"),
+    );
+  });
 });
 
 describe("situação e últimas consultas (#433)", () => {
@@ -402,11 +412,13 @@ describe("situação e últimas consultas (#433)", () => {
     expect(captureSituation("active")).toEqual({
       label: "Captura ativa",
       fiscal: "Captura fiscal ativa",
+      nfse: "Captura de NFS-e ativa",
       tone: "success",
     });
     expect(captureSituation("paused").fiscal).toBe("Captura fiscal pausada");
     expect(captureSituation("attention")).toMatchObject({
       fiscal: "Captura fiscal precisa de atenção",
+      nfse: "Captura de NFS-e precisa de atenção",
       tone: "warning",
     });
   });

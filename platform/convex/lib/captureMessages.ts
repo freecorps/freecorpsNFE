@@ -734,14 +734,19 @@ const releaseMessages: Record<string, string> = {
   RATE_LIMITED: "Muitas tentativas. Aguarde um minuto e tente novamente.",
   SCOPE_DENIED: "Somente Proprietário ou Administrador ativa, desativa ou muda a captura fiscal.",
 };
-export const releaseFailureText = (code: string) =>
+/** `service` names the capture in the refusals both releases answer with the same code. */
+export const releaseFailureText = (code: string, service?: string) =>
+  (isNfse(service) && code === "SCOPE_DENIED"
+    ? "Somente Proprietário ou Administrador ativa ou desativa a captura de NFS-e."
+    : undefined) ??
   (Object.hasOwn(releaseMessages, code) ? releaseMessages[code] : undefined) ??
   "Não foi possível concluir a ação. Confira seu acesso e tente novamente.";
 
 /**
- * The situation of a capture in one badge (#432, #433): the panel's words and, where the screen
- * mixes both captures or shows no panel (the list of companies, the company's header), the same
- * words naming the fiscal capture. One vocabulary and one tone for each situation.
+ * The situation of a capture in one badge (#432, #433): the panel's words (`label`)
+ * and, where the screen mixes the captures or shows no panel (the list of companies, the company's
+ * header), the same words naming the capture: `fiscal`, the NF-e's, or `nfse` (#1133). One
+ * vocabulary and one tone for each situation.
  */
 export type CaptureSituation =
   | "none"
@@ -752,34 +757,24 @@ export type CaptureSituation =
   | "halted"
   | "terms";
 export type SituationTone = "neutral" | "success" | "warning";
-const situations: Record<CaptureSituation, { label: string; fiscal: string; tone: SituationTone }> =
-  {
-    none: { label: "Sem captura", fiscal: "Captura fiscal desativada", tone: "neutral" },
-    "not-started": {
-      label: "Captura não iniciada",
-      fiscal: "Captura fiscal não iniciada",
-      tone: "neutral",
-    },
-    active: { label: "Captura ativa", fiscal: "Captura fiscal ativa", tone: "success" },
-    paused: { label: "Captura pausada", fiscal: "Captura fiscal pausada", tone: "neutral" },
-    attention: {
-      label: "Captura precisa de atenção",
-      fiscal: "Captura fiscal precisa de atenção",
-      tone: "warning",
-    },
-    halted: {
-      label: "Parada pela Freecorps",
-      fiscal: "Captura fiscal parada pela Freecorps",
-      tone: "neutral",
-    },
-    terms: {
-      label: "Aguardando novos termos",
-      fiscal: "Captura fiscal aguardando novos termos",
-      tone: "warning",
-    },
-  };
-/** The badge of a situation: `label` in the panel, `fiscal` outside it. */
-export const captureSituation = (situation: CaptureSituation) => situations[situation];
+const situations: Record<CaptureSituation, { label: string; said: string; tone: SituationTone }> = {
+  none: { label: "Sem captura", said: "desativada", tone: "neutral" },
+  "not-started": { label: "Captura não iniciada", said: "não iniciada", tone: "neutral" },
+  active: { label: "Captura ativa", said: "ativa", tone: "success" },
+  paused: { label: "Captura pausada", said: "pausada", tone: "neutral" },
+  attention: {
+    label: "Captura precisa de atenção",
+    said: "precisa de atenção",
+    tone: "warning",
+  },
+  halted: { label: "Parada pela Freecorps", said: "parada pela Freecorps", tone: "neutral" },
+  terms: { label: "Aguardando novos termos", said: "aguardando novos termos", tone: "warning" },
+};
+/** The badge of a situation: `label` in the panel, `fiscal` or `nfse` outside it. */
+export function captureSituation(situation: CaptureSituation) {
+  const { label, said, tone } = situations[situation];
+  return { label, fiscal: `Captura fiscal ${said}`, nfse: `Captura de NFS-e ${said}`, tone };
+}
 
 /** One query of the history (#433), as `captures.history` answers it. */
 export type QueryEntry = {

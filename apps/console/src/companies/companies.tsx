@@ -81,25 +81,31 @@ type ScopeProps = { org: Organization; contextKey: string };
 const kindLabel = (kind: Company["kind"]) =>
   kind === "demonstration" ? "Demonstração" : "Cadastro declarado";
 /**
- * The fiscal capture (Produção) of the company in one badge (#433), with the panel's words and
- * tone (`captureSituation`); nothing when it was never released or was turned off.
+ * The production captures of the company, one badge each (#433, #1133), with the panel's words and
+ * tone (`captureSituation`); nothing for one never released or turned off. Two badges, not the
+ * worst of both: each capture is released and solved apart, and the badge names which one.
  */
-function FiscalCaptureBadge({
+function CaptureBadges({
   company,
 }: {
-  company: Pick<Company, "fiscalCapture" | "fiscalCaptureTermsDeadline">;
+  company: Pick<Company, "fiscalCapture" | "fiscalCaptureTermsDeadline" | "nfseCapture">;
 }) {
   // An `active` badge reads `terms` from the deadline on: the server's query never reads the
   // clock (#45), so the console compares it with its own.
   const deadline = company.fiscalCaptureTermsDeadline;
   const now = useNow(deadline);
-  const value =
+  const fiscal =
     company.fiscalCapture === "active" && deadline !== null && now >= deadline
       ? "terms"
       : company.fiscalCapture;
-  if (!value) return null;
-  const badge = captureSituation(value);
-  return <StatusBadge tone={badge.tone}>{badge.fiscal}</StatusBadge>;
+  const badge = fiscal && captureSituation(fiscal),
+    nfse = company.nfseCapture && captureSituation(company.nfseCapture);
+  return (
+    <>
+      {badge ? <StatusBadge tone={badge.tone}>{badge.fiscal}</StatusBadge> : null}
+      {nfse ? <StatusBadge tone={nfse.tone}>{nfse.nfse}</StatusBadge> : null}
+    </>
+  );
 }
 function CompanyList({ org, contextKey }: ScopeProps) {
   const search: { ver?: unknown } = useSearch({ strict: false });
@@ -117,8 +123,8 @@ function CompanyList({ org, contextKey }: ScopeProps) {
   const openRef = useRef<HTMLButtonElement>(null),
     createRef = useRef<HTMLHeadingElement>(null);
   const manager = org.capabilities.manageOrganization;
-  // The fiscal capture's column appears once a listed company has one to show.
-  const fiscal = results.some((company) => company.fiscalCapture);
+  // The captures' column appears once a listed company has one to show.
+  const captures = results.some((company) => company.fiscalCapture || company.nfseCapture);
   // Arriving from the first steps ("Cadastrar minha empresa") opens the form.
   const [creating, setCreating] = useState(() => window.location.hash === `#${CREATE_ANCHOR}`);
   useEffect(() => (manager ? preloadInTurn([createCode]) : undefined), [manager]);
@@ -244,17 +250,20 @@ function CompanyList({ org, contextKey }: ScopeProps) {
                 header: "CNPJ",
                 cell: (company) => <span className="ui-mono">{formatCnpj(company.cnpj)}</span>,
               },
-              ...(fiscal
+              ...(captures
                 ? [
                     {
-                      key: "fiscal-capture",
-                      header: "Captura fiscal",
-                      cell: (company: (typeof results)[number]) =>
-                        company.fiscalCapture ? (
-                          <FiscalCaptureBadge company={company} />
-                        ) : (
-                          <span className="fiscal-note">Não ativada</span>
-                        ),
+                      key: "captures",
+                      header: "Capturas em Produção",
+                      cell: (company: (typeof results)[number]) => (
+                        <span className="company-list-captures">
+                          {company.fiscalCapture || company.nfseCapture ? (
+                            <CaptureBadges company={company} />
+                          ) : (
+                            <span className="fiscal-note">Nenhuma ativa</span>
+                          )}
+                        </span>
+                      ),
                     },
                   ]
                 : []),
@@ -926,7 +935,7 @@ function CompanyDetail({ org, company, contextKey }: ScopeProps & { company: Com
                 <StatusBadge tone="info">Demonstração sandbox</StatusBadge>
               ) : null}
               {company.archived ? <ArchivedBadge /> : null}
-              <FiscalCaptureBadge company={company} />
+              <CaptureBadges company={company} />
             </span>
           }
         />

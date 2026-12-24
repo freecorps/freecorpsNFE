@@ -6,16 +6,17 @@ import { query, type QueryCtx } from "./_generated/server";
 import { api } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import * as companies from "./companies";
-import { captureTask } from "./lib/captureValues";
+import { streamTaskOf } from "./lib/captureValues";
 import { fixture, actor } from "../../tests/helpers/export-fixture";
 import { CAPTURE_TERMS_VERSION } from "./lib/fiscalCaptureRelease";
 import { benchmarkLimits } from "../../scripts/lib/budget.mjs";
 
 /**
- * Reads of `companies.list` with the fiscal capture badge (#433) at the page size the server
- * allows (`boundedPagination`, 50): every company released, with a production stream and its
- * operation, against the same page without any release. The badge reads at most the release, the
- * stream, its operation and the general stop per company; no row costs a query of its own.
+ * Reads of `companies.list` with the capture badges (#433, #1133) at the page size the server
+ * allows (`boundedPagination`, 50): every company with the NF-e and the NFS-e captures released,
+ * each with a production stream and its operation, against the same page without any release. Each
+ * badge reads at most the release, the stream, its operation and the general stop per company; no
+ * row costs a query of its own.
  */
 const NOW = Date.UTC(2026, 9, 23, 15);
 const PAGE = 50;
@@ -42,6 +43,7 @@ beforeEach(() => {
     CONVEX_SITE_URL: "http://127.0.0.1:3262",
     BETTER_AUTH_SECRET: "synthetic-companies-secret",
     FNFE_CAPTURE_FISCAL: "enabled",
+    FNFE_CAPTURE_NFSE_FISCAL: "enabled",
   }))
     vi.stubEnv(key, value);
 });
@@ -61,7 +63,7 @@ const handler = (
     _handler: (
       ctx: QueryCtx,
       args: ListArgs,
-    ) => Promise<{ page: Array<{ fiscalCapture: unknown }> }>;
+    ) => Promise<{ page: Array<{ fiscalCapture: unknown; nfseCapture: unknown }> }>;
   }
 )._handler;
 
@@ -128,49 +130,68 @@ async function scenario(released: boolean) {
         updatedAt: NOW,
         eventId,
       });
+      const nfseEventId = await ctx.db.insert("nfseCaptureReleaseEvents", {
+        ...release,
+        version: 1,
+        kind: "console_release",
+        previous: null,
+        buildSha: null,
+        deployment: "",
+        createdAt: NOW,
+      });
+      await ctx.db.insert("nfseCaptureReleases", {
+        ...release,
+        releasedBefore: true,
+        actor: "member:synthetic",
+        version: 1,
+        updatedAt: NOW,
+        eventId: nfseEventId,
+      });
       const where = {
         organizationId: f.scope.organizationId,
         projectId: f.scope.projectId,
         companyId,
         environment: "production" as const,
       };
-      const operationId = await ctx.db.insert("operations", {
-        ...where,
-        task: captureTask,
-        request: "{}",
-        requestHash: "a".repeat(64),
-        projectEpoch: 0,
-        grantEpoch: 0,
-        state: "paused",
-        stage: "ready",
-        generation: 1,
-        fence: 1,
-        attempts: 1,
-        maxAttempts: 5,
-        leaseUntil: 0,
-        nextAttemptAt: NOW,
-        backoffMs: 1000,
-        jitterMs: 0,
-        uncertain: false,
-        code: "QUOTA_EXCEEDED",
-        createdAt: NOW,
-        updatedAt: NOW,
-      });
-      await ctx.db.insert("captureStreams", {
-        ...where,
-        identity: String(c).padStart(14, "0"),
-        service: "nfe-distribution",
-        state: "active",
-        version: 3,
-        checkpoint: "000000000000101",
-        mode: "distNSU",
-        nextAllowedAt: NOW,
-        lastAttemptAt: NOW - 3_600_000,
-        lastSuccessAt: NOW - 3_600_000,
-        operationId,
-        received: 101,
-        createdAt: NOW - 86_400_000,
-      });
+      for (const service of ["nfe-distribution", "nfse-distribution"] as const) {
+        const operationId = await ctx.db.insert("operations", {
+          ...where,
+          task: streamTaskOf(service),
+          request: "{}",
+          requestHash: "a".repeat(64),
+          projectEpoch: 0,
+          grantEpoch: 0,
+          state: "paused",
+          stage: "ready",
+          generation: 1,
+          fence: 1,
+          attempts: 1,
+          maxAttempts: 5,
+          leaseUntil: 0,
+          nextAttemptAt: NOW,
+          backoffMs: 1000,
+          jitterMs: 0,
+          uncertain: false,
+          code: "QUOTA_EXCEEDED",
+          createdAt: NOW,
+          updatedAt: NOW,
+        });
+        await ctx.db.insert("captureStreams", {
+          ...where,
+          identity: String(c).padStart(14, "0"),
+          service,
+          state: "active",
+          version: 3,
+          checkpoint: "000000000000101",
+          mode: "distNSU",
+          nextAllowedAt: NOW,
+          lastAttemptAt: NOW - 3_600_000,
+          lastSuccessAt: NOW - 3_600_000,
+          operationId,
+          received: 101,
+          createdAt: NOW - 86_400_000,
+        });
+      }
     }
   });
   const page = await owner.client.query(api.companies.list, {
@@ -180,25 +201,25 @@ async function scenario(released: boolean) {
   });
   expect(page.page).toHaveLength(PAGE);
   // An active stream whose operation stopped is in attention, as the panel says.
-  expect(new Set(page.page.map((row) => row.fiscalCapture))).toEqual(
+  expect(new Set(page.page.flatMap((row) => [row.fiscalCapture, row.nfseCapture]))).toEqual(
     new Set([released ? "attention" : null]),
   );
   return last!;
 }
 
-it("measures the companies' page with the fiscal capture badge at the page limit", async () => {
+it("measures the companies' page with the capture badges at the page limit", async () => {
   const results = {
-    "sem captura fiscal": await scenario(false),
-    "todas com captura fiscal": await scenario(true),
+    "sem captura": await scenario(false),
+    "todas com as duas capturas": await scenario(true),
   };
   if (process.env.COMPANIES_BENCHMARK) {
     mkdirSync(".ci-results/433", { recursive: true });
     writeFileSync(".ci-results/433/companies-list.json", JSON.stringify(results, null, 2) + "\n");
   }
-  const base = results["sem captura fiscal"],
-    all = results["todas com captura fiscal"];
-  // Each company adds the release, the stream and its operation (and the general stop, read
-  // only on the site): a fixed number of point reads, never a page of its own.
+  const base = results["sem captura"],
+    all = results["todas com as duas capturas"];
+  // Each capture of a company adds the release, the stream and its operation (and the general
+  // stop, read only on the site): a fixed number of point reads, never a page of its own.
   expect(all.documentsRead - base.documentsRead).toBeLessThanOrEqual(
     LIMITS.captureDocumentsReadPerCompany * PAGE,
   );

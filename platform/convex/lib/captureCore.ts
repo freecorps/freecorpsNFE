@@ -16,7 +16,11 @@ import {
   captureTermsDeadline,
   ownCertificate,
 } from "./fiscalCaptureRelease";
-import { nfseCaptureFiscalHalted } from "./nfseCaptureRelease";
+import {
+  fiscalNfseCaptureEnabled,
+  nfseCaptureFiscalHalted,
+  nfseCaptureReleaseState,
+} from "./nfseCaptureRelease";
 
 /** The source confirms that the probed next NSU does not exist. A known
  * missing range or a regressed/incomplete boundary must never be discarded.
@@ -132,7 +136,7 @@ async function termsDeadlineFor(ctx: QueryCtx, stream: Doc<"captureStreams">) {
  * its operation stopped, and `halted` during the Freecorps general stop of the site (#424), when
  * an active production stream waits without asking the customer to act. `termsPending`: an active
  * production stream waiting for the company to accept new terms (#428). One rule for the panel
- * (`captureView`) and the badges of the companies (#433, `fiscalCaptureOf`).
+ * (`captureView`) and the badges of the companies (#433, `fiscalCaptureOf`, `nfseCaptureOf`).
  *
  * `termsPending` needs the clock, so only a mutation answers it (`clockOf`). A query answers
  * `termsDeadline` instead, the deadline of an active production stream whose company has not
@@ -231,20 +235,22 @@ export async function scopedStream(
 }
 
 /**
- * The badge of the company's fiscal capture (Produção) in the list of companies and on its page
- * (#433): `null` when there is none to show (never released, withdrawn, or a role that does not
- * read captures), `not-started` while released and never started, otherwise the situation of the
- * panel. The caller already proved the member reaches the company; this reads three documents at
- * most (release, stream and its operation), plus the general stop shared by the query.
+ * The badge of one of the company's production captures in the list of companies and on its page
+ * (#433): the NF-e's (`fiscalCaptureOf`) and the NFS-e's (`nfseCaptureOf`, #1133) are apart, as
+ * their releases are. `null` when there is none to show (never released, withdrawn by the company
+ * or by the Freecorps, or a role that does not read captures), `not-started` while released and
+ * never started, otherwise the situation of the panel. The caller already proved the member
+ * reaches the company; each badge reads three documents at most (release, stream and its
+ * operation), plus the general stop of its capture.
  */
-export const fiscalCaptureBadge = v.union(
+export const captureBadge = v.union(
   v.null(),
   v.literal("not-started"),
   v.literal("active"),
   v.literal("paused"),
   v.literal("attention"),
   v.literal("halted"),
-  /** Waiting for the company to accept new terms (#428). */
+  /** Waiting for the company to accept new terms (#428); only the NF-e's. */
   v.literal("terms"),
 );
 /**
@@ -256,7 +262,7 @@ export async function fiscalCaptureOf(
   membership: Pick<Doc<"memberships">, "role">,
   company: Doc<"companies">,
 ): Promise<{
-  fiscalCapture: Infer<typeof fiscalCaptureBadge>;
+  fiscalCapture: Infer<typeof captureBadge>;
   fiscalCaptureTermsDeadline: number | null;
 }> {
   const none = { fiscalCaptureTermsDeadline: null };
@@ -274,6 +280,32 @@ export async function fiscalCaptureOf(
     fiscalCapture: halted ? "halted" : termsPending ? "terms" : state,
     fiscalCaptureTermsDeadline: termsDeadline,
   };
+}
+/** The badge of the NFS-e capture (#1133), by its own release and general stop (ADR 0018, §2). */
+export async function nfseCaptureOf(
+  ctx: QueryCtx,
+  membership: Pick<Doc<"memberships">, "role">,
+  company: Doc<"companies">,
+): Promise<{ nfseCapture: Infer<typeof captureBadge> }> {
+  // With the general cut closed every release reads as withdrawn: no company costs a read.
+  if (
+    !READ_ROLES.includes(membership.role) ||
+    !fiscalNfseCaptureEnabled() ||
+    (await nfseCaptureReleaseState(ctx, company)) !== "released"
+  )
+    return { nfseCapture: null };
+  const stream = await scopedStream(
+    ctx,
+    {
+      organizationId: company.organizationId,
+      companyId: company._id,
+      environment: "production",
+    },
+    "nfse-distribution",
+  );
+  if (!stream) return { nfseCapture: "not-started" };
+  const { state, halted } = await streamSituation(ctx, stream);
+  return { nfseCapture: halted ? "halted" : state };
 }
 
 /**

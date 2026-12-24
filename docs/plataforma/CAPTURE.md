@@ -445,12 +445,16 @@ não mostra as consultas da organização de origem. A contagem de notas só com
 resumo vem de um agregado que cada escrita do documento mantém (#618,
 [DOCUMENTS.md](DOCUMENTS.md)).
 
-**Selo da captura fiscal (#433).** A lista de empresas e o cabeçalho de cada
-empresa mostram a situação da captura fiscal (Produção) com as palavras do
-painel (`captureSituation`). O valor vem de `companies.list` e
-`companies.get`, no mesmo escopo de acesso dessas leituras e só para os papéis
-que leem a captura (o Desenvolvedor recebe `null`); o custo por empresa está
-medido em `platform/convex/companiesList.benchmark.test.ts`.
+**Selos das capturas (#433, #1133).** A lista de empresas e o cabeçalho de cada
+empresa mostram a situação em Produção de cada captura, a fiscal (NF-e) e a de
+NFS-e, com as palavras do painel (`captureSituation`). São dois selos, e não o
+pior estado das duas, porque cada captura se libera, para e se resolve à parte:
+um selo único em atenção não diria qual delas abrir. Captura retirada pela
+empresa, suspensa pela Freecorps ou sob o corte por variável não tem selo, como
+não tem pendência no Início; a aba Captura diz o motivo. O valor vem de
+`companies.list` e `companies.get`, no mesmo escopo de acesso dessas leituras e
+só para os papéis que leem a captura (o Desenvolvedor recebe `null`); o custo
+por empresa está medido em `platform/convex/companiesList.benchmark.test.ts`.
 
 O padrão continua `FISCAL_ENV=disabled`. Para a prova autorizada da validação
 fiscal real em homologação, o deployment usa `FISCAL_ENV=homologation`,

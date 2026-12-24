@@ -160,6 +160,17 @@ describe("captura de NFS-e em Produção", () => {
       fireEvent.click(button("Ativar captura de NFS-e")!);
     });
     expect(screen.getByText(/A Freecorps suspendeu a captura de NFS-e desta empresa/)).toBeTruthy();
+    // The role changed with the page open: the code both releases share names this capture (#1133).
+    state.mutate.mockRejectedValue(new ConvexError({ code: "SCOPE_DENIED" }));
+    await act(async () => {
+      fireEvent.click(button("Ativar captura de NFS-e")!);
+    });
+    expect(
+      screen.getByText(
+        "Somente Proprietário ou Administrador ativa ou desativa a captura de NFS-e.",
+      ),
+    ).toBeTruthy();
+    expect(document.body.textContent).not.toContain("captura fiscal");
   });
 
   it("uma página sem o texto da versão pedida não deixa aceitar", () => {

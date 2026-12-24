@@ -707,6 +707,102 @@ describe("produção no site", () => {
     expect((await f.stream())!.checkpoint).toBe(nsu(1));
   });
 
+  it("o selo em Empresas é um por captura: cada um segue a liberação e a parada da sua (#1133)", async () => {
+    const f = await hosted();
+    stub({ FNFE_CAPTURE_FISCAL: "enabled", FNFE_CAPTURE_TRANSPORT: "sefaz" });
+    const { organizationId, companyId } = f.args;
+    const badges = async (client: Pick<typeof f.owner.client, "query"> = f.owner.client) => {
+      const page = await client.query(api.companies.list, {
+        organizationId,
+        contextKey: "k",
+        paginationOpts: { numItems: 20, cursor: null },
+      });
+      const listed = page.page.find((row) => row.id === companyId)!;
+      const company = (await client.query(api.companies.get, {
+        organizationId,
+        companyId,
+        contextKey: "k",
+      }))!;
+      const seen = [listed.fiscalCapture, listed.nfseCapture];
+      // The list and the company's page say the same.
+      expect([company.fiscalCapture, company.nfseCapture]).toEqual(seen);
+      return seen;
+    };
+    const stop = {
+      operator: "ana-freecorps",
+      reason: "Parada sintética",
+      runId: "1",
+      runAttempt: 1,
+    };
+    const patch = async (fields: Partial<Doc<"captureStreams">>) => {
+      const { _id } = (await f.stream())!;
+      await f.t.run((ctx) => ctx.db.patch("captureStreams", _id, fields));
+    };
+    expect(await badges()).toEqual([null, null]);
+    // Only the NFS-e.
+    await f.enable();
+    expect(await badges()).toEqual([null, "not-started"]);
+    await f.activate();
+    expect(await badges()).toEqual([null, "active"]);
+    // Both, each with its own situation: the stopped one is named, the other stays as it is.
+    await f.setRelease(true);
+    expect(await badges()).toEqual(["not-started", "active"]);
+    await f.owner.client.mutation(api.captures.activate, { ...f.args, service: undefined });
+    await patch({ state: "attention", code: "NSU_GAP" });
+    expect(await badges()).toEqual(["active", "attention"]);
+    // The Início says the same capture is in attention, and only it.
+    const alerts = await f.owner.client.query(api.consoleHome.alerts, {
+      organizationId,
+      monthStart: Date.now() - HOUR,
+      asOf: Date.now(),
+      contextKey: "k",
+    });
+    expect(
+      alerts.pending
+        .filter((item) => item.kind.startsWith("capture"))
+        .map((item) => [item.kind, item.service]),
+    ).toEqual([["capture-attention", SERVICE]]);
+    // The general stop of one capture never marks the other; an attention stays an attention.
+    await f.t.mutation(internal.nfseCaptureRelease.setHalt, { ...stop, kind: "halt" });
+    expect(await badges()).toEqual(["active", "attention"]);
+    await patch({ state: "active", code: undefined });
+    expect(await badges()).toEqual(["active", "halted"]);
+    await f.t.mutation(internal.nfseCaptureRelease.setHalt, { ...stop, kind: "resume" });
+    await patch({ state: "paused" });
+    expect(await badges()).toEqual(["active", "paused"]);
+    // Who reads the captures sees both; the developer, neither.
+    const viewer = await person(f.t, organizationId, "viewer", { companyId });
+    expect(await badges(viewer)).toEqual(["active", "paused"]);
+    const developer = await person(f.t, organizationId, "developer", { companyId });
+    expect(await badges(developer)).toEqual([null, null]);
+    // The general cut of one, then its withdrawal by the company: no badge, and the other stays.
+    vi.stubEnv("FNFE_CAPTURE_NFSE_FISCAL", undefined);
+    expect(await badges()).toEqual(["active", null]);
+    vi.stubEnv("FNFE_CAPTURE_NFSE_FISCAL", "enabled");
+    await f.disable();
+    expect(await badges()).toEqual(["active", null]);
+    // Suspended by the Freecorps, it is not a badge either, and the Início has no pending item.
+    await f.enable();
+    expect(await badges()).toEqual(["active", "paused"]);
+    await f.t.mutation(internal.nfseCaptureRelease.set, {
+      organizationId,
+      companyId,
+      ...stop,
+      kind: "emergency_withdraw",
+    });
+    expect(await badges()).toEqual(["active", null]);
+    // Only the NF-e off: the NFS-e keeps its badge.
+    await f.t.mutation(internal.nfseCaptureRelease.set, {
+      organizationId,
+      companyId,
+      ...stop,
+      kind: "unblock",
+    });
+    await f.enable();
+    await f.setRelease(false);
+    expect(await badges()).toEqual([null, "paused"]);
+  });
+
   it("o cofre só abre com a finalidade da NFS-e, e o teto por hora é dela", async () => {
     const f = await hosted();
     await f.enable();

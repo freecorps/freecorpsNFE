@@ -1,7 +1,7 @@
 import { paginationOptsValidator, paginationResultValidator } from "convex/server";
 import { v } from "convex/values";
 import { companyCapabilities, normalizeCnpj } from "@freecorps/contracts";
-import { query, mutation } from "./_generated/server";
+import { query, mutation, type QueryCtx } from "./_generated/server";
 import type { Doc } from "./_generated/dataModel";
 import { companyArchived, refuseArchived } from "./lib/companyArchive";
 import { purger } from "./lib/purge";
@@ -31,7 +31,7 @@ import {
   recordApplication,
   registryFields,
 } from "./lib/registryApply";
-import { fiscalCaptureBadge, fiscalCaptureOf } from "./lib/captureCore";
+import { captureBadge, fiscalCaptureOf, nfseCaptureOf } from "./lib/captureCore";
 import {
   companyAudit,
   companyByCnpj,
@@ -49,14 +49,27 @@ import { createCompany } from "./lib/companyCore";
 
 const scope = { organizationId: v.id("organizations"), companyId: v.id("companies") };
 /**
- * A company as the console lists it: with the badge of its fiscal capture (#433), read in the
- * same query and bounded by the page (`boundedPagination`), never one subscription per row.
+ * A company as the console lists it: with a badge for each production capture (#433, #1133),
+ * read in the same query and bounded by the page (`boundedPagination`), never one subscription
+ * per row.
  */
 const listedCompany = companySummary.extend({
-  fiscalCapture: fiscalCaptureBadge,
+  fiscalCapture: captureBadge,
   /** With an `active` badge, when it turns `terms`: the console compares its clock (#45). */
   fiscalCaptureTermsDeadline: v.union(v.number(), v.null()),
+  nfseCapture: captureBadge,
 });
+async function captureBadges(
+  ctx: QueryCtx,
+  membership: Doc<"memberships">,
+  company: Doc<"companies">,
+) {
+  const [fiscal, nfse] = await Promise.all([
+    fiscalCaptureOf(ctx, membership, company),
+    nfseCaptureOf(ctx, membership, company),
+  ]);
+  return { ...fiscal, ...nfse };
+}
 export const list = query({
   args: {
     organizationId: v.id("organizations"),
@@ -70,7 +83,7 @@ export const list = query({
     const { membership } = await requireMembership(ctx, organizationId, { archived: "allowed" });
     const listed = async (company: Doc<"companies">) => ({
       ...summary(company),
-      ...(await fiscalCaptureOf(ctx, membership, company)),
+      ...(await captureBadges(ctx, membership, company)),
     });
     const result = await reachableCompaniesPage(ctx, membership, paginationOpts, archived);
     return { ...result, page: await Promise.all(result.page.map(listed)) };
@@ -152,7 +165,7 @@ export const get = query({
     const company = access.company;
     return {
       ...summary(company),
-      ...(await fiscalCaptureOf(ctx, membership, company)),
+      ...(await captureBadges(ctx, membership, company)),
       archivedAt: company.archivedAt,
       address: company.address,
       declaredAt: company.declaredAt,
