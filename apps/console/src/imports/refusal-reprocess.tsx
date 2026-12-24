@@ -119,10 +119,10 @@ export function RefusalReprocess({
   return (
     <div className="fiscal-action">
       <p className="ui-help">
-        Eventos de tipo ainda não aceito, leiautes fora do catálogo e NFS-e capturadas que o leitor
-        não abre ficam recusados com o original preservado. Depois de uma atualização do leitor,
-        reprocesse essas recusas: a nova leitura entra no histórico da nota e a recusa anterior
-        continua registrada.
+        Eventos de tipo ainda não aceito, leiautes fora do catálogo e NFS-e capturadas com DTD ou
+        com elementos ou níveis demais ficam recusados com o original preservado. Depois de uma
+        atualização do leitor, reprocesse essas recusas: a nova leitura entra no histórico da nota e
+        a recusa anterior continua registrada.
       </p>
       {canRequest && (status === null || status?.live === false) ? (
         <Button
