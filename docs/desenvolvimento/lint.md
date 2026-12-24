@@ -88,7 +88,9 @@ servidor as chama, e quem chama já conferiu.
   pode agir sobre ele. Um `ctx.db.get` sem checagem depois reprova. A regra não
   vê se a recusa de um id que existe difere da de um inexistente: quem carrega
   pelo id chama `requireInsider` primeiro, e a varredura de
-  `platform/convex/publicSurface.test.ts` compara as duas respostas.
+  `platform/convex/publicSurface.test.ts` compara as duas respostas, menos nas
+  funções de `unreachedFromA`, que os dados gerados não alcançam: essas pedem o
+  teste do domínio.
 - A regra segue as funções locais do arquivo, inclusive as guardadas num
   objeto (`selectors.x(ctx)`), com o `ctx` repassado.
 

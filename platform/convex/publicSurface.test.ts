@@ -130,8 +130,8 @@ it("refuses a direct call without session to every public function with forged I
 // Duas organizações, A e B, com um documento mínimo de cada tabela (tests/helpers/isolation-sweep.ts).
 // Cada função é chamada como owner de A e como operator de A sem concessão de empresa: c0 com os
 // ids de A, c1 com os de B, c2 com `organizationId` de A e o resto de B, c3 com os ids de A pelo
-// operator, c4 com um só seletor de B. Sem sessão, só o c1. O oráculo reprova B (ou a empresa de A, no c3) na resposta
-// ou no erro, escrita, arquivo ou agendamento com eles, resposta a B diferente da resposta a um
+// operator, c4 com um só seletor de B. Sem sessão, só o c1. O oráculo reprova B
+// (ou a empresa de A, no c3) na resposta ou no erro, escrita, arquivo ou agendamento com eles, resposta a B diferente da resposta a um
 // id inexistente, erro sem código e leitura que muda quando B, ou a empresa de A, ganha outro
 // lote.
 
@@ -258,7 +258,7 @@ const answersWithoutA: Record<string, string> = {
   "termsOfUse:current": "termos vigentes da plataforma, iguais para todos",
 };
 
-// Achado do oráculo aceito, com a prova de que não expõe B. A chave é a linha do achado.
+// Achado do oráculo aceito, com o que ele expõe. A chave é a linha do achado.
 const isolationExceptions: Record<string, string> = Object.fromEntries(
   // Sem sessão, a importação ainda responde UNAUTHENTICATED ao id que existe e NOT_FOUND ao que
   // não existe: confirma só o id, que não se adivinha. Defeito conhecido, achado na #1150; quem o

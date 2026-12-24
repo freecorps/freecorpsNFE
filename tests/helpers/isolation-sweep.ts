@@ -12,7 +12,8 @@ import { modulePath, modules as platformModules } from "./convex-modules";
  * organizações, A e B, recebem um documento mínimo de cada tabela do schema, gerado do
  * validador, com os ids apontando para documentos da mesma organização e todo texto marcado com
  * o inquilino. Cada função pública é chamada como owner de A e como operator de A sem concessão
- * de empresa, com ids de A, de B e misturados, e sem sessão, com ids de B; `sweepIsolation` lista o oráculo.
+ * de empresa, com ids de A, de B e misturados, e sem sessão, com ids de B; `sweepIsolation`
+ * lista o oráculo.
  */
 
 type Validator = {
