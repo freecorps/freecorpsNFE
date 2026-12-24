@@ -213,19 +213,19 @@ Timeout não desfaz um pedido aceito. Antes de repetir qualquer passo, consulte 
 | `ARTIFACT_CONFLICT` | Outro XML completo da mesma nota. Os dois originais ficam guardados e a versão anterior continua publicada. |
 | Diagnóstico         | Schema desconhecido, identidade inválida ou empresa incompatível. O original fica guardado, sem documento.  |
 
-A NF-e e a NFC-e completas são aceitas quando a empresa é emitente ou destinatária. Um resumo exige a empresa como emitente. O CT-e exige a empresa como emitente, remetente, expedidor, recebedor, destinatário ou tomador, e o CT-e OS, como emitente ou tomador; fora disso, o resultado é `COMPANY_MISMATCH`. As NFS-e de lotes ABRASF importados antes da retirada continuam como documentos só para leitura: aparecem na lista, na consulta, no download do lote original e na exportação, sem itens de mercadoria.
+A NF-e e a NFC-e completas são aceitas quando a empresa é emitente ou destinatária. Um resumo exige a empresa como emitente. O CT-e exige a empresa como emitente, remetente, expedidor, recebedor, destinatário ou tomador, e o CT-e OS, como emitente ou tomador; fora disso, o resultado é `COMPANY_MISMATCH`. NFS-e não se importa por aqui, mas existe como documento: veja [NFS-e: o que se lê](#nfse).
 
 ## Ler o documento [#ler]
 
 Com o `documentId`, use <Op id="getDocument" /> ou <Op id="documentJson" />, que devolvem o mesmo JSON: o resumo em `summary`, a versão em `version` e o documento normalizado em `payload`, sem os itens. Os itens vêm de <Op id="documentItems" />, em páginas. <Op id="downloadOriginal" /> devolve os bytes exatos que você enviou. Para uma NF-e modelo 55 completa, <Op id="downloadDanfe" /> devolve o PDF do DANFE, a representação auxiliar gerada desse XML e dos cancelamentos guardados; a nota continua sendo o XML. A primeira chamada pode levar alguns segundos, e um documento sem DANFE responde `DANFE_UNAVAILABLE`.
 
-O campo `completeness` diz o que existe: `full-xml` para a nota completa, `summary` para resumo e `event-only` quando só há evento. Resumo e evento não trazem o número da nota; nesses casos, `number` vem da chave de acesso e é o mesmo que a nota completa mostra. Um resumo não vira nota completa nem situação fiscal presumida. Só ofereça o download quando `originalAvailable` for `true`; caso contrário, a resposta é `ORIGINAL_UNAVAILABLE`.
+O campo `completeness` diz o que existe: `full-xml` para a nota completa, `summary` para resumo e `event-only` quando só há evento. Resumo e evento não trazem o número da nota; nesses casos, `number` vem da chave de acesso e é o mesmo que a nota completa mostra. A exceção é o evento de NFS-e, com `number: null`. Um resumo não vira nota completa nem situação fiscal presumida. Só ofereça o download quando `originalAvailable` for `true`; caso contrário, a resposta é `ORIGINAL_UNAVAILABLE`.
 
-A situação fiscal deriva do que foi importado, sem consulta ao fisco em tempo real. XML válido no schema não significa nota autorizada.
+A situação fiscal deriva dos XMLs guardados, sem consulta ao fisco em tempo real. XML válido no schema não significa nota autorizada.
 
 ### O que cada modelo traz [#modelos]
 
-O campo `model` diz o modelo do documento, e `payload.kind`, o formato do JSON em `payload`. Trate um valor desconhecido de qualquer dos dois sem falhar: a lista cresce.
+O campo `model` diz o modelo do documento, e `payload.kind`, o formato do JSON em `payload`. Trate um valor desconhecido de qualquer dos dois sem falhar: a lista cresce. Estes são os modelos que a importação aceita:
 
 | `model`        | `payload.kind`                                 | Itens e representação                                             |
 | -------------- | ---------------------------------------------- | ----------------------------------------------------------------- |
@@ -233,9 +233,99 @@ O campo `model` diz o modelo do documento, e `payload.kind`, o formato do JSON e
 | `65` (NFC-e)   | `invoice`                                      | Itens em <Op id="documentItems" />, como na NF-e; sem DANFE NFC-e |
 | `57` (CT-e)    | `transport`; um evento, `transport-event`      | Sem itens (`itemCount` 0); sem DACTE                              |
 | `67` (CT-e OS) | `transport`; um evento, `transport-event`      | Sem itens (`itemCount` 0); sem DACTE                              |
-| `nfse`         | `service-invoice`                              | NFS-e importadas antes da retirada do ABRASF, só para leitura     |
 
 O JSON do CT-e (`payload.kind: "transport"`) traz as partes da prestação (emitente, remetente, expedidor, recebedor, destinatário e tomador), o início e o fim da prestação, os valores e tributos como declarados, as chaves das NF-e transportadas e o protocolo. Um evento do CT-e entra no mesmo documento do CT-e, pela chave de acesso. Cancelamento, carta de correção, prestação em desacordo e o cancelamento do desacordo são aceitos. O formato completo de cada campo está na [referência da API](/docs/api/documentjson).
+
+### NFS-e: o que se lê [#nfse]
+
+A importação recusa NFS-e, mas a API lê como documento, com `model: "nfse"`, as notas que chegaram por outro caminho: as nacionais, [emitidas pela plataforma](/docs/emitir-nfse) ou trazidas pela [captura de NFS-e](/docs/captura-nfe#nfse), e as ABRASF, importadas até 02/11/2026 e mantidas só para leitura.
+
+Para separar as duas, olhe o formato de `summary.key`, presente em todo documento. `model` é igual nas duas, e `payload.kind` também quando a nota está completa:
+
+| Campo                  | NFS-e nacional                                                                                  | NFS-e ABRASF (legada)                          |
+| ---------------------- | ----------------------------------------------------------------------------------------------- | ---------------------------------------------- |
+| `summary.key`          | 50 dígitos                                                                                      | Começa com `nfse:`                             |
+| `summary.source`       | `issued-xml` na emitida, `distribution-xml` na capturada                                        | `imported-xml`                                 |
+| `payload.kind`         | `service-invoice` ou, enquanto só há evento, `service-invoice-event`                            | `service-invoice`                              |
+| `companyRole`          | `issuer`, `taker` ou `intermediary`; ausente no evento ou quando o XML não identifica a empresa | Ausente                                        |
+| `summary.fiscalStatus` | Vem da nota e dos eventos guardados, pela regra `nfse-status/1`                                 | Sempre `unknown`, com `fiscalSituation` nula   |
+| Eventos                | <Op id="documentEvents" />, com `payload.kind: "service-invoice-event"`                         | Não há                                         |
+| XML original           | Um arquivo por nota e um por evento                                                             | O lote inteiro, igual para todas as notas dele |
+
+`source` descreve a versão publicada: uma nota emitida e depois capturada continua um documento só. Nenhuma NFS-e tem itens (`itemCount` 0) nem DANFE. O DANFSe da nota emitida sai [pela emissão](/docs/emitir-nfse#arquivos).
+
+#### Quando o evento chega antes da nota [#nfse-evento]
+
+Um evento da NFS-e nacional, como o cancelamento, pode ser publicado antes da nota. O documento nasce só com ele. Neste exemplo, com dados fictícios, `summary` não traz número, emitente, data nem valor:
+
+```json title="Documento só com o evento (alguns campos)"
+{
+  "data": {
+    "model": "nfse",
+    "summary": {
+      "id": "…",
+      "key": "35503082211222333000181000000000004226080000000429",
+      "kind": "service-invoice-event",
+      "completeness": "event-only",
+      "source": "distribution-xml",
+      "issuedAt": null,
+      "number": null,
+      "issuer": null,
+      "total": null,
+      "fiscalStatus": "cancelled",
+      "projectionState": "ready"
+    },
+    "payload": {
+      "kind": "service-invoice-event",
+      "key": "35503082211222333000181000000000004226080000000429",
+      "environment": "2",
+      "author": {
+        "kind": "CNPJ",
+        "document": "11222333000181",
+        "name": null,
+        "stateRegistration": null
+      },
+      "type": "101101",
+      "sequence": "1",
+      "occurredAt": "2026-08-30T09:00:00-03:00",
+      "registeredAt": "2026-08-30T09:00:02-03:00",
+      "description": "Cancelamento de NFS-e",
+      "reason": { "code": "1", "text": "Erro na emissão da nota sintética" },
+      "replacementKey": null
+    }
+  }
+}
+```
+
+Quando a nota chega, o `id` e a chave continuam os mesmos e sai `document.updated`:
+
+- `payload` passa a ser a nota, com `kind: "service-invoice"`, e `completeness` passa a `full-xml`;
+- `summary` ganha número, emitente, data e valor, e `companyRole` aparece quando o XML identifica a empresa;
+- o evento sai de `payload` e continua em <Op id="documentEvents" /> e no histórico de versões;
+- a situação é recalculada com os dois XMLs. Uma nota cancelada continua `cancelled`, mesmo chegando depois do cancelamento.
+
+No seu sistema, grave o documento pelo `id`, aceite os campos nulos e leia de novo a cada `document.updated`. Não trate o evento como nota: ele não tem valor nem tomador. Enquanto `projectionState` for `pending`, `fiscalStatus` vem `unknown`; espere `ready` para usar a situação.
+
+Os tipos `101101`, `105102`, `105104` e `305101` cancelam a nota, e os demais não mudam a situação. No `105102`, cancelamento por substituição, `replacementKey` traz a chave da nota substituta. Trate como cancelada também a nota com `summary.cancellationUnread: true`: o fisco confirmou o cancelamento, mas ainda falta o XML do evento.
+
+```ts title="Separar os casos com o SDK"
+const { data } = await client.documents.get(documentId, { companyId });
+if (data.model === "nfse") {
+  const legacy = data.summary.key.startsWith("nfse:");
+  switch (data.payload.kind) {
+    case "service-invoice":
+      console.log(legacy ? "ABRASF" : "nacional", data.payload.number, data.payload.total);
+      break;
+    case "service-invoice-event":
+      console.log("nota ainda não chegou", data.payload.key, data.payload.type);
+      break;
+    default:
+      console.log("formato novo", data.payload.kind);
+  }
+}
+```
+
+O SDK lê a NFS-e nacional desde a 0.4.0, ainda não publicada. A 0.3.0 lê só a ABRASF e recusa a nacional com `INVALID_RESPONSE`; até lá, chame a API REST.
 
 ### Totais, finalidade e campos das NT 2026.008 e 2026.006 [#nfe-campos]
 

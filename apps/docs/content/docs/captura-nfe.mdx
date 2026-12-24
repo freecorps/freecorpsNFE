@@ -203,7 +203,7 @@ A captura de NFS-e lê a distribuição do Ambiente de Dados Nacional (ADN): as 
 - **Ativar.** Proprietário ou Administrador ativa em <Ui>Captura de NFS-e (Produção)</Ui>, na aba <Ui>Captura</Ui> da empresa, com o A1 dela e o aceite dos termos. Ativar não revoga chaves de API. Para mudar o intervalo mínimo, desative e ative de novo.
 - **Controlar pela API.** <Op id="controlNfseCapture" /> e <Op id="getNfseCapture" /> usam as mesmas ações, escopos e formato da captura de NF-e. Não há recuperação pela chave.
 - **Fim da fila.** O ADN não informa o último NSU: `sourceMaxNsu` é `null`, e `code` igual a `NO_DOCUMENTS` diz que a última consulta chegou ao fim.
-- **Documentos.** Chegam com `model: "nfse"`, `source: "distribution-xml"` e a chave nacional de 50 dígitos. `companyRole` diz o papel da empresa na nota, quando o XML o traz.
+- **Documentos.** Chegam com `model: "nfse"`, `source: "distribution-xml"` e a chave nacional de 50 dígitos. `companyRole` diz o papel da empresa na nota, quando o XML o traz. Um evento pode chegar antes da nota, e o documento nasce só com ele: veja [como ler a NFS-e](/docs/importar-xml#nfse).
 - **Webhooks.** Os `document.*` valem para as notas capturadas, e os `connection.*` trazem `resource.service: "nfse"`.
 - **Limites.** Cada nota nova, inclusive as do histórico inicial, conta na cota de notas do plano.
 
@@ -216,5 +216,5 @@ A captura de NFS-e lê a distribuição do Ambiente de Dados Nacional (ADN): as 
 ## Próximos passos [#proximos]
 
 - Receba `connection.*` e `document.*` dos documentos capturados em [Receber webhooks](/docs/webhooks).
-- Leia o documento capturado como na importação, em [Ler o documento](/docs/importar-xml#ler).
+- Leia o documento capturado como na importação, em [Ler o documento](/docs/importar-xml#ler); a NFS-e tem [formatos próprios](/docs/importar-xml#nfse).
 - Ative ou mude o plano em [Planos e cobrança](/docs/ajuda#planos).
