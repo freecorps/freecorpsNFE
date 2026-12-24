@@ -238,7 +238,7 @@ O JSON do CT-e (`payload.kind: "transport"`) traz as partes da prestação (emit
 
 ### NFS-e: o que se lê [#nfse]
 
-A importação recusa NFS-e, mas a API lê como documento, com `model: "nfse"`, as notas que chegaram por outro caminho: as nacionais, [emitidas pela plataforma](/docs/emitir-nfse) ou trazidas pela [captura de NFS-e](/docs/captura-nfe#nfse), e as ABRASF, importadas até 02/11/2026 e mantidas só para leitura.
+A importação recusa NFS-e, mas a API lê como documento, com `model: "nfse"`, as notas que chegaram por outro caminho: as nacionais, [emitidas pela plataforma](/docs/emitir-nfse) ou trazidas pela [captura de NFS-e](/docs/captura-nfe#nfse), que ainda não está disponível em produção no serviço hospedado, e as ABRASF, importadas até 02/11/2026 e mantidas só para leitura.
 
 Para separar as duas, olhe o formato de `summary.key`, presente em todo documento. `model` é igual nas duas, e `payload.kind` também quando a nota está completa:
 
@@ -250,13 +250,13 @@ Para separar as duas, olhe o formato de `summary.key`, presente em todo document
 | `companyRole`          | `issuer`, `taker` ou `intermediary`; ausente no evento ou quando o XML não identifica a empresa | Ausente                                        |
 | `summary.fiscalStatus` | Vem da nota e dos eventos guardados, pela regra `nfse-status/1`                                 | Sempre `unknown`, com `fiscalSituation` nula   |
 | Eventos                | <Op id="documentEvents" />, com `payload.kind: "service-invoice-event"`                         | Não há                                         |
-| XML original           | Um arquivo por nota e um por evento                                                             | O lote inteiro, igual para todas as notas dele |
+| XML original           | O XML da nota e o de cada evento, em arquivos separados                                         | O lote inteiro, igual para todas as notas dele |
 
-`source` descreve a versão publicada: uma nota emitida e depois capturada continua um documento só. Nenhuma NFS-e tem itens (`itemCount` 0) nem DANFE. O DANFSe da nota emitida sai [pela emissão](/docs/emitir-nfse#arquivos).
+`source` descreve a versão publicada: uma nota emitida e depois capturada continua um documento só, com os XMLs das duas origens em <Op id="documentFiles" />. Nenhuma NFS-e tem itens (`itemCount` 0) nem DANFE. O DANFSe da nota emitida sai [pela emissão](/docs/emitir-nfse#arquivos).
 
 #### Quando o evento chega antes da nota [#nfse-evento]
 
-Um evento da NFS-e nacional, como o cancelamento, pode ser publicado antes da nota. O documento nasce só com ele. Neste exemplo, com dados fictícios, `summary` não traz número, emitente, data nem valor:
+Um evento da NFS-e nacional, como o cancelamento, pode ser publicado antes da nota. O documento nasce só com ele. Neste exemplo do sandbox, com dados fictícios, `summary` não traz número, emitente, data nem valor:
 
 ```json title="Documento só com o evento (alguns campos)"
 {
@@ -267,7 +267,7 @@ Um evento da NFS-e nacional, como o cancelamento, pode ser publicado antes da no
       "key": "35503082211222333000181000000000004226080000000429",
       "kind": "service-invoice-event",
       "completeness": "event-only",
-      "source": "distribution-xml",
+      "source": "issued-xml",
       "issuedAt": null,
       "number": null,
       "issuer": null,
@@ -304,7 +304,7 @@ Quando a nota chega, o `id` e a chave continuam os mesmos e sai `document.update
 - o evento sai de `payload` e continua em <Op id="documentEvents" /> e no histórico de versões;
 - a situação é recalculada com os dois XMLs. Uma nota cancelada continua `cancelled`, mesmo chegando depois do cancelamento.
 
-No seu sistema, grave o documento pelo `id`, aceite os campos nulos e leia de novo a cada `document.updated`. Não trate o evento como nota: ele não tem valor nem tomador. Enquanto `projectionState` for `pending`, `fiscalStatus` vem `unknown`; espere `ready` para usar a situação.
+No seu sistema, identifique o documento por [`originalId ?? id`](/docs/sdk#erros), aceite os campos nulos e leia de novo a cada `document.updated`. Não trate o evento como nota: ele não tem valor nem tomador. Enquanto `projectionState` for `pending`, `fiscalStatus` vem `unknown`; espere `ready` para usar a situação, com um limite de tentativas. Em `unavailable` e `limit-exceeded`, a plataforma não conseguiu calculá-la: `fiscalStatus` continua `unknown`, e a nota pode estar cancelada.
 
 Os tipos `101101`, `105102`, `105104` e `305101` cancelam a nota, e os demais não mudam a situação. No `105102`, cancelamento por substituição, `replacementKey` traz a chave da nota substituta. Trate como cancelada também a nota com `summary.cancellationUnread: true`: o fisco confirmou o cancelamento, mas ainda falta o XML do evento.
 
@@ -320,12 +320,12 @@ if (data.model === "nfse") {
       console.log("nota ainda não chegou", data.payload.key, data.payload.type);
       break;
     default:
-      console.log("formato novo", data.payload.kind);
+      console.log("outro formato", data.payload.kind);
   }
 }
 ```
 
-O SDK lê a NFS-e nacional desde a 0.4.0, ainda não publicada. A 0.3.0 lê só a ABRASF e recusa a nacional com `INVALID_RESPONSE`; até lá, chame a API REST.
+O SDK lê a NFS-e nacional desde a 0.4.0, ainda não publicada. A 0.3.0 lê só a ABRASF e recusa a nacional com `INVALID_RESPONSE`; até lá, chame a API REST. Um `payload.kind` que a versão instalada do SDK não conhece também falha com `INVALID_RESPONSE`, antes de chegar ao `default` ([versão do contrato](/docs/sdk#versao)).
 
 ### Totais, finalidade e campos das NT 2026.008 e 2026.006 [#nfe-campos]
 
