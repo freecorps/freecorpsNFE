@@ -5,6 +5,7 @@ import type { FunctionReturnType } from "convex/server";
 import type { Id } from "../../../../platform/convex/_generated/dataModel";
 import { api } from "../../../../platform/convex/_generated/api";
 import { ActionFailure, useNow } from "../lib/product-components";
+import { ReleaseCut } from "../lib/release-cut";
 import { TermsLink, TermsText, archivedTerms, termsDate } from "../terms/capture-terms";
 import { formatBrasiliaDate, formatDateTime } from "../lib/format";
 import { releaseFailureText } from "../../../../platform/convex/lib/captureMessages";
@@ -112,6 +113,9 @@ export function FiscalCapture({
     [failure, setFailure] = useState<{ message: string } | null>(null),
     [disabling, setDisabling] = useState(false);
   const fields = useFieldErrors(busy);
+  // The release can end while the dialog is open, by this withdrawal or by someone else's: left
+  // open, the dialog would come back by itself when the company turns it on again.
+  if (disabling && !status.releaseRecorded) setDisabling(false);
   const released = status.state === "released";
   const ready = status.requirements.declared && status.requirements.certificate;
   const termsShown = archivedTerms[status.terms] !== undefined;
@@ -157,8 +161,38 @@ export function FiscalCapture({
         Nenhuma consulta nova é feita à Receita. {KEPT} Para reativar, fale com o suporte.
       </Callout>
     );
+  if (!status.available && status.state === "none")
+    return <ReleaseLine label="Captura fiscal indisponível neste ambiente" />;
+  const confirmation = (
+    <ConfirmDialog
+      open={disabling}
+      onOpenChange={setDisabling}
+      title="Desativar a captura fiscal?"
+      description={
+        status.available
+          ? `As consultas à Receita param. ${KEPT}`
+          : `A captura não volta quando a interrupção terminar. ${KEPT}`
+      }
+      confirmLabel="Desativar captura fiscal"
+      busyLabel="Desativando…"
+      settleMs={350}
+      onConfirm={deactivate}
+      // The button leaves with the release; the card's title keeps the place.
+      returnFocusTo={() => title.current}
+    />
+  );
   if (!status.available)
-    return <ReleaseLine label="Captura fiscal indisponível neste ambiente" note={KEPT} />;
+    return (
+      <ReleaseCut
+        subject="captura fiscal"
+        effect={`A Freecorps interrompeu a captura fiscal de todas as empresas: nenhuma consulta nova é feita à Receita. ${KEPT}`}
+        recorded={status.releaseRecorded}
+        canManage={status.canManage}
+        onDisable={() => setDisabling(true)}
+      >
+        {status.releaseRecorded ? confirmation : null}
+      </ReleaseCut>
+    );
   if (released)
     return (
       <ReleasedLine
@@ -178,18 +212,7 @@ export function FiscalCapture({
             canManage={status.canManage}
           />
         ) : null}
-        <ConfirmDialog
-          open={disabling}
-          onOpenChange={setDisabling}
-          title="Desativar a captura fiscal?"
-          description={`As consultas à Receita param. ${KEPT}`}
-          confirmLabel="Desativar captura fiscal"
-          busyLabel="Desativando…"
-          settleMs={350}
-          onConfirm={deactivate}
-          // The button leaves with the release; the card's title keeps the place.
-          returnFocusTo={() => title.current}
-        />
+        {confirmation}
       </ReleasedLine>
     );
   const off =

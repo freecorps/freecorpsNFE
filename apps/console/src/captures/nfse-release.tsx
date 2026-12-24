@@ -6,6 +6,7 @@ import { api } from "../../../../platform/convex/_generated/api";
 import { errorCode } from "../lib/errors";
 import { formatDateTime } from "../lib/format";
 import { ActionFailure } from "../lib/product-components";
+import { ReleaseCut } from "../lib/release-cut";
 import { useRecentLogin } from "../session/recent-login";
 import {
   NfseCaptureTermsLink,
@@ -56,13 +57,13 @@ export function NfseRelease({
 }) {
   const disable = useMutation(api.nfseCaptureRelease.disable);
   const [disabling, setDisabling] = useState(false);
+  // The release can end while the dialog is open, by this withdrawal or by someone else's: left
+  // open, the dialog would come back by itself when the company turns it on again.
+  if (disabling && !status.releaseRecorded) setDisabling(false);
   /** The dialog waits for the server and keeps a refusal inside it. */
   async function deactivate() {
     try {
       await disable({ organizationId, companyId });
-      // The new status usually arrives first and unmounts the dialog, which then cannot close
-      // itself: left open here, it would come back when the company turns the capture on again.
-      setDisabling(false);
       return "";
     } catch (e) {
       return releaseError(e);
@@ -75,11 +76,33 @@ export function NfseRelease({
         suporte.
       </Callout>
     );
+  if (!status.available && status.state === "none")
+    return <Callout tone="info">A captura de NFS-e ainda não está disponível em Produção.</Callout>;
+  const confirmation = (
+    <ConfirmDialog
+      open={disabling}
+      onOpenChange={setDisabling}
+      title="Desativar a captura de NFS-e?"
+      description={`${status.available ? "As consultas ao Ambiente Nacional param." : "A captura não volta quando a interrupção terminar."} ${KEPT} Os destinos de webhook continuam recebendo os eventos dessas notas até você os desativar. A captura de NF-e e a emissão não mudam.`}
+      confirmLabel="Desativar captura de NFS-e"
+      busyLabel="Desativando…"
+      settleMs={350}
+      onConfirm={deactivate}
+      // The button leaves with the release; the card's title keeps the place.
+      returnFocusTo={() => title.current}
+    />
+  );
   if (!status.available)
-    return status.state === "none" ? (
-      <Callout tone="info">A captura de NFS-e ainda não está disponível em Produção.</Callout>
-    ) : (
-      <ReleaseLine label="Captura de NFS-e indisponível neste ambiente" note={KEPT} />
+    return (
+      <ReleaseCut
+        subject="captura de NFS-e"
+        effect={`A Freecorps interrompeu a captura de NFS-e de todas as empresas: nenhuma consulta nova é feita ao Ambiente Nacional. ${KEPT}`}
+        recorded={status.releaseRecorded}
+        canManage={status.canManage}
+        onDisable={() => setDisabling(true)}
+      >
+        {status.releaseRecorded ? confirmation : null}
+      </ReleaseCut>
     );
   if (status.state === "released") {
     const accepted = status.acceptedTerms;
@@ -121,18 +144,7 @@ export function NfseRelease({
             Somente Proprietário ou Administrador desativa a captura de NFS-e.
           </p>
         ) : null}
-        <ConfirmDialog
-          open={disabling}
-          onOpenChange={setDisabling}
-          title="Desativar a captura de NFS-e?"
-          description={`As consultas ao Ambiente Nacional param. ${KEPT} Os destinos de webhook continuam recebendo os eventos dessas notas até você os desativar. A captura de NF-e e a emissão não mudam.`}
-          confirmLabel="Desativar captura de NFS-e"
-          busyLabel="Desativando…"
-          settleMs={350}
-          onConfirm={deactivate}
-          // The button leaves with the release; the card's title keeps the place.
-          returnFocusTo={() => title.current}
-        />
+        {confirmation}
       </div>
     );
   }

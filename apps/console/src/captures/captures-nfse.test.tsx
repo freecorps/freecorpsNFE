@@ -66,6 +66,7 @@ const release = (fields: Record<string, unknown> = {}) => ({
   available: true,
   state: "none",
   blocked: false,
+  releaseRecorded: fields.state === "released",
   minIntervalHours: 6,
   updatedAt: null,
   canManage: true,
@@ -264,6 +265,52 @@ describe("captura de NFS-e em Produção", () => {
     view.rerender(card());
     expect(button("Desativar captura de NFS-e")).toBeTruthy();
     expect(screen.queryByRole("alertdialog")).toBeNull();
+  });
+
+  it("no corte geral, o gestor desativa a liberação gravada; os demais só veem (#1132)", async () => {
+    const cut = { available: false, state: "withdrawn", releaseRecorded: true };
+    state.queries["nfseCaptureRelease:status"] = release(cut);
+    state.queries["captures:get"] = null;
+    state.mutate.mockResolvedValue({ version: 2 });
+    const view = show();
+    expect(screen.getByText("Captura de NFS-e interrompida neste site")).toBeTruthy();
+    expect(screen.getByText(/volta a valer quando a interrupção terminar/)).toBeTruthy();
+    expect(screen.getAllByRole("button")).toHaveLength(1);
+    fireEvent.click(button("Desativar captura de NFS-e")!);
+    const dialog = screen.getByRole("alertdialog");
+    vi.spyOn(Date, "now").mockReturnValue(NOW + 1000);
+    await act(async () => {
+      fireEvent.click(
+        [...dialog.querySelectorAll("button")].find(
+          (b) => b.textContent === "Desativar captura de NFS-e",
+        )!,
+      );
+    });
+    vi.restoreAllMocks();
+    expect(state.mutate.mock.calls).toEqual([
+      ["nfseCaptureRelease:disable", { organizationId: "org", companyId: "company" }],
+    ]);
+    state.queries["nfseCaptureRelease:status"] = release({ ...cut, releaseRecorded: false });
+    view.rerender(card());
+    expect(screen.getByText(/está desativada e não volta sozinha/)).toBeTruthy();
+    expect(screen.queryByRole("button")).toBeNull();
+    cleanup();
+    state.queries["nfseCaptureRelease:status"] = release({ ...cut, canManage: false });
+    show(as("operator"));
+    expect(
+      screen.getByText("Somente Proprietário ou Administrador desativa a captura de NFS-e."),
+    ).toBeTruthy();
+    expect(screen.queryByRole("button")).toBeNull();
+    cleanup();
+    // The block of this company alone is another notice, without the withdrawal.
+    state.queries["nfseCaptureRelease:status"] = release({
+      ...cut,
+      releaseRecorded: false,
+      blocked: true,
+    });
+    show();
+    expect(screen.getByText("Captura de NFS-e suspensa pela Freecorps")).toBeTruthy();
+    expect(screen.queryByText(/interrompida/)).toBeNull();
   });
 
   it("em atenção por salto na fila, explica e não promete recuperar sozinha", () => {

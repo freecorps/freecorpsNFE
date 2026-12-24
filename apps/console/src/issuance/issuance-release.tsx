@@ -1,5 +1,5 @@
 import { commonMessages, errorCode, messageForError } from "../lib/errors";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useMutation } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import type { Id } from "../../../../platform/convex/_generated/dataModel";
@@ -8,6 +8,7 @@ import { ISSUANCE_TERMS_ARCHIVE } from "../../../../platform/convex/lib/issuance
 import { TermsText } from "../terms/capture-terms";
 import { formatDateTime, formatIsoDate } from "../lib/format";
 import { ActionFailure } from "../lib/product-components";
+import { ReleaseCut } from "../lib/release-cut";
 import { Button, Callout, Checkbox, ConfirmDialog, DisabledReason } from "../ui";
 import { errorText, useFieldErrors } from "../ui/form";
 import {
@@ -120,7 +121,11 @@ export function IssuanceRelease({
     // A new object per refusal: the same message twice still takes the focus again.
     [failure, setFailure] = useState<{ message: string } | null>(null),
     [disabling, setDisabling] = useState(false);
+  // The release can end while the dialog is open, by this withdrawal or by someone else's: left
+  // open, the dialog would come back by itself when the company turns it on again.
+  if (disabling && !status.releaseRecorded) setDisabling(false);
   const fields = useFieldErrors(busy);
+  const cutNotice = useRef<HTMLDivElement>(null);
   const termsShown = issuanceTerms[status.terms] !== undefined;
   // Terms that change while the box is ticked must be accepted again.
   const [acceptedTerms, setAcceptedTerms] = useState(status.terms);
@@ -160,12 +165,38 @@ export function IssuanceRelease({
         continuam aqui para consulta. Para reativar, fale com o suporte.
       </Callout>
     );
-  if (status.state === "cut")
+  const cut = status.state === "cut";
+  const confirmation = (
+    <ConfirmDialog
+      open={disabling}
+      onOpenChange={setDisabling}
+      title="Desativar a emissão real?"
+      description={
+        cut
+          ? "Quando a interrupção terminar, a emissão real não volta; o cancelamento de notas, sim. As notas já emitidas continuam aqui para consulta."
+          : `Nenhuma nota nova é emitida em Produção. ${KEPT}`
+      }
+      confirmLabel="Desativar emissão real"
+      busyLabel="Desativando…"
+      settleMs={350}
+      onConfirm={deactivate}
+      // Under the cut the button leaves and the notice stays, with the new state.
+      returnFocusTo={() => cutNotice.current}
+    />
+  );
+  if (cut)
     return (
-      <Callout tone="warning" title="Emissão real interrompida neste site">
-        A Freecorps interrompeu a emissão real de todas as empresas. Nenhuma nota nova ou
-        cancelamento é enviado; as notas já emitidas continuam aqui para consulta.
-      </Callout>
+      <div ref={cutNotice} tabIndex={-1}>
+        <ReleaseCut
+          subject="emissão real"
+          effect="A Freecorps interrompeu a emissão real de todas as empresas. Nenhuma nota nova ou cancelamento é enviado; as notas já emitidas continuam aqui para consulta."
+          recorded={status.releaseRecorded}
+          canManage={status.canManage}
+          onDisable={() => setDisabling(true)}
+        >
+          {status.releaseRecorded ? confirmation : null}
+        </ReleaseCut>
+      </div>
     );
   if (status.state === "released")
     return (
@@ -196,16 +227,7 @@ export function IssuanceRelease({
             {formatDateTime(status.acceptedTerms.acceptedAt)}.
           </p>
         ) : null}
-        <ConfirmDialog
-          open={disabling}
-          onOpenChange={setDisabling}
-          title="Desativar a emissão real?"
-          description={`Nenhuma nota nova é emitida em Produção. ${KEPT}`}
-          confirmLabel="Desativar emissão real"
-          busyLabel="Desativando…"
-          settleMs={350}
-          onConfirm={deactivate}
-        />
+        {confirmation}
       </div>
     );
   const off =

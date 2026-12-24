@@ -178,6 +178,7 @@ describe("liberação pelo console", () => {
       available: true,
       state: "none",
       blocked: false,
+      releaseRecorded: false,
       minIntervalHours: 1,
       updatedAt: null,
       canManage: true,
@@ -556,5 +557,79 @@ describe("as três liberações fiscais são independentes (ADR 0018, §2)", () 
       "unblock",
       "console_release",
     ]);
+  });
+
+  it("sob os três cortes, a retirada de uma vale quando eles acabam, e as outras voltam (#1132)", async () => {
+    const f = await released();
+    const releases = {
+      nfeCapture: api.captureRelease,
+      issuance: api.issuanceFiscal,
+      nfseCapture: api.nfseCaptureRelease,
+    };
+    const enable = {
+      nfeCapture: () =>
+        f.member.mutation(api.captureRelease.enable, {
+          ...f.ids,
+          minIntervalHours: 2,
+          terms: CAPTURE_TERMS_VERSION,
+        }),
+      issuance: () =>
+        f.member.mutation(api.issuanceFiscal.enable, { ...f.ids, terms: ISSUANCE_TERMS_VERSION }),
+      nfseCapture: () => f.enable(),
+    };
+    const names = ["nfeCapture", "issuance", "nfseCapture"] as const;
+    const recorded = async () => {
+      const on: string[] = [];
+      for (const name of names) {
+        const status = await f.member.query(releases[name].status, f.ids);
+        if (status.releaseRecorded) on.push(name);
+      }
+      return on;
+    };
+    const cut = () =>
+      site({
+        FNFE_CAPTURE_FISCAL: undefined,
+        FNFE_ISSUANCE_FISCAL: undefined,
+        FNFE_CAPTURE_NFSE_FISCAL: undefined,
+      });
+    const operator = await person(f.t, f.ids.organizationId, "operator", {
+      companyId: f.ids.companyId,
+    });
+    // Never released: nothing recorded, with the cut or without it.
+    expect(await recorded()).toEqual([]);
+    cut();
+    expect(await recorded()).toEqual([]);
+    site();
+    for (const name of names) await enable[name]();
+    expect(await recorded()).toEqual([...names]);
+
+    for (const name of names) {
+      const others = names.filter((other) => other !== name);
+      cut();
+      expect(await recorded(), name).toEqual([...names]);
+      // Turning on stays refused, and who does not manage reads the state and changes nothing.
+      await expect(enable[name]()).rejects.toThrow("RELEASE_UNAVAILABLE");
+      expect(await operator.query(releases[name].status, f.ids)).toMatchObject({
+        available: false,
+        releaseRecorded: true,
+        canManage: false,
+      });
+      await expect(operator.mutation(releases[name].disable, f.ids)).rejects.toThrow(
+        "SCOPE_DENIED",
+      );
+      await f.member.mutation(releases[name].disable, f.ids);
+      expect(await recorded(), name).toEqual(others);
+      await expect(f.member.mutation(releases[name].disable, f.ids)).rejects.toThrow(
+        "NOT_RELEASED",
+      );
+      site();
+      expect(await f.states(), name).toEqual({
+        nfeCapture: "released",
+        issuance: "released",
+        nfseCapture: "released",
+        [name]: "withdrawn",
+      });
+      await enable[name]();
+    }
   });
 });

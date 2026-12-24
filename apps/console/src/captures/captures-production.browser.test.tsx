@@ -16,6 +16,7 @@ const release = (stateName: string) => ({
   state: stateName,
   blocked: false,
   minIntervalHours: 1,
+  releaseRecorded: stateName === "released",
   updatedAt: null,
   canManage: true,
   requirements: { declared: true, certificate: true },
