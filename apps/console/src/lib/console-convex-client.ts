@@ -8,6 +8,7 @@ import { ConvexReactClient } from "convex/react";
  */
 export class ConsoleConvexClient extends ConvexReactClient {
   #clearing = false;
+  #turn = 0;
   override clearAuth() {
     this.#clearing = true;
     queueMicrotask(() => {
@@ -15,8 +16,18 @@ export class ConsoleConvexClient extends ConvexReactClient {
       this.#clearing = false;
     });
   }
-  override setAuth(...args: Parameters<ConvexReactClient["setAuth"]>) {
+  override setAuth(...[fetchToken, onChange, ...rest]: Parameters<ConvexReactClient["setAuth"]>) {
     this.#clearing = false;
-    super.setAuth(...args);
+    const turn = ++this.#turn;
+    const changed = (isAuthenticated: boolean) => {
+      // No new token came: the clear dropped above is due after all, or the connection would keep
+      // the previous session. Only once the client resumed the socket it paused for the token.
+      if (!isAuthenticated)
+        setTimeout(() => {
+          if (turn === this.#turn) this.clearAuth();
+        }, 0);
+      onChange?.(isAuthenticated);
+    };
+    super.setAuth(fetchToken, changed, ...rest);
   }
 }

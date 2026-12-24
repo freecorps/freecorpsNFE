@@ -107,14 +107,19 @@ export function ProtectedLayout() {
   // A new login of the same person (`useRecentLogin`) makes the transport authenticate again. The
   // page stays mounted meanwhile: the action it repeats answers there, and a secret shown only
   // once has nowhere else to appear (#1149). Another person, or none, waits as on a first load.
-  const person = authSession.data?.user?.id;
+  // Better Auth changes the person before the transport does: only the account the server answered
+  // for this same person is kept.
+  const person = authSession.data?.user;
   const [shown, setShown] = useState<{
     person: string;
     account: NonNullable<typeof current>;
     profile: Profile | undefined;
   } | null>(null);
   if (!pending) {
-    const next = person && current ? { person, account: current, profile } : null;
+    const next =
+      person && current?.email === person.email
+        ? { person: person.id, account: current, profile }
+        : null;
     if (
       next?.person !== shown?.person ||
       next?.account !== shown?.account ||
@@ -122,7 +127,7 @@ export function ProtectedLayout() {
     )
       setShown(next);
   }
-  const kept = pending && !sessionUnanswered && shown?.person === person ? shown : null;
+  const kept = pending && !sessionUnanswered && shown && shown.person === person?.id ? shown : null;
   const [signOutError, setSignOutError] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   if (profileAnswer instanceof Error) throw profileAnswer;
