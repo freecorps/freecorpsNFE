@@ -614,12 +614,7 @@ const referencesRoute = createRoute({
   validateSearch: (search: Record<string, unknown>): ReferenceSearch => ({
     table: typeof search.table === "string" ? search.table : undefined,
     // The router reads a code typed by hand in the address (`q=5102`) as a number.
-    q:
-      typeof search.q === "string"
-        ? search.q
-        : Number.isSafeInteger(search.q)
-          ? String(search.q)
-          : undefined,
+    q: typeof search.q === "string" || typeof search.q === "number" ? String(search.q) : undefined,
     mode: search.mode === "exact" ? "exact" : undefined,
     date: typeof search.date === "string" ? search.date : undefined,
   }),

@@ -253,6 +253,8 @@ it("o endereço das tabelas de referência aceita só valores que a tela entende
     mode: "exact",
     date: "2026-10-05",
   });
+  await go("/app/equipe/references?table=ncm&q=84.71");
+  expect(router.state.location.search).toEqual({ table: "ncm", q: "84.71" });
   await go("/app/equipe/references?table=1&q=true&mode=outro&date=20261005");
   expect(router.state.location.search).toEqual({});
 }, 60_000);

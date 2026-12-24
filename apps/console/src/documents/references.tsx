@@ -340,7 +340,7 @@ type Filters = { dataset: ReferenceDataset; text: string; exact: boolean; date: 
 
 const exactCode = (dataset: ReferenceDataset, text: string) =>
   text.length === tables[dataset].digits && /^\d+$/.test(text);
-/** A day of the calendar, as the server reads it: no 30/02, and a year of four digits. */
+/** `referenceDate` of the contracts, whose module would bring zod: no 30/02, a year of four digits. */
 function isDay(value: string) {
   const time = /^\d{4}-\d{2}-\d{2}$/.test(value) ? Date.parse(`${value}T00:00:00Z`) : NaN;
   return Number.isFinite(time) && new Date(time).toISOString().startsWith(value);
@@ -380,23 +380,36 @@ function Search({ organizationSlug, ...scope }: Scope & { organizationSlug: stri
   const setCursor = (next?: string) => setPage({ of: consultation, cursor: next });
   const [retry, setRetry] = useState(0);
   const fields = useFieldErrors();
-  // The fields follow the URL, also after going back in the history. They are written in place,
-  // without remounting the form, so the focus stays on the control that was used.
+  // The fields are the form's, and follow the URL, also after going back in the history. They are
+  // written in place, without remounting the form, so the focus stays on the control that was used.
+  // A consultation asked here writes them at once (`consult`): the router delivers the address a
+  // moment later, and what the person typed meanwhile stays.
   const form = useRef<HTMLFormElement>(null);
-  const forget = useEffectEvent(fields.forget);
-  useEffect(() => {
-    const values = { mode: exact ? "exact" : "prefix", q: text, date };
+  const shown = useRef(consultation);
+  function show(next: Filters) {
+    shown.current = consultationOf(next);
+    const values = {
+      table: next.dataset,
+      mode: next.exact ? "exact" : "prefix",
+      q: next.text,
+      date: next.date,
+    };
     for (const [name, value] of Object.entries(values)) {
       const field = form.current?.elements.namedItem(name);
       if (!(field instanceof HTMLInputElement || field instanceof HTMLSelectElement)) continue;
       field.value = value;
-      forget(field.id);
+      fields.forget(field.id);
     }
-  }, [dataset, exact, text, date]);
+  }
+  const follow = useEffectEvent(() => {
+    if (shown.current !== consultation) show(filters);
+  });
+  useEffect(() => follow(), [consultation]);
   function consult(next: Filters) {
     // The same consultation again returns to its first page, without another entry in the history.
     const again = consultationOf(next) === consultation;
     if (again) setCursor();
+    show(next);
     void navigate({
       to: "/app/$organizationSlug/references",
       params: { organizationSlug },
@@ -418,7 +431,7 @@ function Search({ organizationSlug, ...scope }: Scope & { organizationSlug: stri
       return typeof entry === "string" ? entry.trim() : "";
     };
     const next = {
-      dataset,
+      dataset: value("table") as ReferenceDataset,
       text: value("q"),
       exact: value("mode") === "exact",
       date: value("date"),
@@ -428,9 +441,9 @@ function Search({ organizationSlug, ...scope }: Scope & { organizationSlug: stri
     });
     if (next.date && !isDay(next.date))
       refused["reference-date"] = "Informe uma data com o ano em quatro dígitos.";
-    if (next.exact && !exactCode(dataset, next.text))
+    if (next.exact && !exactCode(next.dataset, next.text))
       refused["reference-query"] =
-        `Informe os ${tables[dataset].digits} dígitos do código, sem pontuação.`;
+        `Informe os ${tables[next.dataset].digits} dígitos do código, sem pontuação.`;
     if (fields.refuse(refused)) return;
     consult(next);
   }
@@ -447,7 +460,8 @@ function Search({ organizationSlug, ...scope }: Scope & { organizationSlug: stri
           <FormField id="reference-dataset" label="Tabela">
             <Select
               id="reference-dataset"
-              value={dataset}
+              name="table"
+              defaultValue={dataset}
               // Another table has other codes: the text and the exact code stay behind.
               onChange={(e) =>
                 consult({
@@ -466,7 +480,13 @@ function Search({ organizationSlug, ...scope }: Scope & { organizationSlug: stri
             </Select>
           </FormField>
           <FormField id="reference-mode" label="Tipo de pesquisa">
-            <Select id="reference-mode" name="mode" defaultValue={exact ? "exact" : "prefix"}>
+            <Select
+              id="reference-mode"
+              name="mode"
+              defaultValue={exact ? "exact" : "prefix"}
+              // What the exact code refused may be a fine prefix.
+              onChange={() => fields.forget("reference-query")}
+            >
               <option value="prefix">Início do código ou da descrição</option>
               <option value="exact">Código exato</option>
             </Select>

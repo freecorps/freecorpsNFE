@@ -152,6 +152,23 @@ it("trocar a tabela deixa o texto e o código exato, guarda a data e o foco", as
   await expect.element(table).toHaveFocus();
 });
 
+it("o que se digita e envia antes de o endereço chegar vale para a tabela nova", async () => {
+  await using screen = await render(screenOf, at("?table=ncm&q=cafe&date=2026-10-05"));
+  await expect.element(page.getByText("Linha de teste")).toBeVisible();
+  // In one task: the router only delivers the address of the new table after it.
+  const select = table.element() as HTMLSelectElement;
+  const input = text.element() as HTMLInputElement;
+  select.value = "cfop";
+  select.dispatchEvent(new Event("change", { bubbles: true }));
+  input.value = "5102";
+  input.form!.requestSubmit();
+  await expect
+    .poll(() => address(screen))
+    .toEqual({ table: "cfop", q: "5102", date: "2026-10-05" });
+  await expect.element(table).toHaveValue("cfop");
+  await expect.element(text).toHaveValue("5102");
+});
+
 it("voltar e avançar refazem a consulta e os campos, na primeira página", async () => {
   await using screen = await render(screenOf, at("?table=ncm&q=cafe&date=2026-10-05"));
   await page.getByRole("button", { name: "Próxima página" }).click();
@@ -206,4 +223,8 @@ it("código exato incompleto é apontado no campo, sem navegar nem consultar", a
     );
   expect(address(screen)).toEqual({ table: "ncm", date: "2026-10-05" });
   expect(asked(screen)).toHaveLength(1);
+  // As a prefix the same text is fine: the error leaves with the mode.
+  await userEvent.selectOptions(mode, "prefix");
+  await expect.element(text).not.toHaveAttribute("aria-invalid");
+  await expect.element(text).toHaveValue("5102");
 });
