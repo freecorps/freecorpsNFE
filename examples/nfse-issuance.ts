@@ -74,7 +74,7 @@ const foreign = {
 
 // Ask first whether the company can issue in this environment, and with which activities. The
 // first blocker is the error the request would answer; `fiscalValidity` is false in the sandbox.
-// SDK 0.3.1 has it as the method `issuances.getReadiness`; this example runs on the
+// SDK 0.4.0 has it as the method `issuances.getReadiness`; this example runs on the
 // 0.3.0 that npm serves, so it calls the route itself.
 type Readiness = {
   ready: boolean;

@@ -23,14 +23,20 @@ também `companies:read`.
 
 No serviço hospedado, `baseUrl` é `https://api.nfe.freecorps.com.br`, sem `/v1`.
 
-A 0.3.0 embute o contrato 9.0.0, o que a API responde. A 0.2.0, do contrato
-8.0.0, não lê capacidades, documentos, JSON, versões nem itens de NF-e da API
-atual (`INVALID_RESPONSE`, mesmo com HTTP 200): atualize para a 0.3.0.
+A 0.4.0 embute o contrato 10.0.0, o que a API responde. A 0.3.0, do contrato
+9.0.0, não lê as que trazem valor que ela não conhece: os documentos das NF-e e
+NFS-e emitidas e das NFS-e capturadas, os destinos e entregas de webhook com
+eventos `nfe_issuance.*`, os códigos de erro novos e, com uma chave que tenha
+`nfe:issue` ou `nfe:cancel`, `client.capabilities.get`. A 0.2.0, do contrato 8.0.0, não lê
+capacidades, documentos, JSON, versões nem itens de NF-e. Nos dois casos o erro
+é `INVALID_RESPONSE`, mesmo com HTTP 200: atualize o SDK.
 
 Desde a 0.3.0, o SDK descarta das respostas os campos que não conhece, e um
 campo novo da API não quebra mais a leitura. Valor novo num enum (modelo,
 evento, estado) ainda falha com `INVALID_RESPONSE`, e o `detail` do erro diz
-o caminho do campo recusado.
+o caminho do campo recusado. Desde a 0.4.0, `client.capabilities.get` lê
+modelos e eventos que o SDK ainda não conhece: ignore os que o seu sistema não
+trata.
 
 Requer Node 22 ou mais recente, com Fetch, AbortSignal e Web Crypto; os testes
 rodam em Node 22 e 24. O receptor SQLite de referência usa `node:sqlite` e
@@ -66,7 +72,7 @@ quando a operação permite repetição segura. Upload, confirmação, controles
 rotação de webhook não têm retry automático. `downloadOriginal` faz uma tentativa
 de leitura binária. Inspecione o recurso após timeout.
 
-Na 0.3.1, ainda não publicada, `stripeIssuanceKey` monta a chave da primeira
+A partir da 0.4.0, `stripeIssuanceKey` monta a chave da primeira
 emissão usada pela conexão Stripe do mesmo projeto, empresa e ambiente.
 Use o ID do objeto que dispara a emissão. Para faturas de assinatura, use
 o ID da fatura. Para Checkout avulso sem fatura, use o ID da sessão.
@@ -84,7 +90,7 @@ Use desde a primeira tentativa. Trocar a chave de um pedido já enviado pode
 duplicar a nota. Se os dados divergirem, confira o pedido original antes
 de prosseguir. Mantenha um único emissor por cobrança.
 
-A partir da 0.3.1, ainda não publicada, o cliente tem quatro fluxos prontos,
+A partir da 0.4.0, o cliente tem quatro fluxos prontos,
 feitos das mesmas chamadas:
 
 ```ts

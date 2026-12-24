@@ -11,6 +11,7 @@ import {
 import { gunzipSync } from "node:zlib";
 import { api } from "./_generated/api";
 import { routes } from "../../packages/contracts/src/external";
+import { webhookEvents } from "../../packages/contracts/src/webhooks";
 import { integrationScopes, releasedProductionScopes } from "../../packages/contracts/src/projects";
 import { actor, fixture } from "../../tests/helpers/export-fixture";
 import { CAPTURE_TERMS_VERSION } from "./lib/fiscalCaptureRelease";
@@ -352,6 +353,40 @@ describe("GET /v1/capabilities", () => {
       models: ["55", "57", "65", "67", "nfse"],
       capabilities: all,
     });
+  });
+  it("lists only the webhook events the key's scopes reach, so SDK 0.3.0 still reads it (#1144)", async () => {
+    const f = await fixture();
+    const events = async (scopes: readonly (typeof integrationScopes)[number][]) => {
+      await f.t.run((ctx) => ctx.db.patch("apiKeys", f.scope.keyId, { scopes: [...scopes] }));
+      const response = await call(f, "/v1/capabilities", "sandbox");
+      expect(response.status).toBe(200);
+      return routes.getCapabilities.output.parse(await response.json()).data.webhookEvents;
+    };
+    // The closed list of the published 0.3.0 (packages/sdk/published/0.3.0): one more value and
+    // that SDK answers INVALID_RESPONSE. Every scope but the NF-e ones stays inside it.
+    const known = [
+      "document.received",
+      "document.updated",
+      "document.event_received",
+      "import.completed",
+      "connection.attention_required",
+      "connection.release_withdrawn",
+      "connection.history_limited",
+      "issuance.authorized",
+      "issuance.rejected",
+      "issuance.cancelled",
+      "issuance.cancellation_rejected",
+    ];
+    const older = integrationScopes.filter((scope) => !scope.startsWith("nfe:"));
+    expect(await events(older)).toEqual(known);
+    expect(await events(["documents:import", "webhooks:manage"])).toEqual(["import.completed"]);
+    expect(await events(["companies:read"])).toEqual([]);
+    expect(await events(["nfe:issue"])).toEqual([
+      "nfe_issuance.authorized",
+      "nfe_issuance.rejected",
+      "nfe_issuance.denied",
+    ]);
+    expect(await events(integrationScopes)).toEqual([...webhookEvents]);
   });
   it("answers a released production key with production and only what it serves, no NFS-e", async () => {
     const f = await fixture();
