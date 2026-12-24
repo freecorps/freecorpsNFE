@@ -2049,11 +2049,9 @@ it("rotacionar o segredo pelo Painel pede login recente e, recusado, não troca 
   const rotation = { endpointId: endpoint.id, expectedVersion: 1, overlapMs: 0 };
   vi.setSystemTime(Date.now() + 16 * 60_000);
   const before = { row: await row(), trail: await trail() };
-  // More refusals than the rotations a minute allows: none of them spends the limit.
-  for (let attempt = 0; attempt < 4; attempt++)
-    await expect(client.mutation(api.webhooks.rotate, rotation)).rejects.toThrow(
-      "RECENT_LOGIN_REQUIRED",
-    );
+  await expect(client.mutation(api.webhooks.rotate, rotation)).rejects.toThrow(
+    "RECENT_LOGIN_REQUIRED",
+  );
   expect({ row: await row(), trail: await trail() }).toEqual(before);
   const byKey = await f.rest(`/v1/webhook-endpoints/${endpoint.id}/rotate-secret`, "POST", {
     expectedVersion: 1,

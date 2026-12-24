@@ -264,7 +264,8 @@ monitoramento.
 
 ### Encerramento implementado, D01
 
-Só o owner encerra a organização, digitando o endereço dela para confirmar.
+Só o owner encerra a organização, digitando o endereço dela para confirmar,
+com [login recente](ORGANIZATIONS.md).
 O encerramento grava `organizationClosures` e vale na mesma transação: o
 console recusa as funções da organização com `ORGANIZATION_CLOSED`, as chaves
 de API passam a receber `INVALID_API_KEY` e as operações em andamento perdem

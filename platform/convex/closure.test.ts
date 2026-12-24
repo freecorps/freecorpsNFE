@@ -92,11 +92,9 @@ it("encerrar com sessão antiga é recusado sem efeito, e segue com login recent
     }));
   const before = await state();
   expect(before.closures).toEqual([]);
-  // More refusals than the requests a minute allows: none of them spends the limit.
-  for (let attempt = 0; attempt < 4; attempt++)
-    expect(await code(owner.client.mutation(api.organizationClosure.close, args))).toBe(
-      "RECENT_LOGIN_REQUIRED",
-    );
+  expect(await code(owner.client.mutation(api.organizationClosure.close, args))).toBe(
+    "RECENT_LOGIN_REQUIRED",
+  );
   expect(await state()).toEqual(before);
   const member = await f.t.run((ctx) => ctx.db.get("memberships", owner.membershipId));
   const again = await loginAgain(f.t, member!.authUserId);

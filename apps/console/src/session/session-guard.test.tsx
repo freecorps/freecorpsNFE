@@ -336,3 +336,33 @@ it("a sessão e o código da página esperam com o mesmo esqueleto de página (#
   );
   vi.restoreAllMocks();
 });
+
+it("a new login of the same person keeps the page mounted while the transport changes token (#1149)", () => {
+  storeSession();
+  const signedInAs = (session: string, user: string) => ({
+    data: { session: { id: session }, user: { id: user } },
+    isPending: false,
+    error: null,
+  });
+  state.authSession = signedInAs("s1", "ana");
+  state.session = { name: "Ana Sintética", role: null };
+  state.profile = { name: "Ana Sintética" };
+  const view = render(createElement(ProtectedLayout));
+  const page = screen.getByText("página");
+  const swapTo = (session: string, user: string) => {
+    state.authSession = signedInAs(session, user);
+    state.authenticated = false;
+    state.loading = true;
+    view.rerender(createElement(ProtectedLayout));
+  };
+  swapTo("s2", "ana");
+  expect(screen.getByText("página")).toBe(page);
+  state.authenticated = true;
+  state.loading = false;
+  view.rerender(createElement(ProtectedLayout));
+  expect(screen.getByText("página")).toBe(page);
+  // Another account waits as on a first load, without the previous one's page or name.
+  swapTo("s3", "bia");
+  expect(screen.queryByText("página")).toBeNull();
+  expect(view.container.innerHTML).not.toContain("Ana Sintética");
+});

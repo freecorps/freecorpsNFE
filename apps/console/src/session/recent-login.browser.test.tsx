@@ -1,6 +1,5 @@
 import { afterAll, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { ConvexBetterAuthProvider } from "@convex-dev/better-auth/react";
-import { ConvexReactClient } from "convex/react";
 
 // O pedido de senha no Chromium, com as peças de verdade do lado do navegador: o formulário da
 // chave de API, `useRecentLogin`, o cliente do Better Auth (com o cookie dele no localStorage), o
@@ -21,6 +20,7 @@ const network = vi.hoisted(() => {
 import { page } from "vite-plus/test/browser";
 import { render } from "../../test/render";
 import { KeyForm } from "../projects/project-keys";
+import { ConsoleConvexClient } from "../lib/console-convex-client";
 import { authClient } from "./auth";
 import { RECENT_LOGIN_MESSAGE, RECENT_LOGIN_REQUIRED } from "./recent-login";
 
@@ -58,6 +58,8 @@ class Server {
   readonly logins: string[] = [];
   /** A sessão do último token que a conexão apresentou. */
   authenticated: string | undefined;
+  /** A sessão de cada apresentação; `undefined`, uma conexão que ficou sem ninguém. */
+  readonly identities: (string | undefined)[] = [];
   /** Segura as respostas de `get-session`, a troca de sessão que o provedor observa. */
   hold: Promise<void> | null = null;
 
@@ -134,6 +136,7 @@ class Server {
       this.authenticated = payload
         ? (JSON.parse(atob(payload)) as { sessionId: string }).sessionId
         : undefined;
+      this.identities.push(this.authenticated);
       version.identity += 1;
       return transition();
     }
@@ -193,7 +196,7 @@ function browser(server: Server) {
     "better-auth_cookie",
     JSON.stringify({ [cookieName]: { value: server.aged.id, expires: null } }),
   );
-  const client = new ConvexReactClient("https://convex.exemplo.invalid", {
+  const client = new ConsoleConvexClient("https://convex.exemplo.invalid", {
     webSocketConstructor: server.socket(),
     initialAuthTokenReuse: true,
     logger: false,
@@ -245,6 +248,8 @@ describe("login recente com a troca de token de verdade (#1037)", () => {
       { session: server.authenticated, path: "keys:create", executed: true },
     ]);
     expect(server.authenticated).not.toBe(server.aged.id);
+    // Um token toma o lugar do outro: sem ninguém no meio, cada consulta da página seria recusada.
+    expect(server.identities).toEqual([server.aged.id, server.authenticated]);
     await expect.element(dialog).not.toBeInTheDocument();
   });
 
