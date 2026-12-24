@@ -4,7 +4,7 @@ import type { Doc, Id } from "../_generated/dataModel";
 import { authenticateKey, keyAccess, projectAccess, SWITCH_OFF } from "./operationAccess";
 import { inCustody } from "./coldArchiveCore";
 import { connectionName, nfseCaptureTask } from "./captureValues";
-import { environmentServed, type EnvironmentPurpose } from "./environmentAccess";
+import { baseEnvironment, environmentServed, type EnvironmentPurpose } from "./environmentAccess";
 import {
   isConsoleProject,
   projectGrant,
@@ -200,12 +200,54 @@ export async function subscribedAccess(
 }
 /**
  * The last event of a production capture whose release was withdrawn (#422). Withdrawing takes
- * `webhooks:manage` away from production (`environmentServed`), so this event alone is checked
+ * `webhooks:manage` away from production (`environmentServed`), so this event is checked
  * with the reading either withdrawn release keeps (`SWITCH_OFF`), plus the grant's own
- * `webhooks:manage`: it reaches, and is retried to, the endpoints that subscribed to it while the
- * release held. Every other check (active endpoint, project, grant, epochs, closure) stays.
+ * `webhooks:manage` (the NFS-e already captured have their own rule, `deliveryPurpose`): it
+ * reaches, and is retried to, the endpoints that subscribed to it while the release held. Every
+ * other check (active endpoint, project, grant, epochs, closure) stays.
  */
 export const RELEASE_WITHDRAWN_EVENT = "connection.release_withdrawn" satisfies WebhookEventType;
+/** What delivering an NFS-e already stored asks of the environment (ADR 0018, §3). */
+const NFSE_DELIVERY = "nfse-documents:deliver" satisfies EnvironmentPurpose;
+/**
+ * What the environment is checked for to deliver `event`; undefined, `webhooks:manage` itself. An
+ * NFS-e of the destination's own company goes out also after the NFS-e capture is withdrawn; an
+ * NF-e, or a document that no longer resolves, does not.
+ */
+async function deliveryPurpose(
+  ctx: QueryCtx,
+  endpoint: WebhookScope,
+  event: DeliveredEvent,
+): Promise<EnvironmentPurpose | undefined> {
+  if (event.type === RELEASE_WITHDRAWN_EVENT) return SWITCH_OFF;
+  // The base environment has no release to withdraw: no document is read for it.
+  if (!event.type.startsWith("document.") || endpoint.environment === baseEnvironment()) return;
+  const { resource } = JSON.parse(event.body) as WebhookEnvelope;
+  const id = ctx.db.normalizeId("fiscalDocuments", resource.id);
+  const document = id && (await ctx.db.get("fiscalDocuments", id));
+  return document &&
+    document.model === "nfse" &&
+    document.organizationId === endpoint.organizationId &&
+    document.companyId === endpoint.companyId &&
+    document.environment === endpoint.environment
+    ? NFSE_DELIVERY
+    : undefined;
+}
+/**
+ * What the listing checks the environment for to say that a destination delivers: one that
+ * subscribes to documents still does after the NFS-e capture is withdrawn (`deliveryPurpose`).
+ */
+export async function listedPurpose(
+  ctx: QueryCtx,
+  endpoint: WebhookScope & { events: readonly string[] },
+): Promise<EnvironmentPurpose> {
+  const company = await ctx.db.get("companies", endpoint.companyId);
+  return company?.organizationId === endpoint.organizationId &&
+    endpoint.events.some((event) => event.startsWith("document.")) &&
+    (await environmentServed(ctx, company, endpoint.environment, NFSE_DELIVERY))
+    ? NFSE_DELIVERY
+    : "webhooks:manage";
+}
 export async function endpointAllowed(
   ctx: QueryCtx,
   endpoint: Doc<"webhookEndpoints">,
@@ -218,7 +260,7 @@ export async function endpointAllowed(
     const { project, grant } = await projectAccess(
       ctx,
       { ...endpoint, task: { scope: notice ? "connections:read" : "webhooks:manage" } },
-      notice ? SWITCH_OFF : undefined,
+      await deliveryPurpose(ctx, endpoint, event),
     );
     if (endpoint.projectEpoch !== project.accessEpoch || endpoint.grantEpoch !== grant.accessEpoch)
       return false;

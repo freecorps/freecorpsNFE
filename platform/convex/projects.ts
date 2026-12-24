@@ -158,6 +158,7 @@ const webhookProduction = v.union(
   v.literal("served"),
   v.literal("demonstration"),
   v.literal("capture_withdrawn"),
+  v.literal("nfse_capture_withdrawn"),
   v.literal("never_released"),
 );
 export const companies = query({
@@ -212,8 +213,9 @@ export const companies = query({
 /**
  * The webhooks of Produção follow what the server serves (`environmentServed`), not what a new
  * grant may name (`offeredEnvironments`): after the issuance is withdrawn its destinations are
- * still listed and delivered. After the capture is withdrawn nothing is delivered nor saved, and
- * `webhooks.list` still answers, only to turn a destination off or delete it (#1040).
+ * still listed and delivered. After the capture is withdrawn nothing is saved, only the NFS-e
+ * already captured are still delivered (#1134), and `webhooks.list` still answers, only to turn a
+ * destination off or delete it (#1040).
  */
 async function webhookProductionOf(
   ctx: QueryCtx,
@@ -224,10 +226,10 @@ async function webhookProductionOf(
   if (await environmentServed(ctx, company, "production", "webhooks:manage", release))
     return "served";
   if (company.kind === "demonstration") return "demonstration";
-  return captureReleaseStateOf(release) === "withdrawn" ||
-    (await nfseCaptureReleaseState(ctx, company)) === "withdrawn"
-    ? "capture_withdrawn"
-    : "never_released";
+  // First: with both withdrawn, the NFS-e already captured are still delivered.
+  if ((await nfseCaptureReleaseState(ctx, company)) === "withdrawn")
+    return "nfse_capture_withdrawn";
+  return captureReleaseStateOf(release) === "withdrawn" ? "capture_withdrawn" : "never_released";
 }
 export const companyGrant = query({
   args: { ...scope, companyId: v.id("companies"), contextKey: v.string() },

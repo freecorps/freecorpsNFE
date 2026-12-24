@@ -99,10 +99,10 @@ versão do stream, que avança também quando o stream já estava pausado; a cha
 retirada, e fica restrito ao projeto dono do stream, como o evento de
 atenção. Ele nasce na transação da retirada, antes de a liberação mudar. A
 retirada, quando nenhuma outra liberação da empresa mantém `production`
-aberta, tira dela o `webhooks:manage`, e com ele a entrega de todo outro
-evento (`ACCESS_REVOKED`); só este continua entregue e retentado
-depois dela, para o destino ativo que o assinou, conferido com a leitura que
-a retirada da captura de origem mantém (`connections:read`), o
+aberta, tira dela o `webhooks:manage`, e com ele a entrega dos outros
+eventos (`ACCESS_REVOKED`), menos os das NFS-e já capturadas (abaixo). Este
+continua entregue e retentado depois dela, para o destino ativo que o assinou,
+conferido com a leitura que a retirada da captura de origem mantém (`connections:read`), o
 `webhooks:manage` da própria concessão e as mesmas épocas de projeto e
 concessão (`endpointAllowed`).
 Encerrar a organização, revogar a concessão ou desativar o destino continuam
@@ -121,6 +121,16 @@ que vai desligar ou excluir (prova: `platform/convex/environmentIsolation.test.t
 › "lista, desliga e exclui, sem criar nem religar (%s)"). Listar e ler pela REST, ler
 as entregas, criar, ligar, editar, trocar o segredo, testar e reenviar continuam
 `NOT_FOUND` até uma nova liberação.
+
+Retirar a captura de NFS-e não corta os eventos `document.*` das NFS-e já
+capturadas, inclusive das que ainda viram documento depois dela
+([ADR 0018, §3](../adr/0018-captura-nfse-no-site.md#3-efeito-da-retirada),
+#1134; prova: `platform/convex/capturesNfse.test.ts` › "retirada a da NFS-e, os
+documentos já capturados ainda chegam e o destino não muda"). A retirada da
+captura de NF-e corta os da NF-e: a decisão da ADR 0018 é só da NFS-e. O
+destino continua só podendo ser desligado e excluído, como no parágrafo
+anterior: a permissão de entregar (`nfse-documents:deliver`) não é a de
+administrar.
 
 `connection.history_limited` (contrato 8.0.0, #442) sai quando o Proprietário
 aceita no console a perda de um trecho que a Receita não tem mais, numa

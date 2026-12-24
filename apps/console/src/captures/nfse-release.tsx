@@ -125,7 +125,7 @@ export function NfseRelease({
           open={disabling}
           onOpenChange={setDisabling}
           title="Desativar a captura de NFS-e?"
-          description={`As consultas ao Ambiente Nacional param. ${KEPT} A captura de NF-e e a emissão não mudam.`}
+          description={`As consultas ao Ambiente Nacional param. ${KEPT} Os destinos de webhook continuam recebendo os eventos dessas notas até você os desativar. A captura de NF-e e a emissão não mudam.`}
           confirmLabel="Desativar captura de NFS-e"
           busyLabel="Desativando…"
           settleMs={350}

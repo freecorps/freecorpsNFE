@@ -108,7 +108,8 @@ concedida a oferece.
 A aba de webhooks não decide Produção por `offeredEnvironments`, que diz só o
 que uma concessão nova pode nomear: depois de retirada a emissão, os destinos
 de Produção continuam listados e entregues; depois de retirada a captura, só
-listados, para desativar ou excluir (#1040). Ela segue o campo `webhookProduction` de `projects.companies`, calculado
+listados, para desativar ou excluir (#1040), e, se foi a de NFS-e, ainda
+entregues as notas já capturadas (#1134). Ela segue o campo `webhookProduction` de `projects.companies`, calculado
 por `environmentServed`, que também diz o motivo quando Produção não é servida
 (#1012).
 

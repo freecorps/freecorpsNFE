@@ -22,6 +22,7 @@ import {
   keptEndpointAccess,
   keptWebhookAccess,
   webhookAccess,
+  listedPurpose,
   subscribedAccess,
   subscribedTasks,
   validateEndpoint,
@@ -205,7 +206,12 @@ export const list = query({
     const rows = await endpointRows(ctx, args);
     return Promise.all(
       rows.map(async (e) => {
-        const state = await integrationStateOf(ctx, e, "webhooks:manage");
+        const state = await integrationStateOf(
+          ctx,
+          e,
+          "webhooks:manage",
+          await listedPurpose(ctx, e),
+        );
         const lost = await lostScopes(
           ctx,
           e,

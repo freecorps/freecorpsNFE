@@ -129,17 +129,27 @@ async function onlySwitchesOff() {
   );
 }
 
-it("com a captura retirada, lista os destinos só para desativar e excluir (#1012, #1040)", async () => {
-  state.search = { endpoint: "e1" };
-  tab(grant({ webhookProduction: "capture_withdrawn", offeredEnvironments: ["sandbox"] }));
-  expect(screen.getByText(/a captura fiscal dela não está liberada/)).toBeTruthy();
-  expect(screen.queryByText(/nunca/)).toBeNull();
-  await onlySwitchesOff();
-  // The deliveries stay refused by the server, so they are not asked for.
-  expect(state.requested).not.toContain("webhooks:deliveries");
-  expect(screen.queryByText("Editar o acesso em Empresas e acesso")).toBeNull();
-  expect(screen.getByRole("option").textContent).toContain("sem webhooks em Produção");
-});
+it.each([
+  ["capture_withdrawn", /não tem mais webhooks em Produção/, "sem webhooks em Produção"],
+  [
+    "nfse_capture_withdrawn",
+    /ainda recebem os das NFS-e já capturadas/,
+    "captura de NFS-e não liberada",
+  ],
+] as const)(
+  "%s: lista os destinos só para desativar e excluir (#1012, #1040, #1134)",
+  async (webhookProduction, notice, option) => {
+    state.search = { endpoint: "e1" };
+    tab(grant({ webhookProduction, offeredEnvironments: ["sandbox"] }));
+    expect(screen.getByText(notice)).toBeTruthy();
+    expect(screen.queryByText(/nunca/)).toBeNull();
+    await onlySwitchesOff();
+    // The deliveries stay refused by the server, so they are not asked for.
+    expect(state.requested).not.toContain("webhooks:deliveries");
+    expect(screen.queryByText("Editar o acesso em Empresas e acesso")).toBeNull();
+    expect(screen.getByRole("option").textContent).toContain(option);
+  },
+);
 
 it("diz que nada foi liberado para a empresa sem captura nem emissão (#1012)", () => {
   tab(grant({ webhookProduction: "never_released", offeredEnvironments: ["sandbox"] }));
