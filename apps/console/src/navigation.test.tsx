@@ -242,6 +242,21 @@ it("navegar entre páginas da organização mantém o shell, o seletor e o conte
   ).toBe("/app/equipe");
 });
 
+it("o endereço das tabelas de referência aceita só valores que a tela entende (#1140)", async () => {
+  render(<RouterProvider router={router} />);
+  // The router reads digits as a number; the code typed by hand in the address stays a text.
+  await go("/app/equipe/references?table=cfop&q=5102&mode=exact&date=2026-10-05");
+  await screen.findByRole("heading", { level: 1, name: "Tabelas de referência" });
+  expect(router.state.location.search).toEqual({
+    table: "cfop",
+    q: "5102",
+    mode: "exact",
+    date: "2026-10-05",
+  });
+  await go("/app/equipe/references?table=1&q=true&mode=outro&date=20261005");
+  expect(router.state.location.search).toEqual({});
+}, 60_000);
+
 it("a pré-carga do menu baixa o código de cada página do menu, sem pedir consulta (#605)", async () => {
   render(<RouterProvider router={router} />);
   await go("/app/equipe/documents");

@@ -306,6 +306,20 @@ await withLocalBrowser(root, "references", async () => {
     await page.getByText("200001", { exact: true }).waitFor();
     await page.getByText("Descrição da classificação").first().click();
     await capture("cclasstrib-desktop");
+    // The consultation is in the URL (#1140): back to the CST, forward, and the same on a reload.
+    const consulted = page.url();
+    assert.match(consulted, /table=cclasstrib&q=%22200%22&date=2026-09-22$/);
+    await page.goBack();
+    await page.getByRole("button", { name: "Ver classificações (cClassTrib)" }).waitFor();
+    assert.equal(await page.getByLabel("Tabela", { exact: true }).inputValue(), "cst-ibs-cbs");
+    await page.goForward();
+    await page.getByText("200001", { exact: true }).waitFor();
+    assert.equal(page.url(), consulted);
+    await page.reload();
+    await chooseCompany(page, "Empresa da consulta", company.companyId);
+    await page.getByText("200001", { exact: true }).waitFor();
+    assert.equal(await page.getByLabel("Código ou descrição", { exact: true }).inputValue(), "200");
+    report.scenarios.push("browser-consultation-in-url");
     // Mobile before the search, so the capture does not catch the sidebar mid-transition.
     await page.setViewportSize({ width: 390, height: 844 });
     await page.reload();
