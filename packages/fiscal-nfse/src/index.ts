@@ -108,6 +108,7 @@ export {
   type NationalNfseEvent,
   type NfseParty,
   type NfseRole,
+  type NfseXmlRefusal,
   type ParsedNfse,
   type ParsedNfseEvent,
 } from "./document.js";

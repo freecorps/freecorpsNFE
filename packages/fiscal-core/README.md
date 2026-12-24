@@ -1,7 +1,7 @@
 # @freecorps/fiscal-core
 
 Conceitos compartilhados por consumidores existentes: CNPJ (contratos e NF-e),
-CPF (NF-e, emissão NFS-e e console),
+CPF (NF-e, emissão NFS-e e console), conferência de XML antes do parser,
 decimais exatos, resultados de verificações e versões de processamento. Não contém
 modelo universal de documento fiscal, acesso a ambiente, rede ou SDK do SaaS.
 
@@ -25,6 +25,10 @@ as casas declaradas, ao menos `minScale`, padrão 2) e
 texto que não é decimal nem data de calendário volta como veio (a data, sem os
 espaços das pontas). Nas funções `format*`, o valor ausente vira `absent` (padrão vazio);
 `splitIsoDateTime` devolve data e hora vazias.
+
+`scanMarkup` conta profundidade e elementos de um XML e acusa DTD antes de o
+parser tocar o texto. É a mesma conferência nos leitores de NF-e e de NFS-e, e
+cada um passa os próprios limites.
 
 `validateAccessKey` aceita só chave de acesso de NF-e modelo 55: uma chave
 válida de outro modelo, como a NFC-e 65, é recusada com o motivo `model`

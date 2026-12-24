@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 import { processNfe } from "./src/index";
-import { scanMarkup } from "./src/markup";
+import { scanMarkup } from "@freecorps/fiscal-core";
 import { LIMITS, decodeXml } from "./src/xml";
 
 const encode = (xml: string) => new TextEncoder().encode(xml);

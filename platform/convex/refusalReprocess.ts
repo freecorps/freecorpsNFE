@@ -50,6 +50,15 @@ import { firstId } from "./lib/coldArchiveOrigin";
  */
 /** Codes of a refusal by the parser, never by the content or the company. */
 const TECHNICAL_REFUSALS = new Set(["XML_EVENT_UNSUPPORTED", "XML_SCHEMA_UNSUPPORTED"]);
+/**
+ * Also technical in the national NFS-e (#1151): nobody resends one, since the manual import is
+ * closed, so only a later reader can take the stored original. A refused NF-e is sent again.
+ */
+const NFSE_TECHNICAL_REFUSALS = new Set(["XML_UNSAFE", "XML_LIMIT_EXCEEDED"]);
+const technicalRefusal = (version: Pick<Doc<"documentVersions">, "code" | "parserVersion">) =>
+  TECHNICAL_REFUSALS.has(version.code) ||
+  (version.parserVersion.startsWith("nfse-nacional-parser/") &&
+    NFSE_TECHNICAL_REFUSALS.has(version.code));
 const SWEEP_PAGE = 50;
 const CHILD_SPACING_MS = 2_000;
 /** Child operations the status reads; past it, the counts are partial. */
@@ -177,7 +186,7 @@ async function olderRefusal(
     !latest ||
     latest.publishedAt === undefined ||
     latest.entryIndex !== undefined ||
-    !TECHNICAL_REFUSALS.has(latest.code) ||
+    !technicalRefusal(latest) ||
     CURRENT_PARSERS.has(latest.parserVersion)
   )
     return null;

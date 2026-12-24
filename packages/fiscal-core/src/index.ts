@@ -19,6 +19,7 @@ export {
   type AccessKeyReason,
   type AccessKeyResult,
 } from "./accessKey.js";
+export { scanMarkup, type MarkupLimits } from "./markup.js";
 /** Coefficient is serialized as a string: neither JSON nor Convex carries arbitrary BigInt. */
 export interface ExactDecimal {
   coefficient: string;

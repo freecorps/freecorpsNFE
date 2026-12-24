@@ -2,16 +2,21 @@ export type MarkupLimits = { readonly depth: number; readonly nodes: number };
 
 /**
  * Conta profundidade e elementos antes de um parser tocar o XML, numa passada
- * só. Comentários, CDATA, instruções de processamento e `<!` não contam. Cada
+ * só. Comentários, CDATA e instruções de processamento não contam. Cada
  * caractere é lido uma vez: um regex que recomeçava em cada `<` depois de uma
  * falha ficava quadrático com milhares de aberturas sem fechamento ou de aspas
  * abertas.
  *
  * Devolve `"malformed"` para o que nenhum XML bem formado tem (seção ou tag sem
- * fechamento, `<` dentro de tag fora de aspas, tag sem nome) e `"limit"` quando
- * a profundidade ou o número de elementos passa do limite.
+ * fechamento, `<` dentro de tag fora de aspas, tag sem nome), `"limit"` quando
+ * a profundidade ou o número de elementos passa do limite e `"declaration"` em
+ * qualquer outro `<!`: num XML bem formado, só a DTD o tem, e o mesmo texto num
+ * comentário ou CDATA não conta.
  */
-export function scanMarkup(xml: string, limits: MarkupLimits): "malformed" | "limit" | null {
+export function scanMarkup(
+  xml: string,
+  limits: MarkupLimits,
+): "malformed" | "limit" | "declaration" | null {
   let depth = 0,
     nodes = 0;
   for (let at = xml.indexOf("<"); at >= 0;) {
@@ -25,7 +30,7 @@ export function scanMarkup(xml: string, limits: MarkupLimits): "malformed" | "li
       // um `<` ou `<!--` dentro dela não é tag nem comentário.
       end = sectionEnd(xml, at + 2, "?>");
     } else if (xml[at + 1] === "!") {
-      end = at + 1;
+      return "declaration";
     } else {
       const closing = xml[at + 1] === "/";
       end = tagEnd(xml, closing ? at + 2 : at + 1);
