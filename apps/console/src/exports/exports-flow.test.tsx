@@ -189,7 +189,7 @@ it("em Produção na lateral, a exportação da organização é de Produção",
   expect(screen.queryByLabelText("Ambiente")).toBeNull();
   expect(
     screen.getByText(
-      /Ambiente: Produção\. Documentos reais das empresas com captura fiscal, inclusive as já desativadas\./,
+      /Ambiente: Produção\. Documentos reais das empresas com uma captura \(NF-e ou NFS-e\) ou a emissão real ativada, inclusive as já desativadas\./,
     ),
   ).toBeTruthy();
   await act(async () => {

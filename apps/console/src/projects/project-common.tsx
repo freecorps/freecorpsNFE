@@ -48,4 +48,4 @@ export const environmentLabel: Record<IntegrationEnvironment, string> = {
 };
 /** What a key of Produção reaches on the site, by what each company activated. */
 export const productionReach =
-  "documentos e webhooks das empresas com uma captura (NF-e ou NFS-e) ou a emissão real ativada; controle só da captura que a empresa ativou; emissão e cancelamento de NFS-e só com a emissão real ativada.";
+  "documentos e webhooks das empresas com uma captura (NF-e ou NFS-e) ou a emissão real ativada; controle só da captura que a empresa ativou; emissão e cancelamento de NFS-e com a emissão real ativada.";

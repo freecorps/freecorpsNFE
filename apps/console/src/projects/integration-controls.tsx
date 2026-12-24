@@ -68,7 +68,8 @@ export const scopeGroups: readonly ScopeGroup[] = [
   {
     id: "capture",
     title: "Captura de NF-e e NFS-e",
-    description: "Acompanhar e controlar as capturas de NF-e e de NFS-e da empresa.",
+    description:
+      "Acompanhar e controlar as capturas de NF-e e de NFS-e da empresa e, no Sandbox, a de CT-e.",
     scopes: ["connections:read", "connections:write", "certificates:read", "certificates:write"],
   },
 ];
