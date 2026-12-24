@@ -857,9 +857,12 @@ describe("evento final da captura em Produção", () => {
     expect(await deliveriesOf(f, sandbox)).toEqual([]);
     const [queued] = await deliveriesOf(f, subscribed);
     // After the withdrawal, only this event keeps the endpoint's permission.
-    const allowed = (type: string) =>
+    const allowed = (type: Doc<"outboxEvents">["type"]) =>
       f.t.run(async (ctx) =>
-        endpointAllowed(ctx, (await ctx.db.get("webhookEndpoints", subscribed))!, type),
+        endpointAllowed(ctx, (await ctx.db.get("webhookEndpoints", subscribed))!, {
+          type,
+          body: event!.body,
+        }),
       );
     expect(await allowed("connection.release_withdrawn")).toBe(true);
     expect(await allowed("connection.attention_required")).toBe(false);

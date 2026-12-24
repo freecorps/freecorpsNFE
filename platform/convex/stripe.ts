@@ -292,7 +292,7 @@ export const listConnections = query({
           cancelRefused:
             state === "active" &&
             c.config.refundPolicy === "cancel" &&
-            (await lostScopes(ctx, c, [CANCEL_SCOPE])).size > 0,
+            (await lostScopes(ctx, c, [{ scope: CANCEL_SCOPE }])).size > 0,
         });
       }
     return { ...rows, page: visible };

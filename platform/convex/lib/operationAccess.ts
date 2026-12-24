@@ -173,23 +173,23 @@ export async function integrationStateOf(
   }
 }
 /**
- * Which of `scopes` a saved integration no longer has (#1059). Narrowing an active grant keeps its
- * epoch, so the integration stays `active` and only the work under the scope it lost is refused,
- * by the same rule asked here (`projectAccess`). Only for one that `integrationStateOf` calls
- * `active`: the other states already say that nothing runs.
+ * Which scopes of `tasks` a saved integration no longer has (#1059). Narrowing an active grant
+ * keeps its epoch, so the integration stays `active` and only the work under the scope it lost is
+ * refused, by the same rule asked here (`projectAccess`). Only for one that `integrationStateOf`
+ * calls `active`: the other states already say that nothing runs.
  */
 export async function lostScopes(
   ctx: QueryCtx,
   row: Omit<Scope, "task">,
-  scopes: Iterable<Task["scope"]>,
+  tasks: Iterable<TaskScope["task"]>,
 ): Promise<Set<Task["scope"]>> {
   const lost = new Set<Task["scope"]>();
-  for (const scope of new Set(scopes))
+  for (const task of tasks)
     try {
-      await projectAccess(ctx, { ...row, task: { scope } });
+      await projectAccess(ctx, { ...row, task });
     } catch (error) {
       if (!(error instanceof ConvexError)) throw error;
-      lost.add(scope);
+      lost.add(task.scope);
     }
   return lost;
 }

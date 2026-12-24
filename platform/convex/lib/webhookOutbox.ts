@@ -66,12 +66,8 @@ export async function emitEvent(
     synthetic: input.type === "webhook.test",
     ...(data ? { data } : {}),
   };
-  const id = await ctx.db.insert("outboxEvents", {
-    ...fields,
-    eventId,
-    body: JSON.stringify(body),
-    createdAt,
-  });
+  const stored = { type: input.type, body: JSON.stringify(body) };
+  const id = await ctx.db.insert("outboxEvents", { ...fields, ...stored, eventId, createdAt });
   const audit = {
     organizationId: input.organizationId,
     projectId: input.projectId,
@@ -125,7 +121,7 @@ export async function emitEvent(
       endpoint.organizationId !== input.organizationId ||
       (input.projectId && endpoint.projectId !== input.projectId) ||
       (input.type !== "webhook.test" && !endpoint.events.includes(input.type)) ||
-      !(await endpointAllowed(ctx, endpoint, input.type))
+      !(await endpointAllowed(ctx, endpoint, stored))
     )
       continue;
     const deliveryId = await ctx.db.insert("webhookDeliveries", {

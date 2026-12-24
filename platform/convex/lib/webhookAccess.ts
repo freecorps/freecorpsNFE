@@ -3,6 +3,7 @@ import type { QueryCtx } from "../_generated/server";
 import type { Doc, Id } from "../_generated/dataModel";
 import { authenticateKey, keyAccess, projectAccess, SWITCH_OFF } from "./operationAccess";
 import { inCustody } from "./coldArchiveCore";
+import { connectionName, nfseCaptureTask } from "./captureValues";
 import { environmentServed, type EnvironmentPurpose } from "./environmentAccess";
 import {
   isConsoleProject,
@@ -12,7 +13,12 @@ import {
 } from "./projectAccess";
 import { deny, requireInsider } from "./organizationAccess";
 import { normalizeWebhookUrl } from "./webhookUrl";
-import { webhookEventScope, webhookEvents, type WebhookEventType } from "@freecorps/contracts";
+import {
+  webhookEventScope,
+  webhookEvents,
+  type WebhookEnvelope,
+  type WebhookEventType,
+} from "@freecorps/contracts";
 export type WebhookScope = Pick<
   Doc<"webhookEndpoints">,
   "organizationId" | "projectId" | "companyId" | "environment"
@@ -137,6 +143,48 @@ export async function keptEndpointAccess(
   if (endpoint.deletedAt !== undefined) return deny("NOT_FOUND");
   return { endpoint, actor, custody: true };
 }
+type EventTask = { scope: ReturnType<typeof webhookEventScope>; name?: string };
+/** The reading of the NFS-e connection, told by its task (`environmentPurpose`). */
+const nfseConnectionTask: EventTask = { scope: "connections:read", name: nfseCaptureTask.name };
+/**
+ * What subscribing to `events` is checked for, one task per scope. A `connection.*` event covers
+ * the NF-e and the NFS-e captures, each opened in production by its own release (ADR 0018, §5):
+ * either reading allows the subscription. What is delivered is decided event by event
+ * (`deliveredTask`), so subscribing never opens the capture that was not released.
+ */
+export async function subscribedTasks(
+  ctx: QueryCtx,
+  scope: Pick<WebhookScope, "organizationId" | "companyId" | "environment">,
+  events: readonly string[],
+): Promise<EventTask[]> {
+  const tasks: EventTask[] = [];
+  for (const required of new Set(events.map((e) => webhookEventScope(e as WebhookEventType)))) {
+    if (required === "connections:read") {
+      // A company that is not the organization's is refused by the access check that follows.
+      const company = await ctx.db.get("companies", scope.companyId);
+      if (
+        company?.organizationId === scope.organizationId &&
+        !(await environmentServed(ctx, company, scope.environment, required))
+      ) {
+        tasks.push(nfseConnectionTask);
+        continue;
+      }
+    }
+    tasks.push({ scope: required });
+  }
+  return tasks;
+}
+type DeliveredEvent = Pick<Doc<"outboxEvents">, "type" | "body">;
+/**
+ * What delivering an event is checked for: a `connection.*` event, by the capture it came from.
+ * One without `service` predates the field, and with it the NFS-e connection.
+ */
+function deliveredTask(event: DeliveredEvent): EventTask {
+  const scope = webhookEventScope(event.type as WebhookEventType);
+  if (scope !== "connections:read") return { scope };
+  const { resource } = JSON.parse(event.body) as WebhookEnvelope;
+  return resource.service === connectionName("nfse-distribution") ? nfseConnectionTask : { scope };
+}
 export async function subscribedAccess(
   ctx: QueryCtx,
   endpoint: WebhookScope,
@@ -144,9 +192,8 @@ export async function subscribedAccess(
   keyHash?: string,
   purpose?: EnvironmentPurpose,
 ) {
-  const required = new Set(events.map((e) => webhookEventScope(e as WebhookEventType)));
-  for (const scope of required) {
-    const op = { ...endpoint, task: { scope } };
+  for (const task of await subscribedTasks(ctx, endpoint, events)) {
+    const op = { ...endpoint, task };
     if (keyHash) await keyAccess(ctx, keyHash, op, purpose);
     else await projectAccess(ctx, op, purpose);
   }
@@ -162,12 +209,12 @@ export const RELEASE_WITHDRAWN_EVENT = "connection.release_withdrawn" satisfies 
 export async function endpointAllowed(
   ctx: QueryCtx,
   endpoint: Doc<"webhookEndpoints">,
-  type: string,
+  event: DeliveredEvent,
 ) {
   // Deletion also switches the destination off; both are checked before each send.
   if (!endpoint.active || endpoint.deletedAt !== undefined) return false;
   try {
-    const notice = type === RELEASE_WITHDRAWN_EVENT;
+    const notice = event.type === RELEASE_WITHDRAWN_EVENT;
     const { project, grant } = await projectAccess(
       ctx,
       { ...endpoint, task: { scope: notice ? "connections:read" : "webhooks:manage" } },
@@ -179,7 +226,8 @@ export async function endpointAllowed(
       const own = await projectGrant(ctx, endpoint.projectId, endpoint.companyId);
       if (!own?.scopes.includes("webhooks:manage")) return false;
     }
-    if (type !== "webhook.test") await subscribedAccess(ctx, endpoint, [type]);
+    if (event.type !== "webhook.test")
+      await projectAccess(ctx, { ...endpoint, task: deliveredTask(event) });
     return true;
   } catch (error) {
     if (error instanceof ConvexError) return false;
