@@ -1638,7 +1638,7 @@ export const operationDocs: { [K in RouteName]: RouteDoc<K> } = {
   getCapabilities: {
     summary: "Consultar capacidades",
     description:
-      "Devolve a versão do contrato, o ambiente da chave, os modelos e capacidades que ele atende para ao menos uma das empresas da chave, os eventos de webhook e os limites. A lista de eventos traz só os que os escopos da chave alcançam. Não concede acesso: cada chamada ainda confere empresa, escopo e concessão.",
+      "Devolve a versão do contrato, o ambiente da chave, os modelos e capacidades que ele atende para ao menos uma das empresas da chave, os eventos de webhook e os limites. A lista de eventos traz só os que os escopos da chave alcançam e o ambiente dela atende. Não concede acesso: cada chamada ainda confere empresa, escopo e concessão.",
     example: {
       request: { path: none, query: none, body: none },
       response: ok({

@@ -1876,7 +1876,7 @@ export const routes = {
       webhookEvents: z
         .array(text)
         .describe(
-          "Eventos de webhook que os escopos da chave alcançam. A lista cresce: ignore o que não conhece.",
+          "Eventos de webhook que os escopos da chave alcançam e o ambiente dela atende. A lista cresce: ignore o que não conhece.",
         ),
       limits: object({ importFiles: integer, importBytes: integer, pageSize: integer }),
     }),

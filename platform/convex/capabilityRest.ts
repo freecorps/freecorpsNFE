@@ -89,7 +89,7 @@ export const authorize = internalQuery({
       if (
         key.scopes.includes(scope) &&
         ((await keyEnvironmentServed(ctx, key, scope)) ||
-          // The NFS-e capture sends the same `connection.*` events under its own release.
+          // Either capture lets a `connection.*` event be subscribed to (`subscribedTasks`).
           (scope === "connections:read" && nfseCaptured))
       )
         reached.add(scope);
