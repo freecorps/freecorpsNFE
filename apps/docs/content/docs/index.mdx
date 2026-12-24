@@ -63,7 +63,7 @@ No serviço hospedado, a importação roda no sandbox, o ambiente de teste, pelo
 ## Três regras que valem em toda a API [#regras]
 
 1. **Dinheiro é texto.** Valores fiscais e quantidades chegam e saem como strings decimais exatas, como `"1500.00"`. Não converta para `Number`.
-2. **Repetir não duplica.** Escritas aceitam `Idempotency-Key`. A mesma chave com o mesmo pedido devolve o resultado original.
+2. **Repetir com a chave não duplica.** As escritas que criam trabalho, como importar e emitir, usam `Idempotency-Key`: a mesma chave com o mesmo pedido devolve o resultado original. O [contrato](/docs/contrato#idempotencia) diz quais rotas a usam.
 3. **Aceito não é concluído.** Importações e emissões respondem assim que o pedido é aceito. Acompanhe o estado pela consulta ou pelos webhooks.
 
 ## Para ir mais fundo [#aprofundar]

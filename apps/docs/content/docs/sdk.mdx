@@ -128,7 +128,7 @@ try {
 }
 ```
 
-O timeout padrão é de 30 segundos para o conjunto de tentativas (`timeoutMs`, inteiro de 1 a 2.147.483.647 ms). Leituras e escritas idempotentes são repetidas até duas vezes por padrão (`maxRetries`, inteiro de 0 a 5), respeitando `Retry-After` e o `signal` de cancelamento; um valor fora dessas faixas é recusado ao criar o cliente. Escritas sem idempotência, envios de arquivo e downloads binários fazem uma tentativa só. Escritas idempotentes exigem `idempotencyKey` nas opções.
+O timeout padrão é de 30 segundos para o conjunto de tentativas (`timeoutMs`, inteiro de 1 a 2.147.483.647 ms). Leituras e escritas idempotentes são repetidas até duas vezes por padrão (`maxRetries`, inteiro de 0 a 5), respeitando `Retry-After` e o `signal` de cancelamento; um valor fora dessas faixas é recusado ao criar o cliente. Escritas sem idempotência, envios de arquivo e downloads binários fazem uma tentativa só. Escritas idempotentes exigem `idempotencyKey` nas opções. No cadastro de destino de webhook a chave é opcional: desde a 0.4.0, ainda não publicada, o SDK repete o cadastro que a leva e faz uma tentativa só sem ela.
 
 Além dos códigos da API, o SDK cria os seus, com `status` 0 quando nenhuma resposta chegou:
 

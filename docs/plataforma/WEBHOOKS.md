@@ -491,9 +491,10 @@ destino nasce no ambiente da chave.
 Teste e reenvio exigem `Idempotency-Key`. O cadastro aceita a chave como
 opcional, no mesmo formato, para não quebrar quem já cadastra sem ela; a
 chave fora do formato, antes ignorada, recusa o cadastro com 400
-`INVALID_REQUEST` (`IDEMPOTENCY_KEY_INVALID`). O SDK
-não a exige nem repete o cadastro sozinho. Com a chave, única por projeto, um
-cadastro repetido com o mesmo pedido (empresa, ambiente, nome, URL e eventos,
+`INVALID_REQUEST` (`IDEMPOTENCY_KEY_INVALID`), e o cabeçalho vazio vale como
+ausente. O SDK
+não a exige e, desde a 0.4.0, só repete sozinho o cadastro que a leva. Com a
+chave, única por projeto, um cadastro repetido com o mesmo pedido (empresa, ambiente, nome, URL e eventos,
 em qualquer ordem) devolve o mesmo destino e o segredo daquele cadastro,
 decifrado do registro, sem criar outro destino nem outro segredo; a
 repetição confere o acesso atual antes de responder. Outro pedido com a
@@ -502,8 +503,7 @@ o destino, a repetição responde `ENDPOINT_CHANGED`: o segredo de uma rotação
 só aparece na resposta dela. A mesma chave em outro projeto cria o destino
 daquele projeto. Sem a chave, cada cadastro cria um destino; se a resposta
 se perder, confira os destinos existentes antes de cadastrar outro. A
-descrição de `createWebhookEndpoint` no OpenAPI 9.0.0 publicado não cita a
-chave: mudar uma operação publicada pede major novo
+chave está declarada no OpenAPI desde o 10.0.0; o 9.0.0 publicado não a cita
 ([SDK.md](../v1.0/SDK.md#versionamento)). Edição, exclusão e rotação usam
 versão esperada, portanto uma resposta perdida requer consultar metadados
 antes de nova ação; o segredo da rotação não pode ser recuperado. Teste e

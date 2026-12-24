@@ -64,12 +64,14 @@ O timeout padrão de 30 segundos cobre todas as tentativas. `timeoutMs` aceita
 inteiros de 1 a 2.147.483.647 ms e `maxRetries`, de 0 a 5; valores fora dessas
 faixas são recusados antes de qualquer chamada. São no máximo dois
 retries por padrão, apenas em leituras JSON e operações classificadas como idempotentes. Escritas
-idempotentes exigem `idempotencyKey`, preservada byte a byte nas tentativas.
+idempotentes exigem `idempotencyKey`, preservada byte a byte nas tentativas. A partir da 0.4.0,
+`webhooks.createEndpoint` também é repetido quando você passa `idempotencyKey`; sem ela, faz uma
+tentativa só, porque repetir cadastraria outro destino.
 429/502/503/504 e falha de transporte permitem retry; Retry-After é respeitado
 até o prazo total, inclusive se o gateway não retornar JSON. Um erro JSON com
 `retryable=false` impede retry automático. O erro exposto só anuncia `retryable`
-quando a operação permite repetição segura. Upload, confirmação, controles de operação, cadastro/edição e
-rotação de webhook não têm retry automático. `downloadOriginal` faz uma tentativa
+quando a operação permite repetição segura. Upload, confirmação, controles de operação, edição,
+exclusão e rotação de webhook não têm retry automático. `downloadOriginal` faz uma tentativa
 de leitura binária. Inspecione o recurso após timeout.
 
 A partir da 0.4.0, `stripeIssuanceKey` monta a chave da primeira
