@@ -19289,7 +19289,8 @@
                           "properties": {
                             "cst": {
                               "type": "string",
-                              "maxLength": 8
+                              "maxLength": 8,
+                              "description": "CST do ICMS no CRT 3; CSOSN no CRT 1."
                             },
                             "origin": {
                               "type": "string",
@@ -19372,6 +19373,7 @@
                           "additionalProperties": false
                         },
                         "ibsCbs": {
+                          "description": "Grupo IBSCBS do item: obrigatório no CRT 3; no CRT 1 (Simples Nacional) fica ausente até a obrigatoriedade de 01/03/2027, e os totais de IBS/CBS vão em 0.00.",
                           "type": "object",
                           "properties": {
                             "cst": {
@@ -19449,8 +19451,7 @@
                         "total",
                         "icms",
                         "pis",
-                        "cofins",
-                        "ibsCbs"
+                        "cofins"
                       ],
                       "additionalProperties": false
                     },
@@ -45403,7 +45404,8 @@
                       "properties": {
                         "cst": {
                           "type": "string",
-                          "maxLength": 8
+                          "maxLength": 8,
+                          "description": "CST do ICMS no CRT 3; CSOSN no CRT 1."
                         },
                         "origin": {
                           "type": "string",
@@ -45486,6 +45488,7 @@
                       "additionalProperties": false
                     },
                     "ibsCbs": {
+                      "description": "Grupo IBSCBS do item: obrigatório no CRT 3; no CRT 1 (Simples Nacional) fica ausente até a obrigatoriedade de 01/03/2027, e os totais de IBS/CBS vão em 0.00.",
                       "type": "object",
                       "properties": {
                         "cst": {
@@ -45563,8 +45566,7 @@
                     "total",
                     "icms",
                     "pis",
-                    "cofins",
-                    "ibsCbs"
+                    "cofins"
                   ],
                   "additionalProperties": false
                 },

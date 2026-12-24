@@ -134,6 +134,35 @@ export const nfeInput = (overrides: Partial<NfeIssuanceInput> = {}): NfeIssuance
   ...overrides,
 });
 
+/**
+ * The same sale by a Simples Nacional issuer (CRT 1): CSOSN 102, PIS and COFINS 99 by rate and no
+ * IBSCBS group, whose totals then go as 0.00.
+ */
+export const nfeSimplesInput = (): NfeIssuanceInput => {
+  const input = nfeInput();
+  const { ibsCbs: _absent, ...item } = input.items[0]!;
+  const zero = { base: "0.00", rate: "0.00", amount: "0.00" };
+  return {
+    ...input,
+    items: [
+      {
+        ...item,
+        icms: { cst: "102", origin: "0" },
+        pis: { cst: "99", ...zero },
+        cofins: { cst: "99", ...zero },
+      },
+    ],
+    totals: {
+      ...input.totals,
+      ibsCbsBase: "0.00",
+      ibsState: "0.00",
+      ibsMunicipal: "0.00",
+      ibs: "0.00",
+      cbs: "0.00",
+    },
+  };
+};
+
 /** Requested by the key of the fixture's project. */
 export const nfeRequest = (f: NfeFixture, key: string, input = nfeInput()) =>
   f.t.mutation(internal.nfeIssuance.request, {

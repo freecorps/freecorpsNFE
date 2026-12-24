@@ -291,18 +291,21 @@ export const nfeIssuanceInput = v.object({
         rate: v.optional(text),
         amount: v.optional(text),
       }),
-      ibsCbs: v.object({
-        cst: text,
-        classification: text,
-        base: text,
-        stateRate: text,
-        stateAmount: text,
-        municipalRate: text,
-        municipalAmount: text,
-        ibsAmount: text,
-        cbsRate: text,
-        cbsAmount: text,
-      }),
+      // Required for CRT 3, absent for CRT 1; checkNfeRequest decides by the profile's regime.
+      ibsCbs: v.optional(
+        v.object({
+          cst: text,
+          classification: text,
+          base: text,
+          stateRate: text,
+          stateAmount: text,
+          municipalRate: text,
+          municipalAmount: text,
+          ibsAmount: text,
+          cbsRate: text,
+          cbsAmount: text,
+        }),
+      ),
     }),
   ),
   totals: v.object({
@@ -330,7 +333,7 @@ export type NfeIssuanceInput = Infer<typeof nfeIssuanceInput>;
 
 export const nfeProfileFields = {
   stateRegistration: v.string(),
-  /** Código de regime tributário: only "3" (regime normal) in this delivery. */
+  /** Código de regime tributário: "1" (Simples Nacional) or "3" (regime normal). */
   taxRegime: v.string(),
   series: v.string(),
   /** IBGE code of the issuer's municipality; its first two digits are the UF of the company. */

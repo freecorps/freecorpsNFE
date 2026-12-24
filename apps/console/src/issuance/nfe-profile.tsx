@@ -20,7 +20,7 @@ type Field = "stateRegistration" | "taxRegime" | "series" | "cityCode" | "phone"
 /** `NFE_PROFILE_INVALID` names the refused field; each one says what the server accepts. */
 export const nfeFieldMessages: Record<Field | "start", string> = {
   stateRegistration: "Informe a inscrição estadual com 2 a 14 dígitos (pontos e traços saem).",
-  taxRegime: "Nesta versão só o regime normal (CRT 3) emite NF-e.",
+  taxRegime: "Escolha o Simples Nacional (CRT 1) ou o regime normal (CRT 3).",
   series: "Informe uma série de 0 a 889.",
   cityCode: "Informe o código IBGE de 7 dígitos de um município da UF da empresa.",
   phone: "Informe o telefone com DDD, de 6 a 14 dígitos, ou deixe em branco.",
@@ -52,7 +52,12 @@ export function refusedField(error: unknown): string {
     : "";
 }
 
-const taxRegimeLabels: Record<string, string> = { "3": "3 — Regime normal" };
+const taxRegimeLabels: Record<string, string> = {
+  "1": "1 — Simples Nacional",
+  "3": "3 — Regime normal",
+};
+const taxRegimeHelp =
+  "Simples Nacional ou regime normal. Excesso de sublimite (CRT 2) e MEI (CRT 4) ainda não emitem.";
 const empty = { stateRegistration: "", taxRegime: "3", series: "1", cityCode: "", phone: "" };
 type Draft = typeof empty;
 
@@ -256,19 +261,16 @@ function ProfileForm({
           <FormField
             id="nfe-profile-taxRegime"
             label="Regime tributário (CRT)"
-            help="O regime normal é o único desta versão."
+            help={taxRegimeHelp}
             error={errors.taxRegime}
           >
             <Select
-              {...controlProps(
-                "nfe-profile-taxRegime",
-                errors.taxRegime,
-                "O regime normal é o único desta versão.",
-              )}
+              {...controlProps("nfe-profile-taxRegime", errors.taxRegime, taxRegimeHelp)}
               value={draft.taxRegime}
               onChange={(e) => set("taxRegime")(e.target.value)}
               disabled={busy}
             >
+              <option value="1">{taxRegimeLabels["1"]}</option>
               <option value="3">{taxRegimeLabels["3"]}</option>
             </Select>
           </FormField>

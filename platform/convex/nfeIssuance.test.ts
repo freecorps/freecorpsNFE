@@ -19,6 +19,7 @@ import {
   nfeFixture,
   nfeInput,
   nfeRequest,
+  nfeSimplesInput,
   nfeView,
   type NfeFixture,
 } from "../../tests/helpers/nfeIssuance";
@@ -156,6 +157,28 @@ describe("emissão de NF-e no sandbox simulado", () => {
     const wrong = nfeInput({ totals: { ...input.totals, invoice: "99.00" } });
     expect(await code(nfeRequest(f, "nfe-errado", wrong))).toBe("NFE_ISSUE_TOTAL_MISMATCH");
     expect((await nfeRequest(f, "nfe-certo")).issuance.number).toBe(1);
+  });
+
+  it("o regime do perfil decide os grupos: CRT 1 aceita CSOSN e recusa CST e IBSCBS sem consumir número", async () => {
+    const f = await nfeFixture();
+    // CSOSN no perfil do regime normal (regra 591 do MOC), antes da reserva.
+    expect(await code(nfeRequest(f, "nfe-sn-errado", nfeSimplesInput()))).toBe(
+      "NFE_ISSUE_GROUP_UNSUPPORTED",
+    );
+    await f.t.run(async (ctx) => {
+      const profile = await ctx.db.query("nfeProfiles").first();
+      await ctx.db.patch("nfeProfiles", profile!._id, { taxRegime: "1" });
+    });
+    // CST e grupo IBSCBS no Simples (regra 590; IBSCBS só a partir de 01/03/2027).
+    expect(await code(nfeRequest(f, "nfe-cst", nfeInput()))).toBe("NFE_ISSUE_GROUP_UNSUPPORTED");
+    const accepted = await nfeRequest(f, "nfe-sn", nfeSimplesInput());
+    expect(accepted.issuance.number).toBe(1);
+    const done = await settle(f, accepted.issuance.id);
+    expect(done.state).toBe("authorized");
+    const document = await f.t.run((ctx) =>
+      ctx.db.get("fiscalDocuments", done.documentId as Id<"fiscalDocuments">),
+    );
+    expect(document).toMatchObject({ fiscalKey: done.accessKey, model: "55", tpAmb: "2" });
   });
 
   it("registra a denegação com o nfeProc e mantém o número", async () => {
@@ -605,6 +628,18 @@ describe("painel", () => {
         }),
       ),
     ).toBe("NFE_PROFILE_INVALID");
+    // CRT 2 (excesso de sublimite) e 4 (MEI) ainda não emitem.
+    for (const taxRegime of ["2", "4"])
+      expect(
+        await code(
+          f.owner.mutation(api.nfeIssuanceConsole.saveProfile, {
+            ...mine,
+            ...profile,
+            taxRegime,
+            expectedVersion: 0,
+          }),
+        ),
+      ).toBe("NFE_PROFILE_INVALID");
     expect(
       await f.owner.mutation(api.nfeIssuanceConsole.saveProfile, {
         ...mine,
@@ -633,7 +668,18 @@ describe("painel", () => {
     ).toBe("NFE_START_LOCKED");
     expect(await f.owner.query(api.nfeIssuanceConsole.sequences, mine)).toEqual([
       expect.objectContaining({ series: "2", start: 500, next: 501, locked: true }),
-    ]);
+    ]); // The owner moves the company to the Simples Nacional; the profile keeps the canonical code.
+    expect(
+      await f.owner.mutation(api.nfeIssuanceConsole.saveProfile, {
+        ...mine,
+        ...profile,
+        taxRegime: " 1 ",
+        expectedVersion: 1,
+      }),
+    ).toEqual({ version: 2, changed: true });
+    expect(await f.owner.query(api.nfeIssuanceConsole.profile, mine)).toMatchObject({
+      taxRegime: "1",
+    });
   });
 });
 
@@ -723,6 +769,19 @@ describe("REST /v1/nfe-issuances", () => {
     const bytes = new TextEncoder().encode(xml);
     const imported = await reimport(f, bytes);
     expect(imported).toBe(done.documentId);
+  });
+
+  it("aceita pela REST o pedido do Simples Nacional sem o grupo IBSCBS", async () => {
+    const f = await nfeFixture();
+    await f.t.run(async (ctx) => {
+      const profile = await ctx.db.query("nfeProfiles").first();
+      await ctx.db.patch("nfeProfiles", profile!._id, { taxRegime: "1" });
+    });
+    const body = { companyId: f.scope.companyId, ...nfeSimplesInput() };
+    const created = await call(f, "/v1/nfe-issuances", { method: "POST", body, key: "rest-sn" });
+    expect(created.status).toBe(202);
+    const { data } = (await created.json()) as { data: { issuance: { id: string } } };
+    expect((await settle(f, data.issuance.id)).state).toBe("authorized");
   });
 
   it("produção responde o erro próprio pela REST", async () => {

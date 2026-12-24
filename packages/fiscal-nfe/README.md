@@ -326,7 +326,7 @@ eles, o que fica para a prova da #591.
 ## Emissão
 
 `@freecorps/fiscal-nfe/issuance` transforma um pedido de venda interna
-(CFOP 5102, destinatário contribuinte por CNPJ, emitente no CRT 3) no `NFe`
+(CFOP 5102, destinatário contribuinte por CNPJ, emitente no CRT 3 ou no CRT 1) no `NFe`
 4.00 assinado, no recorte da
 [ADR 0016](../../docs/adr/0016-primeira-emissao-nfe-55.md). São funções puras:
 a numeração, o instante e o certificado vêm do chamador, e nada vai à rede.

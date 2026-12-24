@@ -1,6 +1,7 @@
 /**
  * Pedido de emissão da NF-e 55 no recorte da ADR 0016, §1: venda de mercadoria dentro da UF
- * (CFOP 5102) a contribuinte identificado por CNPJ, emitente no regime normal (CRT 3).
+ * (CFOP 5102) a contribuinte identificado por CNPJ, emitente no regime normal (CRT 3) ou no Simples
+ * Nacional (CRT 1).
  *
  * O integrador informa valores e grupos tributários; aqui só se confere forma, conjunto fechado
  * de grupos e coerência. Nada é calculado: valor incoerente é recusado com o código e o campo,
@@ -37,7 +38,7 @@ export interface NfeIssuer {
   name: string;
   tradeName?: string;
   stateRegistration: string;
-  /** Código de regime tributário; só o 3 (regime normal) nesta entrega. */
+  /** Código de regime tributário: 1 (Simples Nacional) ou 3 (regime normal). */
   taxRegime: string;
   address: NfeAddress;
 }
@@ -60,11 +61,16 @@ export type NfeIcms =
       rate: string;
       amount: string;
     }
-  | { cst: "40" | "41"; origin: string };
+  | { cst: "40" | "41"; origin: string }
+  /** CRT 1: o `cst` leva o CSOSN do grupo `ICMSSN102`, sem valores de ICMS. */
+  | { cst: "102" | "103" | "300" | "400"; origin: string };
 
-/** PIS ou COFINS: tributado por alíquota (01, 02) ou não tributado (04, 06, 07, 08, 09). */
+/**
+ * PIS ou COFINS: tributado por alíquota (01, 02), não tributado (04, 06, 07, 08, 09) ou, só no
+ * CRT 1, outras operações por alíquota (49, 99).
+ */
 export type NfeContribution =
-  | { cst: "01" | "02"; base: string; rate: string; amount: string }
+  | { cst: "01" | "02" | "49" | "99"; base: string; rate: string; amount: string }
   | { cst: "04" | "06" | "07" | "08" | "09" };
 
 /** IBS e CBS com tributação integral (CST 000, cClassTrib 000001). */
@@ -99,7 +105,8 @@ export interface NfeItem {
   icms: NfeIcms;
   pis: NfeContribution;
   cofins: NfeContribution;
-  ibsCbs: NfeIbsCbs;
+  /** Obrigatório no CRT 3; ausente no CRT 1 (ver `ACCEPTED.ibsCbsByRegime`). */
+  ibsCbs?: NfeIbsCbs;
 }
 
 /** Totais que o integrador declara; a conferência os compara com os itens. */
@@ -143,12 +150,22 @@ export interface NfeIssueRequest {
 
 /** Grupos e códigos aceitos nesta entrega, publicados no documento da emissão. */
 export const ACCEPTED = {
-  taxRegimes: ["3"],
+  taxRegimes: ["1", "3"],
   cfops: ["5102"],
-  icms: ["00", "20", "40", "41"],
+  /** Por regime: CST no regime normal, CSOSN no Simples (regras 590 e 591 do MOC). */
+  icms: { "1": ["102", "103", "300", "400"], "3": ["00", "20", "40", "41"] },
   icmsOrigins: ["0", "1", "2", "3", "4", "5", "6", "7", "8"],
-  contributions: ["01", "02", "04", "06", "07", "08", "09"],
+  contributions: {
+    "1": ["01", "02", "04", "06", "07", "08", "09", "49", "99"],
+    "3": ["01", "02", "04", "06", "07", "08", "09"],
+  },
   ibsCbs: [{ cst: "000", classification: "000001" }],
+  /**
+   * O grupo IBSCBS do item. O Simples Nacional fica sem ele até a obrigatoriedade de 01/03/2027
+   * (Ato Conjunto RFB/CGIBS nº 4/2026, art. 1º, § 1º, com a redação do nº 7/2026); depois, o
+   * Simples sem regime regular informa `gTribSN` (NT 2026.005), que esta montagem ainda não tem.
+   */
+  ibsCbsByRegime: { "1": "absent", "3": "required" },
   presence: ["1", "2", "3", "9"],
   freightModes: ["0", "9"],
   payments: ["01", "02", "05", "15", "16"],
@@ -251,9 +268,14 @@ function address(value: NfeAddress, field: string) {
   return code;
 }
 
-function contribution(value: NfeContribution, field: string) {
-  oneOf(value?.cst, ACCEPTED.contributions, "NFE_ISSUE_GROUP_UNSUPPORTED", field + ".cst");
-  if (value.cst !== "01" && value.cst !== "02") return { base: ZERO, amount: ZERO };
+type Regime = (typeof ACCEPTED.taxRegimes)[number];
+/** CST de PIS e COFINS que levam base, alíquota e valor (`Aliq` e `Outr` por alíquota). */
+const RATED_CONTRIBUTIONS: readonly string[] = ["01", "02", "49", "99"];
+
+function contribution(value: NfeContribution, field: string, regime: Regime) {
+  oneOf(value?.cst, ACCEPTED.contributions[regime], "NFE_ISSUE_GROUP_UNSUPPORTED", field + ".cst");
+  if (!RATED_CONTRIBUTIONS.includes(value.cst)) return { base: ZERO, amount: ZERO };
+  value = value as Extract<NfeContribution, { base: string }>;
   const base = amount(value.base, field + ".base");
   const result = amount(value.amount, field + ".amount");
   if (!within(result, percentOf(base, rate(value.rate, field + ".rate"))))
@@ -279,7 +301,7 @@ interface ItemFigures {
   cbs: ExactDecimal;
 }
 
-function item(value: NfeItem, field: string): ItemFigures {
+function item(value: NfeItem, field: string, regime: Regime): ItemFigures {
   if (!value || typeof value !== "object") fail("NFE_ISSUE_FIELD_INVALID", field);
   text(value.code, 60, field + ".code");
   if (value.gtin !== undefined && (typeof value.gtin !== "string" || !validGtin(value.gtin)))
@@ -300,7 +322,7 @@ function item(value: NfeItem, field: string): ItemFigures {
     fail("NFE_ISSUE_ITEM_TOTAL_MISMATCH", field + ".total");
 
   const icms = value.icms;
-  oneOf(icms?.cst, ACCEPTED.icms, "NFE_ISSUE_GROUP_UNSUPPORTED", field + ".icms.cst");
+  oneOf(icms?.cst, ACCEPTED.icms[regime], "NFE_ISSUE_GROUP_UNSUPPORTED", field + ".icms.cst");
   oneOf(icms.origin, ACCEPTED.icmsOrigins, "NFE_ISSUE_FIELD_INVALID", field + ".icms.origin");
   let icmsBase = ZERO,
     icmsAmount = ZERO;
@@ -315,10 +337,32 @@ function item(value: NfeItem, field: string): ItemFigures {
     if (!within(icmsAmount, percentOf(icmsBase, rate(icms.rate, field + ".icms.rate"))))
       fail("NFE_ISSUE_TAX_AMOUNT_MISMATCH", field + ".icms.amount");
   }
-  const pis = contribution(value.pis, field + ".pis");
-  const cofins = contribution(value.cofins, field + ".cofins");
+  const pis = contribution(value.pis, field + ".pis", regime);
+  const cofins = contribution(value.cofins, field + ".cofins", regime);
+  const common = {
+    icmsBase,
+    icms: icmsAmount,
+    total,
+    freight: optionalAmount(value.freight, field + ".freight"),
+    insurance: optionalAmount(value.insurance, field + ".insurance"),
+    discount: optionalAmount(value.discount, field + ".discount"),
+    other: optionalAmount(value.other, field + ".other"),
+    pis: pis.amount,
+    cofins: cofins.amount,
+  };
 
   const ibsCbs = value.ibsCbs;
+  if (ACCEPTED.ibsCbsByRegime[regime] === "absent") {
+    if (ibsCbs !== undefined) fail("NFE_ISSUE_GROUP_UNSUPPORTED", field + ".ibsCbs");
+    return {
+      ...common,
+      ibsCbsBase: ZERO,
+      ibsState: ZERO,
+      ibsMunicipal: ZERO,
+      ibs: ZERO,
+      cbs: ZERO,
+    };
+  }
   if (
     !ibsCbs ||
     !ACCEPTED.ibsCbs.some((g) => g.cst === ibsCbs.cst && g.classification === ibsCbs.classification)
@@ -344,15 +388,7 @@ function item(value: NfeItem, field: string): ItemFigures {
     fail("NFE_ISSUE_TAX_AMOUNT_MISMATCH", field + ".ibsCbs.ibsAmount");
 
   return {
-    icmsBase,
-    icms: icmsAmount,
-    total,
-    freight: optionalAmount(value.freight, field + ".freight"),
-    insurance: optionalAmount(value.insurance, field + ".insurance"),
-    discount: optionalAmount(value.discount, field + ".discount"),
-    other: optionalAmount(value.other, field + ".other"),
-    pis: pis.amount,
-    cofins: cofins.amount,
+    ...common,
     ibsCbsBase,
     ibsState,
     ibsMunicipal,
@@ -383,7 +419,12 @@ export function checkNfeRequest(request: NfeIssueRequest): { stateCode: string }
   text(issuer.name, 60, "issuer.name", 2);
   optionalText(issuer.tradeName, 60, "issuer.tradeName");
   pattern(issuer.stateRegistration, /^\d{2,14}$/, "issuer.stateRegistration");
-  oneOf(issuer.taxRegime, ACCEPTED.taxRegimes, "NFE_ISSUE_REGIME_UNSUPPORTED", "issuer.taxRegime");
+  const regime = oneOf(
+    issuer.taxRegime,
+    ACCEPTED.taxRegimes,
+    "NFE_ISSUE_REGIME_UNSUPPORTED",
+    "issuer.taxRegime",
+  );
   const stateCode = address(issuer.address, "issuer.address");
 
   const recipient = request.recipient;
@@ -402,7 +443,7 @@ export function checkNfeRequest(request: NfeIssueRequest): { stateCode: string }
     request.items.length > LIMITS.items
   )
     fail("NFE_ISSUE_FIELD_INVALID", "items");
-  const figures = request.items.map((entry, index) => item(entry, `items[${index}]`));
+  const figures = request.items.map((entry, index) => item(entry, `items[${index}]`, regime));
 
   const totals = request.totals;
   if (!totals || typeof totals !== "object") fail("NFE_ISSUE_FIELD_INVALID", "totals");

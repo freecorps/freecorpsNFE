@@ -1125,7 +1125,7 @@ export const nfeIssuanceRequest = object({
         discount: nfeDecimal("Desconto do item.").optional(),
         other: nfeDecimal("Outras despesas do item.").optional(),
         icms: object({
-          cst: field(8),
+          cst: field(8).describe("CST do ICMS no CRT 3; CSOSN no CRT 1."),
           origin: field(4),
           baseReduction: nfeDecimal("Percentual de redução da base.").optional(),
           base: nfeTax.base,
@@ -1145,7 +1145,11 @@ export const nfeIssuanceRequest = object({
           ibsAmount: nfeDecimal("IBS total."),
           cbsRate: nfeDecimal("Alíquota da CBS."),
           cbsAmount: nfeDecimal("CBS."),
-        }),
+        })
+          .optional()
+          .describe(
+            "Grupo IBSCBS do item: obrigatório no CRT 3; no CRT 1 (Simples Nacional) fica ausente até a obrigatoriedade de 01/03/2027, e os totais de IBS/CBS vão em 0.00.",
+          ),
       }),
     )
     .min(1)

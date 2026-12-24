@@ -130,6 +130,31 @@ function request(): NfeIssueRequest {
   };
 }
 
+/** O mesmo pedido de um emitente do Simples Nacional (CRT 1): CSOSN, PIS e COFINS e sem IBSCBS. */
+function simples(): NfeIssueRequest {
+  const r = request();
+  r.issuer.taxRegime = "1";
+  const zero = { base: "0.00", rate: "0.00", amount: "0.00" };
+  const [first, second] = r.items as [NfeIssueRequest["items"][0], NfeIssueRequest["items"][0]];
+  first.icms = { cst: "102", origin: "0" };
+  first.pis = { cst: "99", ...zero };
+  first.cofins = { cst: "49", ...zero };
+  second.icms = { cst: "400", origin: "0" };
+  for (const entry of r.items) delete entry.ibsCbs;
+  Object.assign(r.totals, {
+    icmsBase: "0.00",
+    icms: "0.00",
+    pis: "0.00",
+    cofins: "0.00",
+    ibsCbsBase: "0.00",
+    ibsState: "0.00",
+    ibsMunicipal: "0.00",
+    ibs: "0.00",
+    cbs: "0.00",
+  });
+  return r;
+}
+
 const assignment = (overrides: Partial<NfeAssignment> = {}): NfeAssignment => ({
   environment: "homologation",
   series: "1",
@@ -235,6 +260,25 @@ describe("emissão NF-e 55: montagem, chave e assinatura", () => {
     );
   });
 
+  it("Simples Nacional: CRT 1 com ICMSSN102, PIS e COFINS Outr e sem IBSCBS passa no XSD e na importação", () => {
+    const prepared = prepareNfe(simples(), assignment(), keys);
+    const result = processNfe(new TextEncoder().encode(prepared.xml));
+    expect(result.checks).toMatchObject({
+      xsd: { status: "passed", code: "XSD_VALID" },
+      identity: { status: "passed" },
+      signature: { status: "passed", code: "SIGNATURE_INTEGRITY_VALID" },
+      normalization: { status: "passed" },
+    });
+    expect(tag(prepared.xml, "CRT")).toBe("1");
+    expect(prepared.xml).toContain("<ICMSSN102><orig>0</orig><CSOSN>102</CSOSN></ICMSSN102>");
+    expect(prepared.xml).toContain("<ICMSSN102><orig>0</orig><CSOSN>400</CSOSN></ICMSSN102>");
+    expect(prepared.xml).toContain(
+      "<PISOutr><CST>99</CST><vBC>0.00</vBC><pPIS>0.00</pPIS><vPIS>0.00</vPIS></PISOutr>",
+    );
+    expect(prepared.xml).toContain("<COFINSOutr><CST>49</CST>");
+    expect(prepared.xml).not.toContain("IBSCBS");
+  });
+
   it("recusa o certificado que não confere com a chave antes de devolver o XML", () => {
     const other = generateKeyPairSync("rsa", { modulusLength: 2048 }).privateKey;
     expect(
@@ -258,10 +302,16 @@ describe("conferência do pedido, antes de qualquer reserva", () => {
 
   it.each<[string, Edit, string, string]>([
     [
-      "regime fora do CRT 3",
-      (r) => (r.issuer.taxRegime = "1"),
+      "regime fora do CRT 1 e do 3",
+      (r) => (r.issuer.taxRegime = "2"),
       "NFE_ISSUE_REGIME_UNSUPPORTED",
       "issuer.taxRegime",
+    ],
+    [
+      "CSOSN no regime normal (regra 591)",
+      (r) => (item0(r).icms = { cst: "102", origin: "0" }),
+      "NFE_ISSUE_GROUP_UNSUPPORTED",
+      "items[0].icms.cst",
     ],
     [
       "CFOP fora da venda interna",
@@ -311,6 +361,47 @@ describe("conferência do pedido, antes de qualquer reserva", () => {
     expect(refusal(() => checkNfeRequest(r))).toEqual({ code, field });
   });
 
+  it("aceita o pedido do Simples Nacional", () => {
+    expect(checkNfeRequest(simples())).toEqual({ stateCode: "35" });
+  });
+
+  it.each<[string, Edit, string, string]>([
+    [
+      "CST de ICMS no Simples (regra 590)",
+      (r) => (item0(r).icms = { cst: "40", origin: "0" }),
+      "NFE_ISSUE_GROUP_UNSUPPORTED",
+      "items[0].icms.cst",
+    ],
+    [
+      "CSOSN com crédito ou ST",
+      (r) => (item0(r).icms = { cst: "101", origin: "0" } as never),
+      "NFE_ISSUE_GROUP_UNSUPPORTED",
+      "items[0].icms.cst",
+    ],
+    [
+      "grupo IBSCBS antes da obrigatoriedade do Simples",
+      (r) => (item0(r).ibsCbs = request().items[0]!.ibsCbs),
+      "NFE_ISSUE_GROUP_UNSUPPORTED",
+      "items[0].ibsCbs",
+    ],
+    [
+      "total de IBS/CBS sem IBSCBS nos itens",
+      (r) => (r.totals.cbs = "1.85"),
+      "NFE_ISSUE_TOTAL_MISMATCH",
+      "totals.cbs",
+    ],
+    [
+      "vPIS do Outr diferente de vBC × pPIS",
+      (r) => (item0(r).pis = { cst: "99", base: "105.00", rate: "0.65", amount: "0.70" }),
+      "NFE_ISSUE_TAX_AMOUNT_MISMATCH",
+      "items[0].pis.amount",
+    ],
+  ])("recusa no Simples Nacional: %s", (_, edit, code, field) => {
+    const r = simples();
+    edit(r);
+    expect(refusal(() => checkNfeRequest(r))).toEqual({ code, field });
+  });
+
   it.each<[string, Edit, string, string]>([
     [
       "vProd além de R$ 0,01 de qCom × vUnCom",
@@ -332,13 +423,13 @@ describe("conferência do pedido, antes de qualquer reserva", () => {
     ],
     [
       "vIBSUF diferente de vBC × pIBSUF",
-      (r) => (item0(r).ibsCbs.stateAmount = "0.13"),
+      (r) => (item0(r).ibsCbs!.stateAmount = "0.13"),
       "NFE_ISSUE_TAX_AMOUNT_MISMATCH",
       "items[0].ibsCbs.stateAmount",
     ],
     [
       "vIBS diferente de vIBSUF + vIBSMun",
-      (r) => (item0(r).ibsCbs.ibsAmount = "0.10"),
+      (r) => (item0(r).ibsCbs!.ibsAmount = "0.10"),
       "NFE_ISSUE_TAX_AMOUNT_MISMATCH",
       "items[0].ibsCbs.ibsAmount",
     ],
