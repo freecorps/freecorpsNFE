@@ -112,7 +112,8 @@ o objeto em `coldObjectDeletions`, na mesma transação. A próxima varredura ag
 bucket recusa, pelo lock ou por indisponibilidade, volta para a fila com o
 horário da próxima tentativa em `requestedAt`: depois do lock e com um atraso
 que cresce a cada recusa, até um dia. A coleta agenda a si mesma para quando a
-próxima exclusão vence, sem cron, com uma só rodada agendada por vez. Com o gate
+próxima exclusão vence, sem cron, com uma só rodada agendada por vez; se a
+action cai no meio, uma rodada de segurança retoma em 15 minutos. Com o gate
 desligado, ela não apaga nem se agenda; a primeira varredura depois de religar
 retoma a fila.
 
@@ -193,7 +194,7 @@ expurgo:
 
 Enquanto a coleta apaga uma chave, uma nova gravação da mesma chave é
 recusada, e a nota volta para a varredura seguinte. A exclusão de um órfão que
-o bucket recusa é tentada de novo um dia depois.
+o bucket recusa é tentada de novo na primeira coleta depois de um dia.
 
 ## Na reidratação
 

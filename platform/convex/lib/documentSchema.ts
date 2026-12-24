@@ -18,8 +18,9 @@ export const documentTables = {
     updatedAt: v.number(),
     // The next sweep, scheduled a day after this one ended; a manual `start` cancels it.
     next: v.optional(v.id("_scheduled_functions")),
-    // The next round of the bucket's collection: one at a time (`coldTier.scheduleCollection`).
-    collection: v.optional(v.object({ at: v.number(), jobId: v.id("_scheduled_functions") })),
+    // The one round of the bucket's collection ahead (`coldTier.scheduleCollection`). `safety`: it
+    // only covers the death of the round in progress.
+    collection: v.optional(v.object({ jobId: v.id("_scheduled_functions"), safety: v.boolean() })),
   }),
   /**
    * Intents of the passage (ADR 0010, phase C): written before each object goes to the bucket,

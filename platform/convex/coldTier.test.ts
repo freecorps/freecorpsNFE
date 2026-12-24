@@ -74,6 +74,35 @@ const losingSlice = (lose: () => boolean) => ({
   },
 });
 
+/** The real collection, which dies when it records a deletion, `lose()` permitting. */
+const dyingRound = (lose: () => boolean) => ({
+  "../../platform/convex/coldTierWorker.ts": async () => {
+    const real = await import("./coldTierWorker");
+    const handler = (
+      real.collect as unknown as { _handler: (ctx: ActionCtx, args: unknown) => Promise<number> }
+    )._handler;
+    return {
+      ...real,
+      collect: internalAction({
+        args: {},
+        returns: v.number(),
+        handler: (ctx, args) =>
+          handler(
+            {
+              ...ctx,
+              runMutation: (async (reference: FunctionReference<"mutation", "internal">, a) => {
+                if (getFunctionName(reference) === "coldTier:deleted" && lose())
+                  throw new Error("synthetic death");
+                return ctx.runMutation(reference, a);
+              }) as ActionCtx["runMutation"],
+            },
+            args,
+          ),
+      }),
+    };
+  },
+});
+
 describe("cold tier passage (ADR 0010, phase C1)", () => {
   it("does nothing with the gate off, or without the bucket", async () => {
     const f = await setup();
@@ -338,8 +367,8 @@ describe("retries of the bucket's deletions (#1143)", () => {
   const down = () => new Response(null, { status: 503 });
   const deletes = () => bucket.calls.filter((call) => call.startsWith("DELETE")).length;
   /** The tier on and one sweep done, whose next one is cancelled: nothing else runs the collection. */
-  async function idle() {
-    const f = await setup();
+  async function idle(options: Parameters<typeof setup>[0] = {}) {
+    const f = await setup(options);
     enable();
     await f.sweep(13);
     await f.t.run(async (ctx) => {
@@ -501,6 +530,38 @@ describe("retries of the bucket's deletions (#1143)", () => {
     await f.t.finishInProgressScheduledFunctions();
     expect(deletes()).toBe(1);
     expect(bucket.objects.has(sandboxKey(6))).toBe(false);
+  });
+
+  it("a round that dies halfway is taken up again without a sweep", async () => {
+    let deaths = 0;
+    const f = await idle({ modules: dyingRound(() => ++deaths === 1) });
+    await queue(f, [sandboxKey(8), sandboxKey(9)]);
+    await expect(collect(f)).rejects.toThrow("synthetic death");
+    expect(await queued(f)).toHaveLength(2);
+    expect(await wake(f)).toBe(15);
+    expect(await queued(f)).toEqual([]);
+    expect(await wakes(f)).toEqual([]);
+  });
+
+  it("an orphan due when the round ends has its round, without a sweep", async () => {
+    const f = await idle();
+    await queue(f, [sandboxKey(10)]);
+    bucket.objects.set(sandboxKey(11), new Uint8Array([1, 2, 3]));
+    // The orphan falls due after the round took its page.
+    bucket.stepInto(async ({ method, n }) => {
+      if (method !== "DELETE" || n !== 1) return;
+      await f.t.run((ctx) =>
+        ctx.db.insert("coldObjectUploads", {
+          organizationId: f.doc.organizationId,
+          objectKey: sandboxKey(11),
+          retryAt: Date.now() - MINUTE,
+        }),
+      );
+    });
+    await collect(f);
+    expect(await wake(f)).toBe(1);
+    expect(bucket.objects.has(sandboxKey(11))).toBe(false);
+    expect(await wakes(f)).toEqual([]);
   });
 
   it("a sweep leaves the next round to the one in progress", async () => {

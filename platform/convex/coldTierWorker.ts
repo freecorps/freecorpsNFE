@@ -198,6 +198,7 @@ export const collect = internalAction({
   returns: v.number(),
   handler: async (ctx): Promise<number> => {
     if (!coldTierEnabled()) return 0;
+    await ctx.runMutation(internal.coldTier.collecting, {});
     const rows = await ctx.runQuery(internal.coldTier.deletions, { now: Date.now() });
     const orphans = await ctx.runMutation(internal.coldTier.orphans, {});
     const bucket = coldObjects();
@@ -224,7 +225,7 @@ export const collect = internalAction({
       await ctx.runMutation(internal.coldTier.orphanDone, { id: orphan.id, deleted: ok });
       if (ok) done++;
     }
-    await ctx.runMutation(internal.coldTier.collected, { more: orphans.length === 32 });
+    await ctx.runMutation(internal.coldTier.collected, {});
     return done;
   },
 });

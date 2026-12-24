@@ -167,14 +167,11 @@ export const start = internalMutation({
     if (sweep) await ctx.db.replace("coldTierSweeps", sweep._id, fields);
     else await ctx.db.insert("coldTierSweeps", fields);
     await ctx.scheduler.runAfter(0, internal.coldTier.step, { generation, phase: 0, cursor: null });
-    const orphan = await ctx.db
-      .query("coldObjectUploads")
-      .withIndex("by_retryAt", (q) => q.lt("retryAt", now))
-      .first();
-    const at = orphan ? now : await nextDeletionAt(ctx);
-    // A round in progress schedules the next one when it ends (`collected`).
-    if (at !== null && (await collectionJob(ctx, sweep))?.state.kind !== "inProgress")
-      await scheduleCollection(ctx, Math.max(now, at));
+    // With a safety round pending, a round is in progress and schedules the next (`collected`).
+    if (!(sweep?.collection?.safety && (await collectionPending(ctx, sweep)))) {
+      const at = await nextCollectionAt(ctx, now);
+      if (at !== null) await scheduleCollection(ctx, Math.max(now, at));
+    }
     return "started";
   },
 });
@@ -1087,44 +1084,64 @@ const COLLECT_SPACING_MS = 60_000;
  */
 const COLLECT_AHEAD_MS = 7 * 24 * 60 * 60 * 1000;
 
-/** When the first queued deletion is due, or `null` with the queue empty. */
-async function nextDeletionAt(ctx: Pick<QueryCtx, "db">) {
-  const row = await ctx.db.query("coldObjectDeletions").withIndex("by_requestedAt").first();
-  return row?.requestedAt ?? null;
-}
-async function collectionJob(ctx: Pick<QueryCtx, "db">, sweep: Doc<"coldTierSweeps"> | null) {
-  return sweep?.collection
-    ? ctx.db.system.get("_scheduled_functions", sweep.collection.jobId)
-    : null;
+/** Past the life of an action (10 minutes): the round that asked for it is over, or dead. */
+const COLLECT_SAFETY_MS = 15 * 60_000;
+
+/** When the collection has work: now for an orphan past `retryAt`, or the first deletion's time. */
+async function nextCollectionAt(ctx: Pick<QueryCtx, "db">, now: number) {
+  const orphan = await ctx.db
+    .query("coldObjectUploads")
+    .withIndex("by_retryAt", (q) => q.lt("retryAt", now))
+    .first();
+  if (orphan) return now;
+  const deletion = await ctx.db.query("coldObjectDeletions").withIndex("by_requestedAt").first();
+  return deletion?.requestedAt ?? null;
 }
 /**
- * Schedules a round of the collection for `at`, keeping only one ahead: the one already scheduled
- * stays when it comes first, and is replaced otherwise. It lives in the sweep's row, which `start`
- * creates; before the first sweep there is nothing in the bucket to collect.
+ * Sets the one round of the collection ahead, in place of any other still pending; `null` leaves
+ * none. It lives in the sweep's row, which `start` creates: before the first sweep there is
+ * nothing in the bucket to collect.
  */
-async function scheduleCollection(ctx: MutationCtx, at: number) {
+async function scheduleCollection(ctx: MutationCtx, at: number | null, safety = false) {
   const sweep = await ctx.db.query("coldTierSweeps").first();
   if (!sweep) return;
-  const when = Math.min(at, Date.now() + COLLECT_AHEAD_MS);
-  if ((await collectionJob(ctx, sweep))?.state.kind === "pending") {
-    if (sweep.collection!.at <= when) return;
-    await ctx.scheduler.cancel(sweep.collection!.jobId);
-  }
-  const jobId = await ctx.scheduler.runAt(when, internal.coldTierWorker.collect, {});
-  await ctx.db.patch("coldTierSweeps", sweep._id, { collection: { at: when, jobId } });
+  if (await collectionPending(ctx, sweep)) await ctx.scheduler.cancel(sweep.collection!.jobId);
+  const when = at === null ? null : Math.min(at, Date.now() + COLLECT_AHEAD_MS);
+  await ctx.db.patch("coldTierSweeps", sweep._id, {
+    collection:
+      when === null
+        ? undefined
+        : { jobId: await ctx.scheduler.runAt(when, internal.coldTierWorker.collect, {}), safety },
+  });
+}
+async function collectionPending(ctx: Pick<QueryCtx, "db">, sweep: Doc<"coldTierSweeps"> | null) {
+  if (!sweep?.collection) return false;
+  const job = await ctx.db.system.get("_scheduled_functions", sweep.collection.jobId);
+  return job?.state.kind === "pending";
 }
 /**
- * Ends a round of the collection: the next one runs when the next deletion is due, with no cron
- * and no sweep in between. `more`: the round took a full page of orphans.
+ * Opens a round of the collection, before it touches the bucket, with a safety round ahead: an
+ * action that dies halfway never reaches `collected`, and its deletions would have no next round.
+ */
+export const collecting = internalMutation({
+  args: {},
+  returns: v.null(),
+  handler: async (ctx) => {
+    await scheduleCollection(ctx, Date.now() + COLLECT_SAFETY_MS, true);
+    return null;
+  },
+});
+/**
+ * Ends a round of the collection: the next one, in place of the safety round, runs when there is
+ * work again, with no cron and no sweep in between.
  */
 export const collected = internalMutation({
-  args: { more: v.boolean() },
+  args: {},
   returns: v.null(),
-  handler: async (ctx, args) => {
-    if (!coldTierEnabled()) return null;
-    const soon = Date.now() + COLLECT_SPACING_MS;
-    const at = args.more ? soon : await nextDeletionAt(ctx);
-    if (at !== null) await scheduleCollection(ctx, Math.max(soon, at));
+  handler: async (ctx) => {
+    const now = Date.now();
+    const at = coldTierEnabled() ? await nextCollectionAt(ctx, now) : null;
+    await scheduleCollection(ctx, at === null ? null : Math.max(now + COLLECT_SPACING_MS, at));
     return null;
   },
 });
