@@ -3,6 +3,7 @@ import { authClient } from "./auth";
 import { refusedCode, secondFactorMessage } from "./second-factor";
 import { Button } from "../ui/button";
 import { FormField, Input, useFieldErrors, useStepFocus } from "../ui/form";
+import { CopyButton } from "../ui/copy-button";
 import { Callout, Card } from "../ui/layout";
 
 type Stage =
@@ -343,7 +344,9 @@ export function TwoFactorCard() {
                 </li>
               ))}
             </ul>
-            <div>
+            {/* Copying first: the other button takes the codes off the screen for good. */}
+            <div className="ui-actions">
+              <CopyButton value={stage.backupCodes.join("\n")} label="Copiar códigos" size="md" />
               <Button
                 variant="primary"
                 onClick={() => {

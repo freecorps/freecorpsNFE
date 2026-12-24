@@ -1,16 +1,33 @@
 import { organizationSlugPattern, suggestSlug } from "./organizations";
 import { lazy, Suspense, useEffect, useState, type FormEvent } from "react";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
-import { useConvexConnectionState, useMutation, usePaginatedQuery, useQuery } from "convex/react";
+import {
+  useConvexConnectionState,
+  useMutation,
+  usePaginatedQuery,
+  useQueries,
+  useQuery,
+} from "convex/react";
+import type { FunctionReturnType } from "convex/server";
 import { api } from "../../../../platform/convex/_generated/api";
 import { entryPlans, entrySearch, organizationEntry, type EntrySearch } from "../console-task";
 import { PLATFORM_PLANS } from "../../../../platform/convex/lib/planCatalog";
 import { organizationCapabilities } from "@freecorps/contracts/organizations";
+import { reportError } from "../lib/error-report";
 import { More } from "../lib/load-more";
+import { isAccessFailure } from "../lib/route-errors";
 import { Button, buttonClass } from "../ui/button";
 import { FormField, Input, controlProps, focusField, type FieldErrors } from "../ui/form";
 import { Icon } from "../ui/icons";
-import { Callout, Card, EmptyState, Page, PageHeader, SkeletonBlock } from "../ui/layout";
+import {
+  Callout,
+  Card,
+  DisabledReason,
+  EmptyState,
+  Page,
+  PageHeader,
+  SkeletonBlock,
+} from "../ui/layout";
 import { Pending, Feedback, failure, textField, labels } from "./organization-forms";
 import { preloadWhenIdle } from "../lib/when-idle";
 
@@ -25,6 +42,25 @@ const TermsOfUseFormAcceptance = lazy(() =>
   import("../terms/terms-of-use").then((m) => ({ default: m.TermsOfUseFormAcceptance })),
 );
 const TERMS_FIELD = "organization-terms";
+const TERMS_REASON = "organization-terms-reason";
+const termsQuery = { terms: { query: api.termsOfUse.current, args: {} } };
+/**
+ * The version of the terms of use a new organization accepts; null while none is current. A
+ * failed read stays in the form (#1141) and leaves the list usable; losing the session or the
+ * access still takes the page.
+ */
+function useCurrentTerms() {
+  const answer = useQueries(termsQuery).terms as
+    | FunctionReturnType<typeof api.termsOfUse.current>
+    | Error
+    | undefined;
+  const failed = answer instanceof Error ? answer : null;
+  useEffect(() => {
+    if (failed) reportError(failed);
+  }, [failed]);
+  if (failed && isAccessFailure(failed)) throw failed;
+  return { terms: answer instanceof Error ? undefined : answer, termsFailed: failed !== null };
+}
 const slugFormat = new RegExp(`^${organizationSlugPattern}$`);
 /** What keeps a new organization from being sent, by field id, in the order of the form. */
 export function creationErrors({
@@ -72,8 +108,7 @@ function OrganizationList() {
     { initialNumItems: 20 },
   );
   const create = useMutation(api.organizations.create);
-  // The version of the terms of use a new organization accepts; null while none is current.
-  const terms = useQuery(api.termsOfUse.current, {});
+  const { terms, termsFailed } = useCurrentTerms();
   // Same rule as the shell (#538): only an explicit `false` hides the invitation, which can only
   // reach a person by e-mail; the route stays reachable for links already sent.
   const invitations = useQuery(api.account.capabilities)?.invitationEmail !== false;
@@ -253,6 +288,19 @@ function OrganizationList() {
                 autoComplete="off"
               />
             </FormField>
+            {termsFailed ? (
+              <Callout
+                tone="danger"
+                role="alert"
+                actions={
+                  <Button onClick={() => window.location.reload()}>Recarregar a página</Button>
+                }
+              >
+                Não foi possível carregar os termos de uso. Recarregue a página para tentar de novo.
+              </Callout>
+            ) : terms === undefined ? (
+              <SkeletonBlock label="Carregando os termos de uso…" />
+            ) : null}
             {terms && (
               <Suspense fallback={<SkeletonBlock label="Carregando os termos de uso…" />}>
                 <TermsOfUseFormAcceptance
@@ -275,17 +323,24 @@ function OrganizationList() {
               </Callout>
             ) : null}
             <Feedback error={error} />
-            <div>
+            <div className="ui-actions">
               <Button
                 type="submit"
                 variant="primary"
                 loading={busy}
                 loadingLabel="Criando…"
-                // Only while the terms load: their place shows "Carregando os termos de uso…".
                 disabled={terms === undefined}
+                aria-describedby={terms === undefined ? TERMS_REASON : undefined}
               >
                 {entry.plano ? "Criar organização e contratar" : "Criar organização"}
               </Button>
+              {terms === undefined ? (
+                <DisabledReason id={TERMS_REASON}>
+                  {termsFailed
+                    ? "Sem os termos de uso, não é possível criar a organização."
+                    : "Os termos de uso ainda estão carregando."}
+                </DisabledReason>
+              ) : null}
             </div>
           </form>
         </Card>

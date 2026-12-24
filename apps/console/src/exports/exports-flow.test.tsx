@@ -118,6 +118,18 @@ it("exportar a organização pede confirmação e mostra o estado do pedido", as
   expect(screen.getByText(/Equipe Sintética: documentos publicados até/)).toBeTruthy();
 });
 
+it("o tamanho da exportação sai em bytes, KB ou MB (#1141)", () => {
+  state.results = [
+    job({ id: "vazia", bytes: 0 }),
+    job({ id: "pequena", bytes: 9_805 }),
+    job({ id: "grande", bytes: 5_242_880 }),
+  ];
+  render(<Exports org={org(true)} />);
+  expect(
+    screen.getAllByText("Tamanho").map((term) => term.nextElementSibling?.textContent),
+  ).toEqual(["0 bytes", "9,6 KB", "5 MB"]);
+});
+
 it("falha ao exportar mostra erro com estilo e preserva a chave para retentativa", async () => {
   state.mutate.mockRejectedValueOnce(new Error("rede")).mockResolvedValueOnce(job());
   render(<Exports org={org(true)} />);

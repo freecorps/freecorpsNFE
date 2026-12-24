@@ -34,6 +34,7 @@ import {
 } from "../lib/format";
 import { messageForError } from "../lib/errors";
 import { More } from "../lib/load-more";
+import { formatBytes } from "../billing/usage-format";
 import { usageAudience } from "../billing/usage-messages";
 import { exportError, stateOf, states, stateTones, type ListedJob } from "./export-request";
 
@@ -313,7 +314,7 @@ function ExportRow({
               {
                 key: "bytes",
                 term: "Tamanho",
-                value: <span className="fiscal-num">{formatInteger(job.bytes)} bytes</span>,
+                value: <span className="fiscal-num">{formatBytes(job.bytes)}</span>,
               },
             ]}
           />
