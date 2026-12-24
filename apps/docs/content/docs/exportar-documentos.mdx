@@ -183,21 +183,21 @@ Os erros próprios de `downloadExport` estão no [guia do SDK](/docs/sdk#erros).
 
 Cada parte é um arquivo JSON Lines comprimido com gzip: um objeto JSON por linha, com o campo `type`. A primeira linha é sempre `manifest` e a última, `part-end`.
 
-| `type`     | Conteúdo                                                                                                                  |
-| ---------- | ------------------------------------------------------------------------------------------------------------------------- |
-| `manifest` | O formato (`freecorps-documents/1`), a exportação, o número da parte em `part`, a seleção, o ambiente e os prazos         |
-| `document` | O documento: empresa, `model`, chave em `key`, `fiscalSituation` e a versão publicada                                     |
-| `version`  | Uma versão publicada, com os metadados em `version` e o documento normalizado em `payload`. Um evento também é uma versão |
-| `item`     | Um item da nota, em `data`, com `versionId` e `position`                                                                  |
-| `artifact` | Os metadados de um XML original: `sha256`, `size`, `source` e `importedAt`                                                |
-| `original` | Os bytes desse XML em base64, em `content`, com `artifactId` e o `sha256` dos bytes decodificados                         |
-| `part-end` | O fim da parte. `final` é `true` só na última                                                                             |
+| `type`     | Conteúdo                                                                                                                                 |
+| ---------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `manifest` | O formato (`freecorps-documents/1`), a exportação, o número da parte em `part`, a seleção, o ambiente e os prazos                        |
+| `document` | O documento: empresa, `model`, chave em `key`, `fiscalSituation` e o ID da versão publicada em `publishedVersionId`, que pode ser `null` |
+| `version`  | Uma versão publicada, com os metadados em `version` e o documento normalizado em `payload`. Um evento também é uma versão                |
+| `item`     | Um item da nota, em `data`, com `versionId` e `position`                                                                                 |
+| `artifact` | Os metadados de um XML original: `sha256`, `size`, `source` e `importedAt`                                                               |
+| `original` | Os bytes desse XML em base64, em `content`, com `artifactId` e o `sha256` dos bytes decodificados                                        |
+| `part-end` | O fim da parte. `final` é `true` só na última                                                                                            |
 
 Um documento grande se divide em várias partes, e os itens de uma versão podem continuar na parte seguinte. Leia todas, na ordem de `sequence`; uma parte sozinha não é o documento inteiro. Ignore um `type` que você não conhece.
 
-Os valores são texto decimal exato, iguais aos do [documento na API](/docs/contrato#numeros). Entram as versões e os originais guardados até o instante do pedido. Uma nota reprocessada ou um evento importado depois disso pede outra exportação.
+Os valores são texto decimal exato, iguais aos do [documento na API](/docs/contrato#numeros). Entram as versões e os originais guardados até o instante do pedido. A situação em `fiscalSituation` é a do momento da geração, em `observedAt`, e pode já refletir um evento que não está no pacote. Para incluir uma nota reprocessada ou um evento importado depois do pedido, peça outra exportação.
 
-Este script lê as partes baixadas, confere cada original e grava os XMLs na pasta atual:
+Este script lê as partes baixadas, confere cada original e grava os XMLs na pasta atual. Use uma pasta por exportação, porque os nomes dos arquivos se repetem:
 
 ```js title="ler-exportacao.mjs"
 import { createHash } from "node:crypto";
@@ -205,12 +205,14 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 
 const files = process.argv.slice(2);
+const exports = new Set();
 const parts = new Set();
 let last = null;
 for (const file of files) {
   const lines = gunzipSync(readFileSync(file)).toString("utf8").trimEnd().split("\n");
   const records = lines.map((line) => JSON.parse(line));
-  const { part } = records[0];
+  const { exportId, part } = records[0];
+  exports.add(exportId);
   parts.add(part);
   if (records.at(-1).final) last = part;
   for (const record of records) {
@@ -221,6 +223,7 @@ for (const file of files) {
     writeFileSync(`${record.artifactId}.xml`, xml);
   }
 }
+if (exports.size !== 1) throw new Error("Passe só as partes de uma exportação");
 if (last === null || parts.size !== last + 1) throw new Error("Faltam partes da exportação");
 console.log(`${parts.size} parte(s) lida(s)`);
 ```
@@ -239,9 +242,9 @@ node ler-exportacao.mjs exportacao-*.jsonl.gz
 | `revoked`   | Você a encerrou com <Op id="revokeExport" />                                     | Peça outra, se ainda precisar          |
 | `expired`   | Passaram 24 horas do pedido. As partes são apagadas e os tickets deixam de valer | Peça outra, com nova `Idempotency-Key` |
 
-As 24 horas contam do pedido, não do fim da geração. O registro da exportação some 30 dias depois do pedido, e a consulta passa a responder `NOT_FOUND`.
+As 24 horas contam do pedido, não do fim da geração. O registro da exportação some 30 dias depois do pedido, e a consulta passa a responder `NOT_FOUND`. Depois disso, a mesma `Idempotency-Key` cria outra exportação.
 
-Em `failed`, `EXPORT_LIMIT_EXCEEDED` indica que o pacote passou do tamanho máximo, de 2 GiB. `EXPORT_FAILED` é qualquer outra falha, inclusive o volume mensal de exportação do plano esgotado e um original que não confere com o SHA-256 guardado; nesse caso a exportação falha inteira, sem entregar um pacote incompleto. Se uma nova tentativa falhar também, [peça ajuda](/docs/ajuda#pedir-ajuda) com o `id` da exportação.
+Em `failed`, `EXPORT_LIMIT_EXCEEDED` indica que o pacote passou do tamanho máximo, de 2 GiB. `ACCESS_REVOKED` indica que o acesso mudou durante a geração. `EXPORT_FAILED` cobre as outras falhas, como a falta de saldo no volume mensal de exportação do plano ou um original que não confere com o SHA-256 guardado. A exportação falha inteira, sem entregar um pacote incompleto. Se uma nova tentativa falhar também, [peça ajuda](/docs/ajuda#pedir-ajuda) com o `id` da exportação.
 
 <Op id="revokeExport" /> interrompe uma exportação em andamento ou encerra uma pronta, com os
 tickets já emitidos. Revogue quando não precisar mais do pacote.
@@ -262,6 +265,6 @@ Os dois primeiros somam as exportações de todas as chaves e as do painel, nos 
 - **Duas novas no mesmo minuto:** espere o minuto seguinte e repita o pedido.
 - **Duas em andamento:** esperar um minuto não basta. O pedido só é aceito depois que uma delas sair de `running`. Acompanhe as suas com <Op id="getExport" />, ou revogue uma.
 
-Nos dois casos `retryable` é `true` e nada foi criado. A `message` diz qual foi, mas seu programa não precisa distinguir: repita uma vez por minuto, com a mesma `Idempotency-Key`, até o pedido ser aceito. Para exportar muitos documentos, peça um, espere terminar e então peça o próximo.
+Nos dois casos `retryable` é `true` e nada foi criado. Seu programa não precisa distinguir um do outro: repita uma vez por minuto, com a mesma `Idempotency-Key`, até o pedido ser aceito. Para exportar muitos documentos, peça um, espere terminar e então peça o próximo.
 
 O ticket e o download também contam nas [60 chamadas por minuto](/docs/contrato#limites) da chave, e o download consome a cota mensal de downloads do plano. Uma cota esgotada responde `RATE_LIMITED` com `retryable: false`.

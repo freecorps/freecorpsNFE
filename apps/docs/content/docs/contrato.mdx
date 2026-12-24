@@ -93,12 +93,12 @@ Quando o pedido é recusado pela forma, `reason` diz qual verificação o recuso
 
 `RATE_LIMITED` (HTTP 429) tem quatro origens nas chamadas com chave, e cada uma pede uma espera diferente:
 
-| Origem                                              | `retryable` | `Retry-After`    | O que fazer                                                                                                 |
-| --------------------------------------------------- | ----------- | ---------------- | ----------------------------------------------------------------------------------------------------------- |
-| Chamadas REST por chave ou por organização          | `true`      | Sim, em segundos | Espere o `Retry-After` e repita.                                                                            |
-| Limite por ação (os da tabela que valem por minuto) | `true`      | Não              | Espere o minuto seguinte e repita.                                                                          |
-| Duas exportações em andamento na organização        | `true`      | Não              | Esperar um minuto não basta: espere [uma delas terminar](/docs/exportar-documentos#limites) ou revogue uma. |
-| Cota do plano contratado                            | `false`     | Não              | Repetir não adianta: espere a renovação mensal ou peça um plano maior.                                      |
+| Origem                                                     | `retryable` | `Retry-After`    | O que fazer                                                                                                 |
+| ---------------------------------------------------------- | ----------- | ---------------- | ----------------------------------------------------------------------------------------------------------- |
+| Chamadas REST por chave ou por organização                 | `true`      | Sim, em segundos | Espere o `Retry-After` e repita.                                                                            |
+| Limite por ação (os demais da tabela que valem por minuto) | `true`      | Não              | Espere o minuto seguinte e repita.                                                                          |
+| Duas exportações em andamento na organização               | `true`      | Não              | Esperar um minuto não basta: espere [uma delas terminar](/docs/exportar-documentos#limites) ou revogue uma. |
+| Cota do plano contratado                                   | `false`     | Não              | Repetir não adianta: espere a renovação mensal ou peça um plano maior.                                      |
 
 Fora delas, o envio dos bytes e os downloads por ticket também respondem `RATE_LIMITED`, com `Retry-After`, depois de 30 tickets desconhecidos ou vencidos por minuto vindos do mesmo endereço.
 

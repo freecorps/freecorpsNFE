@@ -641,7 +641,7 @@ A classificação é a mesma função que a borda REST usa (`issueCause`, em
 `packages/contracts/src/errors.ts`). O valor recusado, que pode ser segredo ou
 dado fiscal, não aparece no erro.
 
-Quem trata erros da 0.3.0 precisa conferir dois pontos:
+Quem trata erros da 0.3.0 precisa conferir três pontos:
 
 - **Chave de idempotência.** O código local `IDEMPOTENCY_KEY_REQUIRED`, que valia
   para a chave ausente e para a malformada, deixou de existir. O `code` é
@@ -652,6 +652,8 @@ Quem trata erros da 0.3.0 precisa conferir dois pontos:
 - **Espera maior que o prazo.** O que chegava como `TIMEOUT` no fim do prazo
   chega na hora com a recusa recebida. Trate `RATE_LIMITED` e espere
   `retryAfterMs` antes de chamar de novo.
+- **429 sem `Retry-After`.** Não é mais repetido, com qualquer `maxRetries`
+  (#1146). Quem quer insistir espera o minuto seguinte e chama de novo.
 
 ### Leitura tolerante a campo novo
 
