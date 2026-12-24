@@ -10,6 +10,7 @@ import { runExport } from "./exportWorker";
 import { readBatch } from "./exportSource";
 import { fixture as xmlFixture } from "../../tests/helpers/nfe-corpus";
 import { keepInline, writeContent } from "../../tests/helpers/document-footprint";
+import { code } from "../../tests/helpers/issuance";
 import { person, platformTest } from "../../tests/helpers/platform";
 import { cte, processed, signedCte } from "../../packages/fiscal-nfe/tests/cteFixtures";
 const hash = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
@@ -609,6 +610,54 @@ it("requires manager for organization export and removal invalidates a human tic
   await expect(outsider.client.mutation(api.exports.revoke, { exportId: job.id })).rejects.toThrow(
     "NOT_FOUND",
   );
+});
+it("de fora da organização, sem sessão ou com ela, o id de uma exportação responde como inexistente (#1150)", async () => {
+  const f = await fixture(),
+    owner = await actor(f);
+  const job = await owner.client.mutation(api.exports.create, {
+    organizationId: f.scope.organizationId,
+    selection: { kind: "organization" },
+    key: "outsider-oracle",
+  });
+  await f.finish(job.id);
+  const paginationOpts = { numItems: 20, cursor: null };
+  const [part] = (await owner.client.query(api.exports.parts, { exportId: job.id, paginationOpts }))
+    .page;
+  const foreign = await f.t.mutation(internal.testing.operationProof.prepare, {
+    keyHash: await hashApiKey(`fnfe_${"d".repeat(43)}`),
+    suffix: crypto.randomUUID(),
+  });
+  const stranger = await person(f.t, foreign.organizationId, "owner");
+  const answers = async () => {
+    const found: Record<string, string> = {};
+    for (const [who, client] of [
+      ["sem sessão", f.t],
+      ["outra organização", stranger],
+    ] as const) {
+      found[`${who}: parts`] = await code(
+        client.query(api.exports.parts, { exportId: job.id, paginationOpts }),
+      );
+      found[`${who}: revoke`] = await code(
+        client.mutation(api.exports.revoke, { exportId: job.id }),
+      );
+      found[`${who}: ticket`] = await code(
+        client.mutation(api.exportDownloads.ticket, { partId: part!.id }),
+      );
+    }
+    return found;
+  };
+  const existing = await answers();
+  // Nothing was revoked, and the export's own member still downloads it.
+  expect(
+    await owner.client.mutation(api.exportDownloads.ticket, { partId: part!.id }),
+  ).toMatchObject({ token: expect.any(String) });
+  await f.t.run(async (ctx) => {
+    await ctx.db.delete("exportParts", part!.id);
+    await ctx.db.delete("documentExports", job.id);
+  });
+  const missing = await answers();
+  expect(new Set(Object.values(missing))).toEqual(new Set(["NOT_FOUND"]));
+  expect(existing).toEqual(missing);
 });
 it("organization package includes its documents and unclassified originals but excludes another tenant", async () => {
   const f = await fixture(),

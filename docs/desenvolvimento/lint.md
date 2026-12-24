@@ -85,7 +85,10 @@ servidor as chama, e quem chama já conferiu.
 - **Carrega e confere:** `ctx.db.get` antes da checagem é aceito, desde que a
   checagem venha antes de qualquer outro toque em dado. É o padrão do
   [AGENTS.md](../../AGENTS.md) §1: o servidor carrega o registro e confere quem
-  pode agir sobre ele. Um `ctx.db.get` sem checagem depois reprova.
+  pode agir sobre ele. Um `ctx.db.get` sem checagem depois reprova. A regra não
+  vê se a recusa de um id que existe difere da de um inexistente: quem carrega
+  pelo id chama `requireInsider` primeiro, e a varredura de
+  `platform/convex/publicSurface.test.ts` compara as duas respostas.
 - A regra segue as funções locais do arquivo, inclusive as guardadas num
   objeto (`selectors.x(ctx)`), com o `ctx` repassado.
 

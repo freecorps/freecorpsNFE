@@ -580,7 +580,7 @@ describe("permissões e isolamento", () => {
     expect(await other.owner.query(api.nfeIssuanceConsole.voidings, theirs)).toEqual([]);
     // Um operador sem a concessão da empresa não lê nada dela.
     const operator = await person(t, f.where.organizationId, "operator");
-    expect(await code(operator.query(api.nfeIssuanceConsole.voidings, mine))).toBe("ACCESS_DENIED");
+    expect(await code(operator.query(api.nfeIssuanceConsole.voidings, mine))).toBe("NOT_FOUND");
     // Produção recusa antes de olhar a emissão.
     expect(
       await code(
@@ -594,6 +594,36 @@ describe("permissões e isolamento", () => {
       ),
     ).toBe("NFE_ISSUANCE_PRODUCTION_UNAVAILABLE");
     expect((await issuanceRow(f, refused.id))?.voidingId).toBeUndefined();
+  });
+
+  it("a lista de inutilizações segue a leitura fiscal das emissões (#1150)", async () => {
+    const t = platformTest();
+    const f = await nfeFixture(t);
+    const refused = await rejected(f, "nfe-lista");
+    const { voiding } = await voidAsKey(f, refused.id, "v-lista");
+    const mine = { organizationId: f.where.organizationId, companyId: f.where.companyId };
+    const other = await nfeFixture(t);
+    const theirs = { organizationId: other.where.organizationId, companyId: other.where.companyId };
+    const member = (role: "owner" | "admin" | "operator" | "viewer" | "developer") =>
+      person(t, mine.organizationId, role, { companyId: mine.companyId });
+    const read = (client: Awaited<ReturnType<typeof member>>, scope: typeof mine) =>
+      client.query(api.nfeIssuanceConsole.voidings, scope);
+    // O desenvolvedor com a concessão recebe a recusa da lista de emissões.
+    const developer = await member("developer");
+    const page = { ...mine, cursor: null, limit: 10 };
+    expect(await code(developer.query(api.nfeIssuanceConsole.list, page))).toBe("SCOPE_DENIED");
+    expect(await code(read(developer, mine))).toBe("SCOPE_DENIED");
+    for (const role of ["owner", "admin", "operator", "viewer"] as const) {
+      const reader = await member(role);
+      expect((await read(reader, mine)).map((row) => row.id)).toEqual([voiding.id]);
+      // Nem outra organização, nem a empresa dela pela própria.
+      expect(await code(read(reader, theirs))).toBe("ACCESS_DENIED");
+      expect(await code(read(reader, { ...mine, companyId: theirs.companyId }))).toBe("NOT_FOUND");
+    }
+    // Sem a concessão da empresa, o papel de leitura não basta.
+    const viewer = await person(t, mine.organizationId, "viewer");
+    expect(await code(read(viewer, mine))).toBe("NOT_FOUND");
+    expect(await code(t.query(api.nfeIssuanceConsole.voidings, mine))).toBe("UNAUTHENTICATED");
   });
 
   it("o membro cancela a emissão de um projeto; o aviso vai ao projeto dela", async () => {
