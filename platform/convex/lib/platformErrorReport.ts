@@ -4,7 +4,7 @@ import { digest } from "../../auth-transport";
 import { errorFingerprintInput, parseErrorReport } from "../../error-report";
 
 /**
- * Records an error from an action or an HTTP action, from the `browser` (relayed by the Worker)
+ * Records an error from an action, an HTTP action or a mutation, from the `browser` (relayed by the Worker)
  * or the `server`. Never throws: a failure to record leaves only the log line, and the caller's
  * answer stays the same.
  */

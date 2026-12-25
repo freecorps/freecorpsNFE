@@ -18,7 +18,7 @@ import { closureOf } from "./organizationClosure";
  * a recovery date and no other chain needs its inspection (`operations.sweep`).
  */
 
-/** Interval between two sweeps while some operation has a recovery date. */
+/** Interval between two sweeps while something needs the chain (`operations.sweep`). */
 export const RECOVERY_SWEEP_INTERVAL = 5 * 60_000;
 /** Wait before the next sweep when the last one read a full batch. */
 export const RECOVERY_SWEEP_CONTINUE = 1_000;

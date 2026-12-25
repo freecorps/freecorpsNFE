@@ -6,7 +6,8 @@ import { describe, expect, it, vi } from "vite-plus/test";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { internalAction, internalMutation, type ActionCtx } from "./_generated/server";
-import { HOT_GRACE, SWEEP_INTERVAL_MS, monthsBefore } from "./coldTier";
+import { CLAIM_TTL, HOT_GRACE, SWEEP_INTERVAL_MS, monthsBefore } from "./coldTier";
+import { REALERT_AFTER } from "./platformErrors";
 import { requestProjection } from "./documentProjection";
 import { CHAIN_STALL_GRACE } from "./lib/chainGuard";
 import { COLD_DEADLINE_MS, signColdRequest } from "./lib/coldObjects";
@@ -353,6 +354,7 @@ describe("cold tier passage (ADR 0010, phase C1)", () => {
       ctx.db.insert("coldObjectDeletions", {
         organizationId: f.doc.organizationId,
         objectKey: version!.contentObjectKey!,
+        // `convex-test` may read the clock a millisecond earlier in the action that follows.
         requestedAt: Date.now() - 1,
       }),
     );
@@ -411,6 +413,7 @@ describe("the daily chain of sweeps (#1191)", () => {
       { id: byHand.next, state: "pending" },
     ]);
     // Past the date of the replaced one, only the new chain ran.
+    // An hour more, for its steps to end.
     await pass(f, 25);
     const last = (await f.sweepRow())!;
     expect(last).toMatchObject({ generation: first.generation + 2, state: "done" });
@@ -483,23 +486,29 @@ describe("a sweep that stopped (#1261)", () => {
   it("reads every page of a sweep under the bound of its start", async () => {
     const f = await setup();
     enable();
-    // A first page full of older notes, which the sweep skips, and the note turning three months
+    // More than a page of older notes, which the sweep skips, and the note turning three months
     // old between it and the second. Convex refuses the cursor of a query whose bounds changed
     // (`InvalidCursor`), which `convex-test` does not: the bound shows in what the page reads.
     await f.t.run(async (ctx) => {
       const { _id, _creationTime, ...note } = (await ctx.db.get("fiscalDocuments", f.doc._id))!;
-      for (let n = 0; n < 16; n++)
+      for (let n = 0; n < 17; n++)
         await ctx.db.insert("fiscalDocuments", {
           ...note,
           direction: "emitted",
-          createdAt: note.createdAt - 1000 - n,
+          createdAt: note.createdAt - (n + 1) * 60_000,
         });
     });
     const day = new Date(f.doc.createdAt);
     const turns = day.setUTCMonth(day.getUTCMonth() + 3);
     vi.setSystemTime(turns - 30_000);
     await f.t.mutation(internal.coldTier.start, {});
-    await pass(f, 15);
+    // The start, the empty phase 0 and the first page: the second is ahead, and seen as such.
+    await pass(f, 10);
+    expect(await summary(f)).toMatchObject({
+      chain: "scheduled",
+      lastSweep: { state: "running", phase: 1 },
+    });
+    await pass(f, 5);
     expect(Date.now()).toBeGreaterThan(turns);
     const row = (await f.sweepRow())!;
     expect([row.state, row.counts]).toEqual(["done", {}]);
@@ -514,7 +523,6 @@ describe("a sweep that stopped (#1261)", () => {
     const at = await started(f);
     // Seen by the operator at once, and left alone until the next sweep would be due.
     expect(await summary(f)).toMatchObject({
-      enabled: true,
       chain: "stopped",
       lastSweep: { state: "running", generation: 1, startedAt: at, updatedAt: at },
     });
@@ -537,7 +545,11 @@ describe("a sweep that stopped (#1261)", () => {
     expect(await f.sweepRow()).toMatchObject({ generation: 3, state: "done" });
     expect((await f.note()).coldState).toBe("cold");
     expect(await ahead(f)).toEqual(["coldTier:start"]);
-    expect(await reports(f)).toEqual([expect.objectContaining({ count: 2 })]);
+    const [report, ...others] = await reports(f);
+    expect(others).toEqual([]);
+    expect(report!.count).toBe(2);
+    // Past the silence after which the same error e-mails again.
+    expect(report!.lastAt - report!.firstAt).toBeGreaterThanOrEqual(REALERT_AFTER);
   });
 
   it("keeps a single chain when it starts one again, and a late step of the old one does nothing", async () => {
@@ -546,6 +558,11 @@ describe("a sweep that stopped (#1261)", () => {
     vi.spyOn(console, "warn").mockImplementation(() => {});
     const at = await started(f);
     broken = false;
+    // Stopped late in its day: the wait still counts from its start.
+    await f.t.run(async (ctx) => {
+      const row = (await ctx.db.query("coldTierSweeps").first())!;
+      await ctx.db.patch("coldTierSweeps", row._id, { updatedAt: at + SWEEP_INTERVAL_MS - 1000 });
+    });
     vi.setSystemTime(at + WAIT + 1000);
     expect(await watch(f)).toBe(true);
     expect(await watch(f)).toBe(false);
@@ -582,7 +599,7 @@ describe("a sweep that stopped (#1261)", () => {
     const f = await setup();
     enable();
     expect(await watch(f)).toBe(false);
-    expect(await summary(f)).toEqual({ enabled: true, chain: "never_started", lastSweep: null });
+    expect(await summary(f)).toEqual({ chain: "never_started", lastSweep: null });
     vi.setSystemTime(f.doc.createdAt + 13 * MONTH);
     await f.t.mutation(internal.coldTier.start, {});
     const row = (await f.sweepRow())!;
@@ -609,12 +626,58 @@ describe("a sweep that stopped (#1261)", () => {
     expect(await f.sweepRow()).toEqual(row);
     expect(await ahead(f)).toEqual([]);
     expect(await reports(f)).toEqual([]);
-    expect(await summary(f)).toMatchObject({ enabled: false, chain: "off" });
+    expect(await summary(f)).toMatchObject({ chain: "off" });
     const recovery = await f.t.run((ctx) => ctx.db.query("operationRecovery").unique());
     expect(recovery!.scheduledId).toBeUndefined();
     vi.stubEnv("FNFE_COLD_TIER", "enabled");
     expect(await watch(f)).toBe(true);
     expect(await ahead(f)).toEqual(["coldTier:step"]);
+  });
+
+  it("starts again by hand, at once, the sweep the gate stopped halfway", async () => {
+    const f = await setup();
+    enable();
+    vi.setSystemTime(f.doc.createdAt + 13 * MONTH);
+    await f.t.mutation(internal.coldTier.start, {});
+    vi.stubEnv("FNFE_COLD_TIER", "disabled");
+    await pass(f, 30);
+    vi.stubEnv("FNFE_COLD_TIER", "enabled");
+    expect((await summary(f)).chain).toBe("stopped");
+    expect(await f.t.mutation(internal.coldTier.start, {})).toBe("started");
+    expect(await ahead(f)).toEqual(["coldTier:step"]);
+    await pass(f, 30);
+    expect(await f.sweepRow()).toMatchObject({ generation: 2, state: "done" });
+  });
+
+  it("a row from before the step ahead was kept is judged by its age", async () => {
+    const f = await setup();
+    enable();
+    vi.setSystemTime(f.doc.createdAt + 13 * MONTH);
+    await f.t.mutation(internal.coldTier.start, {});
+    const row = (await f.sweepRow())!;
+    await f.t.run((ctx) => ctx.db.patch("coldTierSweeps", row._id, { next: undefined }));
+    expect(await f.t.mutation(internal.coldTier.start, {})).toBe("running");
+    vi.setSystemTime(row.updatedAt + CLAIM_TTL);
+    expect(await f.t.mutation(internal.coldTier.start, {})).toBe("started");
+  });
+
+  it("tells the operator of an invalid bucket configuration, and goes on once it is fixed", async () => {
+    const f = await setup();
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    enable();
+    await f.sweep(13);
+    const done = (await f.sweepRow())!;
+    vi.stubEnv("FNFE_COLD_R2_SECRET_ACCESS_KEY", "");
+    // The scheduled sweep fails for good meanwhile.
+    await pass(f, 25 * 60);
+    expect(await reports(f)).toEqual([expect.objectContaining({ kind: "ColdTierMisconfigured" })]);
+    expect(await summary(f)).toMatchObject({
+      chain: "misconfigured",
+      lastSweep: { state: "done", generation: done.generation },
+    });
+    vi.stubEnv("FNFE_COLD_R2_SECRET_ACCESS_KEY", "test-secret");
+    await pass(f, 60);
+    expect(await f.sweepRow()).toMatchObject({ generation: done.generation + 1, state: "done" });
   });
 });
 
@@ -1922,6 +1985,7 @@ describe("the bucket's own deadline (#1142)", () => {
         await ctx.db.insert("coldObjectDeletions", {
           organizationId: f.doc.organizationId,
           objectKey,
+          // As above: due already for the action that follows.
           requestedAt: Date.now() - 1,
         });
       }

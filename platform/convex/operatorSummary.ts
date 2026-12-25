@@ -8,7 +8,7 @@ import { planFor } from "./lib/usageCore";
 import { certificateState } from "./lib/certificateValues";
 import { companyKind } from "./lib/companyValues";
 import { runAlive } from "./lib/chainGuard";
-import { coldTierEnabled } from "./lib/coldObjects";
+import { coldTierGate } from "./lib/coldObjects";
 import { captureFiscalHalted } from "./lib/fiscalCaptureRelease";
 import { nfseCaptureFiscalHalted } from "./lib/nfseCaptureRelease";
 import { issuanceRelease, issuanceReleaseState } from "./lib/issuanceRelease";
@@ -241,10 +241,9 @@ export const deployment = internalQuery({
 export const coldTier = internalQuery({
   args: {},
   returns: v.object({
-    /** The gate is on and the bucket configured. */
-    enabled: v.boolean(),
     chain: v.union(
       v.literal("off"),
+      v.literal("misconfigured"),
       v.literal("never_started"),
       v.literal("scheduled"),
       v.literal("stopped"),
@@ -264,18 +263,18 @@ export const coldTier = internalQuery({
     ),
   }),
   handler: async (ctx) => {
-    const enabled = coldTierEnabled();
+    const gate = coldTierGate();
     const sweep = await ctx.db.query("coldTierSweeps").first();
     const alive = await runAlive(ctx, sweep?.next);
     return {
-      enabled,
-      chain: !enabled
-        ? ("off" as const)
-        : !sweep
-          ? ("never_started" as const)
-          : alive
-            ? ("scheduled" as const)
-            : ("stopped" as const),
+      chain:
+        gate !== "on"
+          ? gate
+          : !sweep
+            ? ("never_started" as const)
+            : alive
+              ? ("scheduled" as const)
+              : ("stopped" as const),
       lastSweep: sweep && {
         state: sweep.state,
         generation: sweep.generation,

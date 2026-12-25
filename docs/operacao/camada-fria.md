@@ -70,9 +70,9 @@ cd platform
 npx convex run coldTier:start
 ```
 
-A resposta é `started`, `running` (já há uma varredura em curso) ou `disabled`
-(gate desligado ou bucket sem configuração). Cada varredura que termina agenda
-a seguinte para um dia depois. Rodar `start` à mão cancela a próxima varredura
+A resposta é `started`, `running` (já há uma varredura em curso, com o próximo
+passo agendado) ou `disabled` (gate desligado ou bucket sem configuração). Cada
+varredura que termina agenda a seguinte para um dia depois. Rodar `start` à mão cancela a próxima varredura
 agendada, e assim só existe uma cadeia. Uma cadeia que para sozinha é
 [reiniciada pelo vigia](#varredura-parada).
 
@@ -118,12 +118,13 @@ A resposta traz só estado, datas e contagens. A idade é a hora atual menos
 `updatedAt`, o fim do último passo: a query não lê o relógio. `chain` diz se há
 execução à vista:
 
-| `chain`         | O que quer dizer                                                             |
-| --------------- | ---------------------------------------------------------------------------- |
-| `off`           | Gate desligado ou bucket sem configuração                                    |
-| `never_started` | Gate ligado, sem a primeira varredura; rode `coldTier:start`                 |
-| `scheduled`     | O próximo passo ou a próxima varredura está agendado                         |
-| `stopped`       | Gate ligado e nada agendado: a cadeia parou, e o vigia ainda não a reiniciou |
+| `chain`         | O que quer dizer                                                                 |
+| --------------- | -------------------------------------------------------------------------------- |
+| `off`           | Gate desligado ou bucket sem configuração                                        |
+| `misconfigured` | Gate ligado e variáveis do bucket incompletas ou inválidas: nada roda            |
+| `never_started` | Gate ligado, sem a primeira varredura; rode `coldTier:start`                     |
+| `scheduled`     | O próximo passo ou a próxima varredura está agendado                             |
+| `stopped`       | Gate ligado e nada agendado: a cadeia parou; `coldTier:start` a reinicia na hora |
 
 O vigia (`coldTier.watch`) roda dentro da
 [varredura de recuperação das operações](../plataforma/OPERATIONS.md#varredura-e-alertas-de-operação),
@@ -133,6 +134,10 @@ parou no meio, ou do fim da que terminou. Antes disso, só a consulta mostra a
 parada. Uma execução atrasada, ainda na fila do Convex, não conta como parada
 (prova: `platform/convex/coldTier.test.ts` › "leaves alone a sweep never
 started, one just started and one whose next run is late").
+
+Com as variáveis do bucket inválidas, o vigia não reinicia nada e manda o e-mail
+`ColdTierMisconfigured em coldTier:watch`; corrigidas, a cadeia volta no prazo
+acima.
 
 Reiniciar é seguro porque a varredura recomeça da primeira página com outra
 geração: o passo atrasado da anterior não faz nada, e a nota já reclamada é
@@ -154,8 +159,8 @@ Os passos e as actions já agendados conferem o gate e não fazem nada, e a
 cadeia de varreduras termina; o vigia não a reinicia com o gate desligado
 (prova: `platform/convex/coldTier.test.ts` › "with the gate off, starts nothing
 and lets the recovery sweep end; on again, the watch starts it"). Ao religar,
-rode `coldTier:start`: sem isso, o vigia a reinicia passado o prazo acima, com o
-mesmo e-mail, mas só se a varredura de recuperação estiver rodando. As notas que já estão frias continuam sendo
+rode `coldTier:start`: a varredura recomeça na hora, mesmo que a anterior tenha
+parado no meio. As notas que já estão frias continuam sendo
 lidas do bucket enquanto as quatro variáveis do bucket existirem. **Não remova
 as credenciais do bucket com notas frias**: elas ficariam indisponíveis.
 

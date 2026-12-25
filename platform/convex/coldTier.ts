@@ -10,14 +10,19 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { archiveStatus } from "./lib/coldArchiveCore";
 import { patchFiscal, releaseStoredFile } from "./lib/capacityCore";
 import { moveOriginalCold } from "./lib/originalStore";
-import { chainStopped } from "./lib/chainGuard";
+import { chainStopped, runAlive } from "./lib/chainGuard";
 import { cancelPending } from "./lib/monitorChain";
 import { armRecoverySweep } from "./lib/operationRecovery";
 import { recordPlatformError } from "./lib/platformErrorReport";
 import { storageHolders } from "./lib/storageHolders";
 import { storedRef } from "./lib/documentContentPlan";
 import { deploymentSwitches } from "./environment";
-import { coldTierEnabled, contentObjectKey, originalObjectKey } from "./lib/coldObjects";
+import {
+  coldTierEnabled,
+  coldTierGate,
+  contentObjectKey,
+  originalObjectKey,
+} from "./lib/coldObjects";
 import { fiscalGuardUntil } from "./lib/retentionClasses";
 
 /**
@@ -153,7 +158,13 @@ async function startSweep(ctx: MutationCtx) {
   if (!coldTierEnabled()) return "disabled";
   const now = Date.now();
   const sweep = await ctx.db.query("coldTierSweeps").first();
-  if (sweep?.state === "running" && sweep.updatedAt > now - CLAIM_TTL) return "running";
+  // Alive by its run ahead, not by its age: one that stopped starts again at once by hand. A row
+  // from before #1261 did not keep the step ahead, so its age decides.
+  if (
+    sweep?.state === "running" &&
+    (sweep.next ? await runAlive(ctx, sweep.next) : sweep.updatedAt > now - CLAIM_TTL)
+  )
+    return "running";
   // One chain only: a start replaces the run already scheduled, and the new generation turns away
   // any step of the old one. In a scheduled start `next` is this very run, which must not cancel
   // itself (#1191): a mutation sees its own job as `inProgress`, though the Convex docs give that
@@ -194,18 +205,26 @@ async function startSweep(ctx: MutationCtx) {
  * would fail there too. It waits until a day after the sweep that stopped began, when the next one
  * would be due, so such a step is tried once a day, like any sweep, and never in a loop. The
  * operator is told each time (`platformErrors`), since a restart alone would hide that step.
- * With the gate off, or before the operator's first `start`, it does nothing.
+ * With the gate off, or before the operator's first `start`, it does nothing. An invalid bucket
+ * configuration fails every run of the chain, so the operator is told of it as well.
  */
 export const watch = internalMutation({
   args: {},
   returns: v.boolean(),
   handler: async (ctx) => {
-    if (!coldTierEnabled()) return false;
+    const gate = coldTierGate();
+    if (gate === "off") return false;
     const sweep = await ctx.db.query("coldTierSweeps").first();
     if (!sweep) return false;
+    const report = (kind: string) =>
+      recordPlatformError(ctx, { source: "convex", kind, where: "coldTier:watch" }, "server");
+    if (gate === "misconfigured") {
+      await report("ColdTierMisconfigured");
+      return false;
+    }
     const due = (sweep.state === "running" ? sweep.startedAt : sweep.updatedAt) + SWEEP_INTERVAL_MS;
     if (!(await chainStopped(ctx, due, sweep.next))) return false;
-    // `running`: a long sweep whose last step is recent. A later inspection starts it.
+    // `running`: a row from before #1261 whose last step is recent. A later inspection starts it.
     if ((await startSweep(ctx)) !== "started") return false;
     console.warn(
       JSON.stringify({
@@ -216,11 +235,7 @@ export const watch = internalMutation({
         phase: sweep.phase,
       }),
     );
-    await recordPlatformError(
-      ctx,
-      { source: "convex", kind: "ColdTierSweepStopped", where: "coldTier:watch" },
-      "server",
-    );
+    await report("ColdTierSweepStopped");
     return true;
   },
 });

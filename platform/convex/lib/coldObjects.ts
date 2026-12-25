@@ -52,6 +52,14 @@ export function coldConfig(): ColdConfig | null {
 export function coldTierEnabled() {
   return deploymentSwitches().coldTier && coldConfig() !== null;
 }
+/** The same gate for who must answer when the bucket's configuration is invalid, never throwing. */
+export function coldTierGate() {
+  try {
+    return coldTierEnabled() ? ("on" as const) : ("off" as const);
+  } catch {
+    return "misconfigured" as const;
+  }
+}
 
 /** Object keys stay in a closed alphabet, so the canonical path needs no percent-encoding. */
 const KEY = /^[A-Za-z0-9][A-Za-z0-9/._-]{0,511}$/;

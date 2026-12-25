@@ -567,7 +567,7 @@ export const recoverBatch = internalMutation({
  * One run of the recovery sweep (#667, `lib/operationRecovery.ts`). The batch runs as a
  * subtransaction with its own limits: a failure rolls back only it, the run still schedules the
  * next one and logs `operation_recovery_error`, so the chain never stops in silence. It stops by
- * itself once no operation has a recovery date; scheduling one arms it again.
+ * itself once no operation has a recovery date and no chain it inspects needs it (`pending`).
  */
 export const sweep = internalMutation({
   args: { generation: v.number() },
