@@ -794,7 +794,7 @@ export const checkout = action({
     let prepared = await ctx.runMutation(internal.billing.prepareCheckout, wanted);
     if ("overdue" in prepared) {
       // Unread, it still holds the slot: the attempt fails and the next one reads it again.
-      await stripe(() => syncOrganization(ctx, args.organizationId, cfg));
+      await stripe(() => syncAsked(ctx, args.organizationId, cfg));
       prepared = await ctx.runMutation(internal.billing.prepareCheckout, {
         ...wanted,
         conferred: prepared.overdue,
@@ -1021,7 +1021,8 @@ export const prepareRenewal = internalMutation({
     const renewal = account.renewalTier ?? subscription.tier;
     // The monthly plan in force, already paid, bounds the renewal: back up to its tier undoes a
     // downgrade scheduled for the renewal (#402). Above it is an upgrade, paid by the difference
-    // (`checkout`); the same tier as the renewal changes nothing.
+    // (`checkout`); the same tier as the renewal changes nothing, unless Stripe has not shown its
+    // price yet (#1250): asking again then sends the switch already decided.
     const now = Date.now();
     const plan = await planFor(ctx, args.organizationId);
     const paid =
@@ -1036,8 +1037,9 @@ export const prepareRenewal = internalMutation({
     const cents = PLATFORM_PLANS[args.change].monthlyCents;
     if (
       !renewal ||
-      args.change === renewal ||
-      (cents >= PLATFORM_PLANS[renewal].monthlyCents && cents > paid)
+      (args.change === renewal
+        ? subscription.tier === renewal
+        : cents >= PLATFORM_PLANS[renewal].monthlyCents && cents > paid)
     )
       deny("PLAN_UNAVAILABLE");
     // The lower plan must hold what the organization already keeps; nothing is deleted to fit.
@@ -1047,6 +1049,11 @@ export const prepareRenewal = internalMutation({
     await ctx.db.patch("billingAccounts", account._id, {
       renewalTier: args.change,
       updatedAt: Date.now(),
+    });
+    // The switch may not reach Stripe, or its answer may be lost, and then no event asks for
+    // another conference (#1250): this one, repeated until it succeeds, reads and finishes it.
+    await ctx.scheduler.runAfter(RESUME_TTL, internal.billing.sync, {
+      organizationId: args.organizationId,
     });
     return { subscriptionId: subscription.id };
   },
@@ -1059,7 +1066,7 @@ export const changeRenewal = action({
     const wanted = { ...args, livemode: cfg.livemode };
     let prepared = await ctx.runMutation(internal.billing.prepareRenewal, wanted);
     if ("overdue" in prepared) {
-      await stripe(() => syncOrganization(ctx, args.organizationId, cfg));
+      await stripe(() => syncAsked(ctx, args.organizationId, cfg));
       prepared = await ctx.runMutation(internal.billing.prepareRenewal, {
         ...wanted,
         conferred: prepared.overdue,
@@ -1088,7 +1095,7 @@ export const changeRenewal = action({
           throw error;
         }
       // The price itself follows `renewalTier` in the reconciliation.
-      await syncOrganization(ctx, args.organizationId, cfg);
+      await syncAsked(ctx, args.organizationId, cfg);
       await settle();
     });
     return null;
@@ -1164,7 +1171,7 @@ export const refresh = action({
   handler: async (ctx, args): Promise<null> => {
     const cfg = await managerConfig(ctx, args.organizationId);
     await ctx.runMutation(internal.billing.prepareRefresh, args);
-    await stripe(() => syncOrganization(ctx, args.organizationId, cfg));
+    await stripe(() => syncAsked(ctx, args.organizationId, cfg));
     return null;
   },
 });
@@ -1207,7 +1214,7 @@ export const abandonCheckout = action({
     await stripe(async () => {
       // If it was already complete or expired, the reconciliation below reads which.
       await expireSession(cfg, sessionId);
-      await syncOrganization(ctx, args.organizationId, cfg);
+      await syncAsked(ctx, args.organizationId, cfg);
     });
     return null;
   },
@@ -1294,6 +1301,8 @@ export const reconcile = internalMutation({
     v.null(),
     /** An older read than the one recorded: it changed nothing a newer conference decides. */
     v.literal("stale"),
+    /** The price of `renewalTier` is missing at Stripe: the switch waits for it. */
+    v.literal("unpriced"),
     v.object({
       subscriptionId: v.string(),
       itemId: v.string(),
@@ -1457,9 +1466,10 @@ export const reconcile = internalMutation({
       };
     }
     // A renewal to the Essencial waits while its price is missing (#708); the subscription keeps
-    // its price until a later conference finds it.
+    // its price until a later conference, which the failure of this one schedules, finds it.
+    // One whose own price no longer verifies has no other plan to leave: nothing waits.
     const priceId = args.prices[renewalTier]?.priceId;
-    if (!priceId) return null;
+    if (!priceId) return tier ? "unpriced" : null;
     return {
       subscriptionId: sub.id,
       itemId: sub.itemId,
@@ -1549,6 +1559,26 @@ async function syncOrganization(
     organizationId,
     livemode: cfg.livemode,
   });
+}
+/**
+ * The conference a person asked for. Failed, it is also repeated by itself: it may have overtaken
+ * a scheduled one, which then left it the price switch and ended (#1250).
+ */
+async function syncAsked(
+  ctx: Pick<ActionCtx, "runQuery" | "runMutation">,
+  organizationId: Id<"organizations">,
+  cfg: BillingConfig,
+) {
+  try {
+    await syncOrganization(ctx, organizationId, cfg);
+  } catch (error) {
+    await ctx.runMutation(internal.billing.retrySync, {
+      organizationId,
+      livemode: cfg.livemode,
+      code: failureCode(error),
+    });
+    throw error;
+  }
 }
 async function syncOnce(
   ctx: Pick<ActionCtx, "runQuery" | "runMutation">,
@@ -1681,6 +1711,7 @@ async function syncOnce(
         cancel_at_period_end: true,
       });
     if (change === "stale") return change;
+    if (change === "unpriced") throw new StripeApiError(0, "PRICE_MISMATCH");
     if (!change && !replaced.length) return;
     // Without proration: the period already paid keeps its plan, the next one bills the new
     // price. Both cycles say so explicitly: same interval, same anchor, so the renewal stays on

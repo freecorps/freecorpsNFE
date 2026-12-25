@@ -1,0 +1,1 @@
+- Mudar o plano da próxima renovação com o Stripe fora do ar não deixa mais a troca esquecida: ela é enviada de novo sozinha até o Stripe confirmar, e pedir outra vez é aceito. Enquanto não há confirmação, "Próxima cobrança" mostra o valor que o Stripe ainda cobra, com um aviso (#1250).
