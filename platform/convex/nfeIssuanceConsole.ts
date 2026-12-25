@@ -492,7 +492,7 @@ export async function listNfeVoidings(
   ]);
   const table = ctx.db.query("nfeVoidings");
   const rows = held
-    ? table.withIndex("by_companyId_and_environment_and_state_and_protocol_and_hold_at", (q) =>
+    ? table.withIndex("by_companyId_environment_state_protocol_status_hold_at", (q) =>
         q
           .eq("companyId", companyId)
           .eq("environment", "sandbox")

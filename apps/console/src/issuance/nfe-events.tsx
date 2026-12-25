@@ -862,7 +862,8 @@ export function NfeHeldVoidingsNotice({
       title={
         one
           ? "Há 1 inutilização retida"
-          : `Há ${held.nextCursor ? "mais de " : ""}${held.page.length} inutilizações retidas`
+          : // A full last page also brings a cursor: more than it is not certain.
+            `Há ${held.page.length}${held.nextCursor ? " ou mais" : ""} inutilizações retidas`
       }
       actions={
         <Button onClick={showHeld}>
@@ -963,7 +964,15 @@ export function NfeVoidings({
         ) : null}
         {held ? (
           <div className="ui-actions">
-            <Button onClick={showAll}>Ver todas as inutilizações</Button>
+            <Button
+              onClick={() => {
+                showAll?.();
+                // The button leaves with the held ones.
+                setTurned((n) => n + 1);
+              }}
+            >
+              Ver todas as inutilizações
+            </Button>
           </div>
         ) : null}
         {rows === undefined ? (

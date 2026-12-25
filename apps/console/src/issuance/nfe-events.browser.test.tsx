@@ -457,6 +457,9 @@ it("a retida fora da primeira página é avisada no topo, o aviso leva até ela 
   await expect.element(page.getByText("Nenhuma inutilização retida nesta empresa.")).toBeVisible();
   await page.getByRole("button", { name: "Ver todas as inutilizações" }).click();
   await expect.element(page.getByText(/^Série 1 nº 90/)).toBeVisible();
+  await expect
+    .element(page.getByRole("heading", { name: "Inutilizações", exact: true }))
+    .toHaveFocus();
 });
 
 it("mais retidas que uma página: o aviso não finge a contagem", async () => {
@@ -465,7 +468,7 @@ it("mais retidas que uma página: o aviso não finge a contagem", async () => {
   const rows = Array.from({ length: 20 }, (_, index) => voidingRow(index + 1, true));
   answerHeld(convex, rows, "h2");
   await using _screen = await render(element, { convex, path: "/?company=company" });
-  await expect.element(page.getByText("Há mais de 20 inutilizações retidas")).toBeVisible();
+  await expect.element(page.getByText("Há 20 ou mais inutilizações retidas")).toBeVisible();
 });
 
 it("do detalhe, aberto direto pelo endereço, vai às retidas; reabrir e voltar não rouba o foco", async () => {

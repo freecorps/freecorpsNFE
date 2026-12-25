@@ -334,9 +334,10 @@ export function NfeIssuanceWork({
             {setupFirst ? (
               setup
             ) : (
-              <Boundary resetKey={resetKey}>
+              // Silent: whoever may not read the held ones gets the same refusal in the lists below.
+              <ErrorBoundary resetKey={resetKey} fallback={() => null}>
                 <NfeHeldVoidingsNotice scope={scope} showHeld={showHeld} />
-              </Boundary>
+              </ErrorBoundary>
             )}
             <Boundary resetKey={resetKey}>
               <NfeIssuanceList
