@@ -218,7 +218,8 @@ export async function createExport(
  * Console: a document export belongs to the organization's console project. The environment is
  * the document's; without it, the deployment's base environment. On the hosted site, Produção
  * needs a company that released a capture or the fiscal issuance at least once (ADRs 0007, 0013
- * and 0018): a withdrawn release still exports (`environmentServed`).
+ * and 0018): a withdrawn release still exports (`environmentServed`). An `nfse-competence`
+ * export needs the issuance's own release (`issuanceAccess`).
  */
 export const create = mutation({
   args: {
