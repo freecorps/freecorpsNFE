@@ -1938,13 +1938,13 @@ export const unexpiredCheckouts = internalQuery({
 });
 /**
  * A closed organization is not charged again. Its open Checkout expires, as one closed before whose
- * expiry Stripe has not confirmed (#1203), and every subscription
- * Stripe still has live for the Customer ends at once, without an automatic refund of the month already paid (refunds are a
+ * expiry Stripe has not confirmed (#1203), and every subscription Stripe still has live for the
+ * Customer ends at once, without an automatic refund of the month already paid (refunds are a
  * person's decision). Stripe is read whatever the account says locally, which may not have seen
  * the subscription yet (#400). A Stripe failure is retried with a growing wait; after the last
  * attempt the closure is flagged (`billingStopFailed`, listed by `billing:closureStopFailures`),
  * and the operator runs this again with `attempt: 0`, which clears the flag once Stripe has no
- * live subscription left.
+ * live subscription left and no session still to expire.
  */
 export const stopForClosure = internalAction({
   args: { ...scope, attempt: v.number() },
@@ -2030,9 +2030,9 @@ export const markClosureStop = internalMutation({
   },
 });
 /**
- * Closed organizations whose card subscription `stopForClosure` could not cancel, oldest first:
- * Stripe may still charge them. The flag goes only when the operator runs `stopForClosure` again
- * with `attempt: 0` and it finds nothing live, also after a cancellation made at Stripe.
+ * Closed organizations whose card subscription `stopForClosure` could not cancel, or whose Checkout
+ * it could not expire, oldest first: Stripe may still charge them. The flag goes only when the
+ * operator runs `stopForClosure` again with `attempt: 0` and it finds nothing live, also after a cancellation made at Stripe.
  */
 export const closureStopFailures = internalQuery({
   args: {},

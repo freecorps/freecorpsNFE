@@ -35,8 +35,8 @@ export const closureTables = {
     withoutGuard: v.optional(v.literal(true)),
     // First instant after the `decision` class: then this row and the holds go as well.
     decisionUntil: v.optional(v.number()),
-    // The card subscription `billing:stopForClosure` could not cancel at Stripe once its retries
-    // ran out (#400); cleared when a later run leaves Stripe with no live subscription.
+    // The card subscription `billing:stopForClosure` could not cancel, or the Checkout it could not
+    // expire, at Stripe once its retries ran out (#400); cleared when a later run leaves neither.
     billingStopFailed: v.optional(v.object({ at: v.number(), code: v.string() })),
   })
     .index("by_organizationId", ["organizationId"])

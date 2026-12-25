@@ -4,7 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
 import { getFunctionName } from "convex/server";
 import { ConvexError } from "convex/values";
 import type { Organization } from "../organizations/organizations";
-import { PlanBilling, type BillingOverview } from "./plans-billing";
+import { PlanBilling, cardState, type BillingOverview } from "./plans-billing";
 
 const state = vi.hoisted(() => ({
   data: undefined as unknown,
@@ -399,4 +399,20 @@ it("a confirmação de um diálogo não faz outro botão parecer em andamento", 
   fireEvent.click(screen.getByRole("button", { name: "Confirmar" }));
   expect(screen.getByText("Cancelando a renovação…")).toBeTruthy();
   expect(screen.queryByText("Conferindo…")).toBeNull();
+});
+
+it("um link antigo por cancelar no Stripe não traz de volta a mensal que um anual substituiu (#1203)", () => {
+  const { account } = subscribed();
+  const replaced = (source: "checkout" | "grant") =>
+    cardState(
+      overview({
+        account: {
+          ...account!,
+          subscription: { ...account!.subscription!, cancelAtPeriodEnd: true },
+        },
+        reviews: [{ source, code: "CHECKOUT_EXPIRY_FAILED", amountCents: null, createdAt: 1 }],
+      }),
+    ).live;
+  expect(replaced("checkout")).toBeNull();
+  expect(replaced("grant")).not.toBeNull();
 });

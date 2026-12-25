@@ -525,7 +525,8 @@ faturas e sessões abertas do Customer pela API (versão fixada
   é ajustado por `usage:assignPlan`, nunca editando `billingGrants`.
 - O encerramento da organização agenda `billing:stopForClosure`, que lista no
   Stripe as assinaturas não canceladas do Customer, sem depender da conta
-  local, e cancela cada uma. Esgotadas as retentativas,
+  local, e cancela cada uma; antes, expira os Checkouts que ainda podem ser
+  pagos. Esgotadas as retentativas,
   `bunx convex run billing:closureStopFailures` lista as organizações marcadas,
   e o operador repete com `billing:stopForClosure`, `organizationId` e
   `attempt: 0`. Sem `subscription_write` na chave, o Stripe responde 403 e a
