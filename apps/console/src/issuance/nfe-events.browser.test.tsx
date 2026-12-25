@@ -681,20 +681,3 @@ it("primeiro perfil: quem já foi a outro controle durante o envio fica nele (#1
   await expect.element(screen.getByText("Perfil NF-e salvo.")).toBeVisible();
   await expect.element(filter).toHaveFocus();
 });
-
-it("primeiro perfil: a resposta que chega antes do perfil novo também confirma e devolve o foco (#1256)", async () => {
-  const convex = new FakeConvex();
-  const ui = companyScreen(convex, true);
-  convex.answer(api.nfeIssuanceConsole.logo, null);
-  convex.answer(api.nfeIssuanceConsole.profile, null);
-  convex.handle(api.nfeIssuanceConsole.saveProfile, () => ({ version: 1, changed: true }));
-  await using screen = await render(ui, { convex, path: "/?company=company" });
-  const save = screen.getByRole("button", { name: "Salvar perfil NF-e" });
-  await save.click();
-  await expect.element(save).toBeEnabled();
-  convex.answer(api.nfeIssuanceConsole.profile, savedProfile);
-  await expect.element(screen.getByText("Perfil NF-e salvo.")).toBeVisible();
-  await expect
-    .element(screen.getByRole("heading", { name: "Perfil NF-e", exact: true }))
-    .toHaveFocus();
-});

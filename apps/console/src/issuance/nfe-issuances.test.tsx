@@ -543,33 +543,32 @@ it("o detalhe de uma emissão rejeitada mostra os motivos e nenhum protocolo de 
 it("o XML que não pôde ser assinado mostra o texto, sem repetir o código como motivo (#1256)", () => {
   // The worker writes the package error as the message, and without a field that is the code.
   const unsigned = (code: string) => ({ code, rejections: [{ code: null, message: code }] });
-  const request = {
-    justification: "Pedido cancelado pelo comprador",
-    protocol: null,
-    createdAt: issuance.createdAt,
-    updatedAt: issuance.createdAt,
-  };
-  state.queries["nfeIssuanceConsole:detail"] = {
+  const issue = {
     ...issuance,
     state: "rejected",
     operationState: "failed",
     ...unsigned("NFE_ISSUE_SIGNATURE_FAILED"),
-    cancellations: [
-      {
-        ...request,
-        id: "c1",
-        operationId: "op-c1",
-        sequence: 1,
-        state: "rejected",
-        requestedAt: "2026-12-10T10:20:00-03:00",
-        recoveredByConsult: false,
-        ...unsigned("NFE_EVENT_SIGNATURE_FAILED"),
-      },
-    ],
   };
-  render(<NfeIssuanceDetail org={org} scope={scope} issuanceId="nfe-1" showHeld={showHeld} />);
-  expect(screen.getAllByText(/não conseguiu montar ou assinar o XML/)).toHaveLength(2);
-  expect(screen.queryByText(/NFE_/)).toBeNull();
+  const cancellation = {
+    id: "c1",
+    operationId: "op-c1",
+    sequence: 1,
+    state: "rejected",
+    justification: "Pedido cancelado pelo comprador",
+    requestedAt: "2026-12-10T10:20:00-03:00",
+    protocol: null,
+    recoveredByConsult: false,
+    createdAt: issuance.createdAt,
+    updatedAt: issuance.createdAt,
+    ...unsigned("NFE_EVENT_SIGNATURE_FAILED"),
+  };
+  for (const detail of [issue, { ...authorized, cancellations: [cancellation] }]) {
+    state.queries["nfeIssuanceConsole:detail"] = detail;
+    render(<NfeIssuanceDetail org={org} scope={scope} issuanceId="nfe-1" showHeld={showHeld} />);
+    expect(screen.getAllByText(/não conseguiu montar ou assinar o XML/)).toHaveLength(1);
+    expect(screen.queryByText(/NFE_/)).toBeNull();
+    cleanup();
+  }
 });
 
 const authorized = {

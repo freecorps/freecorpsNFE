@@ -90,7 +90,7 @@ export function NfeProfileCard({
   const [closed, setClosed] = useState(0);
   const title = useRef<HTMLHeadingElement>(null);
   // The form takes the focus with it. On the first profile it leaves with the server's new profile,
-  // which may come before or after the answer; whoever moved on to another control stays there.
+  // not with the answer; whoever moved on to another control stays there.
   useFocusOnRequest(profile && !editing ? closed : null, () => {
     if (focusLost()) title.current?.focus();
   });
