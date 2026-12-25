@@ -1186,12 +1186,14 @@ function DocumentDetail({
             {
               id: "eventos",
               label: "Eventos",
-              content: <Versions scope={scope} detail={detail} events select={select} />,
+              content: (
+                <Versions key="eventos" scope={scope} detail={detail} events select={select} />
+              ),
             },
             {
               id: "arquivos",
               label: "Arquivos e histórico",
-              content: <Versions scope={scope} detail={detail} select={select} />,
+              content: <Versions key="arquivos" scope={scope} detail={detail} select={select} />,
             },
             { id: "json", label: "JSON", content: <PublicJson detail={detail} /> },
           ]}
@@ -1917,13 +1919,16 @@ function ItemsPage({
   const items = useContent(
     api.contentRead.documentItemsToken,
     api.documentContentNode.documentItemsRead,
-    {
-      ...scope,
-      documentId: detail.summary.id,
-      versionId: detail.version.id,
-      cursor: cursor.current,
-      limit: 10,
-    },
+    // Only an invoice has items to read: anything else would spend a read on nothing.
+    detail.payload.kind === "invoice"
+      ? {
+          ...scope,
+          documentId: detail.summary.id,
+          versionId: detail.version.id,
+          cursor: cursor.current,
+          limit: 10,
+        }
+      : "skip",
   );
   if (detail.payload.kind !== "invoice")
     return (
