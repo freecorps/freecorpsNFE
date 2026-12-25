@@ -405,24 +405,40 @@ it("série livre que surge antes da editada não recebe o número digitado (#125
 });
 
 it("número já salvo não vira edição perdida quando a série recebe a primeira reserva (#1254)", async () => {
-  const form = numbering(sequence("1"), sequence("2"));
+  const form = numbering(sequence("1"), sequence("2"), sequence("3"));
   fireEvent.change(form.number(), { target: { value: "500" } });
   let accept!: (value: unknown) => void;
   state.mutate.mockReturnValueOnce(new Promise((resolve) => (accept = resolve)));
   await form.submit();
   // The reservation may reach the screen before the answer of the save.
-  form.update(sequence("1", { start: 500, next: 501, locked: true }), sequence("2"));
+  const first = sequence("1", { start: 500, next: 501, locked: true });
+  form.update(first, sequence("2"), sequence("3"));
   await act(async () => accept({ series: "1", start: 500, changed: true }));
   expect(screen.getByText("A série 1 começa no número 500.")).toBeTruthy();
   expect(screen.queryByText(/A série 1 teve um número reservado/)).toBeNull();
   expect(form.number().value).toBe("");
 
+  // A correction of the number just saved must not land on the next free series.
+  fireEvent.change(form.number(), { target: { value: "600" } });
+  await form.submit();
+  expect(state.mutate).toHaveBeenCalledTimes(1);
+  expect(form.series().getAttribute("aria-invalid")).toBe("true");
+
+  fireEvent.change(form.series(), { target: { value: "2" } });
+  expect(form.number().value).toBe("");
   fireEvent.change(form.number(), { target: { value: "70" } });
   state.mutate.mockResolvedValueOnce({ series: "2", start: 70, changed: true });
   await form.submit();
-  form.update(sequence("1"), sequence("2", { start: 70, next: 71, locked: true }));
+  form.update(first, sequence("2", { start: 70, next: 71, locked: true }), sequence("3"));
   expect(screen.queryByText(/A série 2 teve um número reservado/)).toBeNull();
-  expect(form.number().value).toBe("");
+  expect(form.series().value).toBe("");
+});
+
+it("série mostrada que trava antes do primeiro dígito também pede escolha (#1254)", () => {
+  const form = numbering(sequence("1"), sequence("2"));
+  expect(form.series().value).toBe("1");
+  form.update(sequence("1", { next: 2, locked: true }), sequence("2"));
+  expect(form.series().value).toBe("");
 });
 
 it("série que sai da numeração pelo perfil não é dada como reservada, nem se voltar (#1254)", () => {
@@ -434,6 +450,14 @@ it("série que sai da numeração pelo perfil não é dada como reservada, nem s
   expect(screen.getByText(/A série 1 saiu da numeração/)).toBeTruthy();
   expect(form.series().value).toBe("");
   expect(form.number().value).toBe("");
+});
+
+it("edição perdida sem outra série livre ainda diz o que aconteceu (#1254)", () => {
+  const form = numbering(sequence("1"));
+  fireEvent.change(form.number(), { target: { value: "500" } });
+  form.update(sequence("2", { next: 2, locked: true }));
+  expect(screen.getByText(/A série 1 saiu da numeração/)).toBeTruthy();
+  expect(screen.queryByText(/Escolha a série e informe/)).toBeNull();
 });
 
 it("série esgotada aparece sem próximo número, e só a do perfil pede outra série (#1254)", () => {
