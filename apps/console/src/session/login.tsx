@@ -65,6 +65,11 @@ export function Login() {
   const [error, setError] = useState("");
   const [errors, setErrors] = useState<FieldErrors>({});
   const [busy, setBusy] = useState(false);
+  // The wait for the session takes the place of the form on the first check and on the one after
+  // signing in (`due` until it starts), and ends with it. Better Auth also asks again when the
+  // person comes back to this tab, and without a session `isLoading` turns true anew: there the
+  // form stays, with its focus and what was typed (#1196).
+  const [wait, setWait] = useState<"due" | "on" | "off">(isLoading ? "on" : "off");
   // After the password of an account with a second factor: the code step of the same sign-in.
   const [secondStep, setSecondStep] = useState(false);
   const [code, setCode] = useState("");
@@ -85,7 +90,9 @@ export function Login() {
       ),
     [],
   );
-  if (isLoading) return <Pending />;
+  if (isLoading && wait === "due") setWait("on");
+  if (!isLoading && wait === "on") setWait("off");
+  if (isLoading && wait !== "off") return <Pending />;
   // Straight to the work: the page that sent the person here (with its query), the last
   // organization of this browser, or the console home, which finds the only one.
   if (isAuthenticated)
@@ -120,7 +127,7 @@ export function Login() {
       if (result.error) {
         rememberEmail(email);
         setError(loginFailure(result.error));
-      }
+      } else setWait("due");
     } catch {
       setError("Não foi possível conectar. Verifique sua conexão e tente novamente.");
     } finally {
@@ -145,6 +152,7 @@ export function Login() {
             secondFactorMessage(refusal.status),
           ),
         );
+      else setWait("due");
     } catch {
       setError("Não foi possível conectar. Verifique sua conexão e tente novamente.");
     } finally {

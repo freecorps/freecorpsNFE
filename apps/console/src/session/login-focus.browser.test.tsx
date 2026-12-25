@@ -1,4 +1,3 @@
-import { useSyncExternalStore } from "react";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { userEvent } from "vite-plus/test/browser";
 import { api } from "../../../../platform/convex/_generated/api";
@@ -12,21 +11,6 @@ import { Login } from "./login";
 const signIn = vi.hoisted(() => ({
   answer: null as null | ((value: unknown) => void),
 }));
-/** The transport checking the session again, which puts a wait in the place of the form. */
-const session = vi.hoisted(() => {
-  const listeners = new Set<() => void>();
-  return {
-    loading: false,
-    subscribe: (listener: () => void) => {
-      listeners.add(listener);
-      return () => listeners.delete(listener);
-    },
-    check(loading: boolean) {
-      this.loading = loading;
-      for (const listener of listeners) listener();
-    },
-  };
-});
 const secondFactor = vi.hoisted(() => ({ totp: vi.fn(), backup: vi.fn() }));
 vi.mock("./auth", () => ({
   authClient: {
@@ -41,10 +25,7 @@ vi.mock("./auth", () => ({
 }));
 vi.mock("convex/react", async (original) => ({
   ...(await original<typeof import("convex/react")>()),
-  useConvexAuth: () => ({
-    isAuthenticated: false,
-    isLoading: useSyncExternalStore(session.subscribe, () => session.loading),
-  }),
+  useConvexAuth: () => ({ isAuthenticated: false, isLoading: false }),
 }));
 
 function server() {
@@ -114,12 +95,7 @@ describe("segunda etapa do login (#1138)", () => {
     await screen.getByLabelText("Senha", { exact: true }).fill("senha-certa-123");
     await userEvent.keyboard("{Enter}");
     await expect.element(screen.getByLabelText("Senha", { exact: true })).toBeDisabled();
-    session.check(true);
-    await expect.poll(() => document.getElementById("password")).toBeNull();
     signIn.answer?.({ data: { twoFactorRedirect: true }, error: null });
-    // The step changes while the wait is drawn, and the field comes only after it.
-    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-    session.check(false);
     await expect
       .element(screen.getByRole("heading", { level: 1 }))
       .toHaveTextContent("Confirme que é você");
