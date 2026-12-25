@@ -186,8 +186,8 @@ export const dpsSequenceView = v.object({
   series: v.string(),
   /** First number the platform uses in the series; 1 unless configured. */
   start: v.number(),
-  /** Number the next accepted request receives. */
-  next: v.number(),
+  /** Number the next accepted request receives; null once the last one was reserved. */
+  next: v.union(v.number(), v.null()),
   /** A number was already reserved: the start can no longer change. */
   locked: v.boolean(),
   startSetAt: v.union(v.number(), v.null()),

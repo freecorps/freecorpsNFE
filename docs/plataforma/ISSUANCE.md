@@ -494,7 +494,11 @@ de qualquer reenvio.
   ([COMPANIES.md](COMPANIES.md#número-inicial-da-dps)) antes da primeira
   emissão; a primeira reserva trava a configuração (`DPS_START_LOCKED`). A
   plataforma não consulta o fisco para descobrir o último número usado: o
-  número informado é responsabilidade de quem configura.
+  número informado é responsabilidade de quem configura. No Painel, o número
+  digitado pertence à série e ao ambiente que estavam na tela: se deixam de
+  estar livres durante a edição, o formulário o descarta e pede nova escolha,
+  porque o servidor aceitaria gravá-lo em outra série livre, inclusive da
+  produção (#1284).
 - **Snapshot.** Na aceitação, o pedido normalizado, o perfil vigente, a rota,
   a decisão sobre o [grupo IBSCBS](#grupo-ibscbs), a leitura dos parâmetros
   municipais usada, o transporte, `dhEmi`, `dCompet`, número e `dpsId` são

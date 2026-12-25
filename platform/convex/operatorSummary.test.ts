@@ -87,6 +87,16 @@ describe("operatorSummary.companyFiscal", () => {
     });
   });
 
+  it("a série esgotada sai sem próximo número (#1284)", async () => {
+    const f = await company();
+    const last = 999_999_999_999_999;
+    const row = { environment: "sandbox" as const, series: "1", start: last };
+    await f.t.run((ctx) =>
+      ctx.db.insert("dpsSequences", { ...f.ids, ...row, last, updatedAt: NOW }),
+    );
+    expect((await f.summary()).sequences).toEqual([{ ...row, next: null }]);
+  });
+
   it("acha a empresa pelo CNPJ e nunca devolve envelope, CNPJ, endereço, IM ou e-mail", async () => {
     const f = await company();
     const [byId, byCnpj] = [await f.summary(), await f.summary({ cnpj: SYNTHETIC_ISSUER_CNPJ })];

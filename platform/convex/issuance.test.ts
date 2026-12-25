@@ -1,6 +1,6 @@
 /// <reference types="vite/client" />
 import { describe, expect, it, vi } from "vite-plus/test";
-import { internal } from "./_generated/api";
+import { api, internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import {
   SYNTHETIC_ISSUER_CNPJ as ISSUER_CNPJ,
@@ -315,6 +315,28 @@ describe("emissão em sandbox", () => {
       operations: await ctx.db.query("operations").collect(),
     }));
     expect(left).toEqual({ sequences: [], issuances: [], operations: [] });
+  });
+
+  it("o último número da série é reservado, o Painel não mostra próximo e o pedido seguinte é recusado (#1284)", async () => {
+    const f = await fixture();
+    const last = 999_999_999_999_999;
+    const where = { organizationId: f.scope.organizationId, companyId: f.scope.companyId };
+    await f.t.run((ctx) =>
+      ctx.db.insert("dpsSequences", {
+        ...where,
+        environment: "sandbox",
+        series: "1",
+        last: last - 1,
+        start: last,
+        updatedAt: NOW,
+      }),
+    );
+    const shown = async () =>
+      (await f.owner.query(api.nfseProfiles.sequences, { ...where, contextKey: "k" }))[0];
+    expect(await shown()).toMatchObject({ next: last, locked: false });
+    expect((await request(f, "ultimo", domestic())).issuance.number).toBe(last);
+    expect(await shown()).toMatchObject({ next: null, locked: true });
+    expect(await code(request(f, "esgotada", domestic()))).toBe("DPS_NUMBER_EXHAUSTED");
   });
 
   it("recusa empresa sem perfil, empresa de demonstração e rota sem canal suportado", async () => {

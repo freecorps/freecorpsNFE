@@ -278,6 +278,103 @@ it("mostra a numeração, explica a trava e define o número inicial só nas sé
   expect(screen.getByRole("alert").textContent).toContain("não muda mais");
 });
 
+/** One series of the numbering in an environment, free unless `over` says otherwise. */
+const sequence = (environment: string, series: string, over: Record<string, unknown> = {}) => ({
+  environment,
+  series,
+  start: 1,
+  next: 1,
+  locked: false,
+  startSetAt: null,
+  ...over,
+});
+/** The company's screen with these series; `update` is the subscription answering again. */
+function numbering(...rows: Array<Record<string, unknown>>) {
+  state.profile = saved;
+  state.sequences = rows;
+  // New props each time: the screen is memoized, and the mocked query is no subscription.
+  const ui = () => <NfseProfile org={{ ...org }} company={company(true)} contextKey="k" />;
+  const { rerender } = render(ui());
+  return {
+    update: (...next: Array<Record<string, unknown>>) => {
+      state.sequences = next;
+      rerender(ui());
+    },
+    series: () => screen.getByLabelText<HTMLSelectElement>("Série e ambiente"),
+    number: () => screen.getByLabelText<HTMLInputElement>("Número inicial"),
+  };
+}
+
+describe("número inicial da DPS (#1284)", () => {
+  it("série que trava no sandbox durante a edição não leva o número para a produção", async () => {
+    const form = numbering(sequence("sandbox", "1"), sequence("production", "1"));
+    fireEvent.change(form.number(), { target: { value: "500" } });
+    form.update(sequence("sandbox", "1", { next: 2, locked: true }), sequence("production", "1"));
+    await submit("Definir número inicial");
+    expect(state.mutate).not.toHaveBeenCalled();
+    expect(form.series().value).toBe("");
+    expect(form.series().getAttribute("aria-invalid")).toBe("true");
+    expect(form.number().value).toBe("");
+    expect(screen.getByText(/A série 1 do sandbox teve um número reservado/)).toBeTruthy();
+
+    fireEvent.change(form.series(), { target: { value: "production:1" } });
+    expect(screen.queryByText(/teve um número reservado/)).toBeNull();
+    fireEvent.change(form.number(), { target: { value: "70" } });
+    state.mutate.mockResolvedValueOnce({ series: "1", start: 70, changed: true });
+    await submit("Definir número inicial");
+    expect(state.mutate).toHaveBeenCalledExactlyOnceWith("nfseProfiles:setDpsStart", {
+      organizationId: "org",
+      companyId: "company",
+      environment: "production",
+      series: "1",
+      start: 70,
+    });
+    expect(screen.getByText("A série 1 da produção começa no número 70.")).toBeTruthy();
+  });
+
+  it("série livre que surge antes da editada não recebe o número digitado", async () => {
+    const form = numbering(sequence("production", "1"));
+    fireEvent.change(form.number(), { target: { value: "500" } });
+    form.update(sequence("sandbox", "1"), sequence("production", "1"));
+    state.mutate.mockResolvedValueOnce({ series: "1", start: 500, changed: true });
+    await submit("Definir número inicial");
+    expect(state.mutate).toHaveBeenCalledWith(
+      "nfseProfiles:setDpsStart",
+      expect.objectContaining({ environment: "production", series: "1", start: 500 }),
+    );
+  });
+
+  it("perfil salvo por outra sessão não troca a série e o ambiente que a pessoa escolheu", () => {
+    const rows = [sequence("sandbox", "1"), sequence("production", "1")];
+    const form = numbering(...rows);
+    fireEvent.change(form.series(), { target: { value: "production:1" } });
+    fireEvent.change(form.number(), { target: { value: "500" } });
+    state.profile = { ...saved, version: 3 };
+    form.update(...rows);
+    expect(form.series().value).toBe("production:1");
+    expect(form.number().value).toBe("500");
+
+    state.profile = { ...saved, version: 4, dpsSeries: "2" };
+    form.update(sequence("sandbox", "2"), sequence("production", "2"));
+    expect(screen.getByText(/A série 1 da produção saiu da numeração/)).toBeTruthy();
+    expect(form.series().value).toBe("");
+    expect(form.number().value).toBe("");
+  });
+
+  it("série esgotada aparece sem próximo número, e só a do perfil pede outra série", () => {
+    const spent = { start: 999_999_999_999_999, next: null, locked: true };
+    numbering(sequence("sandbox", "1", spent), sequence("sandbox", "2", spent));
+    const [current, former] = screen
+      .getAllByText(/^Série [12] · Sandbox/)
+      .map((title) => title.closest("li")!.textContent);
+    expect(current).toContain("Série esgotada");
+    expect(current).toContain("escolha outra série no perfil de emissão");
+    expect(current).not.toContain("próximo número");
+    expect(former).toContain("Série esgotada");
+    expect(former).not.toContain("escolha outra série");
+  });
+});
+
 describe("rascunho do perfil (#31)", () => {
   const series = () => screen.getByLabelText<HTMLInputElement>("Série da DPS");
   const saveButton = () => screen.getByRole<HTMLButtonElement>("button", { name: /Salvar perfil/ });

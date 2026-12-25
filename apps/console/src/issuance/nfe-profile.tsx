@@ -12,6 +12,7 @@ import { Button, buttonClass } from "../ui/button";
 import { Icon } from "../ui/icons";
 import { FormField, Input, Select } from "../ui/form";
 import { Callout, Card, DescriptionList, SkeletonBlock, StatusBadge } from "../ui/layout";
+import { useStartNumber } from "./start-number";
 
 type Profile = NonNullable<FunctionReturnType<typeof api.nfeIssuanceConsole.profile>>;
 type Sequence = FunctionReturnType<typeof api.nfeIssuanceConsole.sequences>[number];
@@ -516,71 +517,20 @@ export function NfeNumbering({
   const rows = useQuery(api.nfeIssuanceConsole.sequences, scope);
   const profile = useQuery(api.nfeIssuanceConsole.profile, scope);
   const setStart = useMutation(api.nfeIssuanceConsole.setStart);
-  // `selected` is the series on screen: the first free one at first, then only the person changes
-  // it. When it stops being free it empties and asks for a choice, so a number never goes to a
-  // series nobody chose; `lost` tells which one left before the edit was saved (#1254).
-  const [selected, setSelected] = useState<string | null>(null),
-    [editing, setEditing] = useState(false),
-    [lost, setLost] = useState<{ series: string; reserved: boolean } | null>(null),
-    [start, setStartValue] = useState(""),
-    [busy, setBusy] = useState(false),
-    [seriesError, setSeriesError] = useState(""),
-    [fieldError, setFieldError] = useState(""),
-    [feedback, setFeedback] = useState<{ error: boolean; text: string } | null>(null);
-  const open = rows?.filter((row) => !row.locked) ?? [];
-  const target = open.find((row) => row.series === selected);
-  if (selected === null && open[0]) setSelected(open[0].series);
-  if (selected && rows && !target) {
-    if (editing) setLost({ series: selected, reserved: rows.some((r) => r.series === selected) });
-    setEditing(false);
-    setSelected("");
-    setStartValue("");
-    setFieldError("");
-    if (feedback?.error) setFeedback(null);
-  }
+  const form = useStartNumber(rows, {
+    seriesId: "nfe-start-series",
+    numberId: "nfe-start-number",
+    maxDigits: 9,
+    chooseMessage: "Escolha a série.",
+    invalidMessage: nfeFieldMessages.start,
+    invalidCode: "NFE_PROFILE_INVALID",
+    refusals: ({ series }) => startMessages(series),
+    saved: ({ series }, start) => `A série ${series} começa no número ${start}.`,
+    save: ({ series }, start) => setStart({ ...scope, series, start }),
+  });
+  const { open, target, lost, busy, seriesError, fieldError, feedback } = form;
   const body = () => {
     if (rows === undefined) return <SkeletonBlock label="Carregando a numeração…" lines={2} />;
-    async function submit(event: FormEvent<HTMLFormElement>) {
-      event.preventDefault();
-      if (busy) return;
-      setFeedback(null);
-      if (!target) {
-        setSeriesError("Escolha a série.");
-        document.getElementById("nfe-start-series")?.focus();
-        return;
-      }
-      const value = start.trim();
-      if (!/^[1-9]\d{0,8}$/.test(value)) {
-        setFieldError(value ? nfeFieldMessages.start : "Informe o número inicial da série.");
-        document.getElementById("nfe-start-number")?.focus();
-        return;
-      }
-      setFieldError("");
-      setBusy(true);
-      try {
-        const result = await setStart({ ...scope, series: target.series, start: Number(value) });
-        // Saved: a reservation from here on, even one that came before this answer, loses nothing.
-        setEditing(false);
-        setLost(null);
-        setFeedback({
-          error: false,
-          text: result.changed
-            ? `A série ${result.series} começa no número ${result.start}.`
-            : "O número inicial já era esse.",
-        });
-      } catch (error) {
-        const text = messageForError(
-          error,
-          startMessages(target.series),
-          "Não foi possível salvar. Confira sua conexão e tente novamente.",
-          REFUSED_FALLBACK,
-        );
-        if (errorCode(error) === "NFE_PROFILE_INVALID") setFieldError(text);
-        else setFeedback({ error: true, text });
-      } finally {
-        setBusy(false);
-      }
-    }
     const help =
       "Se a empresa já emitiu NF-e com esta série fora da plataforma, informe o próximo número livre. Ele trava na primeira emissão da série.";
     return (
@@ -646,7 +596,7 @@ export function NfeNumbering({
             Todas as séries já têm número reservado: o início não muda mais.
           </p>
         ) : open.length > 0 ? (
-          <form onSubmit={submit} aria-busy={busy} className="ui-form" noValidate>
+          <form onSubmit={form.submit} aria-busy={busy} className="ui-form" noValidate>
             <div className="company-form-grid">
               <div data-span={2}>
                 <FormField id="nfe-start-series" label="Série" error={seriesError}>
@@ -654,15 +604,7 @@ export function NfeNumbering({
                     {...controlProps("nfe-start-series", seriesError)}
                     value={target?.series ?? ""}
                     disabled={busy}
-                    onChange={(e) => {
-                      setSelected(e.target.value);
-                      // What was typed without a series may be the rest of a discarded number.
-                      if (!target) setStartValue("");
-                      setEditing(true);
-                      setLost(null);
-                      setSeriesError("");
-                      setFeedback(null);
-                    }}
+                    onChange={(e) => form.choose(open.find((row) => row.series === e.target.value))}
                   >
                     {target ? null : (
                       <option value="" disabled>
@@ -687,11 +629,8 @@ export function NfeNumbering({
                   <Input
                     {...controlProps("nfe-start-number", fieldError, help)}
                     className="ui-mono"
-                    value={start}
-                    onChange={(e) => {
-                      setStartValue(e.target.value);
-                      if (target) setEditing(true);
-                    }}
+                    value={form.start}
+                    onChange={(e) => form.type(e.target.value)}
                     disabled={busy}
                     maxLength={9}
                     inputMode="numeric"

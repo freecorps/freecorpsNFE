@@ -1,0 +1,1 @@
+- Numeração da DPS no painel: o número inicial digitado não vai mais para outra série ou outro ambiente quando a série escolhida deixa de estar livre; a série que chegou ao último número aparece como "Série esgotada", com a orientação de escolher outra no perfil; e a série do perfil aparece sempre com a numeração gravada, mesmo na empresa com muitas séries (#1284).
