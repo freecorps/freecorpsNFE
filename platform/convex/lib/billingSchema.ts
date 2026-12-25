@@ -135,6 +135,11 @@ export const billingTables = {
      */
     expiry: v.optional(v.union(v.literal("pending"), v.literal("failed"))),
     /**
+     * When a closure by Freecorps first waited for Stripe to say whether this session, past its
+     * expiry, was paid (`awaitUnreadCheckout`, #1269). The limit of that wait counts from here.
+     */
+    closureWaitingAt: v.optional(v.number()),
+    /**
      * Legacy, written before slice 2b of ADR 0012: the subscription a completed annual start
      * anchored on the next 1st created, and its admission (`annualAdmission`).
      */

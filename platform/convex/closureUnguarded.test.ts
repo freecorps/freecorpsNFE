@@ -157,7 +157,7 @@ describe("Encerramento a partir de 08/01/2027", () => {
       organizationId: f.scope.organizationId,
       ...operatorArgs,
     });
-    expect(closed.exportUntil).toBe(UNGUARDED_CLOSURE_FROM + EXPORT_WINDOW);
+    expect(closed).toMatchObject({ exportUntil: UNGUARDED_CLOSURE_FROM + EXPORT_WINDOW });
     expect(await closureOf(f)).toMatchObject({
       requestedBy: "operator:operacao-sintetica",
       exportUntil: UNGUARDED_CLOSURE_FROM + EXPORT_WINDOW,

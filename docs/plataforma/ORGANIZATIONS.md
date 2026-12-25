@@ -216,7 +216,8 @@ outra função da organização encerrada. Sem owner que consiga entrar, a
 Freecorps encerra pela função interna `organizationClosure.closeByOperator`,
 recusada para organização com plano não encerrado que não seja `free`, recibo
 ou pedido de plano aguardando pagamento, liberação, conexão Stripe ou dado
-fiscal de produção ([checagens](RETENTION.md#encerramento-implementado-d01)). A
+fiscal de produção, e que espera a conferência de um Checkout vencido
+([checagens](RETENTION.md#encerramento-implementado-d01)). A
 Freecorps também encerra a organização que só teve Sandbox e ficou parada
 ([organização só com Sandbox](#organização-só-com-sandbox)), e a que deixou de
 pagar o plano ([inadimplência](#inadimplência)).
@@ -408,7 +409,9 @@ termos de uso 1.5, seção 5A). Não há carência:
   `organization.delinquency-closure-waiting` no log, com o motivo
   (`card-billing` ou `held-payment`). Quem resolve é uma pessoa: o operador
   confere a assinatura no Stripe ou acerta o pagamento (reembolso ou plano) e
-  grava `resolvedBy`.
+  grava `resolvedBy`. O Checkout que venceu sem ninguém ler o Stripe também
+  adia (`unread-checkout`), mas se resolve sozinho e tem limite
+  ([Checkout vencido sem leitura](BILLING.md#checkout-vencido-e-encerramento)).
 - **Arquivo frio.** A inadimplente não vai para o arquivo frio
   (`ARCHIVE_OPEN_ORGANIZATION`), e o encerramento sem guarda também não
   (`ARCHIVE_CLOSURE_NOT_ELIGIBLE`).

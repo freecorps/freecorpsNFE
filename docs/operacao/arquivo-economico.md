@@ -323,7 +323,11 @@ bunx convex run sandboxClosure:close '{"noticeId":"<id>","version":1}' --deploym
 `close` recusa antes de `closeAt` e com `version` antiga. Na mesma
 transação, confere de novo a elegibilidade, agora sem atividade depois do
 aviso. Atividade, dado de Produção, plano pago ou um encerramento pelo owner
-no meio tempo terminam o aviso como `cancelled`, e nada é encerrado. Senão,
+no meio tempo terminam o aviso como `cancelled`, e nada é encerrado. Com um
+Checkout vencido que ninguém leu no Stripe, devolve `state: "notice"` e
+`waiting: "CHECKOUT_UNCONFIRMED"`, sem mudar o aviso, e agenda a conferência:
+repita alguns minutos depois
+([limite](../plataforma/BILLING.md#checkout-vencido-e-encerramento)). Senão,
 abre o encerramento pelo mesmo caminho do owner (`requestClosure`), com
 `requestedBy` `freecorps:sandbox-inactive` e auditoria com o ator
 `operator:freecorps`. Repetir `close` não faz nada e devolve como o aviso

@@ -12,7 +12,12 @@ import {
 import { requirePlatformEnvironment } from "./environment";
 import { sendNoticeMail, STUCK_LIST } from "./archiveNotice";
 import { sandboxOnly } from "./fiscalGuard";
-import { paidPlanInForce, requestClosure } from "./organizationClosure";
+import {
+  awaitUnreadCheckout,
+  CHECKOUT_UNCONFIRMED,
+  paidPlanInForce,
+  requestClosure,
+} from "./organizationClosure";
 import { ARCHIVE_DAY, archiveGate, lastActivity } from "./lib/coldArchiveCore";
 import { archiveNoticeMailState } from "./lib/coldArchiveSchema";
 import { FREECORPS_OPERATOR } from "./lib/issuanceGate";
@@ -202,6 +207,7 @@ const cancelReason = {
  * The closure, by the deployment administrator, once `closeAt` passed. Rechecks everything in the
  * same transaction: still the same kind, no plan being paid, no closure yet and no activity since
  * the notice ("Manter ativa" counts). Otherwise the notice ends `cancelled` and nothing closes.
+ * With an expired Checkout not read yet, the notice stays as it is, `waiting`, and this is repeated.
  * A `free_idle` notice closes without guard: its 60 days were the export window (ADR 0014, §4).
  * Repeating it after the notice ended changes nothing and returns how it ended.
  */
@@ -211,6 +217,7 @@ export const close = internalMutation({
     state: sandboxClosureState,
     cancelled: v.optional(sandboxClosureCancel),
     closureId: v.optional(v.id("organizationClosures")),
+    waiting: v.optional(v.literal(CHECKOUT_UNCONFIRMED)),
   }),
   handler: async (ctx, args) => {
     archiveGate();
@@ -230,6 +237,8 @@ export const close = internalMutation({
       await cancel(ctx, notice, cancelReason[refused]);
       return ended((await ctx.db.get("sandboxClosureNotices", notice._id))!);
     }
+    if (await awaitUnreadCheckout(ctx, notice.organizationId))
+      return { ...ended(notice), waiting: CHECKOUT_UNCONFIRMED } as const;
     // The same closure as the owner's, requested by Freecorps: the customer's audit shows
     // Freecorps; the closure row says why.
     const closure = await requestClosure(ctx, {

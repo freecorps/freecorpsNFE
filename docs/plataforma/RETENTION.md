@@ -283,7 +283,10 @@ e o motivo só no log `organization.closure-by-operator` e na issue ou PR do
 pedido. Recusa a organização com plano pago ou pedido de plano em aberto
 (`PAID_PLAN`), com qualquer dado ou liberação de Produção
 (`PRODUCTION_DATA`), grande demais para o operador
-(`OPERATOR_CLOSURE_LIMIT`), já encerrada ou inexistente. Essas checagens
+(`OPERATOR_CLOSURE_LIMIT`), já encerrada ou inexistente. Se um Checkout venceu
+sem ninguém ler o Stripe, responde `{"waiting":"CHECKOUT_UNCONFIRMED"}`, não
+encerra e agenda a conferência: repita o comando alguns minutos depois
+([limite](BILLING.md#checkout-vencido-e-encerramento)). Essas checagens
 evitam encerrar o id errado; não provam que não há cliente por trás, e o
 operador confere a organização antes.
 
