@@ -1128,6 +1128,114 @@ describe("ciclo da assinatura", () => {
     expect(sub.status).toBe("canceled");
     expect(await failures()).toEqual([]);
   });
+
+  /** An active monthly, not renewing when `ending`, so the annual Checkout may open beside it. */
+  const monthly = async (f: Fixture, ending = false) => {
+    const { customer } = await startCard(f);
+    const sub = f.fake.subscribe(customer, "intermediate", NOV);
+    sub.cancel_at_period_end = ending;
+    f.fake.invoice(startInvoice(customer, sub.id, f.organizationId, 14900));
+    await f.t.action(internal.billing.sync, { organizationId: f.organizationId });
+    return { customer, sub };
+  };
+  /** While it returns true, Stripe does not expire a session: no answer (0) or this status. */
+  const refuseExpiry = (status: number, refusing: () => boolean) => {
+    const stripe = globalThis.fetch;
+    vi.stubGlobal("fetch", async (input: string | URL, init?: RequestInit) => {
+      if (!String(input).endsWith("/expire") || !refusing()) return stripe(input, init);
+      if (status === 0) throw new TypeError("synthetic timeout");
+      return Response.json({ error: { type: "api_error" } }, { status });
+    });
+  };
+  const pendingStops = (f: Fixture) =>
+    f.t.run(async (ctx) =>
+      (await ctx.db.system.query("_scheduled_functions").collect()).filter(
+        (job) => job.name.includes("stopForClosure") && job.state.kind === "pending",
+      ),
+    );
+
+  it.each([
+    ["não responde", 0],
+    ["responde 429", 429],
+    ["responde 503", 503],
+  ])(
+    "se o Stripe %s ao expirar o Checkout aberto, o encerramento cancela a assinatura na mesma tentativa e repete a expiração (#1228)",
+    async (_, status) => {
+      const f = await fixture();
+      const { sub } = await monthly(f);
+      await startCard(f, "large");
+      const session = [...f.fake.state.sessions.values()].at(-1)!;
+      expect(session.status).toBe("open");
+      let refusing = true;
+      refuseExpiry(status, () => refusing);
+      const failures = () => f.t.query(internal.billing.closureStopFailures, {});
+      const cancellations = () => f.fake.sent(`/v1/subscriptions/${sub.id}`, "DELETE");
+
+      await requestClose(f);
+      await runDue(f);
+      expect(sub.status).toBe("canceled");
+      expect(session.status).toBe("open");
+      expect(await pendingStops(f)).toHaveLength(1);
+      expect(await failures()).toEqual([]);
+
+      // Every retry fails too: nothing is cancelled twice, and a person is told at the end.
+      for (let attempt = 1; attempt <= 5; attempt++) {
+        expect(await failures()).toEqual([]);
+        await runDue(f, attempt * 15 * 60_000 + 1000);
+      }
+      expect(await pendingStops(f)).toEqual([]);
+      expect(cancellations()).toHaveLength(1);
+      expect(await failures()).toEqual([
+        {
+          organizationId: f.organizationId,
+          at: expect.any(Number),
+          code: "SUBSCRIPTION_STOP_FAILED",
+        },
+      ]);
+
+      refusing = false;
+      await f.t.action(internal.billing.stopForClosure, {
+        organizationId: f.organizationId,
+        attempt: 0,
+      });
+      expect(session.status).toBe("expired");
+      expect(cancellations()).toHaveLength(1);
+      expect(await failures()).toEqual([]);
+    },
+  );
+
+  it("o Checkout que o Stripe não expirou, pago depois do cancelamento, tem a assinatura nova cancelada na repetição (#1228)", async () => {
+    const f = await fixture();
+    f.fake.state.prices.push(...YEARLY_PRICES);
+    await f.t.mutation(internal.plans.configureAnnual, {
+      enabled: true,
+      expectedVersion: 1,
+      evidence: "synthetic-annual-on",
+    });
+    const { customer, sub } = await monthly(f, true);
+    await f.owner.action(api.billing.checkout, {
+      organizationId: f.organizationId,
+      tier: "intermediate",
+      cycle: "annual",
+      key: "start-annual-key",
+    });
+    const session = [...f.fake.state.sessions.values()].at(-1)!;
+    expect(session).toMatchObject({ status: "open", mode: "subscription" });
+    let refusing = true;
+    refuseExpiry(0, () => refusing);
+    await requestClose(f);
+    await runDue(f);
+    expect(sub.status).toBe("canceled");
+
+    const late = f.fake.subscribe(customer, "intermediate");
+    expect(session.status).toBe("complete");
+    refusing = false;
+    await runDue(f, 16 * 60_000);
+    expect(late.status).toBe("canceled");
+    for (const { id } of [sub, late])
+      expect(f.fake.sent(`/v1/subscriptions/${id}`, "DELETE")).toHaveLength(1);
+    expect(await pendingStops(f)).toEqual([]);
+  });
 });
 
 describe("retomada da conferência (#398)", () => {
