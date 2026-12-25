@@ -57,6 +57,7 @@ import { manifestManager, reservesCheck } from "./lib/manifestation";
 import { firstId } from "./lib/coldArchiveOrigin";
 import { requireTermsOfUse } from "./lib/termsOfUse";
 import { redactedError } from "./lib/chainGuard";
+import { deploymentSwitches } from "./environment";
 
 /** Internal ingress for domain mutations. Task references and the request are constructed by the server. */
 export const reserve = internalMutation({
@@ -566,7 +567,7 @@ export const recoverBatch = internalMutation({
  * One run of the recovery sweep (#667, `lib/operationRecovery.ts`). The batch runs as a
  * subtransaction with its own limits: a failure rolls back only it, the run still schedules the
  * next one and logs `operation_recovery_error`, so the chain never stops in silence. It stops by
- * itself once no operation has a recovery date; scheduling one arms it again.
+ * itself once no operation has a recovery date and no chain it inspects needs it (`pending`).
  */
 export const sweep = internalMutation({
   args: { generation: v.number() },
@@ -607,6 +608,7 @@ export const sweep = internalMutation({
     }
     // A monitor chain keeps the sweep too (#679): its inspection is the only way back for a
     // monitor whose next evaluation is gone, and a monitor has no request that would re-arm it.
+    // So does the cold tier's sweep with its gate on (#1261), for the same reason.
     const pending =
       recovered === null ||
       recovered === RECOVERY_BATCH ||
@@ -614,7 +616,8 @@ export const sweep = internalMutation({
         .query("operations")
         .withIndex("by_recoveryAt", (q) => q.gt("recoveryAt", 0))
         .first()) !== null ||
-      (await ctx.db.query("operationalMonitorRuns").first()) !== null;
+      (await ctx.db.query("operationalMonitorRuns").first()) !== null ||
+      (deploymentSwitches().coldTier && (await ctx.db.query("coldTierSweeps").first()) !== null);
     const failingSince = recovered === null ? (row.failingSince ?? generation) : undefined;
     const scheduledId = pending
       ? await ctx.scheduler.runAfter(

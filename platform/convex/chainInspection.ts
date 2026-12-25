@@ -1,6 +1,7 @@
 import { v } from "convex/values";
+import { internal } from "./_generated/api";
 import { internalMutation, type MutationCtx } from "./_generated/server";
-import { chainStopped } from "./lib/chainGuard";
+import { chainStopped, redactedError } from "./lib/chainGuard";
 import { cleanupState, cleanupStopped, rearmCleanup } from "./lib/importCore";
 import { scheduleEvaluation } from "./lib/monitorChain";
 import { armRetention } from "./lib/operationalRetention";
@@ -16,6 +17,8 @@ import { recoverySweepRow } from "./lib/operationRecovery";
  * Each sweep reads one page of monitor runs and of retention rows, going on from where the last
  * one stopped, so a deployment with many organizations is covered over a few sweeps. Called only
  * by `operations.sweep`, as a subtransaction: a failure here never touches the recovery itself.
+ *
+ * The cold tier's sweep (#1261) is inspected too, by its own rule (`coldTier.watch`).
  */
 const PAGE = 50;
 /** Interval of a monitor's evaluation chain (`observability.evaluate`). */
@@ -35,6 +38,18 @@ export const inspect = internalMutation({
     if (cleanup && (await cleanupStopped(ctx, cleanup))) {
       await rearmCleanup(ctx, cleanup);
       rearmed++;
+    }
+    // Its own subtransaction: a failure to start the sweep never undoes the chains above.
+    try {
+      if (await ctx.runMutation(internal.coldTier.watch, {})) rearmed++;
+    } catch (thrown) {
+      console.error(
+        JSON.stringify({
+          type: "chain_inspection_error",
+          chain: "cold_tier",
+          error: redactedError(thrown),
+        }),
+      );
     }
     await ctx.db.patch("operationRecovery", row._id, {
       chainCursor: { monitors: monitors.after, retention: retention.after },

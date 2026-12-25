@@ -268,6 +268,8 @@ const upward: Record<string, string> = {
     "a continuação de uma captura do site herda a liberação da empresa como origem (ADR 0007, §4)",
   "lib/issuanceCore -> lib/stripeAccess":
     "a conexão Stripe é origem de operações de emissão sob a concessão do projeto (ADR 0006)",
+  "chainInspection -> coldTier":
+    "a varredura de recuperação vigia também a cadeia da camada fria (#1261), que não tem outro pedido que a rearme",
   "plans -> delinquency":
     "o fim de um plano pago agenda a inadimplência, que encerra pelo domínio do encerramento (ADR 0014, §2)",
   "captureWorker -> testing/captureProof":

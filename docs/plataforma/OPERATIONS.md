@@ -312,10 +312,11 @@ como a [supervisão da captura](CAPTURE.md#supervisão-e-alertas-422):
 e cada execução consome a sua geração (`operationRecovery.generation`), de
 modo que uma execução atrasada ou duplicada não faz nada. Enquanto alguma
 operação tiver `recoveryAt` ou existir cadeia de monitor operacional
-(`operationalMonitorRuns`, #679), a execução agenda a seguinte para dali a 5
+(`operationalMonitorRuns`, #679), ou a camada fria estiver ligada e já iniciada
+(#1261), a execução agenda a seguinte para dali a 5
 minutos, ou para 1 segundo depois quando leu um lote cheio. Sem nenhum dos
-dois, a cadeia para, e a próxima operação agendada ou o próximo monitor ativado
-a arma de novo. `crons.ts` continua vazio e `FNFE_CRONS=off` continua em todos os
+três, a cadeia para, e a próxima operação agendada, o próximo monitor ativado ou
+o próximo início da varredura da camada fria a arma de novo. `crons.ts` continua vazio e `FNFE_CRONS=off` continua em todos os
 perfis, mas a variável não controla a varredura, assim como não controla o
 watchdog de cada operação nem a supervisão da captura: a varredura roda em
 todo deployment com operação viva, inclusive no sandbox hospedado, porque sem
@@ -327,8 +328,8 @@ Diferente da supervisão da captura, que é por empresa, a varredura é uma
 agenda do deployment inteiro. A [ADR 0007](../adr/0007-captura-fiscal-no-site.md)
 (§4) deixa "os crons gerais do site" desligados até decisão própria e não
 trata desse caso. Esta é a exceção registrada: uma cadeia interna, fora de
-`crons.ts`, que existe só enquanto há operação com `recoveryAt` ou cadeia de
-monitor e não liga nenhuma rotina nova. Ligar crons gerais continua dependendo daquela decisão.
+`crons.ts`, que existe só enquanto há operação com `recoveryAt`, cadeia de
+monitor ou camada fria ligada e não liga nenhuma rotina nova. Ligar crons gerais continua dependendo daquela decisão.
 
 **O que cada execução faz.** `recoverBatch` lê o índice `by_recoveryAt` até a
 hora atual, com no máximo 20 operações (`RECOVERY_BATCH`); não lê operações
@@ -401,6 +402,10 @@ vez, armada pela próxima operação agendada ou pelo próximo monitor ativado. 
 uma das três cadeias tem limites próprios (`CHAIN_LIMITS`, metade dos de uma
 mutation): uma execução que os estoura é desfeita sozinha e ainda deixa folga
 para agendar a seguinte.
+
+A mesma inspeção vigia a varredura da camada fria (#1261), com regra própria,
+porque reiniciá-la recomeça a varredura inteira:
+[camada-fria.md](../operacao/camada-fria.md#varredura-parada).
 
 **Por que o expurgo ainda segue linha a linha (#1016).** A retenção de
 telemetria acorda no vencimento da próxima linha e troca a linha de controle

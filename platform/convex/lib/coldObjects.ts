@@ -1,4 +1,5 @@
 import { ConvexError } from "convex/values";
+import { deploymentSwitches } from "../environment";
 import { readLimitedBody } from "./limitedBody";
 import { sha256Hex } from "./sha256";
 
@@ -45,6 +46,19 @@ export function coldConfig(): ColdConfig | null {
   if (!/^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/.test(values.bucket!))
     throw new Error("COLD_TIER_CONFIG_INVALID");
   return { ...(values as ColdConfig), endpoint: endpoint.origin };
+}
+
+/** The gate of the passage (`coldTier.ts`): `FNFE_COLD_TIER=enabled` and the bucket configured. */
+export function coldTierEnabled() {
+  return deploymentSwitches().coldTier && coldConfig() !== null;
+}
+/** The same gate for who must answer when the bucket's configuration is invalid, never throwing. */
+export function coldTierGate() {
+  try {
+    return coldTierEnabled() ? ("on" as const) : ("off" as const);
+  } catch {
+    return "misconfigured" as const;
+  }
 }
 
 /** Object keys stay in a closed alphabet, so the canonical path needs no percent-encoding. */

@@ -46,10 +46,10 @@ import {
 } from "./lib/capacityCore";
 import { planEnded } from "./lib/usageValues";
 import { PLATFORM_PLANS } from "./lib/planCatalog";
+import { coldTierEnabled } from "./lib/coldObjects";
 import { storageHolders } from "./lib/storageHolders";
 import {
   CLAIM_TTL,
-  coldTierEnabled,
   hasMovingNotes,
   hotWindowCutoff,
   legalHoldActive,

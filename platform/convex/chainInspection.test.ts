@@ -10,6 +10,7 @@ import { UPLOAD_TTL } from "./lib/importValues";
 import { defaultThresholds } from "./lib/operationalMetrics";
 import { armRetention } from "./lib/operationalRetention";
 import { armRecoverySweep } from "./lib/operationRecovery";
+import * as coldTierModule from "./coldTier";
 import * as importUploadModule from "./importUpload";
 import * as observabilityModule from "./observability";
 import * as telemetryRetentionModule from "./telemetryRetention";
@@ -245,6 +246,28 @@ it("cadeia parada sem execução à vista é armada de novo pela inspeção da v
   const chains = warn.mock.calls.map(([line]) => String(JSON.parse(String(line)).chain));
   expect(new Set(chains)).toEqual(new Set(["monitor", "telemetry_retention", "upload_cleanup"]));
   expect(chains.length).toBe(3);
+});
+
+it("vigia da camada fria que lança não desfaz o que a inspeção armou", async () => {
+  const f = await fixture({
+    "../../platform/convex/coldTier.ts": async () => ({ ...coldTierModule, watch: failing }),
+  });
+  vi.spyOn(console, "warn").mockImplementation(() => {});
+  const logged = f.errors();
+  await f.t.run(async (ctx) => {
+    await requestCleanup(ctx, Date.now());
+    await armRecoverySweep(ctx);
+  });
+  const cleanup = (await cleanupRow(f))!;
+  await f.t.run((ctx) => ctx.scheduler.cancel(cleanup.scheduledId!));
+  vi.setSystemTime(cleanup.nextAt! + CHAIN_STALL_GRACE + 1);
+  expect(await f.t.mutation(internal.chainInspection.inspect, {})).toEqual({ rearmed: 1 });
+  expect(await f.job((await cleanupRow(f))!.scheduledId)).toMatchObject({
+    state: { kind: "pending" },
+  });
+  expect(logged()).toEqual([
+    expect.objectContaining({ type: "chain_inspection_error", chain: "cold_tier" }),
+  ]);
 });
 
 it("pedido seguinte arma de novo a limpeza e a retenção paradas, sem esperar a varredura", async () => {

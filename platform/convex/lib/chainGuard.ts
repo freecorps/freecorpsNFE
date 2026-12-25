@@ -1,5 +1,5 @@
 import type { Id } from "../_generated/dataModel";
-import type { MutationCtx } from "../_generated/server";
+import type { QueryCtx } from "../_generated/server";
 
 /**
  * What the self-rescheduling chains share (#679): the monitor evaluation, the orphan-upload
@@ -21,7 +21,7 @@ export const CHAIN_STALL_GRACE = 5 * 60_000;
  * the common path of a live chain adds no read.
  */
 export async function chainStopped(
-  ctx: MutationCtx,
+  ctx: Pick<QueryCtx, "db">,
   nextAt: number,
   scheduledId: Id<"_scheduled_functions"> | undefined,
 ) {
@@ -30,7 +30,7 @@ export async function chainStopped(
 
 /** Whether a scheduled run is still to come or running: pending or in progress. */
 export async function runAlive(
-  ctx: MutationCtx,
+  ctx: Pick<QueryCtx, "db">,
   scheduledId: Id<"_scheduled_functions"> | undefined,
 ) {
   if (!scheduledId) return false;

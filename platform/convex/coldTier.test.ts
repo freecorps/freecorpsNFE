@@ -5,9 +5,11 @@ import { v } from "convex/values";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
-import { internalAction, type ActionCtx } from "./_generated/server";
-import { HOT_GRACE, monthsBefore } from "./coldTier";
+import { internalAction, internalMutation, type ActionCtx } from "./_generated/server";
+import { CLAIM_TTL, HOT_GRACE, SWEEP_INTERVAL_MS, monthsBefore } from "./coldTier";
+import { REALERT_AFTER } from "./platformErrors";
 import { requestProjection } from "./documentProjection";
+import { CHAIN_STALL_GRACE } from "./lib/chainGuard";
 import { COLD_DEADLINE_MS, signColdRequest } from "./lib/coldObjects";
 import { encodeOriginal } from "./lib/documentOriginalRead";
 import { signRequest } from "../../scripts/lib/offsite-backup.mjs";
@@ -352,7 +354,8 @@ describe("cold tier passage (ADR 0010, phase C1)", () => {
       ctx.db.insert("coldObjectDeletions", {
         organizationId: f.doc.organizationId,
         objectKey: version!.contentObjectKey!,
-        requestedAt: Date.now(),
+        // `convex-test` may read the clock a millisecond earlier in the action that follows.
+        requestedAt: Date.now() - 1,
       }),
     );
     expect(await f.t.action(internal.coldTierWorker.collect, {})).toBe(1);
@@ -410,7 +413,8 @@ describe("the daily chain of sweeps (#1191)", () => {
       { id: byHand.next, state: "pending" },
     ]);
     // Past the date of the replaced one, only the new chain ran.
-    await pass(f, 24);
+    // An hour more, for its steps to end.
+    await pass(f, 25);
     const last = (await f.sweepRow())!;
     expect(last).toMatchObject({ generation: first.generation + 2, state: "done" });
     expect(await starts(f)).toEqual([
@@ -418,6 +422,262 @@ describe("the daily chain of sweeps (#1191)", () => {
       { id: byHand.next, state: "success" },
       { id: last.next, state: "pending" },
     ]);
+  });
+});
+
+describe("a sweep that stopped (#1261)", () => {
+  type Fixture = Awaited<ReturnType<typeof setup>>;
+  const MINUTE = 60_000;
+  /** Past this, counted from the start of the sweep that stopped, the watch starts another. */
+  const WAIT = SWEEP_INTERVAL_MS + CHAIN_STALL_GRACE;
+
+  /** The real sweep, whose `step` throws while `broken()` says so. */
+  const brokenStep = (broken: () => boolean) => ({
+    "../../platform/convex/coldTier.ts": async () => {
+      const real = await import("./coldTier");
+      return {
+        ...real,
+        step: internalMutation({
+          args: {
+            generation: v.number(),
+            phase: v.number(),
+            cursor: v.union(v.string(), v.null()),
+          },
+          returns: v.null(),
+          handler: async (ctx, args): Promise<null> => {
+            if (broken()) throw new Error("synthetic broken step");
+            const step = real.step as unknown as {
+              _handler: (ctx: unknown, args: unknown) => Promise<null>;
+            };
+            return step._handler(ctx, args);
+          },
+        }),
+      };
+    },
+  });
+  /** Every run of the chain still to come: a step or the next sweep. */
+  const ahead = (f: Fixture) =>
+    f.t.run(async (ctx) =>
+      (await ctx.db.system.query("_scheduled_functions").collect())
+        .filter((job) => /coldTier:(start|step)$/.test(job.name) && job.state.kind === "pending")
+        .map((job) => job.name),
+    );
+  const watch = (f: Fixture) => f.t.mutation(internal.coldTier.watch, {});
+  const summary = (f: Fixture) => f.t.query(internal.operatorSummary.coldTier, {});
+  const reports = (f: Fixture) => f.t.run((ctx) => ctx.db.query("platformErrors").collect());
+  /** Lets `minutes` pass in steps of five, with what falls due in them. */
+  async function pass(f: Fixture, minutes: number) {
+    for (let n = 0; n < minutes / 5; n++) {
+      vi.advanceTimersByTime(5 * MINUTE);
+      await f.t.finishInProgressScheduledFunctions();
+    }
+  }
+  /** The first `start`, whose first step runs, and fails when the fixture says so. */
+  async function started(f: Fixture) {
+    enable();
+    vi.setSystemTime(f.doc.createdAt + 13 * MONTH);
+    expect(await f.t.mutation(internal.coldTier.start, {})).toBe("started");
+    const at = (await f.sweepRow())!.startedAt;
+    vi.advanceTimersByTime(1);
+    await f.t.finishInProgressScheduledFunctions();
+    return at;
+  }
+
+  it("reads every page of a sweep under the bound of its start", async () => {
+    const f = await setup();
+    enable();
+    // More than a page of older notes, which the sweep skips, and the note turning three months
+    // old between it and the second. Convex refuses the cursor of a query whose bounds changed
+    // (`InvalidCursor`), which `convex-test` does not: the bound shows in what the page reads.
+    await f.t.run(async (ctx) => {
+      const { _id, _creationTime, ...note } = (await ctx.db.get("fiscalDocuments", f.doc._id))!;
+      for (let n = 0; n < 17; n++)
+        await ctx.db.insert("fiscalDocuments", {
+          ...note,
+          direction: "emitted",
+          createdAt: note.createdAt - (n + 1) * 60_000,
+        });
+    });
+    const day = new Date(f.doc.createdAt);
+    const turns = day.setUTCMonth(day.getUTCMonth() + 3);
+    vi.setSystemTime(turns - 30_000);
+    await f.t.mutation(internal.coldTier.start, {});
+    // The start, the empty phase 0 and the first page: the second is ahead, and seen as such.
+    await pass(f, 10);
+    expect(await summary(f)).toMatchObject({
+      chain: "scheduled",
+      lastSweep: { state: "running", phase: 1 },
+    });
+    await pass(f, 5);
+    expect(Date.now()).toBeGreaterThan(turns);
+    const row = (await f.sweepRow())!;
+    expect([row.state, row.counts]).toEqual(["done", {}]);
+  });
+
+  it("starts again once a day a sweep whose step fails for good, telling the operator, until it passes", async () => {
+    let broken = true;
+    const f = await setup({ modules: brokenStep(() => broken) });
+    const warned = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const rearmed = () =>
+      warned.mock.calls.filter(([line]) => String(line).includes('"chain":"cold_tier"')).length;
+    const at = await started(f);
+    // Seen by the operator at once, and left alone until the next sweep would be due.
+    expect(await summary(f)).toMatchObject({
+      chain: "stopped",
+      lastSweep: { state: "running", generation: 1, startedAt: at, updatedAt: at },
+    });
+    await pass(f, 23 * 60);
+    expect((await f.sweepRow())!.generation).toBe(1);
+    expect(await reports(f)).toEqual([]);
+    // Nobody calls the watch here: the recovery sweep that `start` armed does.
+    await pass(f, 80);
+    expect((await f.sweepRow())!.generation).toBe(2);
+    expect(rearmed()).toBe(1);
+    expect(await reports(f)).toEqual([
+      expect.objectContaining({ kind: "ColdTierSweepStopped", where: "coldTier:watch", count: 1 }),
+    ]);
+    // It fails again: one more try a day later, not a loop.
+    await pass(f, 23 * 60);
+    expect((await f.sweepRow())!.generation).toBe(2);
+    broken = false;
+    await pass(f, 4 * 60);
+    expect(rearmed()).toBe(2);
+    expect(await f.sweepRow()).toMatchObject({ generation: 3, state: "done" });
+    expect((await f.note()).coldState).toBe("cold");
+    expect(await ahead(f)).toEqual(["coldTier:start"]);
+    const [report, ...others] = await reports(f);
+    expect(others).toEqual([]);
+    expect(report!.count).toBe(2);
+    // Past the silence after which the same error e-mails again.
+    expect(report!.lastAt - report!.firstAt).toBeGreaterThanOrEqual(REALERT_AFTER);
+  });
+
+  it("keeps a single chain when it starts one again, and a late step of the old one does nothing", async () => {
+    let broken = true;
+    const f = await setup({ modules: brokenStep(() => broken) });
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const at = await started(f);
+    broken = false;
+    // Stopped late in its day: the wait still counts from its start.
+    await f.t.run(async (ctx) => {
+      const row = (await ctx.db.query("coldTierSweeps").first())!;
+      await ctx.db.patch("coldTierSweeps", row._id, { updatedAt: at + SWEEP_INTERVAL_MS - 1000 });
+    });
+    vi.setSystemTime(at + WAIT + 1000);
+    expect(await watch(f)).toBe(true);
+    expect(await watch(f)).toBe(false);
+    expect(await f.t.mutation(internal.coldTier.start, {})).toBe("running");
+    expect(await ahead(f)).toEqual(["coldTier:step"]);
+    const before = await f.sweepRow();
+    await f.t.mutation(internal.coldTier.step, { generation: 1, phase: 0, cursor: null });
+    expect(await f.sweepRow()).toEqual(before);
+    expect(await ahead(f)).toEqual(["coldTier:step"]);
+    // The same step twice, in the new chain: only the first one counts.
+    const again = { generation: 2, phase: 0, cursor: null };
+    await f.t.mutation(internal.coldTier.step, again);
+    const once = await f.sweepRow();
+    await f.t.mutation(internal.coldTier.step, again);
+    expect(await f.sweepRow()).toEqual(once);
+  });
+
+  it("starts again a chain whose next sweep is gone, only once it is overdue", async () => {
+    const f = await setup();
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    enable();
+    await f.sweep(13);
+    const done = (await f.sweepRow())!;
+    await f.t.run((ctx) => ctx.scheduler.cancel(done.next!));
+    expect(await summary(f)).toMatchObject({ chain: "stopped", lastSweep: { state: "done" } });
+    vi.setSystemTime(done.updatedAt + WAIT - MINUTE);
+    expect(await watch(f)).toBe(false);
+    vi.setSystemTime(done.updatedAt + WAIT + MINUTE);
+    expect(await watch(f)).toBe(true);
+    expect(await f.sweepRow()).toMatchObject({ generation: done.generation + 1, state: "running" });
+  });
+
+  it("leaves alone a sweep never started, one just started and one whose next run is late", async () => {
+    const f = await setup();
+    enable();
+    expect(await watch(f)).toBe(false);
+    expect(await summary(f)).toEqual({ chain: "never_started", lastSweep: null });
+    vi.setSystemTime(f.doc.createdAt + 13 * MONTH);
+    await f.t.mutation(internal.coldTier.start, {});
+    const row = (await f.sweepRow())!;
+    expect(await watch(f)).toBe(false);
+    // The scheduler is behind for days, with the step still to run: late, not stopped.
+    vi.setSystemTime(row.startedAt + 3 * SWEEP_INTERVAL_MS);
+    expect(await watch(f)).toBe(false);
+    expect(await f.sweepRow()).toEqual(row);
+    expect((await summary(f)).chain).toBe("scheduled");
+    expect(await reports(f)).toEqual([]);
+  });
+
+  it("with the gate off, starts nothing and lets the recovery sweep end; on again, the watch starts it", async () => {
+    const f = await setup();
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    enable();
+    vi.setSystemTime(f.doc.createdAt + 13 * MONTH);
+    await f.t.mutation(internal.coldTier.start, {});
+    // Off between the start and its first step, which finds the gate closed.
+    vi.stubEnv("FNFE_COLD_TIER", "disabled");
+    const row = (await f.sweepRow())!;
+    await pass(f, 26 * 60);
+    expect(await watch(f)).toBe(false);
+    expect(await f.sweepRow()).toEqual(row);
+    expect(await ahead(f)).toEqual([]);
+    expect(await reports(f)).toEqual([]);
+    expect(await summary(f)).toMatchObject({ chain: "off" });
+    const recovery = await f.t.run((ctx) => ctx.db.query("operationRecovery").unique());
+    expect(recovery!.scheduledId).toBeUndefined();
+    vi.stubEnv("FNFE_COLD_TIER", "enabled");
+    expect(await watch(f)).toBe(true);
+    expect(await ahead(f)).toEqual(["coldTier:step"]);
+  });
+
+  it("starts again by hand, at once, the sweep the gate stopped halfway", async () => {
+    const f = await setup();
+    enable();
+    vi.setSystemTime(f.doc.createdAt + 13 * MONTH);
+    await f.t.mutation(internal.coldTier.start, {});
+    vi.stubEnv("FNFE_COLD_TIER", "disabled");
+    await pass(f, 30);
+    vi.stubEnv("FNFE_COLD_TIER", "enabled");
+    expect((await summary(f)).chain).toBe("stopped");
+    expect(await f.t.mutation(internal.coldTier.start, {})).toBe("started");
+    expect(await ahead(f)).toEqual(["coldTier:step"]);
+    await pass(f, 30);
+    expect(await f.sweepRow()).toMatchObject({ generation: 2, state: "done" });
+  });
+
+  it("a row from before the step ahead was kept is judged by its age", async () => {
+    const f = await setup();
+    enable();
+    vi.setSystemTime(f.doc.createdAt + 13 * MONTH);
+    await f.t.mutation(internal.coldTier.start, {});
+    const row = (await f.sweepRow())!;
+    await f.t.run((ctx) => ctx.db.patch("coldTierSweeps", row._id, { next: undefined }));
+    expect(await f.t.mutation(internal.coldTier.start, {})).toBe("running");
+    vi.setSystemTime(row.updatedAt + CLAIM_TTL);
+    expect(await f.t.mutation(internal.coldTier.start, {})).toBe("started");
+  });
+
+  it("tells the operator of an invalid bucket configuration, and goes on once it is fixed", async () => {
+    const f = await setup();
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    enable();
+    await f.sweep(13);
+    const done = (await f.sweepRow())!;
+    vi.stubEnv("FNFE_COLD_R2_SECRET_ACCESS_KEY", "");
+    // The scheduled sweep fails for good meanwhile.
+    await pass(f, 25 * 60);
+    expect(await reports(f)).toEqual([expect.objectContaining({ kind: "ColdTierMisconfigured" })]);
+    expect(await summary(f)).toMatchObject({
+      chain: "misconfigured",
+      lastSweep: { state: "done", generation: done.generation },
+    });
+    vi.stubEnv("FNFE_COLD_R2_SECRET_ACCESS_KEY", "test-secret");
+    await pass(f, 60);
+    expect(await f.sweepRow()).toMatchObject({ generation: done.generation + 1, state: "done" });
   });
 });
 
@@ -1725,7 +1985,8 @@ describe("the bucket's own deadline (#1142)", () => {
         await ctx.db.insert("coldObjectDeletions", {
           organizationId: f.doc.organizationId,
           objectKey,
-          requestedAt: Date.now(),
+          // As above: due already for the action that follows.
+          requestedAt: Date.now() - 1,
         });
       }
     });

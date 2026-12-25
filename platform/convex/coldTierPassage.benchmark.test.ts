@@ -58,7 +58,11 @@ async function measure(f: ColdTierFixture) {
     expect(await f.sweep(13)).toBe("started");
     const transactions = await ledger.finish(f.t);
     expect((await f.note()).coldState).toBe("cold");
-    const app = appTransactions(transactions);
+    // Not the recovery sweep that watches the chain (#1261), nor the telemetry retention it arms
+    // again after the jump of the clock: both run by the clock, whatever the passage has to move.
+    const app = appTransactions(transactions).filter(
+      (tx) => !/^(operations|telemetryRetention):sweep$/.test(tx.functions[0] ?? ""),
+    );
     const byFunction = transactionsByFunction(app, "capacityTotals");
     const count = (pattern: RegExp) =>
       Object.entries(byFunction)
