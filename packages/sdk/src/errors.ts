@@ -16,7 +16,10 @@ export class FreecorpsError extends Error {
   readonly nextAllowedAt: number | null;
   /** Which check refused the request (`MALFORMED_JSON`, `REQUIRED`), when known. */
   readonly reason: string | null;
-  /** The API's or the SDK's own message, also appended to `message`; null when there is none. */
+  /**
+   * The API's or the SDK's own message, also appended to `message`; null when there is none. When the
+   * deadline kept a retry from leaving, it says so, after the API's message or alone.
+   */
   readonly detail: string | null;
   /** Milliseconds the API asked to wait (`Retry-After`, as on `RATE_LIMITED`); null when absent. */
   readonly retryAfterMs: number | null;

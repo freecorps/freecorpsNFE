@@ -229,6 +229,7 @@ describe("a wait that does not fit in the deadline (#1147)", () => {
       retryAfterMs: 30_000,
       retryable: true,
       requestId,
+      detail: expect.stringMatching(/^Aguarde \(a nova tentativa não foi enviada: .*30000 ms/),
     });
     expect(send).toHaveBeenCalledTimes(1);
   });
@@ -286,6 +287,44 @@ describe("a wait that does not fit in the deadline (#1147)", () => {
     ).rejects.toMatchObject({ code: "NETWORK_ERROR", retryable: true });
     expect(send).toHaveBeenCalledTimes(1);
   });
+  it.each([
+    {
+      caso: "a recusa 503",
+      first: async () =>
+        Response.json(
+          { error: { code: "UNAVAILABLE", message: "Tente de novo", retryable: true }, requestId },
+          { status: 503 },
+        ),
+      failure: { status: 503, code: "UNAVAILABLE", retryable: true, requestId },
+      detail: /^Tente de novo \(a nova tentativa não foi enviada: .*1000 ms.*\)$/,
+    },
+    {
+      caso: "a falha de rede",
+      first: async () => {
+        throw new TypeError("lost");
+      },
+      failure: { status: 0, code: "NETWORK_ERROR", retryable: true, requestId: null },
+      detail: /^a nova tentativa não foi enviada: .*1000 ms/,
+    },
+  ])(
+    "não repete depois do prazo quando a espera volta atrasada e mantém $caso (#1277)",
+    async ({ first, failure, detail }) => {
+      const send = vi
+        .fn<typeof fetch>()
+        .mockImplementationOnce(first)
+        .mockImplementation(async () => Response.json(found));
+      const outcome = client(send, { timeoutMs: 1_000 })
+        .call("getImport", getImport)
+        .catch((error: unknown) => error);
+      await vi.advanceTimersByTimeAsync(100);
+      // O laço ocupado: o relógio passa do prazo com a retentativa, dos 200 ms, ainda por vencer.
+      const now = performance.now.bind(performance);
+      vi.spyOn(performance, "now").mockImplementation(() => now() + 2_000);
+      await vi.advanceTimersByTimeAsync(100);
+      expect(await outcome).toMatchObject({ ...failure, detail: expect.stringMatching(detail) });
+      expect(send).toHaveBeenCalledTimes(1);
+    },
+  );
   it("still answers TIMEOUT when the deadline ends during an attempt", async () => {
     const send = vi.fn<typeof fetch>().mockImplementation(
       (_url, init) =>

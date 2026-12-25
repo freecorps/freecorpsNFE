@@ -18,7 +18,7 @@ import {
 } from "../../contracts/src/errors.js";
 import type { z } from "zod";
 import { resourceOperations, type Resources } from "./resources.js";
-import { FreecorpsError, maxDelay, refused, retryAfterMs, sleep } from "./errors.js";
+import { FreecorpsError, maxDelay, rebuild, refused, retryAfterMs, sleep } from "./errors.js";
 import {
   downloadExport,
   importXml,
@@ -414,13 +414,19 @@ export class FreecorpsClient {
     /**
      * Waits before the next attempt. A wait that does not fit in the deadline fails right away with
      * the failure in hand: waiting would only turn it into a `TIMEOUT` without its cause (#1147).
+     * `detail` says the retry never left, so the refusal does not read as the final outcome (#1277).
      * The backoff has no jitter: at most five short retries, and a 429 brings its own instant.
      */
     const pause = async (delay: number, failure: FreecorpsError) => {
-      if (!options.signal?.aborted && delay >= expires - performance.now()) throw failure;
+      const unsent = () => {
+        const note = `a nova tentativa não foi enviada: o prazo de ${timeoutMs} ms da chamada não a permitia`;
+        return rebuild(failure, { detail: failure.detail ? `${failure.detail} (${note})` : note });
+      };
+      if (!options.signal?.aborted && delay >= expires - performance.now()) throw unsent();
       // It fits in the deadline, so only the caller can cancel it.
       await sleep(delay, options.signal);
-      // The sleep may end late, before the timer that cancels at `until` runs.
+      // The sleep may end late, before the timers that cancel at `expires` and `until` run.
+      if (expires <= performance.now()) throw unsent();
       if (until <= Date.now()) throw failure;
     };
     const headers: Record<string, string> = {
