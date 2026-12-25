@@ -44,7 +44,17 @@ Algumas ações pedem a senha de novo quando o último login por senha tem mais 
 
 Cada chave pertence a um único ambiente, `sandbox` ou `production`, e toda chamada repete o ambiente no header `X-Environment`. Um header diferente do ambiente da chave recebe `ENVIRONMENT_DENIED`.
 
-O sandbox do produto, a homologação do fisco e a produção fiscal são coisas diferentes. No ambiente hospedado, a importação roda só em `sandbox`, e a emissão em `sandbox` usa transporte simulado. `production` existe para uma empresa depois que ela ativa no painel a [captura de NF-e](/docs/captura-nfe#ativar) ou a [captura de NFS-e](/docs/captura-nfe#nfse), cada uma servindo à própria captura, aos documentos, à exportação e aos webhooks da empresa, ou a [emissão real](/docs/emitir-nfse#producao), que emite e cancela NFS-e na Sefin Nacional. Uma chave de `production` para empresa sem a ativação correspondente recebe `ENVIRONMENT_DENIED` ou, na emissão, `NOT_FOUND`.
+O sandbox do produto, a homologação do fisco e a produção fiscal são coisas diferentes. No ambiente hospedado, a importação roda só em `sandbox`, e a emissão em `sandbox` usa transporte simulado. `production` existe para uma empresa depois que ela ativa no painel uma destas opções:
+
+- a [captura de NF-e](/docs/captura-nfe#ativar), que serve à própria captura, aos documentos, à exportação e aos webhooks da empresa;
+- a [emissão real](/docs/emitir-nfse#producao), que emite e cancela NFS-e na Sefin Nacional e serve à consulta e à exportação dessas notas e aos webhooks.
+
+A [captura de NFS-e](/docs/captura-nfe#nfse) tem ativação própria e ainda não está disponível em `production` no serviço hospedado. Depois de desativar uma opção, a chave continua lendo e exportando o que ela já trouxe, mas comandar a captura passa a responder `NOT_FOUND`, e um pedido de emissão, `ISSUANCE_PRODUCTION_DISABLED`.
+
+Para uma empresa que nunca fez a ativação, a recusa de uma chave de `production` depende da rota:
+
+- Empresas e capacidades (`/v1/companies` e `/v1/capabilities`) respondem `ENVIRONMENT_DENIED` quando nenhuma empresa da chave ativou alguma das opções.
+- Documentos, capturas de NF-e e de NFS-e, emissão de NFS-e e webhooks respondem `NOT_FOUND` quando a empresa da chamada não fez a ativação que atende a rota.
 
 ## Escopos [#escopos]
 

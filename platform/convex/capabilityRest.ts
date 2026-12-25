@@ -13,7 +13,8 @@ import { documentModel } from "./lib/documentValues";
 /**
  * Each implemented capability and the purposes its routes check with `environmentServed`. The key
  * sees a capability only where the environment serves one of them, so the list follows the same
- * rule as the routes: a released company's production key never sees imports or issuance.
+ * rule as the routes: on the hosted site a production key sees what its companies' releases serve
+ * (either capture, the fiscal issuance), never imports.
  */
 const capabilityPurposes = [
   ["companies.read", "companies:read"],
