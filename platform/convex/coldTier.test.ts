@@ -361,6 +361,66 @@ describe("cold tier passage (ADR 0010, phase C1)", () => {
   });
 });
 
+describe("the daily chain of sweeps (#1191)", () => {
+  type Fixture = Awaited<ReturnType<typeof setup>>;
+  const HOUR = 60 * 60_000;
+  /** Every sweep the scheduler holds, run or not, oldest first. */
+  const starts = (f: Fixture) =>
+    f.t.run(async (ctx) =>
+      (await ctx.db.system.query("_scheduled_functions").collect())
+        .filter((job) => job.name.includes("coldTier") && job.name.endsWith("start"))
+        .map((job) => ({ id: job._id, state: job.state.kind })),
+    );
+  /** Lets `hours` pass, and what falls due in them run to the end. */
+  async function pass(f: Fixture, hours: number) {
+    for (let n = 0; n < hours * 2; n++) {
+      vi.advanceTimersByTime(HOUR / 2);
+      await f.t.finishInProgressScheduledFunctions();
+    }
+  }
+
+  it("a scheduled sweep does not cancel itself, and schedules the next", async () => {
+    const f = await setup();
+    enable();
+    await f.sweep(13);
+    const first = (await f.sweepRow())!;
+    expect(await starts(f)).toEqual([{ id: first.next, state: "pending" }]);
+    // A mutation that cancels itself is a warning here, and an error from convex 1.50 on.
+    const warned = vi.spyOn(console, "warn");
+    await pass(f, 24);
+    expect(warned).not.toHaveBeenCalled();
+    const second = (await f.sweepRow())!;
+    expect(second).toMatchObject({ generation: first.generation + 1, state: "done" });
+    expect(await starts(f)).toEqual([
+      { id: first.next, state: "success" },
+      { id: second.next, state: "pending" },
+    ]);
+  });
+
+  it("a sweep started by hand replaces the one scheduled, in a single chain", async () => {
+    const f = await setup();
+    enable();
+    await f.sweep(13);
+    const first = (await f.sweepRow())!;
+    expect(await f.t.mutation(internal.coldTier.start, {})).toBe("started");
+    await pass(f, 2);
+    const byHand = (await f.sweepRow())!;
+    expect(await starts(f)).toEqual([
+      { id: first.next, state: "canceled" },
+      { id: byHand.next, state: "pending" },
+    ]);
+    // Past the date of the replaced one, only the new chain ran.
+    await pass(f, 24);
+    const last = (await f.sweepRow())!;
+    expect(last).toMatchObject({ generation: first.generation + 2, state: "done" });
+    expect(await starts(f)).toEqual([
+      { id: first.next, state: "canceled" },
+      { id: byHand.next, state: "success" },
+      { id: last.next, state: "pending" },
+    ]);
+  });
+});
+
 describe("retries of the bucket's deletions (#1143)", () => {
   type Fixture = Awaited<ReturnType<typeof setup>>;
   const MINUTE = 60_000;

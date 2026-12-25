@@ -10,6 +10,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { archiveStatus } from "./lib/coldArchiveCore";
 import { patchFiscal, releaseStoredFile } from "./lib/capacityCore";
 import { moveOriginalCold } from "./lib/originalStore";
+import { cancelPending } from "./lib/monitorChain";
 import { storageHolders } from "./lib/storageHolders";
 import { storedRef } from "./lib/documentContentPlan";
 import { deploymentSwitches } from "./environment";
@@ -151,8 +152,10 @@ export const start = internalMutation({
     const now = Date.now();
     const sweep = await ctx.db.query("coldTierSweeps").first();
     if (sweep?.state === "running" && sweep.updatedAt > now - CLAIM_TTL) return "running";
-    // One chain only: a manual start replaces the next sweep already scheduled.
-    if (sweep?.next) await ctx.scheduler.cancel(sweep.next);
+    // One chain only: a manual start replaces the next sweep already scheduled. In a scheduled
+    // start `next` is this very run, which must not cancel itself (#1191): a mutation sees its own
+    // job as `inProgress`, though the Convex docs give that state to actions alone.
+    await cancelPending(ctx, sweep?.next);
     const generation = (sweep?.generation ?? 0) + 1;
     const fields = {
       ...(sweep?.collection ? { collection: sweep.collection } : {}),
