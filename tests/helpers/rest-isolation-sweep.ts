@@ -697,8 +697,9 @@ export async function sweepWrongEnvironment(
   for (const op of operations) {
     // O limite de requisições por minuto viria antes da recusa; o relógio é o simulado do teste.
     vi.setSystemTime(Date.now() + 60_000);
-    for (const [key, secret, environment] of keys) {
-      let expected: string | undefined;
+    // A recusa de cada header: ausente e desconhecido dizem a causa em `reason`.
+    const refusals = new Map<string | null, string>();
+    for (const [key, secret, environment] of keys)
       for (const [source, idOf] of ids) {
         const by = (selector: string) => {
           const [table, form] = selector.split("#") as [string, string | undefined];
@@ -734,10 +735,10 @@ export async function sweepWrongEnvironment(
           { ...(JSON.parse(text) as object), requestId: null },
           [...response.headers].filter(([name]) => name.toLowerCase() !== "x-request-id"),
         ]);
-        expected ??= answer;
+        const expected = refusals.get(environment) ?? answer;
+        refusals.set(environment, expected);
         if (answer !== expected) report(`recusa diferente: ${answer} ≠ ${expected}`);
       }
-    }
     const after = await snapshot(t);
     const changed = [...after].filter(([id, doc]) => before.get(id) !== doc).map(([id]) => id);
     const removed = [...before.keys()].filter((id) => !after.has(id));
