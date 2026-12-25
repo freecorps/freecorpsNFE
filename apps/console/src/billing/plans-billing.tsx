@@ -212,6 +212,8 @@ export function cardState(data: BillingOverview) {
   const renewing = !!live && !live.cancelAtPeriodEnd;
   const current = data.plan && data.plan.tier in monthly ? (data.plan.tier as PaidTier) : null;
   const renewal = data.account?.renewalTier ?? live?.tier ?? null;
+  /** What Stripe still charges at the renewal while it has not confirmed the change (#1250). */
+  const unconfirmed = renewing && live?.tier && live.tier !== renewal ? live.tier : null;
   /** The renewal goes back up to the tier of the card monthly in force, with no charge now. */
   const restores = (tier: PaidTier) =>
     !!current &&
@@ -219,7 +221,7 @@ export function cardState(data: BillingOverview) {
     !!renewal &&
     monthly[renewal] < monthly[tier] &&
     monthly[tier] <= monthly[current];
-  return { live, renewing, current, renewal, restores };
+  return { live, renewing, current, renewal, unconfirmed, restores };
 }
 
 /**
@@ -230,7 +232,7 @@ export function cardAction(data: BillingOverview, tier: PaidTier, cycle: "monthl
   // The catalog off refuses every change of tier (`PLANS_DISABLED`), and its notice says so once
   // (#761): no button leads to that refusal.
   if (!data.catalog) return null;
-  const { live, renewing, current, renewal, restores } = cardState(data);
+  const { live, renewing, current, renewal, unconfirmed, restores } = cardState(data);
   const name = tierNames[tier];
   const open = data.checkout ? "Há um pagamento por cartão em andamento, em Cobrança." : null;
   const offer = (pending: Pending, label: string, held: string | null = open) => ({
@@ -257,12 +259,11 @@ export function cardAction(data: BillingOverview, tier: PaidTier, cycle: "monthl
   if (current && monthly[tier] > monthly[current] && renewing)
     return offer({ kind: "checkout", tier, cycle }, `Mudar para ${name}`);
   // Below the renewal, or back up to the monthly plan in force, already paid: that undoes a
-  // downgrade scheduled for the renewal.
+  // downgrade scheduled for the renewal. The renewal itself only while Stripe has not confirmed it.
   if (
     renewal &&
-    tier !== renewal &&
     renewing &&
-    (monthly[tier] < monthly[renewal] || restores(tier))
+    (tier === renewal ? unconfirmed : monthly[tier] < monthly[renewal] || restores(tier))
   )
     return offer({ kind: "renewal", change: tier }, `Renovar como ${name}`);
   return null;
@@ -374,7 +375,9 @@ export function Billing({
     if (canManage) void refreshCard(org.id);
   }, [data.card, canManage, org.id]);
 
-  const { live, renewing, current, renewal, restores } = cardState(data);
+  const { live, renewing, current, renewal, unconfirmed, restores } = cardState(data);
+  // What Stripe charges, which is the plan asked for only once Stripe shows its price.
+  const charged = unconfirmed ?? renewal;
   // A plan row of "Escolha seu plano" asked for its action: it opens here, if still offered.
   const [asked, setAsked] = useState(request);
   if (asked !== request) {
@@ -432,7 +435,7 @@ export function Billing({
                 : "Renovação cancelada. O período pago continua até o fim."
               : change === "resume"
                 ? "Renovação retomada."
-                : `A próxima renovação será como ${tierNames[change]}. O mês pago não muda.`,
+                : `Mudança da renovação para ${tierNames[change]} pedida ao Stripe. O mês pago não muda.`,
           ),
       });
     }
@@ -497,10 +500,10 @@ export function Billing({
             term: "Próxima cobrança",
             value: termless
               ? "Nenhuma enquanto a cobrança anual está em confirmação ou em análise pela equipe: ela não concedeu um plano anual."
-              : renewing && live?.periodEnd && renewal
+              : renewing && live?.periodEnd && charged
                 ? live.annual
-                  ? `${price(annual[renewal])} em ${formatBrasiliaInstant(live.periodEnd)} (${tierNames[renewal]} anual, 12 meses)`
-                  : `${price(monthly[renewal])} em ${formatBrasiliaInstant(live.periodEnd)} (${tierNames[renewal]})`
+                  ? `${price(annual[charged])} em ${formatBrasiliaInstant(live.periodEnd)} (${tierNames[charged]} anual, 12 meses)`
+                  : `${price(monthly[charged])} em ${formatBrasiliaInstant(live.periodEnd)} (${tierNames[charged]})`
                 : live?.cancelAtPeriodEnd && live.periodEnd
                   ? `Nenhuma. O plano termina em ${formatBrasiliaInstant(live.periodEnd)}`
                   : "Nenhuma",
@@ -524,6 +527,13 @@ export function Billing({
               Pagar fatura no Stripe
             </a>
           ) : null}
+        </Callout>
+      ) : null}
+      {unconfirmed && renewal ? (
+        <Callout tone="warning" title="Mudança da renovação sem confirmação">
+          O Stripe ainda não confirmou a mudança para {tierNames[renewal]}, por{" "}
+          {price((live?.annual ? annual : monthly)[renewal])}. Até lá, a renovação continua como{" "}
+          {tierNames[unconfirmed]}. Use “Conferir pagamento” para enviar a mudança de novo.
         </Callout>
       ) : null}
       {data.account?.syncError ? (

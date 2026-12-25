@@ -79,6 +79,17 @@ sessão expira antes do fim: o pagamento e a troca de preço não atravessam a
 renovação. Assinaturas anteriores à fatia 2a da ADR 0012 têm a âncora no dia 1
 às 00:00 UTC e continuam renovando nos meses civis, com as chaves `AAAA-MM`.
 
+### Troca de plano na renovação
+
+`renewalTier` é a intenção gravada antes de falar com o Stripe; a próxima
+cobrança só muda quando a assinatura lida de volta mostra o preço novo
+(`subscription.tier`). Enquanto os dois diferem, a tela mostra o preço que o
+Stripe ainda cobra e pedir o mesmo plano de novo é aceito. Um timeout não prova
+que a troca falhou, por isso o pedido não é desfeito: a conferência agendada com
+ele lê o Stripe, envia a troca se ainda faltar e se repete até dar certo (#1250;
+prova: `platform/convex/billingRenewalSwitch.test.ts` › "sem ninguém tentar de
+novo, a conferência se repete sozinha até o Stripe confirmar").
+
 ### Período da fatura mensal
 
 Cada fatura mensal é conferida contra a âncora da assinatura (invariante 6 da

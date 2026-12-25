@@ -1021,7 +1021,8 @@ export const prepareRenewal = internalMutation({
     const renewal = account.renewalTier ?? subscription.tier;
     // The monthly plan in force, already paid, bounds the renewal: back up to its tier undoes a
     // downgrade scheduled for the renewal (#402). Above it is an upgrade, paid by the difference
-    // (`checkout`); the same tier as the renewal changes nothing.
+    // (`checkout`); the same tier as the renewal changes nothing, unless Stripe has not shown its
+    // price yet (#1250): asking again then sends the switch already decided.
     const now = Date.now();
     const plan = await planFor(ctx, args.organizationId);
     const paid =
@@ -1036,8 +1037,9 @@ export const prepareRenewal = internalMutation({
     const cents = PLATFORM_PLANS[args.change].monthlyCents;
     if (
       !renewal ||
-      args.change === renewal ||
-      (cents >= PLATFORM_PLANS[renewal].monthlyCents && cents > paid)
+      (args.change === renewal
+        ? subscription.tier === renewal
+        : cents >= PLATFORM_PLANS[renewal].monthlyCents && cents > paid)
     )
       deny("PLAN_UNAVAILABLE");
     // The lower plan must hold what the organization already keeps; nothing is deleted to fit.
@@ -1047,6 +1049,11 @@ export const prepareRenewal = internalMutation({
     await ctx.db.patch("billingAccounts", account._id, {
       renewalTier: args.change,
       updatedAt: Date.now(),
+    });
+    // The switch may not reach Stripe, or its answer may be lost, and then no event asks for
+    // another conference (#1250): this one, repeated until it succeeds, reads and finishes it.
+    await ctx.scheduler.runAfter(RESUME_TTL, internal.billing.sync, {
+      organizationId: args.organizationId,
     });
     return { subscriptionId: subscription.id };
   },

@@ -49,6 +49,7 @@ export const CREATING_TTL = 10 * 60 * 1000;
 /**
  * A resumption without an answer holds the Checkout of another subscription this long: past it the
  * request to Stripe (20 s) is over, and a conference begun after it says whether it was applied.
+ * A change of plan at renewal is conferred again after the same wait (#1250).
  */
 export const RESUME_TTL = 2 * 60 * 1000;
 /**

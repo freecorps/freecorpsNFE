@@ -134,8 +134,29 @@ it("desfaz a troca para um plano menor agendada na renovação, sem cobrança", 
     { name: "billing:changeRenewal", args: { organizationId: "org-one", change: "large" } },
   ]);
   expect(
-    screen.getByText("A próxima renovação será como Grande. O mês pago não muda."),
+    screen.getByText("Mudança da renovação para Grande pedida ao Stripe. O mês pago não muda."),
   ).toBeTruthy();
+});
+
+it("a troca que o Stripe não confirmou não vira a próxima cobrança, e pode ser pedida de novo (#1250)", async () => {
+  // Intermediário asked over Grande, whose price Stripe still charges.
+  const pending = subscribed({ renewalTier: "intermediate" });
+  pending.account!.subscription!.tier = "large";
+  state.data = { ...pending, plan: { tier: "large", endsAt: NOV_10 } };
+  show();
+  expect(screen.getByText(/R\$\s499,00 em 10\/11\/2026 às 09:00 \(Grande\)/)).toBeTruthy();
+  expect(
+    screen.getByText(/O Stripe ainda não confirmou a mudança para Intermediário/).textContent,
+  ).toMatch(/por R\$\s149,00\. Até lá, a renovação continua como Grande\./);
+  // Undoing it is offered too.
+  expect(screen.getByRole("button", { name: "Renovar como Grande" })).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Renovar como Intermediário" }));
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Confirmar" }));
+  });
+  expect(state.calls).toEqual([
+    { name: "billing:changeRenewal", args: { organizationId: "org-one", change: "intermediate" } },
+  ]);
 });
 
 it("o retorno do Stripe só pede ao servidor para conferir", async () => {

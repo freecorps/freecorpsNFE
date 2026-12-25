@@ -52,7 +52,10 @@ export const billingTables = {
     organizationId: v.id("organizations"),
     customerId: v.string(),
     livemode: v.boolean(),
-    /** Tier the next renewal must charge, decided by the server (start, upgrade or downgrade). */
+    /**
+     * Tier the next renewal must charge, decided by the server (start, upgrade or downgrade). It
+     * is what Stripe will charge only once `subscription.tier` shows the same (#1250).
+     */
     renewalTier: v.optional(paidTier),
     subscription: v.optional(billingSubscription),
     openInvoice: v.optional(billingOpenInvoice),
