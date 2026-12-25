@@ -552,7 +552,10 @@ O conteúdo de uma versão de documento fica num blob que uma query não lê (AD
 a query de token e a action de leitura. O token é reativo e muda com o acesso,
 a versão e a página, e a action roda de novo a cada mudança. O retorno segue o
 contrato de `useQuery`: `undefined` enquanto carrega e erro lançado para o
-error boundary. Uma resposta já lida fica num cache limitado em memória, pela
+error boundary. O servidor limita essas leituras por membro: envolva em
+`ReadLimit` (`read-limit.tsx`) o trecho que chama `useContent`, para a recusa
+ficar no lugar do conteúdo sem derrubar a página, e guarde fora dele a página
+e o filtro escolhidos. Uma resposta já lida fica num cache limitado em memória, pela
 chave de argumentos e token, e não vai para o armazenamento do navegador. Não
 leia conteúdo de versão por `useQuery` nem por polling.
 

@@ -62,6 +62,11 @@ que a pessoa é membro ativo, sem nenhum dos endereços (#1268);
 `accountRights.test.ts` prova o registro, a repetição e os lotes com banco em
 memória.
 
+As leituras de conteúdo de documentos e importações no painel têm limite por
+minuto de cada membro em cada organização (#1268); `documentsAccess.test.ts`
+prova o limite, o acesso conferido antes dele e o isolamento com banco em
+memória.
+
 As ações que deixam acesso ou confiança duradouros, encerrar a organização e
 excluir a conta, listadas em
 [Organizações](../plataforma/ORGANIZATIONS.md), exigem login por senha nos

@@ -24,6 +24,7 @@ import {
 } from "@freecorps/contracts/labels";
 import { api } from "../../../../platform/convex/_generated/api";
 import { useContent } from "./content";
+import { ReadLimit, ReadLimited } from "./read-limit";
 import type { Id } from "../../../../platform/convex/_generated/dataModel";
 import type { Organization } from "../organizations/organizations";
 import { environmentNames, useDeployment, type ProductEnvironment } from "../lib/deployment";
@@ -359,7 +360,8 @@ function DocumentScope({
           // Another document or version is another record: its tabs, pages and readings start over.
           // So is the same id in another company or environment, where it may exist.
           key={`${scope.companyId}:${scope.environment}:${search.document}:${search.version ?? ""}`}
-          fallback={(error) => {
+          fallback={(error, reset) => {
+            if (errorCode(error) === "RATE_LIMITED") return <ReadLimited onRetry={reset} />;
             // Any other failure goes on to the page's error, which can be retried.
             if (errorCode(error) !== "NOT_FOUND") throw error;
             return <MissingDocument environment={scope.environment} version={!!search.version} />;
@@ -1896,8 +1898,22 @@ function DocumentData({ detail }: { detail: Detail }) {
     card
   );
 }
-function Items({ scope, detail }: { scope: Scope; detail: Detail }) {
+type Paging = { cursor: PageCursor; setCursor: (cursor: PageCursor) => void };
+/** The page outlives a refused read, so trying again answers the one the person asked for. */
+function Items(props: { scope: Scope; detail: Detail }) {
   const [cursor, setCursor] = useState(firstPage);
+  return (
+    <ReadLimit>
+      <ItemsPage {...props} cursor={cursor} setCursor={setCursor} />
+    </ReadLimit>
+  );
+}
+function ItemsPage({
+  scope,
+  detail,
+  cursor,
+  setCursor,
+}: { scope: Scope; detail: Detail } & Paging) {
   const items = useContent(
     api.contentRead.documentItemsToken,
     api.documentContentNode.documentItemsRead,
@@ -2001,19 +2017,31 @@ function Items({ scope, detail }: { scope: Scope; detail: Detail }) {
     </Card>
   );
 }
-function Versions({
-  scope,
-  detail,
-  events = false,
-  select,
-}: {
+type VersionsProps = {
   scope: Scope;
   detail: Detail;
   events?: boolean;
   select: (id: string) => void;
-}) {
+};
+function Versions(props: VersionsProps) {
   const [cursor, setCursor] = useState(firstPage),
     [kind, setKind] = useState("event");
+  return (
+    <ReadLimit>
+      <VersionsPage {...props} {...{ cursor, setCursor, kind, setKind }} />
+    </ReadLimit>
+  );
+}
+function VersionsPage({
+  scope,
+  detail,
+  events = false,
+  select,
+  cursor,
+  setCursor,
+  kind,
+  setKind,
+}: VersionsProps & Paging & { kind: string; setKind: (kind: string) => void }) {
   const versions = useContent(
     api.contentRead.documentVersionsToken,
     api.documentContentNode.documentVersionsRead,

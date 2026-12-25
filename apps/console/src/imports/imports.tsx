@@ -18,6 +18,7 @@ import { Link, useSearch, useNavigate } from "@tanstack/react-router";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "../../../../platform/convex/_generated/api";
 import { useContent } from "../documents/content";
+import { ReadLimit } from "../documents/read-limit";
 import type { Id } from "../../../../platform/convex/_generated/dataModel";
 import type { Organization } from "../organizations/organizations";
 import { integrationManaged, originLabel, ScopeSteps } from "../lib/product-components";
@@ -1537,23 +1538,30 @@ function HistoricalResult({
     </Disclosure>
   );
 }
-function ImportDetail({
-  fileId,
-  versionId,
-  name,
-  scope,
-}: {
+type ImportDetailProps = {
   fileId: Id<"importFiles">;
   versionId: Id<"documentVersions">;
   name: string;
   scope: Scope;
-}) {
-  const [expanded, setExpanded] = useState(false);
+};
+function ImportDetailResult({ fileId, versionId, name, scope }: ImportDetailProps) {
   const detail = useContent(
     api.contentRead.importDetailToken,
     api.documentContentNode.importDetailRead,
-    expanded ? { fileId, versionId, expectedScope: scope } : "skip",
+    { fileId, versionId, expectedScope: scope },
   );
+  if (detail === undefined) return <SkeletonBlock label="Carregando resultado…" lines={2} />;
+  if (detail === null)
+    return (
+      <p role="status" className="ui-help">
+        Resultado indisponível. Aguarde a conclusão do processamento.
+      </p>
+    );
+  return <ResultJson result={detail.result} label={`Resultado de ${name}`} />;
+}
+function ImportDetail(props: ImportDetailProps) {
+  const [expanded, setExpanded] = useState(false);
+  const { name } = props;
   return (
     <Disclosure
       summary={
@@ -1565,15 +1573,9 @@ function ImportDetail({
       onOpenChange={setExpanded}
     >
       {expanded ? (
-        detail === undefined ? (
-          <SkeletonBlock label="Carregando resultado…" lines={2} />
-        ) : detail === null ? (
-          <p role="status" className="ui-help">
-            Resultado indisponível. Aguarde a conclusão do processamento.
-          </p>
-        ) : (
-          <ResultJson result={detail.result} label={`Resultado de ${name}`} />
-        )
+        <ReadLimit>
+          <ImportDetailResult {...props} />
+        </ReadLimit>
       ) : null}
     </Disclosure>
   );
@@ -1609,6 +1611,29 @@ export function reprocessChoice(
           : "Reprocessar repetiria o mesmo resultado com a versão atual de processamento.",
   };
 }
+/** The versions of one file, read once its history opens. */
+function ImportHistory({ fileId, name }: { fileId: Id<"importFiles">; name: string }) {
+  const history = useContent(
+    api.contentRead.importHistoryToken,
+    api.documentContentNode.importHistoryRead,
+    { fileId },
+  );
+  if (!history) return <SkeletonBlock label="Carregando histórico…" lines={2} />;
+  return history.map((version) => (
+    <HistoricalResult
+      key={version.id}
+      result={version.result}
+      label={`Resultado da versão ${version.processorVersion} de ${name}`}
+      summary={
+        <>
+          <span className="ui-mono">{version.processorVersion}</span> ·{" "}
+          <span className="fiscal-num">{formatDateTime(version.completedAt)}</span> ·{" "}
+          {importCodeMessages[version.code] ?? version.code}
+        </>
+      }
+    />
+  ));
+}
 function ProcessingActions({
   file,
   detail,
@@ -1640,11 +1665,6 @@ function ProcessingActions({
     [error, setError] = useState<ReactNode>("");
   const [expanded, setExpanded] = useState(false);
   const operation = useOperation(operationId);
-  const history = useContent(
-    api.contentRead.importHistoryToken,
-    api.documentContentNode.importHistoryRead,
-    expanded ? { fileId: file.id } : "skip",
-  );
   async function processAgain() {
     setBusy(true);
     setError("");
@@ -1738,23 +1758,11 @@ function ProcessingActions({
                 <p className="ui-help">
                   Até dez versões recentes. Os resultados anteriores permanecem preservados.
                 </p>
-                {expanded && history === undefined ? (
-                  <SkeletonBlock label="Carregando histórico…" lines={2} />
+                {expanded ? (
+                  <ReadLimit>
+                    <ImportHistory fileId={file.id} name={file.name} />
+                  </ReadLimit>
                 ) : null}
-                {history?.map((version) => (
-                  <HistoricalResult
-                    key={version.id}
-                    result={version.result}
-                    label={`Resultado da versão ${version.processorVersion} de ${file.name}`}
-                    summary={
-                      <>
-                        <span className="ui-mono">{version.processorVersion}</span> ·{" "}
-                        <span className="fiscal-num">{formatDateTime(version.completedAt)}</span> ·{" "}
-                        {importCodeMessages[version.code] ?? version.code}
-                      </>
-                    }
-                  />
-                ))}
               </div>
             </Disclosure>
           ) : null}
