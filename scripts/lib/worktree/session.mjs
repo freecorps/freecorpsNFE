@@ -482,7 +482,8 @@ export async function cleanup(options = {}) {
   const paths = worktreePaths(options.root);
   assertLinkedWorktree(paths);
   assertPrivateDirectories(paths);
-  if (options.settle && !existsSync(paths.convexDir)) return;
+  // Checkout sem `.convex` nunca rodou install nem setup, mas também precisa da
+  // marca do settle: sem ela a coleta automática nunca o remove.
   const operation = readOperation(paths);
   // O T3 para o terminal de Dev. Uma sessão ainda viva pode pertencer a
   // outra thread no mesmo checkout. Deixe o dono terminar antes de liberar.

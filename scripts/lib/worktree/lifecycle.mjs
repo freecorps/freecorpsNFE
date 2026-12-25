@@ -461,6 +461,23 @@ function branchIsMerged(branch, base, cwd) {
   }).ok;
 }
 
+/**
+ * Nem toda thread encerrada chega a rodar o `settle`, então o `finish` também
+ * habilita a coleta. O prazo existe porque o `finish` roda de dentro da sessão,
+ * que ainda usa o checkout por algum tempo.
+ */
+const FINISHED_GRACE_MS = 24 * 60 * 60 * 1000;
+
+function finishedBeforeGrace(entry) {
+  try {
+    const marker = finishedMarker(entry.path);
+    if (!marker || !finishedMarkerCovers(readFileSync(marker, "utf8"), entry.branch)) return false;
+    return Date.now() - statSync(marker).mtimeMs >= FINISHED_GRACE_MS;
+  } catch {
+    return false;
+  }
+}
+
 export function settledCandidate(entry, root = currentRoot) {
   if (
     entry.locked ||
@@ -471,6 +488,7 @@ export function settledCandidate(entry, root = currentRoot) {
     normalizePath(dirname(entry.path)) !== normalizePath(dirname(root))
   )
     return false;
+  if (finishedBeforeGrace(entry)) return true;
   try {
     const marker = join(entry.path, ".convex", "worktree-settled.json");
     if (!existsSync(marker) || !lstatSync(marker).isFile() || !directoryIdentity(entry.path))
