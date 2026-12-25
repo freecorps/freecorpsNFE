@@ -47,7 +47,10 @@ export function DpsNumbering({
     contextKey,
   });
   const setStart = useMutation(api.nfseProfiles.setDpsStart);
-  const form = useStartNumber(rows, {
+  // The server sets the start of the profile's series only; the others are history (#1292).
+  const inProfile = (row: { series: string }) => profileSeries.includes(row.series);
+  const current = rows?.filter(inProfile);
+  const form = useStartNumber(current, {
     seriesId: "nfse-start-series",
     numberId: "nfse-start-number",
     maxDigits: 15,
@@ -62,12 +65,12 @@ export function DpsNumbering({
     save: ({ environment, series }, start) =>
       setStart({ organizationId: org.id, companyId: company.id, environment, series, start }),
   });
-  if (rows === undefined) return <SkeletonBlock label="Carregando numeração da DPS…" lines={2} />;
+  if (!rows || !current) return <SkeletonBlock label="Carregando numeração da DPS…" lines={2} />;
   const { open, target, lost, busy, seriesError, fieldError, feedback } = form;
   const key = (row: (typeof rows)[number]) => `${row.environment}:${row.series}`;
   // Locked series leave the select; say so instead of letting them vanish silently.
   const seriesHelp =
-    open.length < rows.length
+    open.length < current.length
       ? "Séries com numeração em uso não aparecem aqui: o número inicial delas já travou."
       : undefined;
   const startHelp =
@@ -83,13 +86,23 @@ export function DpsNumbering({
               <p className="company-row__title">
                 Série {row.series} · {environmentLabels[row.environment]}
                 <StatusBadge
-                  tone={row.next === null ? "danger" : row.locked ? "warning" : "success"}
+                  tone={
+                    row.next === null
+                      ? "danger"
+                      : !inProfile(row)
+                        ? "neutral"
+                        : row.locked
+                          ? "warning"
+                          : "success"
+                  }
                 >
                   {row.next === null
                     ? "Série esgotada"
-                    : row.locked
-                      ? "Numeração em uso"
-                      : "Número inicial livre"}
+                    : !inProfile(row)
+                      ? "Fora do perfil"
+                      : row.locked
+                        ? "Numeração em uso"
+                        : "Número inicial livre"}
                 </StatusBadge>
               </p>
               <p className="company-row__meta">
@@ -98,8 +111,13 @@ export function DpsNumbering({
                   ? "o último número possível já foi reservado"
                   : `próximo número ${row.next}`}
               </p>
-              {row.next === null ? (
-                !company.archived && profileSeries.includes(row.series) ? (
+              {!inProfile(row) ? (
+                <p className="ui-help">
+                  Esta série não está em uso, porque não está no perfil de emissão. A numeração dela
+                  fica guardada.
+                </p>
+              ) : row.next === null ? (
+                !company.archived ? (
                   <p className="ui-help">
                     {manage
                       ? "Novas emissões nesta série e ambiente são recusadas. Para continuar emitindo, escolha outra série no perfil de emissão."
@@ -121,7 +139,7 @@ export function DpsNumbering({
         <Callout tone="warning" role="status">
           {lost.reserved
             ? `A ${place(lost)} teve um número reservado, e o início dela não muda mais.`
-            : `A ${place(lost)} saiu da numeração, porque o perfil de emissão mudou.`}
+            : `A ${place(lost)} saiu do perfil de emissão durante a edição.`}
           {open.length > 0 ? " Escolha a série e o ambiente e informe o número." : ""}
         </Callout>
       ) : null}
@@ -131,10 +149,10 @@ export function DpsNumbering({
             ? "O número inicial de uma empresa arquivada não pode ser alterado."
             : "Somente proprietários e administradores definem o número inicial."}
         </p>
-      ) : rows.length > 0 && open.length === 0 ? (
+      ) : current.length > 0 && open.length === 0 ? (
         <p className="ui-help">
-          Todas as séries já têm número reservado nos dois ambientes, então o número inicial não
-          muda mais.
+          Todas as séries do perfil já têm número reservado nos dois ambientes, então o número
+          inicial não muda mais.
         </p>
       ) : open.length > 0 ? (
         <form
