@@ -782,11 +782,12 @@ const nfeIssuancesRoute = createRoute({
   loader: companyChoiceLoader,
   validateSearch: (
     search: Record<string, unknown>,
-  ): { company?: string; issuance?: string; state?: string } => ({
+  ): { company?: string; issuance?: string; state?: string; voidings?: "held" } => ({
     company: typeof search.company === "string" ? search.company : undefined,
     issuance: typeof search.issuance === "string" ? search.issuance : undefined,
     // `stateFrom` drops a state the list does not know.
     state: typeof search.state === "string" ? search.state : undefined,
+    voidings: search.voidings === "held" ? "held" : undefined,
   }),
 });
 export const router = createRouter({

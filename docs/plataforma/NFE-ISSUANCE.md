@@ -364,6 +364,13 @@ evidência que conferiram no autorizador. Decisões que o código não mostra:
   organização, mostra só que ela não é mais membro. A auditoria operacional
   não guarda texto livre e registra só o ator, a ação e o código retido. Repetir a decisão
   responde `reused`, sem segunda auditoria nem webhook.
+- **A retida é avisada, por mais antiga que seja (#1281).** O aviso acima das
+  emissões da empresa e o detalhe da emissão levam à lista só das retidas
+  (`voidings` com `held`), a única que não depende de folhear o histórico. Ela
+  tem índice próprio, que a acha sem ler os outros pedidos. Os dois aparecem
+  também para quem não decide, que precisa saber a quem pedir. O detalhe diz
+  só que o pedido está retido: a faixa e o motivo ficam na lista, porque podem
+  ser de emissões de outros projetos.
 - **Encerrar não prova o que o fisco tem.** Num `NFE_EVENT_MISMATCH` a nota
   pode estar cancelada no autorizador por outro evento; o painel continua
   mostrando `authorized` até um cancelamento registrado aqui.

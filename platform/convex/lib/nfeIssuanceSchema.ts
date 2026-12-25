@@ -232,6 +232,14 @@ export const nfeIssuanceTables = {
       "environment",
       "createdAt",
     ])
+    // The held ones (`isHeld`) without reading the history (#1281).
+    .index("by_companyId_and_environment_and_state_and_protocol_and_hold_at", [
+      "companyId",
+      "environment",
+      "state",
+      "protocol.status",
+      "hold.at",
+    ])
     .index("by_organizationId", ["organizationId"])
     .index("by_organizationId_and_environment", ["organizationId", "environment"]),
   /**

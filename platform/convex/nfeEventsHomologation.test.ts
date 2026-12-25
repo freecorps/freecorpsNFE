@@ -3,7 +3,9 @@ import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { eventReplyXml, voidingReplyXml } from "@freecorps/fiscal-nfe/issuance";
 import { api, internal } from "./_generated/api";
 import { sha256Hex } from "./lib/sha256";
-import type { Id } from "./_generated/dataModel";
+import type { WithoutSystemFields } from "convex/server";
+import type { Doc, Id } from "./_generated/dataModel";
+import { listNfeVoidings } from "./nfeIssuanceConsole";
 import { person, usePlatformEnvironment } from "../../tests/helpers/platform";
 import { nfeFixture } from "../../tests/helpers/nfeIssuance";
 import { claimOperation, code, drive } from "../../tests/helpers/issuance";
@@ -557,6 +559,34 @@ describe("encerramento da retenção por decisão (#919)", () => {
   const voidingPage = (f: NfeFixture, cursor: string | null = null, limit = 20) =>
     f.owner.query(api.nfeIssuanceConsole.voidings, { ...panel(f), cursor, limit });
   const voidingsOf = async (f: NfeFixture) => (await voidingPage(f)).page;
+  const heldPage = (
+    f: NfeFixture,
+    cursor: string | null = null,
+    limit = 20,
+    companyId = f.where.companyId,
+  ) =>
+    f.owner.query(api.nfeIssuanceConsole.voidings, {
+      ...panel(f),
+      companyId,
+      cursor,
+      limit,
+      held: true,
+    });
+  /** `count` copies of a stored voiding, numbered from 501, each as `change` makes it. */
+  const copies = (
+    f: NfeFixture,
+    voidingId: Id<"nfeVoidings">,
+    count: number,
+    change: (
+      row: WithoutSystemFields<Doc<"nfeVoidings">>,
+      n: number,
+    ) => WithoutSystemFields<Doc<"nfeVoidings">>,
+  ) =>
+    f.t.run(async (ctx) => {
+      const { _id, _creationTime, ...row } = (await ctx.db.get("nfeVoidings", voidingId))!;
+      for (let n = 1; n <= count; n++)
+        await ctx.db.insert("nfeVoidings", change({ ...row, first: 500 + n, last: 500 + n }, n));
+    });
   const rowsOf = (f: NfeFixture) =>
     f.t.run(async (ctx) => ({
       audit: (await ctx.db.query("operationalAudit").collect()).filter((r) =>
@@ -703,6 +733,132 @@ describe("encerramento da retenção por decisão (#919)", () => {
     // Encerrada, nenhuma emissão aponta mais para ela: o XML só baixa por aqui.
     expect((await nfeView(f, refused.id)).voiding).toBeNull();
     expect(await download()).toBe(xml!.sha256);
+  });
+
+  it("retida atrás de mais de uma página: a consulta das retidas a acha, o detalhe a diz, e ela sai depois da decisão (#1281)", async () => {
+    const f = await homologationFixture();
+    authority({
+      authorize: rejectedAuthorization,
+      voiding: (sent) => retInut(sent.body, "241"),
+    });
+    const refused = await issued(f, "antiga");
+    const { voiding } = await voidAsKey(f, refused.id, "void");
+    const detail = () =>
+      f.owner.query(api.nfeIssuanceConsole.detail, { ...panel(f), issuanceId: refused.id });
+    // Aceita e ainda sem resposta do autorizador: em andamento, não retida.
+    expect((await heldPage(f)).page).toEqual([]);
+    expect(await detail()).toMatchObject({ voiding: { state: "processing" }, voidingHeld: false });
+
+    await drive(f.t, voiding.operationId as Id<"operations">, 20);
+    await copies(f, voiding.id, 25, (row, n) => ({
+      ...row,
+      hold: undefined,
+      state: "registered",
+      createdAt: row.createdAt + n,
+    }));
+    expect((await voidingsOf(f)).map((row) => row.id)).not.toContain(voiding.id);
+    const held = await heldPage(f);
+    expect(held).toMatchObject({ page: [{ id: voiding.id }], nextCursor: null });
+    expect(await detail()).toMatchObject({ voidingHeld: true });
+    // A REST continua com a mesma forma: a retenção é só do painel.
+    expect(Object.keys(await nfeView(f, refused.id))).not.toContain("voidingHeld");
+
+    await release(f.owner, panel(f), { voidingId: voiding.id });
+    expect(await heldPage(f)).toEqual({ page: [], nextCursor: null });
+    expect(await detail()).toMatchObject({ voiding: null, voidingHeld: false });
+  });
+
+  it("só as retidas da própria empresa e do sandbox, por páginas, para quem lê a lista (#1281)", async () => {
+    const f = await homologationFixture();
+    authority({
+      authorize: rejectedAuthorization,
+      voiding: (sent) => retInut(sent.body, "241"),
+    });
+    const refused = await issued(f, "modelo");
+    const { voiding } = await voidAsKey(f, refused.id, "void");
+    await drive(f.t, voiding.operationId as Id<"operations">, 20);
+    // Mais duas retidas desta empresa.
+    await copies(f, voiding.id, 2, (row, n) => ({
+      ...row,
+      hold: { ...row.hold!, at: row.hold!.at + n },
+    }));
+    // Fora: outra organização, outra empresa, produção, homologada à espera de publicar, encerrada.
+    const other = await nfeFixture(f.t);
+    const sibling = await f.t.run(async (ctx) => {
+      const { _id, _creationTime, ...row } = (await ctx.db.get("companies", f.where.companyId))!;
+      return ctx.db.insert("companies", { ...row, cnpj: "11444777000161" });
+    });
+    const outside: Array<Partial<Doc<"nfeVoidings">>> = [
+      { organizationId: other.where.organizationId, companyId: other.where.companyId },
+      { companyId: sibling },
+      { environment: "production" },
+      { protocol: { status: "102", number: "1", receivedAt: null, reason: null } },
+      { state: "rejected" },
+    ];
+    await copies(f, voiding.id, outside.length, (row, n) => ({ ...row, ...outside[n - 1] }));
+
+    const first = await heldPage(f, null, 2);
+    const last = await heldPage(f, first.nextCursor, 2);
+    // A mais recente retenção primeiro.
+    expect([...first.page, ...last.page].map((row) => row.first)).toEqual([
+      502,
+      501,
+      voiding.first,
+    ]);
+    expect(last.nextCursor).toBeNull();
+    // O cursor das retidas não continua a lista inteira.
+    expect(await code(voidingPage(f, first.nextCursor))).toBe("INVALID_CURSOR");
+    expect((await heldPage(other)).page).toHaveLength(1);
+    expect((await heldPage(f, null, 20, sibling)).page).toHaveLength(1);
+
+    // O operador lê, mas não decide; sem papel de leitura, sem concessão ou de fora, nada.
+    const member = (role: "operator" | "developer") =>
+      person(f.t, f.where.organizationId, role, { companyId: f.where.companyId });
+    const read = (client: NfeFixture["owner"]) =>
+      client.query(api.nfeIssuanceConsole.voidings, {
+        ...panel(f),
+        cursor: null,
+        limit: 20,
+        held: true,
+      });
+    const operator = await member("operator");
+    expect((await read(operator)).page).toHaveLength(3);
+    expect(await code(release(operator, panel(f), { voidingId: voiding.id }))).toBe("SCOPE_DENIED");
+    expect(await code(read(await member("developer")))).toBe("SCOPE_DENIED");
+    expect(await code(read(await person(f.t, f.where.organizationId, "operator")))).toBe(
+      "NOT_FOUND",
+    );
+    expect(await code(read(other.owner))).toBe("ACCESS_DENIED");
+  });
+
+  it("a consulta das retidas não lê o histórico: 200 pedidos a mais não mudam o que ela lê (#1281)", async () => {
+    const f = await homologationFixture();
+    authority({
+      authorize: rejectedAuthorization,
+      voiding: (sent) => retInut(sent.body, "241"),
+    });
+    const refused = await issued(f, "leituras");
+    const { voiding } = await voidAsKey(f, refused.id, "void");
+    await drive(f.t, voiding.operationId as Id<"operations">, 20);
+    const reads = () =>
+      f.owner.run(async (ctx) => {
+        const { page } = await listNfeVoidings(ctx, {
+          ...panel(f),
+          cursor: null,
+          limit: 20,
+          held: true,
+        });
+        expect(page).toHaveLength(1);
+        return (await ctx.meta.getTransactionMetrics()).documentsRead.used;
+      });
+    const alone = await reads();
+    await copies(f, voiding.id, 200, (row, n) => ({
+      ...row,
+      // Metade registrada, metade em andamento sem retenção.
+      state: n % 2 ? "registered" : "processing",
+      hold: undefined,
+    }));
+    expect(await reads()).toBe(alone);
   });
 
   it("cancelamento de outro digest: encerrado, a NF-e segue autorizada e aceita um novo pedido", async () => {

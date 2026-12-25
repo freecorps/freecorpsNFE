@@ -24,6 +24,10 @@ export async function holdIsCurrent(
   return last?.finishedAt !== undefined && last.code === row.hold.code;
 }
 
+/** Waiting for a person's decision: held by the worker, neither registered nor released (#919). */
+export const isHeld = (row: Doc<"nfeCancellations"> | Doc<"nfeVoidings">) =>
+  row.state === "processing" && !row.protocol && row.hold !== undefined;
+
 /** The hold of a request, its release and whether a release is accepted now (#919). */
 export async function eventDecision(
   ctx: QueryCtx,
@@ -41,7 +45,7 @@ export async function eventDecision(
           : null,
       }
     : null;
-  const held = row.state === "processing" && !row.protocol;
+  const held = isHeld(row);
   return {
     hold: held || row.release ? (row.hold ?? null) : null,
     release,

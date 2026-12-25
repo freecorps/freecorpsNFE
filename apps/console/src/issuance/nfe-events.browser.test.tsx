@@ -190,30 +190,32 @@ it("faixa: a resposta perdida reenvia a mesma chave quando o alvo é o mesmo, es
   expect(keys[3]).not.toBe(keys[0]);
 });
 
+const voidingRow = (number: number, held = false) => ({
+  id: `v${number}`,
+  operationId: `op-${number}`,
+  operationState: held ? "paused" : "succeeded",
+  series: "1",
+  first: number,
+  last: number,
+  state: held ? "processing" : "registered",
+  justification: "Numero rejeitado pelo autorizador",
+  protocol: null,
+  duplicate: false,
+  code: null,
+  rejections: [],
+  decision: {
+    hold: held ? { code: "NFE_VOIDING_CONFLICT", rejections: [], at: NOW } : null,
+    release: null,
+    paused: held,
+    current: held,
+  },
+  artifacts: [],
+  createdAt: NOW,
+  updatedAt: NOW,
+});
+
 it("a inutilização retida de uma página antiga aparece com a ação, e um pedido novo volta à primeira", async () => {
-  const row = (number: number, held = false) => ({
-    id: `v${number}`,
-    operationId: `op-${number}`,
-    operationState: held ? "paused" : "succeeded",
-    series: "1",
-    first: number,
-    last: number,
-    state: held ? "processing" : "registered",
-    justification: "Numero rejeitado pelo autorizador",
-    protocol: null,
-    duplicate: false,
-    code: null,
-    rejections: [],
-    decision: {
-      hold: held ? { code: "NFE_VOIDING_CONFLICT", rejections: [], at: NOW } : null,
-      release: null,
-      paused: held,
-      current: held,
-    },
-    artifacts: [],
-    createdAt: NOW,
-    updatedAt: NOW,
-  });
+  const row = voidingRow;
   const convex = new FakeConvex();
   convex.answer(
     api.nfeIssuanceConsole.voidings,
@@ -265,6 +267,7 @@ function companyScreen(convex: FakeConvex) {
     rejections: [],
   });
   convex.answer(api.nfeIssuanceConsole.voidings, { page: [], nextCursor: null });
+  convex.answer(api.nfeIssuanceConsole.voidings, { page: [], nextCursor: null }, { held: true });
   convex.answer(api.nfeIssuanceConsole.profile, {
     stateRegistration: "123456789",
     taxRegime: "3",
@@ -407,4 +410,120 @@ it("faixa: avançar durante o envio mantém o formulário travado até a respost
   await expect.element(reason).not.toBeInTheDocument();
   expect(keys()).toHaveLength(3);
   expect(new Set(keys()).size).toBe(1);
+});
+
+/** Answers the held voidings of the company's screen with `rows`. */
+const answerHeld = (
+  convex: FakeConvex,
+  rows: Array<ReturnType<typeof voidingRow>>,
+  nextCursor: string | null = null,
+) => convex.answer(api.nfeIssuanceConsole.voidings, { page: rows, nextCursor }, { held: true });
+
+it("a retida fora da primeira página é avisada no topo, o aviso leva até ela e some com a decisão", async () => {
+  const convex = new FakeConvex();
+  const element = companyScreen(convex);
+  convex.answer(api.nfeIssuanceConsole.voidings, { page: [voidingRow(90)], nextCursor: "p2" });
+  answerHeld(convex, [voidingRow(2, true), voidingRow(3, true)]);
+  await using _screen = await render(element, { convex, path: "/?company=company" });
+  await expect.element(page.getByText("Há 2 inutilizações retidas")).toBeVisible();
+  await expect.element(page.getByText(/A numeração delas fica presa/)).toBeVisible();
+  await expect.element(page.getByText(/^Série 1 nº 2/)).not.toBeInTheDocument();
+
+  await page.getByRole("button", { name: "Ver as inutilizações retidas" }).click();
+  const title = page.getByRole("heading", { name: "Inutilizações retidas" });
+  await expect.element(title).toHaveFocus();
+  await expect.element(page.getByText(/^Série 1 nº 90/)).not.toBeInTheDocument();
+  await expect.element(page.getByText(/^Série 1 nº 3/)).toBeVisible();
+
+  // O servidor tira a linha da lista antes de responder à decisão.
+  convex.handle(api.nfeIssuanceConsole.releaseHold, () => {
+    answerHeld(convex, [voidingRow(3, true)]);
+    return { reused: false };
+  });
+  await page.getByRole("button", { name: "Encerrar a retenção" }).first().click();
+  await page
+    .getByLabelText("Evidência conferida no autorizador")
+    .fill("Consulta no portal do autorizador: numero livre");
+  await page.getByRole("button", { name: "Confirmar encerramento" }).click();
+  await expect
+    .element(page.getByRole("status").filter({ hasText: "Retenção encerrada" }))
+    .toMatchTextContent(/Série 1 nº 2: a numeração/);
+  await expect.element(title).toHaveFocus();
+  await expect.element(page.getByText("Há 1 inutilização retida")).toBeVisible();
+  await expect.element(page.getByText(/A numeração dela fica presa/)).toBeVisible();
+
+  answerHeld(convex, []);
+  await expect.element(page.getByText(/^Há /)).not.toBeInTheDocument();
+  await expect.element(page.getByText("Nenhuma inutilização retida nesta empresa.")).toBeVisible();
+  await page.getByRole("button", { name: "Ver todas as inutilizações" }).click();
+  await expect.element(page.getByText(/^Série 1 nº 90/)).toBeVisible();
+});
+
+it("mais retidas que uma página: o aviso não finge a contagem", async () => {
+  const convex = new FakeConvex();
+  const element = companyScreen(convex);
+  const rows = Array.from({ length: 20 }, (_, index) => voidingRow(index + 1, true));
+  answerHeld(convex, rows, "h2");
+  await using _screen = await render(element, { convex, path: "/?company=company" });
+  await expect.element(page.getByText("Há mais de 20 inutilizações retidas")).toBeVisible();
+});
+
+it("do detalhe, aberto direto pelo endereço, vai às retidas; reabrir e voltar não rouba o foco", async () => {
+  const convex = new FakeConvex();
+  const element = companyScreen(convex);
+  answerHeld(convex, [voidingRow(9, true)]);
+  convex.answer(api.nfeIssuanceConsole.detail, {
+    ...authorized,
+    id: "nfe-9",
+    number: 9,
+    state: "rejected",
+    operationState: "succeeded",
+    protocol: null,
+    artifacts: [],
+    issuedAt: "2026-12-10T10:00:00-03:00",
+    voiding: { state: "processing", protocol: null, code: null },
+    voidingHeld: true,
+  });
+  await using screen = await render(element, {
+    convex,
+    path: "/?company=company&issuance=nfe-9",
+  });
+  await page.getByRole("button", { name: "Ver inutilizações retidas" }).click();
+  const title = page.getByRole("heading", { name: "Inutilizações retidas" });
+  await expect.element(title).toHaveFocus();
+  await expect.element(page.getByText(/^Série 1 nº 9/)).toBeVisible();
+
+  const row = page.getByRole("button", { name: "NF-e série 1 nº 9" });
+  await row.click();
+  await page.getByRole("button", { name: "Voltar à lista de emissões NF-e" }).click();
+  await expect.element(row).toHaveFocus();
+  // O filtro continua no endereço.
+  expect(screen.router.state.location.search).toMatchObject({ voidings: "held" });
+});
+
+it("faixa pedida com as retidas à mostra: aceita depois de abrir uma emissão, a emissão segue aberta", async () => {
+  const convex = new FakeConvex();
+  const element = companyScreen(convex);
+  answerHeld(convex, [voidingRow(2, true)]);
+  let accept: (value: unknown) => void;
+  convex.handle(
+    api.nfeIssuanceConsole.voidNumbers,
+    () => new Promise((resolve) => (accept = resolve)) as unknown,
+  );
+  await using screen = await render(element, {
+    convex,
+    path: "/?company=company&voidings=held",
+  });
+  const { history, back } = await reviewRange(screen);
+  settle();
+  (
+    page.getByRole("button", { name: "Confirmar inutilização" }).element() as HTMLButtonElement
+  ).click();
+  history.forward();
+  await expect.element(back).toHaveFocus();
+  accept!({ reused: false, voidingId: "v10" });
+  await expect
+    .poll(() => screen.router.state.location.search)
+    .toEqual({ company: "company", issuance: "nfe-9" });
+  await expect.element(back).toBeVisible();
 });
