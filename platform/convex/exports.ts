@@ -219,7 +219,7 @@ export async function createExport(
  * the document's; without it, the deployment's base environment. On the hosted site, Produção
  * needs a company that released a capture or the fiscal issuance at least once (ADRs 0007, 0013
  * and 0018): a withdrawn release still exports (`environmentServed`). An `nfse-competence`
- * export needs the issuance's own release (`issuanceAccess`).
+ * export follows the issuance's release alone, withdrawn included (`issuanceAccess`).
  */
 export const create = mutation({
   args: {

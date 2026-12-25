@@ -889,7 +889,7 @@ export const operationDocs: { [K in RouteName]: RouteDoc<K> } = {
   controlCteCapture: {
     summary: "Controlar captura de CT-e",
     description:
-      "Comanda a captura de CT-e 57 e CT-e OS 67 em que a empresa é tomadora ou outra parte, num stream próprio. As ações e a conexão são as de `controlCapture`. Só no sandbox: em produção, até a liberação própria do CT-e, `activate` responde `ENVIRONMENT_DENIED` quando a captura fiscal de NF-e da empresa está ativada no painel, e `NOT_FOUND` quando ela nunca foi ativada ou já foi desativada, pela empresa ou pela Freecorps. A consulta usa o CNPJ numérico e a UF do endereço da empresa; sem eles, `CAPTURE_COMPANY_UNSUPPORTED`. Não há recuperação pela chave.",
+      "Comanda a captura de CT-e 57 e CT-e OS 67 em que a empresa é tomadora ou outra parte, num stream próprio. As ações e a conexão são as de `controlCapture`. Só no sandbox: em produção, até a liberação própria do CT-e, `activate` responde `ENVIRONMENT_DENIED` quando a captura fiscal de NF-e da empresa está ativada no painel, e `NOT_FOUND` quando ela nunca foi ativada ou está desativada, pela empresa ou pela Freecorps. A consulta usa o CNPJ numérico e a UF do endereço da empresa; sem eles, `CAPTURE_COMPANY_UNSUPPORTED`. Não há recuperação pela chave.",
     example: {
       request: {
         path: none,
