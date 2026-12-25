@@ -197,8 +197,8 @@ async function openFor(
  * once its time came and, from `closeAt`, closes the organization. A card subscription Stripe may
  * still charge, a Checkout still open or a payment a person has not settled yet postpones the
  * closure by a day; an expired Checkout or the invoices, while Stripe has not answered for them,
- * by `UNREAD_RECHECK`, up to `UNREAD_PAYMENT_LIMIT`: Freecorps never closes on its own a plan still being paid for, or one
- * it holds money for.
+ * by `UNREAD_RECHECK`, up to `UNREAD_PAYMENT_LIMIT`: Freecorps never closes on its own a plan
+ * still being paid for, or one it holds money for.
  */
 export const check = internalMutation({
   args: { delinquencyId: v.id("delinquencies"), generation: v.number() },

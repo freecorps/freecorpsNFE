@@ -224,9 +224,8 @@ outra função da organização encerrada. Sem owner que consiga entrar, a
 Freecorps encerra pela função interna `organizationClosure.closeByOperator`,
 recusada para organização com plano não encerrado que não seja `free`, recibo
 ou pedido de plano aguardando pagamento, liberação, conexão Stripe ou dado
-fiscal de produção, e que espera a
-[conferência dos pagamentos](BILLING.md#pagamento-sem-leitura-e-encerramento) e a
-solução de um [pagamento retido](BILLING.md#pagamento-retido-e-encerramento)
+fiscal de produção, e que espera a [conferência dos
+pagamentos](BILLING.md#pagamento-sem-leitura-e-encerramento) e a solução de um [pagamento retido](BILLING.md#pagamento-retido-e-encerramento)
 ([checagens](RETENTION.md#encerramento-implementado-d01)). A
 Freecorps também encerra a organização que só teve Sandbox e ficou parada
 ([organização só com Sandbox](#organização-só-com-sandbox)), e a que deixou de

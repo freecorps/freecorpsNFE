@@ -612,8 +612,9 @@ resposta do Stripe, a inadimplência espera até o limite e então encerra"). O
 pedido do owner não espera: encerrar é decisão dele.
 
 O que ainda escapa: um pagamento feito depois da última conferência cujo evento
-não chegou antes do encerramento. A fatura fica então bloqueada para uma pessoa
-reembolsar.
+não chegou antes do encerramento; um meio assíncrono, como boleto, se a conta do
+Stripe o aceitar na fatura, que segue em aberto enquanto processa; e a fatura
+antiga atrás de 20 mais novas, que a conferência não lê (#1318).
 
 ### Pagamento retido e encerramento
 

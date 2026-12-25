@@ -508,7 +508,7 @@ describe("Encerramento pela Freecorps com fatura que a conferência não leu (#1
     expect((await read(f)).closures).toBe(1);
   });
 
-  it("paga depois da leitura, com o evento recebido ou esgotado e o Stripe fora do ar, espera a conferência", async () => {
+  it("paga depois da leitura, com o Stripe fora do ar, espera do evento recebido até a conferência", async () => {
     const { f, payByLink, event } = await openInvoice();
     expect(await closeAsOperator(f)).toEqual(waiting);
     await minutes(f);
@@ -529,6 +529,48 @@ describe("Encerramento pela Freecorps com fatura que a conferência não leu (#1
     await pass(f, DAY / 2);
     expect(await closeAsOperator(f)).toMatchObject({ waiting: "HELD_PAYMENT" });
     expect((await read(f)).closures).toBe(0);
+  });
+
+  it.each(["received", "failed"] as const)(
+    "evento %s chegado depois da leitura recente adia; o anterior a ela, não",
+    async (state) => {
+      const { f } = await openInvoice();
+      await sync(f);
+      const eventId = await f.t.run(async (ctx) => {
+        const now = Date.now() + 1000;
+        const { customerId } = (await ctx.db.query("billingAccounts").first())!;
+        return ctx.db.insert("billingEvents", {
+          stripeEventId: "evt_after_read",
+          type: "invoice.paid",
+          livemode: false,
+          objectId: "in_synthetic",
+          customerId,
+          state,
+          review: false,
+          attempts: 0,
+          createdAt: now,
+          updatedAt: now,
+        });
+      });
+      expect(await closeAsOperator(f)).toEqual(waiting);
+      await f.t.run((ctx) =>
+        ctx.db.patch("billingEvents", eventId, { createdAt: Date.now() - DAY }),
+      );
+      expect(await closeAsOperator(f)).toMatchObject({ exportUntil: expect.any(Number) });
+    },
+  );
+
+  it("conta real sob uma chave de teste, que não a lê, espera até o limite", async () => {
+    const { f } = await openInvoice();
+    await f.t.run(async (ctx) => {
+      const account = (await ctx.db.query("billingAccounts").first())!;
+      await ctx.db.patch("billingAccounts", account._id, { livemode: true });
+    });
+    await delinquent(f);
+    await pass(f, UNREAD_PAYMENT_LIMIT);
+    expect((await read(f)).closures).toBe(0);
+    await pass(f, 2 * DAY);
+    expect((await read(f)).closures).toBe(1);
   });
 
   it("sem resposta do Stripe, a inadimplência espera até o limite e então encerra", async () => {

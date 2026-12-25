@@ -26,7 +26,7 @@ import {
   readableSession,
   unreadAccounts,
 } from "./lib/billingCore";
-import type { closureWait as closureWaitMark } from "./lib/billingSchema";
+import type { closureWait } from "./lib/billingSchema";
 import { billingConfig } from "./lib/billingStripe";
 import { activeTerm } from "./lib/planTerms";
 import { archiveStatus } from "./lib/coldArchiveCore";
@@ -208,7 +208,7 @@ export const CHECKOUT_UNCONFIRMED = "CHECKOUT_UNCONFIRMED";
 export const PAYMENT_UNCONFIRMED = "PAYMENT_UNCONFIRMED";
 
 /** One more wait for Stripe's answer, or `over` once the limit and the last conference passed. */
-function nextWait(before: Infer<typeof closureWaitMark> | undefined, readable: boolean) {
+function nextWait(before: Infer<typeof closureWait> | undefined, readable: boolean) {
   const now = Date.now();
   const { since, last } = before ?? { since: now };
   if (now < since + UNREAD_PAYMENT_LIMIT) return { wait: { since }, over: false };
@@ -280,7 +280,7 @@ export const heldPayment = v.object({
   createdAt: v.number(),
 });
 /** Why a closure by Freecorps closed nothing yet, for the operator who repeats it. */
-const closureWait = v.union(
+const closureWaiting = v.union(
   v.object({
     waiting: v.literal(HELD_PAYMENT),
     payments: v.array(heldPayment),
@@ -295,14 +295,15 @@ const closureWait = v.union(
  * The only closure Freecorps starts on its own: by the operator (`closeByOperator`), after an
  * idle notice (`sandboxClosure.close`) or on the 70th day of delinquency (`delinquency.check`).
  * It has no way back, so it waits while a payment is held for a person (#1291) or Stripe was not
- * read about an expired Checkout (#1269) or the invoices (#1311). The caller checked everything that refuses it, in this
- * transaction, and commits when it waits (returns, never throws). The owner's closure does not
- * come here: ending is the owner's decision, and the payment records outlive the purge.
+ * read about an expired Checkout (#1269) or the invoices (#1311). The caller checked everything
+ * that refuses it, in this transaction, and commits when it waits (returns, never throws). The
+ * owner's closure does not come here: ending is the owner's decision, and the payment records
+ * outlive the purge.
  */
 export async function closeByFreecorps(
   ctx: MutationCtx,
   args: { organizationId: Id<"organizations">; requestedBy: string; exportWindowRan?: true },
-): Promise<Infer<typeof closureWait> | Awaited<ReturnType<typeof requestClosure>>> {
+): Promise<Infer<typeof closureWaiting> | Awaited<ReturnType<typeof requestClosure>>> {
   const held = await heldPayments(ctx, args.organizationId);
   if (held.length)
     return {
@@ -442,7 +443,7 @@ async function operatorClosureRefusal(ctx: MutationCtx, organizationId: Id<"orga
  */
 export const closeByOperator = internalMutation({
   args: { organizationId: v.id("organizations"), actor: v.string(), reason: v.string() },
-  returns: v.union(v.object({ exportUntil: v.number(), purgeBy: v.number() }), closureWait),
+  returns: v.union(v.object({ exportUntil: v.number(), purgeBy: v.number() }), closureWaiting),
   handler: async (ctx, args) => {
     requirePlatformEnvironment();
     // A GitHub login: the closure row keeps no names or e-mails.
