@@ -242,7 +242,7 @@ node ler-exportacao.mjs exportacao-*.jsonl.gz
 | `revoked`   | Você a encerrou com <Op id="revokeExport" />                                     | Peça outra, se ainda precisar          |
 | `expired`   | Passaram 24 horas do pedido. As partes são apagadas e os tickets deixam de valer | Peça outra, com nova `Idempotency-Key` |
 
-As 24 horas contam do pedido, não do fim da geração. O registro da exportação some 30 dias depois do pedido, e a consulta passa a responder `NOT_FOUND`. Depois disso, a mesma `Idempotency-Key` cria outra exportação.
+As 24 horas contam do pedido, não do fim da geração. Elas só vencem a exportação em `running` ou `succeeded`: `failed` e `revoked` são finais e continuam assim depois do prazo. O registro da exportação some 30 dias depois do pedido, e a consulta passa a responder `NOT_FOUND`. Depois disso, a mesma `Idempotency-Key` cria outra exportação.
 
 Em `failed`, `EXPORT_LIMIT_EXCEEDED` indica que o pacote passou do tamanho máximo, de 2 GiB. `ACCESS_REVOKED` indica que o acesso mudou durante a geração. `EXPORT_FAILED` cobre as outras falhas, como a perda do acesso no meio de uma etapa, a falta de saldo no volume mensal de exportação do plano e um original que não confere com o SHA-256 guardado. A exportação falha inteira, sem entregar um pacote incompleto. Se uma nova tentativa falhar também, [peça ajuda](/docs/ajuda#pedir-ajuda) com o `id` da exportação.
 

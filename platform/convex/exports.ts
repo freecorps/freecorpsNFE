@@ -26,7 +26,13 @@ import {
   partFormat,
   partSummary,
 } from "./lib/exportSchema";
-import { exportActor, exportAllowed, summarizeExport, summarizePart } from "./lib/exportAccess";
+import {
+  exportActor,
+  exportAllowed,
+  exportStateAt,
+  summarizeExport,
+  summarizePart,
+} from "./lib/exportAccess";
 import {
   deny,
   requireMembership,
@@ -378,6 +384,19 @@ export const parts = query({
     };
   },
 });
+/** Console and REST, after `exportActor`. Past the deadline, `expired` stays the final state. */
+export async function revokeExport(ctx: MutationCtx, job: Doc<"documentExports">) {
+  const state = exportStateAt(job, Date.now()) === "expired" ? "expired" : "revoked";
+  await ctx.db.patch("documentExports", job._id, { state });
+  await recordAudit(ctx, {
+    organizationId: job.organizationId,
+    actor: job.actor,
+    action: "export.revoked",
+    target: job._id,
+  });
+  await ctx.scheduler.runAfter(0, internal.exports.expire, { exportId: job._id });
+  return summarizeExport({ ...job, state }, Date.now());
+}
 export const revoke = mutation({
   args: { exportId: v.id("documentExports") },
   returns: v.null(),
@@ -385,14 +404,7 @@ export const revoke = mutation({
     const job = await ctx.db.get("documentExports", args.exportId);
     if (!job) return deny("NOT_FOUND");
     await exportActor(ctx, job);
-    await ctx.db.patch("documentExports", job._id, { state: "revoked" });
-    await recordAudit(ctx, {
-      organizationId: job.organizationId,
-      actor: job.actor,
-      action: "export.revoked",
-      target: job._id,
-    });
-    await ctx.scheduler.runAfter(0, internal.exports.expire, args);
+    await revokeExport(ctx, job);
     return null;
   },
 });
@@ -516,8 +528,8 @@ export const expire = internalMutation({
     const job = await ctx.db.get("documentExports", args.exportId);
     if (!job || (job.expiresAt > Date.now() && !["failed", "revoked"].includes(job.state)))
       return null;
-    if (job.expiresAt <= Date.now() && job.state !== "expired")
-      await ctx.db.patch("documentExports", job._id, { state: "expired" });
+    const state = exportStateAt(job, Date.now());
+    if (state !== job.state) await ctx.db.patch("documentExports", job._id, { state });
     await releaseCapacity(ctx, job.organizationId, "exportsCount", `export:${job._id}`);
     await releaseCapacity(
       ctx,

@@ -150,13 +150,25 @@ export async function exportActor(ctx: QueryCtx, job: Doc<"documentExports">, ke
   }
   await exportAllowed(ctx, job);
 }
+/**
+ * The state at `now`: the deadline ends only an export running or ready. A failure or a
+ * revocation is already final and stays readable until the record is deleted (#1263).
+ */
+export function exportStateAt(
+  job: Pick<Doc<"documentExports">, "state" | "expiresAt">,
+  now: number,
+) {
+  return job.expiresAt <= now && (job.state === "running" || job.state === "succeeded")
+    ? ("expired" as const)
+    : job.state;
+}
 /** `now` is `null` in a query (`clockOf`): `exports.expire` persists `expired` at `expiresAt`. */
 export function summarizeExport(job: Doc<"documentExports">, now: number | null) {
   return {
     id: job._id,
     selection: job.selection,
     environment: job.environment,
-    state: now !== null && job.expiresAt <= now ? ("expired" as const) : job.state,
+    state: now === null ? job.state : exportStateAt(job, now),
     createdAt: job.createdAt,
     expiresAt: job.expiresAt,
     parts: job.sequence,
