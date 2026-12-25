@@ -845,50 +845,37 @@ const rangeOf = (row: Pick<Voiding, "series" | "first" | "last">) =>
     : `Série ${row.series} nº ${row.first} a ${row.last}`;
 
 /** Rows per page of the voidings; the server accepts up to 50. */
-const NFE_VOIDINGS_PAGE_SIZE = 20;
+export const NFE_VOIDINGS_PAGE_SIZE = 20;
 const voidingArtifactLabels: Record<Voiding["artifacts"][number]["kind"], string> = {
   "void-request": "Pedido de inutilização assinado",
   "void-proc": "ProcInutNFe (inutilização com a homologação do autorizador)",
 };
 
 /**
- * Warns, before the lists, that numbers of the company wait for a person's decision, however old
- * the request is (#1281). It counts one page of the held ones, the same page `NfeVoidings` shows.
+ * Warns, before the lists, that requests of the company wait for a person's decision, however old
+ * they are (#1281, #1307). It counts the first page of the held ones; `show` goes to them, and gets
+ * the id when only one is held. A function, not a component: the compiler's memoization would weigh more than it.
  */
-export function NfeHeldVoidingsNotice({
-  scope,
-  showHeld,
-}: {
-  scope: NfeScope;
-  showHeld: () => void;
-}) {
-  const held = useQuery(api.nfeIssuanceConsole.voidings, {
-    ...scope,
-    cursor: null,
-    limit: NFE_VOIDINGS_PAGE_SIZE,
-    held: true,
-  });
+export function heldNotice(
+  held: { page: Array<{ id: string }>; nextCursor: string | null } | undefined,
+  [one, several]: [string, string],
+  waiting: string,
+  show: (only?: string) => void,
+) {
   if (!held?.page.length) return null;
-  const one = held.page.length === 1 && !held.nextCursor;
+  const { page, nextCursor } = held;
+  const only = page[1] || nextCursor ? undefined : page[0]!.id;
+  const what = only ? one : several;
   return (
     <Callout
       tone="warning"
-      title={
-        one
-          ? "Há 1 inutilização retida"
-          : // A full last page also brings a cursor: more than it is not certain.
-            `Há ${held.page.length}${held.nextCursor ? " ou mais" : ""} inutilizações retidas`
-      }
-      actions={
-        <Button onClick={showHeld}>
-          {one ? "Ver a inutilização retida" : "Ver as inutilizações retidas"}
-        </Button>
-      }
+      // A full last page also brings a cursor: more than it is not certain.
+      title={`Há ${page.length}${nextCursor ? " ou mais" : ""} ${what}`}
+      actions={<Button onClick={() => show(only)}>Ver {what}</Button>}
     >
       <p>
-        A numeração {one ? "dela" : "delas"} fica presa e não aceita outro pedido até a retenção se
-        resolver. Proprietário ou administrador encerra a retenção depois de conferir no portal do
-        autorizador.
+        {waiting} até a retenção se resolver. Proprietário ou administrador encerra a retenção
+        depois de conferir no portal do autorizador.
       </p>
     </Callout>
   );

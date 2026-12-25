@@ -192,6 +192,14 @@ export const nfeIssuanceTables = {
   })
     .index("by_operationId", ["operationId"])
     .index("by_nfeIssuanceId", ["nfeIssuanceId"])
+    // The held ones (`isHeld`) without reading the history (#1307), as in `nfeVoidings`.
+    .index("by_companyId_environment_state_protocol_status_hold_at", [
+      "companyId",
+      "environment",
+      "state",
+      "protocol.status",
+      "hold.at",
+    ])
     .index("by_organizationId", ["organizationId"])
     .index("by_organizationId_and_environment", ["organizationId", "environment"]),
   /**

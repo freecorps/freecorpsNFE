@@ -5,7 +5,7 @@ import { api, internal } from "./_generated/api";
 import { sha256Hex } from "./lib/sha256";
 import type { WithoutSystemFields } from "convex/server";
 import type { Doc, Id } from "./_generated/dataModel";
-import { listNfeVoidings } from "./nfeIssuanceConsole";
+import { listConsoleNfeIssuances, listNfeVoidings } from "./nfeIssuanceConsole";
 import { person, usePlatformEnvironment } from "../../tests/helpers/platform";
 import { nfeFixture } from "../../tests/helpers/nfeIssuance";
 import { claimOperation, code, drive } from "../../tests/helpers/issuance";
@@ -902,6 +902,179 @@ describe("encerramento da retenção por decisão (#919)", () => {
     expect(closed.artifacts.some((a) => a.kind === "cancel-event")).toBe(true);
     const again = await cancelAsKey(f, done.id, "cancel-2");
     expect(again.issuance.cancellations[0]).toMatchObject({ sequence: 2, state: "processing" });
+  });
+
+  /** An issuance whose cancellation is held: the consultation found an event of another digest. */
+  async function heldCancellation(f: NfeFixture, key: string) {
+    let auth = "";
+    const network = authority({
+      authorize: (s, d) => ((auth = d), authorizedReply(s.key!, d)),
+      event: () => new Error("CERTIFICATE_TIMEOUT"),
+      consult: (s) => {
+        const event = eventOf(eventSends(network.sent)[0]!.body);
+        return consultWith(s.key!, auth, event.replace(digestOf(event), "b3V0cm8gZXZlbnRv"));
+      },
+    });
+    const done = await issued(f, key);
+    const { op, cancellation } = await cancelled(f, done.id, "cancel", 30);
+    expect(op.state).toBe("paused");
+    expect(cancellation.hold?.code).toBe("NFE_EVENT_MISMATCH");
+    return { issuanceId: done.id as Id<"nfeIssuances">, cancellation };
+  }
+  type Change<T extends "nfeIssuances" | "nfeCancellations"> = Partial<WithoutSystemFields<Doc<T>>>;
+  /** `count` copies of a stored issuance and its cancellation, numbered from 501. */
+  const cancellationCopies = (
+    f: NfeFixture,
+    { issuanceId, cancellation }: Awaited<ReturnType<typeof heldCancellation>>,
+    count: number,
+    change: (n: number) => {
+      issuance?: Change<"nfeIssuances">;
+      cancellation?: Change<"nfeCancellations">;
+    },
+  ) =>
+    f.t.run(async (ctx) => {
+      const { _id, _creationTime, ...issuance } = (await ctx.db.get("nfeIssuances", issuanceId))!;
+      const { _id: _held, _creationTime: _at, ...row } = cancellation;
+      for (let n = 1; n <= count; n++) {
+        const next = change(n);
+        const nfeIssuanceId = await ctx.db.insert("nfeIssuances", {
+          ...issuance,
+          number: 500 + n,
+          ...next.issuance,
+        });
+        await ctx.db.insert("nfeCancellations", { ...row, nfeIssuanceId, ...next.cancellation });
+      }
+    });
+  const issuancePage = (
+    f: NfeFixture,
+    state?: "cancellation_held",
+    { cursor = null, limit = 20, companyId = f.where.companyId } = {} as {
+      cursor?: string | null;
+      limit?: number;
+      companyId?: Id<"companies">;
+    },
+  ) =>
+    f.owner.query(api.nfeIssuanceConsole.list, {
+      ...panel(f),
+      companyId,
+      cursor,
+      limit,
+      ...(state ? { state } : {}),
+    });
+
+  it("cancelamento retido numa nota fora da primeira página: a consulta dos retidos a acha, e ela sai depois da decisão (#1307)", async () => {
+    const f = await homologationFixture();
+    const held = await heldCancellation(f, "antiga");
+    await cancellationCopies(f, held, 25, (n) => ({
+      issuance: { createdAt: Date.now() + n },
+      cancellation: { state: "registered", hold: undefined },
+    }));
+    expect((await issuancePage(f)).page.map((row) => row.id)).not.toContain(held.issuanceId);
+    // A nota segue autorizada: o retido é o pedido.
+    expect(await issuancePage(f, "cancellation_held")).toMatchObject({
+      page: [{ id: held.issuanceId, state: "authorized" }],
+      nextCursor: null,
+    });
+
+    await release(f.owner, panel(f), { cancellationId: held.cancellation._id });
+    expect(await issuancePage(f, "cancellation_held")).toEqual({ page: [], nextCursor: null });
+  });
+
+  it("só os cancelamentos retidos da própria empresa e do sandbox, por páginas, para quem lê a lista (#1307)", async () => {
+    const f = await homologationFixture();
+    const held = await heldCancellation(f, "modelo");
+    const hold = held.cancellation.hold!;
+    await cancellationCopies(f, held, 2, (n) => ({
+      cancellation: { hold: { ...hold, at: hold.at + n } },
+    }));
+    // Fora: outra organização, outra empresa, produção, registrado à espera de publicar, encerrado,
+    // e o que ainda está em andamento.
+    const other = await nfeFixture(f.t);
+    const sibling = await f.t.run(async (ctx) => {
+      const { _id, _creationTime, ...row } = (await ctx.db.get("companies", f.where.companyId))!;
+      return ctx.db.insert("companies", { ...row, cnpj: "11444777000161" });
+    });
+    const elsewhere = [
+      { organizationId: other.where.organizationId, companyId: other.where.companyId },
+      { companyId: sibling },
+      { environment: "production" as const },
+    ];
+    const settled: Array<Change<"nfeCancellations">> = [
+      { protocol: { status: "135", number: "1", receivedAt: null, reason: null } },
+      { state: "rejected" },
+      { hold: undefined },
+    ];
+    await cancellationCopies(f, held, elsewhere.length + settled.length, (n) => {
+      const where = elsewhere[n - 1];
+      return where
+        ? { issuance: where, cancellation: where }
+        : { cancellation: settled[n - 1 - elsewhere.length]! };
+    });
+
+    const first = await issuancePage(f, "cancellation_held", { limit: 2 });
+    const last = await issuancePage(f, "cancellation_held", { limit: 2, cursor: first.nextCursor });
+    // A mais recente retenção primeiro.
+    const original = await f.t.run((ctx) => ctx.db.get("nfeIssuances", held.issuanceId));
+    expect([...first.page, ...last.page].map((row) => row.number)).toEqual([
+      502,
+      501,
+      original!.number,
+    ]);
+    expect(last.nextCursor).toBeNull();
+    // O cursor dos retidos não continua a lista inteira.
+    expect(await code(issuancePage(f, undefined, { cursor: first.nextCursor }))).toBe(
+      "INVALID_CURSOR",
+    );
+    expect(await code(issuancePage(f, "cancellation_held", { limit: 51 }))).toBe(
+      "INVALID_PAGINATION",
+    );
+    expect((await issuancePage(other, "cancellation_held")).page).toHaveLength(1);
+    expect((await issuancePage(f, "cancellation_held", { companyId: sibling })).page).toHaveLength(
+      1,
+    );
+
+    // O operador lê, mas não decide; sem papel de leitura, sem concessão ou de fora, nada.
+    const read = (client: NfeFixture["owner"]) =>
+      client.query(api.nfeIssuanceConsole.list, {
+        ...panel(f),
+        cursor: null,
+        limit: 20,
+        state: "cancellation_held",
+      });
+    const member = (role: "operator" | "developer") =>
+      person(f.t, f.where.organizationId, role, { companyId: f.where.companyId });
+    const operator = await member("operator");
+    expect((await read(operator)).page).toHaveLength(3);
+    expect(await code(release(operator, panel(f), { cancellationId: held.cancellation._id }))).toBe(
+      "SCOPE_DENIED",
+    );
+    expect(await code(read(await member("developer")))).toBe("SCOPE_DENIED");
+    expect(await code(read(await person(f.t, f.where.organizationId, "operator")))).toBe(
+      "NOT_FOUND",
+    );
+    expect(await code(read(other.owner))).toBe("ACCESS_DENIED");
+  });
+
+  it("a consulta dos cancelamentos retidos não lê o histórico (#1307)", async () => {
+    const f = await homologationFixture();
+    const held = await heldCancellation(f, "leituras");
+    const reads = () =>
+      f.owner.run(async (ctx) => {
+        const { page } = await listConsoleNfeIssuances(ctx, {
+          ...panel(f),
+          cursor: null,
+          limit: 20,
+          state: "cancellation_held",
+        });
+        expect(page).toHaveLength(1);
+        return (await ctx.meta.getTransactionMetrics()).documentsRead.used;
+      });
+    const alone = await reads();
+    await cancellationCopies(f, held, 200, (n) => ({
+      // Metade registrada, metade em andamento sem retenção.
+      cancellation: { state: n % 2 ? "registered" : "processing", hold: undefined },
+    }));
+    expect(await reads()).toBe(alone);
   });
 
   it("retenção que a última tentativa não repetiu não se encerra até reconciliar de novo", async () => {
