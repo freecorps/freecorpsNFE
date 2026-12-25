@@ -119,7 +119,7 @@ export const billingTables = {
     /**
      * An `expired` row whose session Stripe has not confirmed closed, so it may still be paid:
      * `pending` while `billing:expireCheckout` retries, `failed` once it gave up (#1203). Absent
-     * once Stripe answered.
+     * once Stripe answered or the session ran out by itself (`expiresAt`).
      */
     expiry: v.optional(v.union(v.literal("pending"), v.literal("failed"))),
     /**

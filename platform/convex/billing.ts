@@ -234,8 +234,7 @@ export const overview = query({
     annualBlocked: v.boolean(),
     /**
      * The first instant after `asOf` at which this answer changes with no write: the plan's start
-     * or end, the end of a term in force, the expiry of the open Checkout (#567) or of one under
-     * review.
+     * or end, the end of a term in force, the expiry of the open Checkout (#567).
      */
     changesAt: v.union(v.number(), v.null()),
   }),
@@ -306,16 +305,13 @@ export const overview = query({
         q.eq("organizationId", args.organizationId).eq("state", "rescinded"),
       )
       .take(20);
-    // Past its expiry a session can no longer be paid: nothing left for a person.
-    const payable = (
-      await ctx.db
-        .query("billingCheckouts")
-        .withIndex("by_expiry_and_organizationId", (q) =>
-          q.eq("expiry", "failed").eq("organizationId", args.organizationId),
-        )
-        .order("desc")
-        .take(5)
-    ).filter((row) => row.expiresAt > now);
+    const unexpired = await ctx.db
+      .query("billingCheckouts")
+      .withIndex("by_expiry_and_organizationId", (q) =>
+        q.eq("expiry", "failed").eq("organizationId", args.organizationId),
+      )
+      .order("desc")
+      .take(5);
     return {
       card: true,
       account: account
@@ -392,7 +388,7 @@ export const overview = query({
               ]
             : [];
         }),
-        ...payable.map((row) => ({
+        ...unexpired.map((row) => ({
           source: "checkout" as const,
           code: "CHECKOUT_EXPIRY_FAILED",
           amountCents: null,
@@ -405,11 +401,7 @@ export const overview = query({
       annualEnabled: annualOnSale,
       subscriptionTerm,
       annualBlocked,
-      changesAt: nextMark(now, [
-        ...marks,
-        checkout && checkoutEndsAt(checkout),
-        ...payable.map((row) => row.expiresAt),
-      ]),
+      changesAt: nextMark(now, [...marks, checkout && checkoutEndsAt(checkout)]),
     };
   },
 });
@@ -2270,8 +2262,8 @@ export const retryAnnualStop = internalMutation({
  * failure is retried with a growing wait; after the last attempt the Checkout is flagged
  * (`expiry: "failed"`, `CHECKOUT_EXPIRY_FAILED` in `billing:overview`, listed by
  * `billing:checkoutExpiryFailures`), and the operator runs this again with `attempt: 0`, which
- * clears the flag once Stripe answers (#1203). `attempt` is absent in the jobs scheduled before
- * the retries existed.
+ * clears the flag once Stripe answers (#1203). It also goes when the session runs out by itself.
+ * `attempt` is absent in the jobs scheduled before the retries existed.
  */
 export const expireCheckout = internalAction({
   args: { ...scope, sessionId: v.string(), attempt: v.optional(v.number()) },
@@ -2302,7 +2294,7 @@ export const expireCheckout = internalAction({
     return null;
   },
 });
-/** Stripe answered that the session can no longer be paid. */
+/** The session can no longer be paid: Stripe answered so, or it ran out by itself (`expiresAt`). */
 export const checkoutExpired = internalMutation({
   args: { sessionId: v.string() },
   returns: v.null(),
@@ -2318,7 +2310,8 @@ export const checkoutExpired = internalMutation({
 });
 /**
  * Stripe did not answer the expiry: schedules the next try, or flags the Checkout after the last.
- * An expiry already confirmed, by the closure or by the operator, is final.
+ * A retry finds an expiry already confirmed, by the closure or by the operator, and stops. The
+ * first attempt marks a row that has no `expiry` yet: one closed before the retries existed.
  */
 export const checkoutNotExpired = internalMutation({
   args: { ...scope, sessionId: v.string(), attempt: v.number() },
@@ -2328,21 +2321,32 @@ export const checkoutNotExpired = internalMutation({
       .query("billingCheckouts")
       .withIndex("by_sessionId", (q) => q.eq("sessionId", args.sessionId))
       .unique();
-    if (!row?.expiry) return null;
-    if (args.attempt >= STOP_ATTEMPTS)
-      await ctx.db.patch("billingCheckouts", row._id, { expiry: "failed", updatedAt: Date.now() });
-    else
-      await ctx.scheduler.runAfter(
-        15 * 60_000 * (args.attempt + 1),
-        internal.billing.expireCheckout,
-        { ...args, attempt: args.attempt + 1 },
-      );
+    if (row?.state !== "expired" || (!row.expiry && args.attempt > 0)) return null;
+    const now = Date.now();
+    if (row.expiresAt <= now) {
+      await ctx.db.patch("billingCheckouts", row._id, { expiry: undefined, updatedAt: now });
+      return null;
+    }
+    if (args.attempt >= STOP_ATTEMPTS) {
+      await ctx.db.patch("billingCheckouts", row._id, { expiry: "failed", updatedAt: now });
+      await ctx.scheduler.runAt(row.expiresAt, internal.billing.checkoutExpired, {
+        sessionId: args.sessionId,
+      });
+      return null;
+    }
+    if (!row.expiry)
+      await ctx.db.patch("billingCheckouts", row._id, { expiry: "pending", updatedAt: now });
+    await ctx.scheduler.runAfter(
+      15 * 60_000 * (args.attempt + 1),
+      internal.billing.expireCheckout,
+      { ...args, attempt: args.attempt + 1 },
+    );
     return null;
   },
 });
 /**
  * Closed Checkouts whose session `expireCheckout` could not expire: until `expiresAt` it may still
- * be paid. The flag goes when the operator runs `expireCheckout` again with
+ * be paid, and the flag goes then, or when the operator runs `expireCheckout` again with
  * `attempt: 0` and Stripe answers.
  */
 export const checkoutExpiryFailures = internalQuery({

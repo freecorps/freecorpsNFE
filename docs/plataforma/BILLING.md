@@ -532,9 +532,10 @@ faturas e sessões abertas do Customer pela API (versão fixada
   assinatura continua ativa enquanto a lista de falhas ainda está vazia,
   durante as retentativas (#653).
 - `bunx convex run billing:checkoutExpiryFailures` lista os Checkouts fechados
-  cuja sessão o Stripe não confirmou expirar. Até `expiresAt` ela pode ser paga:
-  repita com `billing:expireCheckout`, `organizationId`, `sessionId` e
-  `attempt: 0`, que retira a marca quando o Stripe responde.
+  cuja sessão o Stripe não confirmou expirar e que ainda pode ser paga: repita
+  com `billing:expireCheckout`, `organizationId`, `sessionId` e `attempt: 0`,
+  que retira a marca quando o Stripe responde. Vencida a sessão, a marca sai
+  sozinha.
 - Rescisão, upgrade desfeito e devolução: `plans:rescindTerm`,
   `plans:undoTermUpgrade` e `plans:recordTermRefund`
   ([Rescisão do anual](#rescisão-do-anual)).
