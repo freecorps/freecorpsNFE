@@ -26,13 +26,15 @@ export const documentTables = {
    * Intents of the passage (ADR 0010, phase C): written before each object goes to the bucket,
    * removed when a version points at it. One left behind past `retryAt` is an orphan candidate:
    * the collection deletes the object unless a version holds the key. `collecting` fences a new
-   * upload of the same key while the object is being deleted.
+   * upload of the same key while the object is being deleted. `collectingUntil` names the one
+   * collection that holds it and ends its hold; a row fenced before #1200 has none.
    */
   coldObjectUploads: defineTable({
     organizationId: v.id("organizations"),
     objectKey: v.string(),
     retryAt: v.number(),
     collecting: v.optional(v.boolean()),
+    collectingUntil: v.optional(v.number()),
   })
     .index("by_objectKey", ["objectKey"])
     .index("by_retryAt", ["retryAt"]),

@@ -973,13 +973,27 @@ export const intendMany = internalMutation({
   handler: (ctx, { objectKeys, ...args }) => intendSlice(ctx, args, objectKeys),
 });
 /**
+ * How long a collection holds an orphan it took (#1200). Until then no other takes it, so no
+ * deletion of the key is on its way once the key is free to be written again. It covers the life
+ * of the action (10 minutes) and the 15 its last signed deletion stays valid; past it, a
+ * collection that died, or that the bucket never answered, gives way to the next.
+ */
+const ORPHAN_HOLD_MS = 30 * 60_000;
+/**
  * Takes the next orphan candidates for deletion: intents past `retryAt`. One whose key a version
  * or an original (`documentArtifacts.objectKey`) holds is simply dropped; one still under the
- * bucket's lock waits for the lock's end; the rest are fenced (`collecting`) and returned.
+ * bucket's lock waits for the lock's end; the rest are fenced (`collecting`), held for this
+ * collection alone (`ORPHAN_HOLD_MS`) and returned.
  */
 export const orphans = internalMutation({
   args: {},
-  returns: v.array(v.object({ id: v.id("coldObjectUploads"), objectKey: v.string() })),
+  returns: v.array(
+    v.object({
+      id: v.id("coldObjectUploads"),
+      objectKey: v.string(),
+      collectingUntil: v.number(),
+    }),
+  ),
   handler: async (ctx) => {
     const now = Date.now();
     const out = [];
@@ -1005,35 +1019,41 @@ export const orphans = internalMutation({
         await ctx.db.patch("coldObjectUploads", intent._id, { retryAt: lockedUntil });
         continue;
       }
-      await ctx.db.patch("coldObjectUploads", intent._id, { collecting: true, retryAt: now });
-      out.push({ id: intent._id, objectKey: intent.objectKey });
+      const collectingUntil = now + ORPHAN_HOLD_MS;
+      await ctx.db.patch("coldObjectUploads", intent._id, {
+        collecting: true,
+        collectingUntil,
+        retryAt: collectingUntil,
+      });
+      // Fenced by the code before #1200, which kept no time: its deletion may be on its way now.
+      if (intent.collecting && intent.collectingUntil === undefined) continue;
+      out.push({ id: intent._id, objectKey: intent.objectKey, collectingUntil });
     }
     return out;
   },
 });
 /**
- * Ends a collected intent once its object is gone, or puts it back for later after a failure. A
- * deletion the bucket did not settle may still land, so the key stays fenced (`collecting`) until
- * one is settled: a passage that wrote it again meanwhile could lose the object it attached.
+ * Ends a collected intent once its object is gone, or puts it back for later once the bucket
+ * refused. Only the collection that holds it (`collectingUntil`) does: another may have taken it
+ * since, and its deletion be on its way. A deletion without an answer may still land, so it ends
+ * nothing (`coldTierWorker.collect`): the key stays fenced until one is settled, since a passage
+ * that wrote it again meanwhile could lose the object it attached.
  */
 export const orphanDone = internalMutation({
   args: {
     id: v.id("coldObjectUploads"),
+    collectingUntil: v.number(),
     deleted: v.boolean(),
-    unanswered: v.optional(v.boolean()),
   },
   returns: v.null(),
   handler: async (ctx, args) => {
     const intent = await ctx.db.get("coldObjectUploads", args.id);
-    if (!intent) return null;
+    if (intent?.collectingUntil !== args.collectingUntil) return null;
     if (args.deleted) await ctx.db.delete("coldObjectUploads", intent._id);
-    else if (args.unanswered)
-      await ctx.db.patch("coldObjectUploads", intent._id, {
-        retryAt: Date.now() + REFUSED_WAIT_MS,
-      });
     else
       await ctx.db.patch("coldObjectUploads", intent._id, {
         collecting: undefined,
+        collectingUntil: undefined,
         retryAt: Date.now() + ORPHAN_AFTER,
       });
     return null;

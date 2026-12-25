@@ -1829,10 +1829,124 @@ describe("the bucket's own deadline (#1142)", () => {
     // The deletion may still land: a passage must not write the key under it.
     expect(await intend()).toBe(false);
     bucket.stepInto(null);
-    vi.setSystemTime(Date.now() + 16 * 60_000);
+    vi.setSystemTime(Date.now() + 31 * 60_000);
     expect(await collect()).toBe(1);
     expect(bucket.objects.has(objectKey)).toBe(false);
     expect(await intend()).toBe(true);
+  });
+});
+
+describe("one collection at a time per orphan (#1200)", () => {
+  type Fixture = Awaited<ReturnType<typeof setup>>;
+  const MINUTE = 60_000;
+  /** Past the time a collection holds the orphans it took. */
+  const HELD = 31 * MINUTE;
+  const collect = (f: Fixture) => f.t.action(internal.coldTierWorker.collect, {});
+  const deletes = () => bucket.calls.filter((call) => call.startsWith("DELETE")).length;
+  /**
+   * A hot note whose passage wrote its content and never attached it: the object is an orphan due,
+   * under the very key the next passage takes. `row` adds fields to its intent.
+   */
+  async function orphaned(row: { collecting?: boolean } = {}) {
+    const f = await setup();
+    enable();
+    vi.setSystemTime(f.doc.createdAt + 13 * MONTH);
+    const claimedAt = Date.now();
+    const claim = { documentId: f.doc._id, claimedAt };
+    const held = (coldState: "moving" | undefined) =>
+      f.t.run((ctx) =>
+        ctx.db.patch("fiscalDocuments", f.doc._id, {
+          coldState,
+          coldClaimedAt: coldState && claimedAt,
+        }),
+      );
+    await held("moving");
+    const plan = await f.t.query(internal.coldTier.movePlan, claim);
+    if (plan.state !== "ready") throw new Error(plan.reason);
+    await held(undefined);
+    const { objectKey } = plan.versions[0]!;
+    bucket.objects.set(objectKey, new Uint8Array([1]));
+    await f.t.run((ctx) =>
+      ctx.db.insert("coldObjectUploads", {
+        organizationId: f.doc.organizationId,
+        objectKey,
+        retryAt: Date.now() - 1,
+        ...row,
+      }),
+    );
+    const intent = () => f.t.run((ctx) => ctx.db.query("coldObjectUploads").first());
+    return { f, objectKey, intent };
+  }
+
+  it("a second collection's deletion, landing late, never reaches the object written again", async () => {
+    const { f, objectKey } = await orphaned();
+    let land: (() => void) | null = null;
+    let asked = () => {};
+    let second: Promise<number> | undefined;
+    bucket.stepInto(async ({ method, key, n }) => {
+      if (method !== "DELETE") return;
+      expect(key).toBe(objectKey);
+      if (n === 1) {
+        // The first deletion is on its way when another collection starts and asks for its own.
+        vi.advanceTimersByTime(1000);
+        await new Promise<void>((resolve) => {
+          asked = resolve;
+          second = collect(f).finally(resolve);
+        });
+        return;
+      }
+      land = () => bucket.objects.delete(key);
+      asked();
+      return new Promise<Response>(() => {});
+    });
+    expect(await collect(f)).toBe(1);
+    expect(bucket.objects.has(objectKey)).toBe(false);
+    // The next passage writes the same key again and attaches it.
+    await f.sweep(13);
+    expect((await f.note()).coldState).toBe("cold");
+    expect((await f.versions()).map((row) => row.contentObjectKey)).toContain(objectKey);
+    // The second collection's deletion lands only now.
+    (land as (() => void) | null)?.();
+    await second;
+    expect(bucket.objects.has(objectKey)).toBe(true);
+    expect((await f.get(`/v1/documents/${f.doc._id}`)).status).toBe(200);
+  });
+
+  it("an orphan whose collection died is taken again, and the dead one's answer settles nothing", async () => {
+    const { f, objectKey, intent } = await orphaned();
+    // A collection takes the orphan and dies before any outcome.
+    const [taken, ...others] = await f.t.mutation(internal.coldTier.orphans, {});
+    expect(others).toEqual([]);
+    expect(taken).toMatchObject({ objectKey });
+    vi.advanceTimersByTime(15 * MINUTE);
+    expect(await collect(f)).toBe(0);
+    expect(deletes()).toBe(0);
+    vi.advanceTimersByTime(HELD - 15 * MINUTE);
+    const late = { id: taken!.id, collectingUntil: taken!.collectingUntil };
+    const during: unknown[] = [];
+    bucket.stepInto(async ({ method }) => {
+      if (method !== "DELETE") return;
+      for (const deleted of [true, false]) {
+        await f.t.mutation(internal.coldTier.orphanDone, { ...late, deleted });
+        during.push((await intent())?.collecting);
+      }
+    });
+    expect(await collect(f)).toBe(1);
+    // The key stayed fenced while the second deletion was on its way.
+    expect(during).toEqual([true, true]);
+    expect(await intent()).toBeNull();
+    expect(bucket.objects.has(objectKey)).toBe(false);
+  });
+
+  it("an orphan left in collection by the previous code waits before it is taken", async () => {
+    const { f, objectKey, intent } = await orphaned({ collecting: true });
+    expect(await collect(f)).toBe(0);
+    expect(deletes()).toBe(0);
+    expect((await intent())?.collecting).toBe(true);
+    vi.advanceTimersByTime(HELD);
+    expect(await collect(f)).toBe(1);
+    expect(bucket.objects.has(objectKey)).toBe(false);
+    expect(await intent()).toBeNull();
   });
 });
 
