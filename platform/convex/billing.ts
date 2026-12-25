@@ -1467,8 +1467,9 @@ export const reconcile = internalMutation({
     }
     // A renewal to the Essencial waits while its price is missing (#708); the subscription keeps
     // its price until a later conference, which the failure of this one schedules, finds it.
+    // One whose own price no longer verifies has no other plan to leave: nothing waits.
     const priceId = args.prices[renewalTier]?.priceId;
-    if (!priceId) return "unpriced";
+    if (!priceId) return tier ? "unpriced" : null;
     return {
       subscriptionId: sub.id,
       itemId: sub.itemId,

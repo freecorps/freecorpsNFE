@@ -529,11 +529,11 @@ export function Billing({
           ) : null}
         </Callout>
       ) : null}
-      {unconfirmed && renewal ? (
+      {unconfirmed && renewal && !action.busy ? (
         <Callout tone="warning" title="Mudança da renovação sem confirmação">
           O Stripe ainda não confirmou a mudança para {tierNames[renewal]}, por{" "}
           {price((live?.annual ? annual : monthly)[renewal])}. Até lá, a renovação continua como{" "}
-          {tierNames[unconfirmed]}. Use “Conferir pagamento” para enviar a mudança de novo.
+          {tierNames[unconfirmed]}. Use “Conferir pagamento” para conferir de novo.
         </Callout>
       ) : null}
       {data.account?.syncError ? (

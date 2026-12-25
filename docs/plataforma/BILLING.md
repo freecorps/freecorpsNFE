@@ -79,7 +79,7 @@ sessão expira antes do fim: o pagamento e a troca de preço não atravessam a
 renovação. Assinaturas anteriores à fatia 2a da ADR 0012 têm a âncora no dia 1
 às 00:00 UTC e continuam renovando nos meses civis, com as chaves `AAAA-MM`.
 
-### Troca de plano na renovação
+### Troca de plano na renovação do mensal
 
 `renewalTier` é a intenção gravada antes de falar com o Stripe; a próxima
 cobrança só muda quando a assinatura lida de volta mostra o preço novo

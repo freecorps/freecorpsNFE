@@ -154,7 +154,7 @@ describe("Troca de plano na renovação que o Stripe não confirmou (#1250)", ()
     expect((await account(f))?.subscription?.tier).toBe("large");
   });
 
-  it("Conferir pagamento que ultrapassa a conferência agendada e falha também se repete", async () => {
+  it("Conferir pagamento que falha deixa a própria repetição agendada, sem contar com outra", async () => {
     const { f, path, price } = await large();
     f.fake.state.failPaths = [path];
     expect(await renewAs(f, "intermediate")).toBe("BILLING_UNAVAILABLE");
@@ -181,6 +181,16 @@ describe("Troca de plano na renovação que o Stripe não confirmou (#1250)", ()
     expect(price()).toBe("price_large");
     f.fake.state.prices = prices;
     await pass(f, 61_000);
+    expect(price()).toBe("price_essential");
+  });
+
+  it("quem já é Essencial e não pediu troca segue conferido sem o preço dele no Stripe (#708)", async () => {
+    const { f, price } = await large();
+    expect(await renewAs(f, "essential")).toBe("OK");
+    f.fake.state.prices = f.fake.state.prices.filter((row) => row.id !== "price_essential");
+    expect(
+      await code(f.owner.action(api.billing.refresh, { organizationId: f.organizationId })),
+    ).toBe("OK");
     expect(price()).toBe("price_essential");
   });
 
