@@ -635,7 +635,8 @@ export const saveCustomer = internalMutation({
  * Records the session Stripe created and answers whether it may still be paid. The Checkout may
  * have closed while Stripe answered (abandoned, its term rescinded, refused in another attempt, or
  * its slot taken past `CREATING_TTL`), when it had no session to expire yet: the session then
- * expires at Stripe, and its address must not be handed out (#1186).
+ * expires at Stripe, and its address must not be handed out (#1186). An organization closed
+ * meanwhile hands out no address either, and its session goes to `stopForClosure` (#1201).
  */
 export const saveCheckout = internalMutation({
   args: {
@@ -648,8 +649,10 @@ export const saveCheckout = internalMutation({
   handler: async (ctx, args) => {
     const row = await ctx.db.get("billingCheckouts", args.checkoutId);
     if (!row) return false;
-    // A concurrent attempt with the same key recorded this same session first.
-    if (row.state === "open") return true;
+    const closed = !!(await closureOf(ctx, row.organizationId));
+    // A concurrent attempt with the same key recorded this same session first; a closure since
+    // then found it open and expires it.
+    if (row.state === "open") return !closed;
     if (row.state !== "creating") {
       // Kept, so a person can still find the session if Stripe does not answer the expiry.
       await ctx.db.patch("billingCheckouts", row._id, {
@@ -669,7 +672,14 @@ export const saveCheckout = internalMutation({
       expiresAt: args.expiresAt,
       updatedAt: Date.now(),
     });
-    return true;
+    // The stop the closure scheduled may have run before this session had an id, or not exist, if
+    // the Customer came later. The row is `open` so this one finds the session and retries.
+    if (closed)
+      await ctx.scheduler.runAfter(0, internal.billing.stopForClosure, {
+        organizationId: row.organizationId,
+        attempt: 0,
+      });
+    return !closed;
   },
 });
 /**

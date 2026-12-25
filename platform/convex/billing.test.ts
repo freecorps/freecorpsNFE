@@ -3,6 +3,7 @@ import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { person, usePlatformEnvironment } from "../../tests/helpers/platform";
 import { activateCatalogPlan } from "./lib/planCore";
+import { requestClosure } from "./organizationClosure";
 import { CREATING_TTL, conferenceOf } from "./lib/billingCore";
 import {
   OCT,
@@ -1018,6 +1019,55 @@ describe("ciclo da assinatura", () => {
     expect([...f.fake.state.sessions.values()].map((session) => session.status)).toEqual([
       "expired",
     ]);
+  });
+
+  const requestClose = (f: Fixture) =>
+    f.t.run((ctx) =>
+      requestClosure(ctx, {
+        organizationId: f.organizationId,
+        requestedBy: "member:synthetic",
+        actor: "synthetic",
+      }),
+    );
+  /** Runs what is scheduled for up to `wait` from now, not the purge at the end of the window. */
+  const runDue = async (f: Fixture, wait = 1) => {
+    vi.advanceTimersByTime(wait);
+    await f.t.finishInProgressScheduledFunctions();
+  };
+
+  // While Stripe creates the Customer, the closure finds no account and schedules no stop.
+  it.each(["/v1/checkout/sessions", "/v1/customers"])(
+    "encerrar a organização enquanto o Stripe responde a %s expira a sessão, e a URL não é entregue (#1201)",
+    async (path) => {
+      const f = await fixture();
+      const held = holdNextAnswer(path);
+      const starting = refusal(startCard(f));
+      await held.reading;
+      await requestClose(f);
+      await runDue(f);
+      held.release();
+      expect(await starting).toEqual({ code: "PLAN_REQUEST_UNAVAILABLE" });
+      // The first expiry times out; the closure's retry does it.
+      f.fake.state.failNext = 1;
+      await runDue(f);
+      expect([...f.fake.state.sessions.values()]).toMatchObject([{ status: "open" }]);
+      await runDue(f, 16 * 60_000);
+      expect([...f.fake.state.sessions.values()]).toMatchObject([{ status: "expired" }]);
+    },
+  );
+
+  it("encerrada a organização, a tentativa atrasada com a mesma chave não entrega a URL (#1201)", async () => {
+    const f = await fixture();
+    const held = holdNextAnswer("/v1/checkout/sessions");
+    const late = refusal(startCard(f));
+    await held.reading;
+    await startCard(f);
+    // The closure is recorded, and its stop has not run yet.
+    await requestClose(f);
+    held.release();
+    expect(await late).toEqual({ code: "PLAN_REQUEST_UNAVAILABLE" });
+    await runDue(f);
+    expect([...f.fake.state.sessions.values()]).toMatchObject([{ status: "expired" }]);
   });
 
   it("encerramento sem conseguir cancelar no Stripe repete e, esgotado, fica para o operador", async () => {
