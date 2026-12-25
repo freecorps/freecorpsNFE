@@ -67,7 +67,7 @@ async function organization(
       updatedAt: now,
     });
     const renewal = options.renewal ?? "renews";
-    await ctx.db.insert("billingAccounts", {
+    const accountId = await ctx.db.insert("billingAccounts", {
       organizationId,
       customerId: `cus_delinquency_${suffix}`,
       livemode: false,
@@ -81,6 +81,10 @@ async function organization(
       createdAt: now,
       updatedAt: now,
     });
+    // No Stripe here: its conference counts as always recent. The closure that waits for it is in
+    // `closureCheckout.test.ts`.
+    const readAt = now + 365 * DAY;
+    await ctx.db.insert("billingConferences", { accountId, organizationId, readAt, syncedAt: now });
     return organizationId;
   });
 }

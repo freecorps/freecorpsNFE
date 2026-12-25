@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vite-plus/test";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
-import { UNREAD_CHECKOUT_LIMIT } from "./organizationClosure";
+import { UNREAD_PAYMENT_LIMIT } from "./organizationClosure";
 import { SANDBOX_IDLE_DAYS, SANDBOX_NOTICE_DAYS } from "./sandboxClosure";
 import { DAY } from "./lib/operationalAudit";
 import { usePlatformEnvironment } from "../../tests/helpers/platform";
@@ -11,7 +11,11 @@ import {
   SECRET_KEY,
   WEBHOOK_SECRET,
   beforeStripeCall,
+  cycleInvoice,
+  deliver,
   fixture,
+  NOV_10,
+  s,
   startCard,
   startInvoice,
   useStripeKeys,
@@ -154,9 +158,9 @@ describe("Encerramento por inadimplência com Checkout vencido sem leitura (#126
     const { f, path } = await overdue(unpaid);
     f.fake.state.failPaths = [path];
     // The session is long past its expiry when the 70 days end: the wait still starts then.
-    vi.advanceTimersByTime(3 * UNREAD_CHECKOUT_LIMIT);
+    vi.advanceTimersByTime(3 * UNREAD_PAYMENT_LIMIT);
     await delinquent(f);
-    await pass(f, UNREAD_CHECKOUT_LIMIT + DAY - 60_000);
+    await pass(f, UNREAD_PAYMENT_LIMIT + DAY - 60_000);
     expect((await read(f)).closures).toBe(0);
     await pass(f, DAY);
     expect((await read(f)).closures).toBe(1);
@@ -188,7 +192,7 @@ describe("Encerramento por inadimplência com Checkout vencido sem leitura (#126
       vi.stubEnv("STRIPE_BILLING_SECRET_KEY", "");
       vi.stubEnv("STRIPE_BILLING_WEBHOOK_SECRET", "");
       await delinquent(f);
-      await pass(f, UNREAD_CHECKOUT_LIMIT + shift);
+      await pass(f, UNREAD_PAYMENT_LIMIT + shift);
       expect(await read(f)).toEqual({ closures: 0, delinquency: "open", checkouts: ["open"] });
       vi.stubEnv("STRIPE_BILLING_SECRET_KEY", SECRET_KEY);
       vi.stubEnv("STRIPE_BILLING_WEBHOOK_SECRET", WEBHOOK_SECRET);
@@ -202,7 +206,7 @@ describe("Encerramento por inadimplência com Checkout vencido sem leitura (#126
     vi.stubEnv("STRIPE_BILLING_SECRET_KEY", "");
     vi.stubEnv("STRIPE_BILLING_WEBHOOK_SECRET", "");
     await delinquent(f);
-    await pass(f, UNREAD_CHECKOUT_LIMIT + 2 * DAY);
+    await pass(f, UNREAD_PAYMENT_LIMIT + 2 * DAY);
     expect((await read(f)).closures).toBe(1);
   });
 
@@ -228,10 +232,11 @@ describe("Encerramento por inadimplência com Checkout vencido sem leitura (#126
     // The mode of the session stands in for the one of the key, never live in a local profile.
     const own = await session("cs_live_other");
     await delinquent(f);
-    await pass(f, UNREAD_CHECKOUT_LIMIT + DAY / 2);
+    await pass(f, UNREAD_PAYMENT_LIMIT + DAY / 2);
     await session(own);
-    // The next check would close it: it asks again instead, and that conference reads the session.
-    await pass(f, DAY);
+    // Within an hour a check would close it: it asks again instead, and that conference reads the
+    // session.
+    await pass(f, 60 * 60_000);
     expect(await read(f)).toEqual({ closures: 0, delinquency: "open", checkouts: ["expired"] });
   });
 
@@ -242,7 +247,7 @@ describe("Encerramento por inadimplência com Checkout vencido sem leitura (#126
       await ctx.db.patch("billingCheckouts", row._id, { sessionId: "cs_live_other" });
     });
     await delinquent(f);
-    await pass(f, UNREAD_CHECKOUT_LIMIT);
+    await pass(f, UNREAD_PAYMENT_LIMIT);
     expect((await read(f)).closures).toBe(0);
     await pass(f, 2 * DAY);
     expect((await read(f)).closures).toBe(1);
@@ -274,7 +279,7 @@ describe("Encerramento pela Freecorps com Checkout vencido sem leitura (#1269)",
     const { f, path } = await overdue(unpaid);
     f.fake.state.failPaths = [path];
     expect(await operator(f)).toEqual(waiting);
-    await pass(f, UNREAD_CHECKOUT_LIMIT - DAY);
+    await pass(f, UNREAD_PAYMENT_LIMIT - DAY);
     expect(await operator(f)).toEqual(waiting);
     // Past the limit, one last conference, with a day to answer.
     await pass(f, DAY);
@@ -301,10 +306,10 @@ describe("Encerramento pela Freecorps com Checkout vencido sem leitura (#1269)",
     vi.stubEnv("STRIPE_BILLING_WEBHOOK_SECRET", "");
     expect(await operator(f)).toEqual(waiting);
     await conferred(f);
-    vi.setSystemTime(Date.now() + 2 * UNREAD_CHECKOUT_LIMIT);
+    vi.setSystemTime(Date.now() + 2 * UNREAD_PAYMENT_LIMIT);
     expect(await operator(f)).toEqual(waiting);
     await conferred(f);
-    vi.setSystemTime(Date.now() + 2 * UNREAD_CHECKOUT_LIMIT);
+    vi.setSystemTime(Date.now() + 2 * UNREAD_PAYMENT_LIMIT);
     vi.stubEnv("STRIPE_BILLING_SECRET_KEY", SECRET_KEY);
     vi.stubEnv("STRIPE_BILLING_WEBHOOK_SECRET", WEBHOOK_SECRET);
     expect(await operator(f)).toEqual(waiting);
@@ -422,5 +427,178 @@ describe("Encerramento pela Freecorps com pagamento retido para uma pessoa (#129
     }));
     expect(after).toMatchObject({ closure: "purged", grant: { state: "blocked" } });
     await f.t.mutation(internal.billing.resolveReview, { grantId, actor: "synthetic-operator" });
+  });
+});
+
+describe("Encerramento pela Freecorps com fatura que a conferência não leu (#1311)", () => {
+  const INVOICES = "/v1/invoices";
+  const sync = (f: Fixture) =>
+    f.t.action(internal.billing.sync, { organizationId: f.organizationId });
+  /**
+   * A renewal left unpaid, whose subscription Stripe cancelled: its open invoice can still be paid
+   * by its link (checked in Stripe's test mode). The last conference read it open, long ago.
+   */
+  async function openInvoice() {
+    vi.stubEnv("FNFE_COLD_ARCHIVE", "enabled");
+    const f = await fixture();
+    const { customer } = await startCard(f);
+    const { id } = f.fake.subscribe(customer, "intermediate");
+    f.fake.invoice(startInvoice(customer, id, f.organizationId, 14900));
+    await sync(f);
+    // Runs what the end of the plan scheduled: its write would count as activity later.
+    vi.advanceTimersByTime(NOV_10 + DAY - Date.now());
+    await f.t.finishInProgressScheduledFunctions();
+    const invoice: Json = f.fake.invoice({
+      ...cycleInvoice(customer, id, NOV_10),
+      status: "open",
+      amount_paid: 0,
+    });
+    f.fake.state.subscriptions[0]!.status = "canceled";
+    await sync(f);
+    const account = await f.t.run((ctx) => ctx.db.query("billingAccounts").first());
+    expect(account).toMatchObject({ openInvoice: { id: invoice.id } });
+    vi.setSystemTime(NOV_10 + 70 * DAY);
+    const payByLink = () =>
+      Object.assign(invoice, {
+        status: "paid",
+        amount_paid: 14900,
+        status_transitions: { paid_at: s(Date.now()) },
+      });
+    const event = () =>
+      deliver(f, { type: "invoice.paid", data: { object: { id: invoice.id, customer } } });
+    return { f, payByLink, event };
+  }
+  const waiting = { waiting: "PAYMENT_UNCONFIRMED" };
+  const minutes = (f: Fixture) => pass(f, 60_000);
+
+  it.each(["closeByOperator", "aviso de Sandbox"])(
+    "%s: fatura paga pelo link sem aviso adia, e a conferência a deixa para uma pessoa",
+    async (path) => {
+      const { f, payByLink } = await openInvoice();
+      const noticeId = await dueNotice(f);
+      const close = () =>
+        path === "closeByOperator"
+          ? closeAsOperator(f)
+          : f.t.mutation(internal.sandboxClosure.close, { noticeId, version: 1 });
+      payByLink();
+      expect(await close()).toMatchObject(waiting);
+      await minutes(f);
+      expect(await close()).toMatchObject({
+        waiting: "HELD_PAYMENT",
+        payments: [{ code: "LATE_PAYMENT", amountCents: 14900 }],
+      });
+      expect((await read(f)).closures).toBe(0);
+    },
+  );
+
+  it("inadimplência: fatura paga pelo link sem aviso não encerra", async () => {
+    const { f, payByLink } = await openInvoice();
+    payByLink();
+    await delinquent(f);
+    await pass(f, 3 * DAY);
+    expect(await read(f)).toMatchObject({ closures: 0, delinquency: "open" });
+  });
+
+  it("fatura que nunca é paga não adia: a conferência a lê em aberto e o encerramento segue", async () => {
+    const { f } = await openInvoice();
+    await delinquent(f);
+    await minutes(f);
+    expect((await read(f)).closures).toBe(0);
+    await pass(f, 2 * 60 * 60_000);
+    expect((await read(f)).closures).toBe(1);
+  });
+
+  it("paga depois da leitura, com o Stripe fora do ar, espera do evento recebido até a conferência", async () => {
+    const { f, payByLink, event } = await openInvoice();
+    expect(await closeAsOperator(f)).toEqual(waiting);
+    await minutes(f);
+    // Read just now, still open. It is paid before the operator repeats.
+    payByLink();
+    f.fake.state.failPaths = [INVOICES];
+    await event();
+    expect(await closeAsOperator(f)).toEqual(waiting);
+    await minutes(f);
+    const state = () =>
+      f.t.run(async (ctx) => (await ctx.db.query("billingEvents").collect()).map((e) => e.state));
+    expect(await state()).toEqual(["received"]);
+    expect(await closeAsOperator(f)).toEqual(waiting);
+    await pass(f, 2 * DAY);
+    expect(await state()).toEqual(["failed"]);
+    expect(await closeAsOperator(f)).toEqual(waiting);
+    f.fake.state.failPaths = [];
+    await pass(f, DAY / 2);
+    expect(await closeAsOperator(f)).toMatchObject({ waiting: "HELD_PAYMENT" });
+    expect((await read(f)).closures).toBe(0);
+  });
+
+  it.each(["received", "failed"] as const)(
+    "evento %s chegado depois da leitura recente adia; o anterior a ela, não",
+    async (state) => {
+      const { f } = await openInvoice();
+      await sync(f);
+      const eventId = await f.t.run(async (ctx) => {
+        const now = Date.now() + 1000;
+        const { customerId } = (await ctx.db.query("billingAccounts").first())!;
+        return ctx.db.insert("billingEvents", {
+          stripeEventId: "evt_after_read",
+          type: "invoice.paid",
+          livemode: false,
+          objectId: "in_synthetic",
+          customerId,
+          state,
+          review: false,
+          attempts: 0,
+          createdAt: now,
+          updatedAt: now,
+        });
+      });
+      expect(await closeAsOperator(f)).toEqual(waiting);
+      await f.t.run((ctx) =>
+        ctx.db.patch("billingEvents", eventId, { createdAt: Date.now() - DAY }),
+      );
+      expect(await closeAsOperator(f)).toMatchObject({ exportUntil: expect.any(Number) });
+    },
+  );
+
+  it("conta real sob uma chave de teste, que não a lê, espera até o limite", async () => {
+    const { f } = await openInvoice();
+    await f.t.run(async (ctx) => {
+      const account = (await ctx.db.query("billingAccounts").first())!;
+      await ctx.db.patch("billingAccounts", account._id, { livemode: true });
+    });
+    await delinquent(f);
+    await pass(f, UNREAD_PAYMENT_LIMIT);
+    expect((await read(f)).closures).toBe(0);
+    await pass(f, 2 * DAY);
+    expect((await read(f)).closures).toBe(1);
+  });
+
+  it("sem resposta do Stripe, a inadimplência espera até o limite e então encerra", async () => {
+    const { f } = await openInvoice();
+    f.fake.state.failPaths = [INVOICES];
+    await delinquent(f);
+    await pass(f, UNREAD_PAYMENT_LIMIT + DAY - 60_000);
+    expect(await read(f)).toMatchObject({ closures: 0, delinquency: "open" });
+    await pass(f, 2 * 60 * 60_000);
+    expect((await read(f)).closures).toBe(1);
+  });
+
+  it("uma resposta do Stripe encerra a espera, e a queda seguinte conta outro prazo", async () => {
+    const { f } = await openInvoice();
+    f.fake.state.failPaths = [INVOICES];
+    expect(await closeAsOperator(f)).toEqual(waiting);
+    await pass(f, UNREAD_PAYMENT_LIMIT - DAY);
+    f.fake.state.failPaths = [];
+    await pass(f, DAY / 2);
+    f.fake.state.failPaths = [INVOICES];
+    await pass(f, 3 * DAY);
+    for (let day = 0; day < 3; day++) {
+      expect(await closeAsOperator(f)).toEqual(waiting);
+      await pass(f, DAY);
+    }
+    f.fake.state.failPaths = [];
+    expect(await closeAsOperator(f)).toEqual(waiting);
+    await minutes(f);
+    expect(await closeAsOperator(f)).toMatchObject({ exportUntil: expect.any(Number) });
   });
 });

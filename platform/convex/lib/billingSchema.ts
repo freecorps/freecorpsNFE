@@ -19,6 +19,15 @@ export const billingOpenInvoice = v.object({
   amountDueCents: v.number(),
   url: v.union(v.string(), v.null()),
 });
+/**
+ * A closure by Freecorps waiting for Stripe to say whether something was paid
+ * (`awaitUnreadPayment`): since when, which starts the limit, and the last conference, asked past
+ * it. `readable`: the key of then could read this row at Stripe.
+ */
+export const closureWait = v.object({
+  since: v.number(),
+  last: v.optional(v.object({ at: v.number(), readable: v.boolean() })),
+});
 export const checkoutKind = v.union(v.literal("start"), v.literal("upgrade"));
 /**
  * Legacy, read by nothing since slice 2b of ADR 0012: the admission an annual start anchored on
@@ -81,6 +90,8 @@ export const billingTables = {
      * opens meanwhile. Unanswered, a conference begun after `RESUME_TTL` drops it.
      */
     resumingAt: v.optional(v.number()),
+    /** Set while the invoices are unread (#1311); the next conference recorded drops it. */
+    closureWait: v.optional(closureWait),
     createdAt: v.number(),
     updatedAt: v.number(),
   })
@@ -134,17 +145,8 @@ export const billingTables = {
      * once Stripe answered or the session ran out by itself (`expiresAt`).
      */
     expiry: v.optional(v.union(v.literal("pending"), v.literal("failed"))),
-    /**
-     * A closure by Freecorps waiting for Stripe to say whether this session, past its expiry, was
-     * paid (`awaitUnreadCheckout`, #1269): since when, which starts the limit, and the last
-     * conference, asked past it. `readable`: the key of then could read this session.
-     */
-    closureWait: v.optional(
-      v.object({
-        since: v.number(),
-        last: v.optional(v.object({ at: v.number(), readable: v.boolean() })),
-      }),
-    ),
+    /** Set while the session is past its expiry and unread (#1269). */
+    closureWait: v.optional(closureWait),
     /**
      * Legacy, written before slice 2b of ADR 0012: the subscription a completed annual start
      * anchored on the next 1st created, and its admission (`annualAdmission`).
@@ -216,6 +218,7 @@ export const billingTables = {
     updatedAt: v.number(),
   })
     .index("by_stripeEventId", ["stripeEventId"])
+    .index("by_customerId_and_createdAt", ["customerId", "createdAt"])
     .index("by_organizationId_and_review", ["organizationId", "review"])
     .index("by_organizationId_and_state", ["organizationId", "state"])
     .index("by_state", ["state"]),

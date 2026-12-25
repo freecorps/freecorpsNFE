@@ -155,6 +155,52 @@ export async function overdueCheckouts(
 }
 
 /**
+ * How recent the conference a closure by Freecorps trusts must be. Longer than what the
+ * delinquency waits to check again (`UNREAD_RECHECK`), and time for the operator to repeat.
+ */
+export const CLOSURE_CONFERENCE_TTL = 2 * 60 * 60 * 1000;
+/**
+ * The Customers whose invoices Stripe was not asked about recently: no conference began within
+ * `CLOSURE_CONFERENCE_TTL`, or an event arrived after the last one and its own did not succeed
+ * yet (#1311). What the account says is not enough: `openInvoice` is as old as the last read, and
+ * the event of a payment may be late or lost.
+ */
+export async function unreadAccounts(
+  ctx: QueryCtx,
+  organizationId: Id<"organizations">,
+  /** Null: the accounts of either mode, even the one this mode cannot read. */
+  livemode: boolean | null,
+  now: number,
+) {
+  const accounts = await ctx.db
+    .query("billingAccounts")
+    .withIndex("by_organizationId_and_livemode", (q) => q.eq("organizationId", organizationId))
+    .take(2);
+  const unread: Doc<"billingAccounts">[] = [];
+  for (const account of accounts) {
+    if (livemode !== null && account.livemode !== livemode) continue;
+    const { readAt } = await conferenceOf(ctx, account);
+    if (
+      readAt === undefined ||
+      readAt < now - CLOSURE_CONFERENCE_TTL ||
+      (await eventSince(ctx, account.customerId, readAt))
+    )
+      unread.push(account);
+  }
+  return unread;
+}
+/** By the customer: an event only gets its organization once it is processed (`recordEvent`). */
+async function eventSince(ctx: QueryCtx, customerId: string, since: number) {
+  for await (const event of ctx.db
+    .query("billingEvents")
+    .withIndex("by_customerId_and_createdAt", (q) =>
+      q.eq("customerId", customerId).gte("createdAt", since),
+    ))
+    if (event.state === "received" || event.state === "failed") return true;
+  return false;
+}
+
+/**
  * Closes the creations past `CREATING_TTL`, which no longer hold the slot but which Stripe may
  * still answer: `saveCheckout` then expires that session instead of opening it (#1202). Whoever
  * goes ahead without the slot being held calls it.

@@ -224,8 +224,8 @@ outra função da organização encerrada. Sem owner que consiga entrar, a
 Freecorps encerra pela função interna `organizationClosure.closeByOperator`,
 recusada para organização com plano não encerrado que não seja `free`, recibo
 ou pedido de plano aguardando pagamento, liberação, conexão Stripe ou dado
-fiscal de produção, e que espera a conferência de um Checkout vencido e a
-solução de um [pagamento retido](BILLING.md#pagamento-retido-e-encerramento)
+fiscal de produção, e que espera a [conferência dos
+pagamentos](BILLING.md#pagamento-sem-leitura-e-encerramento) e a solução de um [pagamento retido](BILLING.md#pagamento-retido-e-encerramento)
 ([checagens](RETENTION.md#encerramento-implementado-d01)). A
 Freecorps também encerra a organização que só teve Sandbox e ficou parada
 ([organização só com Sandbox](#organização-só-com-sandbox)), e a que deixou de
@@ -290,7 +290,7 @@ a que só tem Sandbox segue a [seção dela](#organização-só-com-sandbox).
 - **Encerramento.** Passado `closeAt`, o operador chama
   `sandboxClosure:close`, que confere de novo, na mesma transação, o plano, a
   Produção, o encerramento e a atividade desde o aviso. Se algo mudou, o aviso
-  termina `cancelled`. Com um [Checkout vencido sem leitura](BILLING.md#checkout-vencido-e-encerramento)
+  termina `cancelled`. Com um [pagamento sem leitura no Stripe](BILLING.md#pagamento-sem-leitura-e-encerramento)
   ou um [pagamento retido](BILLING.md#pagamento-retido-e-encerramento),
   responde `waiting`, e o operador repete, depois de resolver o pagamento. Senão, abre o encerramento com `requestedBy`
   `freecorps:free-inactive` e `withoutGuard`: o expurgo começa na hora e os
@@ -377,7 +377,7 @@ plano aguardando pagamento ou assinatura de cartão renovando não recebe aviso.
   `sandboxClosure:close`, que confere de novo, na mesma transação, que a
   organização só tem Sandbox, não tem plano pago em vigor nem encerramento e
   não teve atividade desde o aviso. Se algo mudou, o aviso termina
-  `cancelled` e nada é encerrado. Com um [Checkout vencido sem leitura](BILLING.md#checkout-vencido-e-encerramento)
+  `cancelled` e nada é encerrado. Com um [pagamento sem leitura no Stripe](BILLING.md#pagamento-sem-leitura-e-encerramento)
   ou um [pagamento retido](BILLING.md#pagamento-retido-e-encerramento),
   responde `waiting`, e o operador repete, depois de resolver o pagamento. Senão, abre o mesmo encerramento do owner
   (`requestedBy` `freecorps:sandbox-inactive`, `organization.closure-requested`
@@ -421,9 +421,10 @@ termos de uso 1.5, seção 5A). Não há carência:
   `organization.delinquency-closure-waiting` no log, com o motivo
   (`card-billing` ou `held-payment`). Quem resolve é uma pessoa: o operador
   confere a assinatura no Stripe ou acerta o pagamento (reembolso ou plano) e
-  o marca com `billing:resolveReview`. O Checkout que venceu sem ninguém ler o Stripe também
-  adia (`unread-checkout`), mas se resolve sozinho e tem limite
-  ([Checkout vencido sem leitura](BILLING.md#checkout-vencido-e-encerramento)).
+  o marca com `billing:resolveReview`. O Checkout vencido
+  (`unread-checkout`) e as faturas (`unread-payment`) sem leitura recente no
+  Stripe também adiam, de 30 em 30 minutos, mas se resolvem sozinhos e têm limite
+  ([pagamento sem leitura](BILLING.md#pagamento-sem-leitura-e-encerramento)).
 - **Arquivo frio.** A inadimplente não vai para o arquivo frio
   (`ARCHIVE_OPEN_ORGANIZATION`), e o encerramento sem guarda também não
   (`ARCHIVE_CLOSURE_NOT_ELIGIBLE`).

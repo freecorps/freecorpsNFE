@@ -9,7 +9,12 @@ import {
   type QueryCtx,
 } from "./_generated/server";
 import { sendNoticeMail, STUCK_LIST } from "./archiveNotice";
-import { closeByFreecorps, paidPlanInForce } from "./organizationClosure";
+import {
+  CHECKOUT_UNCONFIRMED,
+  closeByFreecorps,
+  paidPlanInForce,
+  PAYMENT_UNCONFIRMED,
+} from "./organizationClosure";
 import { brasiliaDate } from "./termsOfUseNotice";
 import { archiveNoticeMailState } from "./lib/coldArchiveSchema";
 import { recovered } from "./lib/delinquencyCore";
@@ -45,6 +50,11 @@ export const REMINDER_DAYS = 10;
 export const DUE_MAIL_DELAY = 6 * 60 * 60 * 1000;
 /** A pending step is checked again at least weekly; no job sits scheduled for months. */
 const RECHECK = 7 * DAY;
+/**
+ * The closure waiting for Stripe is checked again this soon, not the next day: less time for a
+ * payment between the conference and the closure whose event does not arrive.
+ */
+const UNREAD_RECHECK = 30 * 60 * 1000;
 /** `requestedBy` of the closures on the 70th day. */
 export const DELINQUENCY_CLOSURE_REQUESTER = "freecorps:delinquency";
 /**
@@ -63,6 +73,7 @@ const waitReason = {
   "card-billing": "card-billing",
   HELD_PAYMENT: "held-payment",
   CHECKOUT_UNCONFIRMED: "unread-checkout",
+  PAYMENT_UNCONFIRMED: "unread-payment",
 } as const;
 
 /**
@@ -185,9 +196,9 @@ async function openFor(
  * The step of an open delinquency: ends it when it no longer holds; otherwise sends each e-mail
  * once its time came and, from `closeAt`, closes the organization. A card subscription Stripe may
  * still charge, a Checkout still open or a payment a person has not settled yet postpones the
- * closure by a day, and so does an expired Checkout Stripe has not answered for, up to
- * `UNREAD_CHECKOUT_LIMIT`: Freecorps never closes on its own a plan still being paid for, or one
- * it holds money for.
+ * closure by a day; an expired Checkout or the invoices, while Stripe has not answered for them,
+ * by `UNREAD_RECHECK`, up to `UNREAD_PAYMENT_LIMIT`: Freecorps never closes on its own a plan
+ * still being paid for, or one it holds money for.
  */
 export const check = internalMutation({
   args: { delinquencyId: v.id("delinquencies"), generation: v.number() },
@@ -238,7 +249,9 @@ export const check = internalMutation({
             : {}),
         }),
       );
-      await arm(ctx, row, now + DAY);
+      const unread =
+        closure.waiting === CHECKOUT_UNCONFIRMED || closure.waiting === PAYMENT_UNCONFIRMED;
+      await arm(ctx, row, now + (unread ? UNREAD_RECHECK : DAY));
       return null;
     }
     await end(ctx, row, { state: "closed", closureId: closure.closureId });
