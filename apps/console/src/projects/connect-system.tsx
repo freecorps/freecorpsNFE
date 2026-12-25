@@ -376,9 +376,67 @@ function issuanceFirstCall(scopes: Scopes): FirstCall | null {
   };
 }
 /**
+ * What a key of the Sandbox that issues or cancels, and does not import, does first; null for any
+ * other. The NF-e has no public guide yet, so it goes to the API reference of the call.
+ */
+function sandboxIssuanceFirstCall(scopes: Scopes): FirstCall | null {
+  const has = (scope: IntegrationScope) => scopes.includes(scope);
+  if (has("documents:import")) return null;
+  const nfse = has("documents:issue") || has("documents:cancel"),
+    nfe = has("nfe:issue") || has("nfe:cancel");
+  if (!nfse && !nfe) return null;
+  const list = (acts: readonly (string | false)[]) =>
+    acts
+      .filter(Boolean)
+      .join(", ")
+      .replace(/, ([^,]*)$/, " e $1");
+  const does = [
+    nfse &&
+      `${list([has("documents:issue") && "a emissão", has("documents:cancel") && "o cancelamento"])} de NFS-e simulada`,
+    nfe &&
+      `${list([has("nfe:issue") && "a emissão", ...(has("nfe:cancel") ? ["o cancelamento", "a inutilização"] : [])])} de NF-e`,
+  ].filter(Boolean);
+  return {
+    quickstart: false,
+    guides: [
+      ...(nfse
+        ? [
+            guide(
+              has("documents:issue") ? "/docs/emitir-nfse" : "/docs/emitir-nfse#cancelar",
+              "Ler o guia da emissão",
+            ),
+          ]
+        : []),
+      ...(nfe
+        ? [
+            guide(
+              has("nfe:issue") ? "/docs/api/createnfeissuance" : "/docs/api/cancelnfeissuance",
+              "Ler a referência da NF-e",
+            ),
+          ]
+        : []),
+    ],
+    message: [
+      `No Sandbox, a chave pede ${does.join(" e ")}, sem validade fiscal.`,
+      has("documents:issue") || has("nfe:issue")
+        ? `Só empresa declarada emite, depois de preencher ${list([has("documents:issue") && "o perfil de emissão", has("nfe:issue") && "o perfil NF-e"])}.`
+        : "",
+      has("documents:read") ? "Ela também lê os documentos." : "",
+      nfse && nfe
+        ? "Siga o guia da emissão; a NF-e está na referência da API."
+        : nfse
+          ? "Siga o guia da emissão."
+          : "Siga a referência da API.",
+    ]
+      .filter(Boolean)
+      .join(" "),
+  };
+}
+/**
  * What the key itself can do first: the console's import of the synthetic XML (only for the
  * demonstration company, in Sandbox), or what is missing and which guide to follow. In Produção
- * the guide follows the scopes: which release each company has is not in the key.
+ * the guide follows the scopes: which release each company has is not in the key. In Sandbox, so
+ * does the one of a key that issues or cancels without importing.
  */
 export function firstCallFor(
   key: Pick<Key, "environment" | "scopes" | "companyIds">,
@@ -397,6 +455,9 @@ export function firstCallFor(
           : "A chave não tem documents:read e não lê os documentos capturados. Escolha permissões de consulta no passo 2 e gere outra chave.",
       }
     );
+  const issuance =
+    deployment === quickstartEnvironment ? sandboxIssuanceFirstCall(key.scopes) : null;
+  if (issuance) return issuance;
   const missing = quickstartScopes.filter((s) => !key.scopes.includes(s));
   if (missing.length)
     return {

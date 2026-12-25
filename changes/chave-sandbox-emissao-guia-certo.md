@@ -1,0 +1,1 @@
+- Em Conectar meu sistema, a chave de Sandbox que emite ou cancela NFS-e e não importa XML recebe a orientação e o guia da emissão simulada, em vez do pedido de gerar outra chave com importação; a que emite ou cancela NF-e recebe a referência da API dessa chamada (#1226).
