@@ -1,0 +1,1 @@
+- As rotas de `/v1/references` respondem `403 ENVIRONMENT_DENIED` quando o `X-Environment` não é o ambiente da chave. Antes, respondiam `404 NOT_FOUND`, como se o código fiscal não existisse (#1323).

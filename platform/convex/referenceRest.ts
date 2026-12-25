@@ -18,12 +18,11 @@ export const route = jsonRoute(
     const environment = input.environment;
     if (environment !== "sandbox" && environment !== "production")
       return deny("ENVIRONMENT_DENIED");
-    const companyId = url.searchParams.get("companyId");
-    if (!companyId || !/^[a-z0-9]{16,64}$/.test(companyId)) return deny("NOT_FOUND");
     const data = await ctx.runQuery(internal.references.rest, {
       keyHash: input.keyHash,
       environment,
-      companyId,
+      // `rest` refuses a malformed id, after comparing the header with the key.
+      companyId: url.searchParams.get("companyId") ?? "",
       dataset: classifications ? "cclasstrib" : (match![1] as ReferenceDataset),
       date: url.searchParams.get("date") ?? new Date().toISOString().slice(0, 10),
       ...(classifications ? { cst: classifications[1]! } : {}),
