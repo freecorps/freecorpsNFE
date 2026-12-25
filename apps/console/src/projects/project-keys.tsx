@@ -38,6 +38,7 @@ import {
   Loading,
   text,
   environmentLabel,
+  productionOpensWith,
   productionReach,
 } from "./project-common";
 import { useProductEnvironment } from "../lib/product-environment";
@@ -314,9 +315,9 @@ export function KeyForm({
     if (!g.environments.includes(env))
       return `Sem acesso em ${environmentLabel[env]} neste projeto.`;
     // A new key reaches Produção on the hosted site only while the company's fiscal capture or
-    // real issuance is released.
+    // real issuance is released. The base environment is always offered.
     if (!previous && !g.offeredEnvironments.includes(env))
-      return `${environmentLabel[env]} indisponível para esta empresa neste ambiente da plataforma.`;
+      return `${environmentLabel[env]} ${productionOpensWith} na empresa.`;
     if (previous && !previous.currentCompanyIds.includes(g.companyId))
       return "A concessão mudou depois da criação da chave; não entra na rotação.";
     return "";
@@ -451,7 +452,7 @@ export function KeyForm({
               >
                 <option value={environment}>
                   {environmentLabel[environment]}
-                  {!environmentOpen(environment) ? " · indisponível neste ambiente" : ""}
+                  {!environmentOpen(environment) ? " · sem empresa disponível" : ""}
                 </option>
               </Select>
             </FormField>

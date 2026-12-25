@@ -1,0 +1,1 @@
+- Na chave de API nova, a empresa sem captura nem emissão real ativa deixa de aparecer como indisponível "neste ambiente da plataforma": o motivo diz que Produção só entra com uma captura ou a emissão real ativa na empresa (#1205).

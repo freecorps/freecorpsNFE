@@ -25,6 +25,7 @@ import {
   type Grant,
   errorText,
   environmentLabel,
+  productionOpensWith,
 } from "./project-common";
 
 /** What a new grant starts with: the common integration (documents, webhooks, companies). */
@@ -439,7 +440,7 @@ function GrantForm({
             // On the site Produção is closed by the company's releases, not by the platform.
             const reason =
               env === "production"
-                ? "só entra com uma captura ou a emissão real ativa"
+                ? productionOpensWith
                 : "indisponível neste ambiente da plataforma";
             return (
               <Checkbox
