@@ -42,14 +42,21 @@ const archived = (url: string) => {
   const version = Object.keys(archivedTextUrls).find((name) => archivedTextUrls[name] === url)!;
   return Promise.resolve(new Response(new Uint8Array(bytesOf(version))));
 };
-const page = (version: string) =>
-  render(
-    version.startsWith("termos") ? (
-      <TermsOfUseVersion version={version} />
-    ) : (
-      <PrivacyPolicyVersion version={version} />
-    ),
+const pageOf = (version: string) =>
+  version.startsWith("termos") ? (
+    <TermsOfUseVersion version={version} />
+  ) : (
+    <PrivacyPolicyVersion version={version} />
   );
+const page = (version: string) => render(pageOf(version));
+/**
+ * Nothing took the focus. What `waitFor` sees may be on the page before its effects run, and the
+ * focus would move in one of them: drawing the same page again makes React run them first.
+ */
+function expectFocusUntouched(view: ReturnType<typeof page>, version: string) {
+  view.rerender(pageOf(version));
+  expect(document.activeElement).toBe(document.body);
+}
 const retry = () => screen.getByRole<HTMLButtonElement>("button", { name: /Tentar de novo/ });
 const FAILED = /Não foi possível carregar o texto desta versão/;
 const OLD = "termos-de-uso-2026-11-01";
@@ -132,7 +139,7 @@ describe("carregamento e erro", () => {
   it("mostra a identificação e as versões enquanto o texto carrega", async () => {
     let answer: (response: Response) => void = () => {};
     read.mockImplementation(() => new Promise((resolve) => (answer = resolve)));
-    page(OLD);
+    const view = page(OLD);
     expect(screen.getByText("Carregando o texto desta versão…").closest("[role=status]")).not.toBe(
       null,
     );
@@ -142,7 +149,7 @@ describe("carregamento e erro", () => {
     await waitFor(() => expect(screen.getByText("Texto carregado.")).toBeTruthy());
     expect(screen.queryByText("Carregando o texto desta versão…")).toBeNull();
     // The person did not ask for this reading: nothing takes the focus.
-    expect(document.activeElement).toBe(document.body);
+    expectFocusUntouched(view, OLD);
   });
 
   it.each<[string, () => Promise<Response>]>([
@@ -168,15 +175,15 @@ describe("carregamento e erro", () => {
 
   it("tentar de novo busca além da cópia do navegador, anuncia outra falha e leva o foco ao texto", async () => {
     read.mockRejectedValue(new TypeError("Failed to fetch"));
-    page(OLD);
+    const view = page(OLD);
     await waitFor(() => expect(screen.getByRole("alert")).toBeTruthy());
     const first = screen.getByRole("alert");
-    expect(document.activeElement).toBe(document.body);
+    expectFocusUntouched(view, OLD);
     retry().focus();
     fireEvent.click(retry());
     await waitFor(() => expect(screen.getByRole("alert")).not.toBe(first));
-    // Disabled while it reads, the button would have lost the focus.
-    expect(document.activeElement).toBe(retry());
+    // The focus after this failure is in `archived-text.browser.test.tsx`: jsdom leaves it on a
+    // disabled button, so here it would never be lost.
     expect(read.mock.calls.map(([, init]) => init.cache)).toEqual(["default", "reload"]);
     read.mockImplementation(archived);
     fireEvent.click(retry());
