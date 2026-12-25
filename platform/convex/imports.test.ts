@@ -88,7 +88,7 @@ it("isolates detail selectors by organization, company and file, without a proje
   ).rejects.toThrow("NOT_FOUND");
 });
 
-it("sem sessão, sem e-mail confirmado ou de outra organização, o id de uma importação responde como inexistente (#1190)", async () => {
+it("sem sessão, sem e-mail confirmado, de outra organização ou sem a empresa, o id de uma importação responde como inexistente (#1190)", async () => {
   const f = await completedImport();
   const { fileId } = f.detailArgs;
   const other = await f.t.mutation(internal.testing.operationProof.prepare, {
@@ -99,9 +99,16 @@ it("sem sessão, sem e-mail confirmado ou de outra organização, o id de uma im
   const unverified = await signedIn(f.t, { emailVerified: false });
   await membership(f.t, f.scope.organizationId, unverified.user, "owner");
   const callers = {
-    UNAUTHENTICATED: f.t,
-    EMAIL_UNVERIFIED: unverified.client,
-    NOT_FOUND: await person(f.t, other.organizationId, "owner"),
+    "sem sessão": { client: f.t, code: "UNAUTHENTICATED" },
+    "sem e-mail confirmado": { client: unverified.client, code: "EMAIL_UNVERIFIED" },
+    "outra organização": {
+      client: await person(f.t, other.organizationId, "owner"),
+      code: "NOT_FOUND",
+    },
+    "sem concessão da empresa": {
+      client: await person(f.t, f.scope.organizationId, "operator"),
+      code: "NOT_FOUND",
+    },
   };
   const calls: Record<
     string,
@@ -124,7 +131,7 @@ it("sem sessão, sem e-mail confirmado ou de outra organização, o id de uma im
   };
   const answers = async () => {
     const found: Record<string, unknown> = {};
-    for (const [who, client] of Object.entries(callers))
+    for (const [who, { client }] of Object.entries(callers))
       for (const [name, call] of Object.entries(calls))
         found[`${who} ${name}`] = await call(client).then(
           () => "OK",
@@ -133,8 +140,8 @@ it("sem sessão, sem e-mail confirmado ou de outra organização, o id de uma im
     return found;
   };
   const expected = Object.fromEntries(
-    Object.keys(callers).flatMap((who) =>
-      Object.keys(calls).map((name) => [`${who} ${name}`, who]),
+    Object.entries(callers).flatMap(([who, { code }]) =>
+      Object.keys(calls).map((name) => [`${who} ${name}`, code]),
     ),
   );
   const existing = await answers();
