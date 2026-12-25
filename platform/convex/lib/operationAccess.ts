@@ -265,6 +265,14 @@ export async function keyAccess(
   return key;
 }
 /**
+ * The calls a key's scope may answer. `connections:*` serves both captures, and production opens
+ * each by its own release (ADR 0018), told by the task (`environmentPurpose`).
+ */
+const tasksOfScope = (scope: Task["scope"]): TaskScope["task"][] =>
+  scope === "connections:read" || scope === "connections:write"
+    ? [{ scope }, { scope, name: nfseCaptureTask.name }]
+    : [{ scope }];
+/**
  * Whether a key answers some call now, by the rule of `keyAccess` (#1011): in force
  * (`keyInForce`) and, for at least one of its companies and one of its scopes, under the grant
  * epoch it was issued with. A query has no clock (`clockOf`), so the caller's `asOf` stands for
@@ -297,8 +305,8 @@ export async function keyReachesCompany(
       !grant.environments.includes(key.environment)
     )
       continue;
-    for (const scope of key.scopes.filter((s) => grant.scopes.includes(s))) {
-      const access = await projectAccess(ctx, { ...key, companyId, task: { scope } }).then(
+    for (const task of key.scopes.filter((s) => grant.scopes.includes(s)).flatMap(tasksOfScope)) {
+      const access = await projectAccess(ctx, { ...key, companyId, task }).then(
         (found) => found.grant,
         refused,
       );

@@ -1379,6 +1379,49 @@ describe("produção no site", () => {
     });
   });
 
+  // #1187: the Início counts the key by either capture's release, as the REST does.
+  it.each([
+    { scope: "connections:read", withdrawn: "done" },
+    { scope: "connections:write", withdrawn: "todo" },
+  ] as const)(
+    "o Início conta a chave só com $scope pela liberação da NFS-e, como a REST",
+    async ({ scope, withdrawn }) => {
+      const f = await hosted();
+      await f.t.run((ctx) => ctx.db.patch("apiKeys", f.scope.keyId, { scopes: [scope] }));
+      const grant = (await f.t.run((ctx) => ctx.db.query("projectCompanies").take(5))).find(
+        (row) => row.projectId === f.scope.projectId,
+      )!;
+      const allow = (scopes: Doc<"projectCompanies">["scopes"]) =>
+        f.t.run((ctx) => ctx.db.patch("projectCompanies", grant._id, { scopes }));
+      await allow([scope]);
+      const keyStep = async () => {
+        const { tasks } = await f.owner.client.query(api.consoleHome.summary, {
+          organizationId: f.scope.organizationId,
+          monthStart: Date.now() - HOUR,
+          asOf: Date.now(),
+          contextKey: "test",
+        });
+        return tasks.integrate?.steps.find((step) => step.key === "key")?.state;
+      };
+      expect(await keyStep()).toBe("todo");
+      await f.enable();
+      expect(await keyStep()).toBe("done");
+      const call = f.t.mutation(internal.captureRest.dispatch, {
+        keyHash: f.keyHash,
+        environment: "production",
+        companyId: f.scope.companyId,
+        service: SERVICE,
+        ...(scope === "connections:write" ? { action: "activate" as const } : {}),
+      });
+      await expect(call).resolves.toEqual(expect.any(String));
+      await allow(["documents:read"]);
+      expect(await keyStep()).toBe("todo");
+      await allow([scope]);
+      await f.disable();
+      expect(await keyStep()).toBe(withdrawn);
+    },
+  );
+
   it("cota de consultas esgotada pausa e volta sozinha no período seguinte", async () => {
     vi.setSystemTime(Date.UTC(2026, 9, 23, 12));
     const f = await hosted();
