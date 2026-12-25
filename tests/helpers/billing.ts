@@ -486,10 +486,10 @@ export async function startCard(
   return { url, customer };
 }
 /**
- * Holds the next reading of the subscription list: Stripe answers with what it has now, and the
- * conference gets the answer only after `release`, as a request that took longer.
+ * Holds the next answer of `path`: Stripe has already done what was asked, and the caller gets
+ * the answer only after `release`, as a request that took longer.
  */
-export function holdNextSubscriptionList() {
+export function holdNextAnswer(path: string) {
   const stripe = globalThis.fetch;
   let release!: () => void;
   const released = new Promise<void>((resolve) => (release = resolve));
@@ -498,7 +498,7 @@ export function holdNextSubscriptionList() {
   let held = false;
   vi.stubGlobal("fetch", async (input: string | URL, init?: RequestInit) => {
     const response = await stripe(input, init);
-    if (held || new URL(String(input)).pathname !== "/v1/subscriptions") return response;
+    if (held || new URL(String(input)).pathname !== path) return response;
     held = true;
     const body = await response.json();
     read();
@@ -507,3 +507,5 @@ export function holdNextSubscriptionList() {
   });
   return { reading, release };
 }
+/** A conference that read the subscription list before what happens until `release`. */
+export const holdNextSubscriptionList = () => holdNextAnswer("/v1/subscriptions");

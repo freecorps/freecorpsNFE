@@ -1,0 +1,1 @@
+- Um pagamento por cartão abandonado enquanto o Stripe ainda o criava não pode mais ser pago: a sessão é expirada no Stripe e o endereço dela não é entregue (#1186).

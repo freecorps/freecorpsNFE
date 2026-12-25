@@ -27,6 +27,7 @@ import {
   processEvents,
   serverNow,
   startCard,
+  holdNextAnswer,
   holdNextSubscriptionList,
   type Fixture,
 } from "../../tests/helpers/billing";
@@ -863,6 +864,43 @@ describe("ciclo da assinatura", () => {
         }),
       ),
     ).toBe("OK");
+  });
+
+  it("Checkout abandonado enquanto o Stripe o cria é expirado, e a URL dele não é entregue", async () => {
+    const f = await fixture();
+    const admin = await person(f.t, f.organizationId, "admin");
+    const held = holdNextAnswer("/v1/checkout/sessions");
+    const starting = refusal(startCard(f));
+    await held.reading;
+    await admin.action(api.billing.abandonCheckout, { organizationId: f.organizationId });
+    held.release();
+    expect(await starting).toEqual({ code: "PLAN_REQUEST_UNAVAILABLE" });
+    await f.t.finishAllScheduledFunctions(vi.runAllTimers);
+    const [abandoned] = [...f.fake.state.sessions.values()];
+    expect(abandoned).toMatchObject({ status: "expired" });
+    expect((await f.billing()).checkout).toBeNull();
+    // The next Checkout is the only one that can be paid.
+    await admin.action(api.billing.checkout, {
+      organizationId: f.organizationId,
+      tier: "intermediate",
+      key: "card-after-early-abandon",
+    });
+    expect([...f.fake.state.sessions.values()].map((session) => session.status)).toEqual([
+      "expired",
+      "open",
+    ]);
+  });
+
+  it("duas tentativas simultâneas com a mesma chave recebem o mesmo Checkout, que segue aberto", async () => {
+    const f = await fixture();
+    const held = holdNextAnswer("/v1/checkout/sessions");
+    const slow = startCard(f);
+    await held.reading;
+    const { url } = await startCard(f);
+    held.release();
+    expect((await slow).url).toBe(url);
+    await f.t.finishAllScheduledFunctions(vi.runAllTimers);
+    expect([...f.fake.state.sessions.values()]).toMatchObject([{ status: "open", url }]);
   });
 
   it("encerrar a organização cancela a assinatura no Stripe", async () => {
