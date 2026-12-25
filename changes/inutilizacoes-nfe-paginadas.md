@@ -1,0 +1,1 @@
+- A lista de inutilizações de NF-e do painel ganha páginas e chega até a mais antiga: a inutilização retida não some mais depois de 50 pedidos mais novos, e a retenção continua podendo ser encerrada. Cada linha baixa os XML preservados, inclusive os de uma faixa entre projetos e os de um pedido rejeitado ou encerrado, que não tinham download (#1255).

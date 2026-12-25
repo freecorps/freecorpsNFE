@@ -8,12 +8,7 @@ import { useQuery } from "../lib/convex-query";
 import { errorCode } from "../lib/errors";
 import { ErrorBoundary } from "../lib/route-errors";
 import { formatBRL, formatCnpj, formatDateTime, formatIsoDate, groupKey } from "../lib/format";
-import {
-  CopyButton,
-  DownloadFeedback,
-  useListPosition,
-  useTicketDownload,
-} from "../lib/product-components";
+import { CopyButton, useListPosition } from "../lib/product-components";
 import { focusLost, pageHeading, useRecordTitle } from "../lib/screen";
 import {
   CompanyContext,
@@ -37,6 +32,7 @@ import {
   StatusBadge,
 } from "../ui/layout";
 import { CursorPager, firstPage, type PageCursor } from "../ui/pagination";
+import { NfeArtifactDownload } from "./nfe-artifact-download";
 import { NfeCancellationCard, NfeVoidingCard, NfeVoidings, rejectionLabel } from "./nfe-events";
 import { NfeLogoCard, NfeNumbering, NfeProfileCard, type NfeScope } from "./nfe-profile";
 import { Rejections } from "./rejections";
@@ -475,42 +471,6 @@ function NfeIssuanceList({
   );
 }
 
-/** Downloads one preserved XML. The button keeps its name; the progress and the error follow it. */
-function ArtifactDownload({
-  scope,
-  issuanceId,
-  artifactId,
-  title,
-  name,
-}: {
-  scope: NfeScope;
-  issuanceId: string;
-  artifactId: string;
-  title: string;
-  name: string;
-}) {
-  const ticket = useMutation(api.nfeIssuanceConsole.artifactTicket);
-  const download = useTicketDownload();
-  const start = () =>
-    void download.start(() => ticket({ ...scope, issuanceId, artifactId }), {
-      name,
-      label: "XML",
-    });
-  return (
-    <div className="fiscal-download">
-      <Button
-        icon="download"
-        aria-label={`Baixar XML: ${title}`}
-        disabled={download.busy}
-        onClick={start}
-      >
-        Baixar XML
-      </Button>
-      <DownloadFeedback state={download.state} onRetry={start} />
-    </div>
-  );
-}
-
 export function NfeIssuanceDetail({
   org,
   scope,
@@ -523,6 +483,7 @@ export function NfeIssuanceDetail({
   companyName?: string;
 }) {
   const view = useQuery(api.nfeIssuanceConsole.detail, { ...scope, issuanceId });
+  const ticket = useMutation(api.nfeIssuanceConsole.artifactTicket);
   useRecordTitle(view ? nfeLabel(view) : null);
   if (view === undefined) return <SkeletonBlock label="Carregando a emissão NF-e…" lines={4} />;
   const status = nfeIssuanceStatus(view);
@@ -689,10 +650,10 @@ export function NfeIssuanceDetail({
                       </p>
                       <p className="company-row__meta ui-mono">SHA-256 {artifact.sha256}</p>
                     </div>
-                    <ArtifactDownload
-                      scope={scope}
-                      issuanceId={view.id}
-                      artifactId={artifact.id}
+                    <NfeArtifactDownload
+                      ticket={() =>
+                        ticket({ ...scope, issuanceId: view.id, artifactId: artifact.id })
+                      }
                       title={title}
                       name={`${file}${request ? `-pedido-${request}` : ""}.xml`}
                     />

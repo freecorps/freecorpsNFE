@@ -96,7 +96,7 @@ it("cancelar: o erro fica no campo com o foco; só a confirmação do diálogo e
 
 it("inutilizar uma faixa: cada erro no seu campo e o foco no primeiro; confirmar envia uma vez", async () => {
   const convex = new FakeConvex();
-  convex.answer(api.nfeIssuanceConsole.voidings, []);
+  convex.answer(api.nfeIssuanceConsole.voidings, { page: [], nextCursor: null });
   await using screen = await render(<NfeVoidings org={org} scope={scope} demonstration={false} />, {
     convex,
   });
@@ -149,7 +149,7 @@ it("inutilizar uma faixa: cada erro no seu campo e o foco no primeiro; confirmar
 
 it("faixa: a resposta perdida reenvia a mesma chave quando o alvo é o mesmo, escrito de outro jeito", async () => {
   const convex = new FakeConvex();
-  convex.answer(api.nfeIssuanceConsole.voidings, []);
+  convex.answer(api.nfeIssuanceConsole.voidings, { page: [], nextCursor: null });
   convex.handle(api.nfeIssuanceConsole.voidNumbers, () => {
     throw new Error("resposta perdida");
   });
@@ -190,6 +190,67 @@ it("faixa: a resposta perdida reenvia a mesma chave quando o alvo é o mesmo, es
   expect(keys[3]).not.toBe(keys[0]);
 });
 
+it("a inutilização retida de uma página antiga aparece com a ação, e um pedido novo volta à primeira", async () => {
+  const row = (number: number, held = false) => ({
+    id: `v${number}`,
+    operationId: `op-${number}`,
+    operationState: held ? "paused" : "succeeded",
+    series: "1",
+    first: number,
+    last: number,
+    state: held ? "processing" : "registered",
+    justification: "Numero rejeitado pelo autorizador",
+    protocol: null,
+    duplicate: false,
+    code: null,
+    rejections: [],
+    decision: {
+      hold: held ? { code: "NFE_VOIDING_CONFLICT", rejections: [], at: NOW } : null,
+      release: null,
+      paused: held,
+      current: held,
+    },
+    artifacts: [],
+    createdAt: NOW,
+    updatedAt: NOW,
+  });
+  const convex = new FakeConvex();
+  convex.answer(
+    api.nfeIssuanceConsole.voidings,
+    { page: [row(9)], nextCursor: "p2" },
+    { cursor: null },
+  );
+  convex.handle(api.nfeIssuanceConsole.voidNumbers, () => ({ reused: false, voidingId: "v10" }));
+  await using _screen = await render(
+    <NfeVoidings org={org} scope={scope} demonstration={false} />,
+    {
+      convex,
+    },
+  );
+  // `page`, não `screen`: o localizador da tela parte do texto dela, que muda com a página.
+  await expect.element(page.getByText(/^Série 1 nº 9/)).toBeVisible();
+  await page.getByRole("button", { name: "Próxima página" }).click();
+  // O botão some enquanto a página carrega: o foco espera no título, acima das linhas novas.
+  await expect.element(page.getByRole("heading", { name: "Inutilizações" })).toHaveFocus();
+  convex.answer(
+    api.nfeIssuanceConsole.voidings,
+    { page: [row(2, true)], nextCursor: null },
+    { cursor: "p2" },
+  );
+  await expect.element(page.getByText("Inutilização retida")).toBeVisible();
+  await expect.element(page.getByRole("button", { name: "Encerrar a retenção" })).toBeVisible();
+  await expect.element(page.getByRole("button", { name: "Próxima página" })).toBeDisabled();
+
+  await page.getByRole("button", { name: "Inutilizar uma faixa" }).click();
+  await page.getByLabelText("Número inicial").fill("10");
+  await page.getByLabelText("Justificativa").fill("Numero rejeitado pelo autorizador");
+  await page.getByRole("button", { name: "Revisar inutilização" }).click();
+  settle();
+  await page.getByRole("button", { name: "Confirmar inutilização" }).click();
+  await expect.element(page.getByText(/^Série 1 nº 9/)).toBeVisible();
+  await expect.element(page.getByText("Inutilização retida")).not.toBeInTheDocument();
+});
+
 /** The company's screen on the real router, with a list of two pages. */
 function companyScreen(convex: FakeConvex) {
   const row = (number: number) => ({
@@ -203,7 +264,7 @@ function companyScreen(convex: FakeConvex) {
     invoiceAmount: "1234.50",
     rejections: [],
   });
-  convex.answer(api.nfeIssuanceConsole.voidings, []);
+  convex.answer(api.nfeIssuanceConsole.voidings, { page: [], nextCursor: null });
   convex.answer(api.nfeIssuanceConsole.profile, {
     stateRegistration: "123456789",
     taxRegime: "3",

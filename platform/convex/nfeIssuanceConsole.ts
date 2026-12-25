@@ -8,6 +8,7 @@ import {
   type QueryCtx,
 } from "./_generated/server";
 import { issueTicket } from "./documentDownloads";
+import { decodeBoundCursor, nextBoundCursor } from "./lib/boundCursor";
 import { refuseArchived } from "./lib/companyArchive";
 import { companyAudit, requireCompany } from "./lib/companyAccess";
 import { eventDecision, nfeVoidingView } from "./lib/nfeEventCore";
@@ -18,6 +19,7 @@ import {
   nfeIssuanceListRow,
   nfeLogoOf,
   nfeProfileOf,
+  nfeVoidingArtifact,
   normalizeNfeProfile,
   scopedNfeIssuance,
 } from "./lib/nfeIssuanceCore";
@@ -446,14 +448,20 @@ export const releaseHold = mutation({
 
 /**
  * The company's voidings in the sandbox, newest first, with their range and preserved XML, for
- * whoever reads the issuances (`list`).
+ * whoever reads the issuances (`list`). Paginated to the end: a held voiding is only decided from
+ * its row here (`releaseHold`), so none may fall out of reach (#1255).
  */
 export const voidings = query({
-  args: scope,
-  returns: v.array(nfeVoidingViewValidator),
-  handler: async (ctx, { organizationId, companyId }) => {
+  args: { ...scope, cursor: v.union(v.string(), v.null()), limit: v.number() },
+  returns: v.object({
+    page: v.array(nfeVoidingViewValidator),
+    nextCursor: v.union(v.string(), v.null()),
+  }),
+  handler: async (ctx, { organizationId, companyId, cursor, limit }) => {
     await nfeIssuanceAccess(ctx, { organizationId, companyId, environment: "sandbox" }, "read");
-    const rows = await ctx.db
+    if (!Number.isSafeInteger(limit) || limit < 1 || limit > 50) return deny("INVALID_PAGINATION");
+    const binding = JSON.stringify(["nfe-voidings", organizationId, companyId, "sandbox"]);
+    const batch = await ctx.db
       .query("nfeVoidings")
       .withIndex("by_organizationId_and_companyId_and_environment_and_createdAt", (q) =>
         q
@@ -462,7 +470,26 @@ export const voidings = query({
           .eq("environment", "sandbox"),
       )
       .order("desc")
-      .take(50);
-    return Promise.all(rows.map((row) => nfeVoidingView(ctx, row)));
+      .paginate({ cursor: decodeBoundCursor(cursor, binding), numItems: limit });
+    return {
+      page: await Promise.all(batch.page.map((row) => nfeVoidingView(ctx, row))),
+      nextCursor: nextBoundCursor(binding, batch),
+    };
+  },
+});
+
+/**
+ * One-minute download ticket for a preserved XML of a voiding of the list, as `artifactTicket`.
+ * Here the range across projects and the released or rejected voiding have their download, which
+ * no issuance serves (`ownVoiding`).
+ */
+export const voidingTicket = mutation({
+  args: { ...scope, voidingId: v.string(), artifactId: v.string() },
+  returns: v.object({ token: v.string(), expiresAt: v.number() }),
+  handler: async (ctx, { voidingId, artifactId, ...where }) => {
+    const sandbox = { ...where, environment: "sandbox" as const };
+    const { member } = await nfeIssuanceAccess(ctx, sandbox, "read");
+    const { voiding, artifact } = await nfeVoidingArtifact(ctx, sandbox, voidingId, artifactId);
+    return issueTicket(ctx, sandbox, member!, artifact._id, { nfeVoidingId: voiding._id });
   },
 });

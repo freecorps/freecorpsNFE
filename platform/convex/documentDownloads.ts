@@ -21,7 +21,7 @@ import { hashApiKey } from "./lib/apiKeyCrypto";
 import { publicError } from "./lib/publicErrors";
 import type { Doc, Id } from "./_generated/dataModel";
 import { issuanceReadTask } from "./lib/issuanceCore";
-import { nfeIssuanceArtifact, scopedNfeIssuance } from "./lib/nfeIssuanceCore";
+import { nfeIssuanceArtifact, nfeVoidingArtifact, scopedNfeIssuance } from "./lib/nfeIssuanceCore";
 import { nfeIssueTask } from "./lib/nfeIssuanceValues";
 import { currentRow } from "./lib/coldArchiveCurrent";
 import { auditDanfe, danfeHeaders, resolveDanfe, serveDanfe } from "./documentDanfe";
@@ -78,7 +78,7 @@ export async function issueTicket(
   args: DocumentScope,
   access: NonNullable<Awaited<ReturnType<typeof documentAccess>>>,
   artifactId: Ticket["artifactId"],
-  only: Pick<Ticket, "danfe" | "nfeIssuanceId"> = {},
+  only: Pick<Ticket, "danfe" | "nfeIssuanceId" | "nfeVoidingId"> = {},
 ) {
   const projectId = await ensureConsoleProject(ctx, access.membership);
   await limitOrganizationAction(
@@ -202,6 +202,15 @@ async function nfeArtifact(ctx: QueryCtx, ticket: Ticket, issuanceId: Id<"nfeIss
   const { id, source } = await nfeIssuanceArtifact(ctx, issuance, ticket.artifactId);
   return { id, file: source, operationId: issuance.operationId };
 }
+/** An XML of the voiding the ticket names; like `nfeArtifact`, only the console's. */
+async function voidingArtifact(ctx: QueryCtx, ticket: Ticket, voidingId: Id<"nfeVoidings">) {
+  const { voiding, artifact } = await nfeVoidingArtifact(ctx, ticket, voidingId, ticket.artifactId);
+  return {
+    id: artifact._id,
+    file: { storageId: artifact.storageId },
+    operationId: voiding.operationId,
+  };
+}
 /**
  * The ticket's file, checked before and after it is read. A DANFE ticket answers with the DANFE
  * resolution (`documentDanfe.resolveDanfe`) instead: `transferKey` charges a ready PDF and the
@@ -238,7 +247,7 @@ export const authorize = internalMutation({
       ...ticket,
       task: issuanceArtifactId
         ? await issuanceReadTask(ctx, ticket.projectId, ticket.companyId)
-        : ticket.nfeIssuanceId
+        : ticket.nfeIssuanceId || ticket.nfeVoidingId
           ? nfeIssueTask
           : readTask,
     });
@@ -248,14 +257,16 @@ export const authorize = internalMutation({
       project.accessEpoch !== ticket.projectEpoch ||
       grant.accessEpoch !== ticket.grantEpoch ||
       (membership.role === "developer" && !canManageProject(membership, project)) ||
-      (ticket.nfeIssuanceId && !isConsoleProject(project))
+      ((ticket.nfeIssuanceId || ticket.nfeVoidingId) && !isConsoleProject(project))
     )
       return deny("NOT_FOUND");
     const found = issuanceArtifactId
       ? await issuanceArtifact(ctx, ticket, issuanceArtifactId, isConsoleProject(project))
       : ticket.nfeIssuanceId
         ? await nfeArtifact(ctx, ticket, ticket.nfeIssuanceId)
-        : await documentArtifact(ctx, ticket);
+        : ticket.nfeVoidingId
+          ? await voidingArtifact(ctx, ticket, ticket.nfeVoidingId)
+          : await documentArtifact(ctx, ticket);
     if (!found) return deny("NOT_FOUND");
     let result:
       | Infer<typeof danfeResolution>

@@ -21,6 +21,9 @@ import { Button } from "../ui/button";
 import { ConfirmDialog } from "../ui/dialog";
 import { FormField, Input, Textarea, useFieldErrors } from "../ui/form";
 import { Callout, Card, DescriptionList, SkeletonBlock, StatusBadge } from "../ui/layout";
+import { CursorPager, firstPage, type PageCursor } from "../ui/pagination";
+import { formatBytes } from "../billing/usage-format";
+import { NfeArtifactDownload } from "./nfe-artifact-download";
 import { refusedField, type NfeScope } from "./nfe-profile";
 
 /**
@@ -31,7 +34,7 @@ import { refusedField, type NfeScope } from "./nfe-profile";
  */
 type View = FunctionReturnType<typeof api.nfeIssuanceConsole.detail>;
 type Cancellation = View["cancellations"][number];
-type Voiding = FunctionReturnType<typeof api.nfeIssuanceConsole.voidings>[number];
+type Voiding = FunctionReturnType<typeof api.nfeIssuanceConsole.voidings>["page"][number];
 type Decision = Voiding["decision"];
 
 /** Mirrors `NFE_CANCEL_DEADLINE_MS` of the server: 24 hours from the authorization protocol. */
@@ -803,7 +806,17 @@ const rangeOf = (row: Pick<Voiding, "series" | "first" | "last">) =>
     ? `Série ${row.series} nº ${row.first}`
     : `Série ${row.series} nº ${row.first} a ${row.last}`;
 
-/** The company's voidings, with the preserved XML, and the range form of the owner and admin. */
+/** Rows per page of the voidings; the server accepts up to 50. */
+export const NFE_VOIDINGS_PAGE_SIZE = 20;
+const voidingArtifactLabels: Record<Voiding["artifacts"][number]["kind"], string> = {
+  "void-request": "Pedido de inutilização assinado",
+  "void-proc": "ProcInutNFe (inutilização com a homologação do autorizador)",
+};
+
+/**
+ * The company's voidings, page by page down to the oldest, with the download of the preserved XML,
+ * and the range form of the owner and admin. The hold of a voiding ends only here.
+ */
 export function NfeVoidings({
   org,
   scope,
@@ -819,11 +832,21 @@ export function NfeVoidings({
   /** The issuance opened over the confirmation, which closed: the focus is the screen's to place. */
   onInterrupted?: () => void;
 }) {
-  const rows = useQuery(api.nfeIssuanceConsole.voidings, scope);
+  const [cursor, setCursor] = useState<PageCursor>(firstPage);
+  const page = useQuery(api.nfeIssuanceConsole.voidings, {
+    ...scope,
+    cursor: cursor.current,
+    limit: NFE_VOIDINGS_PAGE_SIZE,
+  });
+  const rows = page?.page;
+  const voidingTicket = useMutation(api.nfeIssuanceConsole.voidingTicket);
   const voidNumbers = useMutation(api.nfeIssuanceConsole.voidNumbers);
   const releaseHold = useMutation(api.nfeIssuanceConsole.releaseHold);
   const [open, setOpen] = useState(false);
   const focus = useReturnFocus();
+  // The pager leaves while the page loads: the focus goes to the card's title, above the new rows.
+  const [turned, setTurned] = useState(0);
+  useFocusOnRequest(turned, () => focus.title.current?.focus());
   const [series, setSeries] = useState("1");
   const [first, setFirst] = useState("");
   const [last, setLast] = useState("");
@@ -879,23 +902,50 @@ export function NfeVoidings({
                     }
                   }}
                 />
-                {row.artifacts.map((artifact) => (
-                  <p key={artifact.id} className="company-row__meta">
-                    {artifact.kind === "void-request"
-                      ? "Pedido de inutilização assinado"
-                      : "ProcInutNFe (inutilização com a homologação do autorizador)"}{" "}
-                    · <span className="ui-mono">SHA-256 {artifact.sha256}</span>
-                  </p>
-                ))}
+                {row.artifacts.length ? (
+                  <ul className="fiscal-artifacts" aria-label={`XML preservados: ${rangeOf(row)}`}>
+                    {row.artifacts.map((artifact) => (
+                      <li key={artifact.id} className="fiscal-artifact">
+                        <div className="fiscal-artifact__text">
+                          <p className="company-row__meta">
+                            {voidingArtifactLabels[artifact.kind]} · {formatBytes(artifact.size)}
+                          </p>
+                          <p className="company-row__meta ui-mono">SHA-256 {artifact.sha256}</p>
+                        </div>
+                        <NfeArtifactDownload
+                          ticket={() =>
+                            voidingTicket({ ...scope, voidingId: row.id, artifactId: artifact.id })
+                          }
+                          // The same numbers may be asked again after a refusal or a released hold.
+                          title={`${voidingArtifactLabels[artifact.kind]}, ${rangeOf(row)}, pedido de ${formatDateTime(row.createdAt)}`}
+                          name={`${artifact.kind}-${row.series}-${row.first}${row.last === row.first ? "" : `-a-${row.last}`}.xml`}
+                        />
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
               </li>
             ))}
           </ul>
+        ) : cursor.previous.length ? (
+          <p className="ui-help">Nenhuma inutilização nesta página.</p>
         ) : (
           <p className="ui-help">
             Nenhuma inutilização pedida. Só números de emissões rejeitadas podem ser inutilizados;
             número denegado nunca.
           </p>
         )}
+        {page ? (
+          <CursorPager
+            label="Páginas de inutilizações"
+            cursor={cursor}
+            nextCursor={page.nextCursor}
+            onChange={(next) => {
+              setCursor(next);
+              setTurned((n) => n + 1);
+            }}
+          />
+        ) : null}
         {range ? (
           open ? (
             <JustificationForm
@@ -974,14 +1024,11 @@ export function NfeVoidings({
                   },
                 ],
               }}
-              send={(idempotencyKey, justification) =>
-                voidNumbers({
-                  ...scope,
-                  target,
-                  justification,
-                  idempotencyKey,
-                })
-              }
+              send={async (idempotencyKey, justification) => {
+                await voidNumbers({ ...scope, target, justification, idempotencyKey });
+                // The new request is the first row of the first page.
+                setCursor(firstPage);
+              }}
               onClose={() => {
                 setOpen(false);
                 focus.restore();
