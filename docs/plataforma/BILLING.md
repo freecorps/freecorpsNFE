@@ -596,13 +596,13 @@ incobrável, com a assinatura já cancelada, conferido em modo de teste em
 25/12/2026; por isso nem a fatura em aberto gravada na conta basta.
 
 Toda organização com Customer precisa de uma conferência iniciada nas últimas 2
-horas, que tenha anotado as faturas pendentes, sem evento do Stripe chegado depois dela e ainda por processar. Sem isso,
-`delinquency:check`, `closeByOperator` e `sandboxClosure:close` não encerram e
-agendam a conferência. Paga, a fatura concede o plano ou fica bloqueada para uma
-pessoa; não paga, não segura nada: a inadimplência confere de novo em 30 minutos
-e encerra, e o operador repete alguns minutos depois, dentro das 2 horas. Um
-Checkout com o pagamento ainda em processamento segura até um dia depois de
-vencer.
+horas, que tenha anotado as faturas pendentes, sem evento do Stripe chegado
+depois dela e ainda por processar. Sem isso, `delinquency:check`,
+`closeByOperator` e `sandboxClosure:close` não encerram e agendam a conferência.
+Paga, a fatura concede o plano ou fica bloqueada para uma pessoa; não paga, não
+segura nada: a inadimplência confere de novo em 30 minutos e encerra, e o
+operador repete alguns minutos depois, dentro das 2 horas. Um Checkout com o
+pagamento ainda em processamento segura até um dia depois de vencer.
 
 Sem resposta do Stripe, o encerramento espera 14 dias, contados da primeira
 espera (`UNREAD_PAYMENT_LIMIT`), e mais um dia por uma última conferência,
