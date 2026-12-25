@@ -195,6 +195,102 @@ it("changes the e-mail only with the code sent to the new address and ends the s
   expect(await t.run((ctx) => ctx.db.query("emailChanges").collect())).toEqual([]);
 });
 
+const emailAudits = (t: T) =>
+  t.run(async (ctx) => {
+    const domain = await ctx.db.query("organizationAudit").collect();
+    const projection = await ctx.db.query("operationalAudit").collect();
+    return {
+      domain: domain.filter((row) => row.action === "member.email-changed"),
+      projection: projection.filter((row) => row.action === "member.email-changed"),
+    };
+  });
+
+it("records the change once in each organization the person belongs to, without addresses", async () => {
+  const t = platformTest();
+  const person = await actor(t);
+  const manager = await actor(t);
+  const first = await organization(manager),
+    second = await organization(await actor(t)),
+    left = await organization(await actor(t)),
+    unrelated = await organization(await actor(t));
+  const inFirst = await join(t, first, person),
+    inSecond = await join(t, second, person),
+    inLeft = await join(t, left, person);
+  await remove(left, inLeft.membershipId);
+  const next = `next-${crypto.randomUUID()}@development.invalid`;
+  await person.client.action(api.account.requestEmailChange, { email: next });
+  const code = (await emailCode(t, next))!;
+  const wrong = code === "00000000" ? "11111111" : "00000000";
+  await person.client.mutation(api.account.confirmEmailChange, { code: wrong });
+  expect(await emailAudits(t)).toEqual({ domain: [], projection: [] });
+
+  expect(await person.client.mutation(api.account.confirmEmailChange, { code })).toBe("changed");
+  // The same code again, from a new login: nothing changes, nothing is recorded.
+  const again = await loginAgain(t, person.userId);
+  expect(await again.mutation(api.account.confirmEmailChange, { code })).toBe("invalid");
+
+  const { domain, projection } = await emailAudits(t);
+  const recorded = [
+    [first.organizationId, person.userId, inFirst.membershipId],
+    [second.organizationId, person.userId, inSecond.membershipId],
+  ];
+  expect(domain.map((row) => [row.organizationId, row.actorUserId, row.target])).toEqual(recorded);
+  expect(projection.map((row) => [row.organizationId, row.actor, row.target])).toEqual(recorded);
+  const stored = JSON.stringify([domain, projection]);
+  expect(stored).not.toContain(person.email);
+  expect(stored).not.toContain(next);
+
+  // What each manager reads names nothing of the other organization.
+  const activity = await manager.client.query(api.organizations.activity, {
+    organizationId: first.organizationId,
+    paginationOpts: { numItems: 50, cursor: null },
+    contextKey,
+  });
+  const line = activity.page.filter((row) => row.action === "member.email-changed");
+  expect(line).toMatchObject([{ target: inFirst.membershipId }]);
+  for (const id of [second.organizationId, inSecond.membershipId, unrelated.organizationId])
+    expect(JSON.stringify(activity.page)).not.toContain(id);
+});
+
+it("records the change of an account in many organizations in batches", async () => {
+  vi.useFakeTimers({ now: Date.UTC(2026, 5, 15, 15) });
+  const TOTAL = 205;
+  // All the lines in one transaction would write more than this.
+  const t = platformTest({}, { documentsWritten: 640 });
+  const person = await actor(t);
+  const template = await organization(await actor(t));
+  const { membershipId } = await join(t, template, person);
+  await t.run(async (ctx) => {
+    const { _id, _creationTime, ...org } = (await ctx.db.get(
+      "organizations",
+      template.organizationId,
+    ))!;
+    const {
+      _id: _member,
+      _creationTime: _joined,
+      ...member
+    } = (await ctx.db.get("memberships", membershipId))!;
+    for (let i = 1; i < TOTAL; i++) {
+      const organizationId = await ctx.db.insert("organizations", { ...org, slug: `lote-${i}` });
+      await ctx.db.insert("memberships", { ...member, organizationId });
+    }
+  });
+  const next = `next-${crypto.randomUUID()}@development.invalid`;
+  await person.client.action(api.account.requestEmailChange, { email: next });
+  const code = (await emailCode(t, next))!;
+  expect(await person.client.mutation(api.account.confirmEmailChange, { code })).toBe("changed");
+  // The address itself never waits: every organization shows it at once.
+  const own = await memberships(t, person.userId);
+  expect(own.filter((row) => row.email === next)).toHaveLength(TOTAL);
+  // Leaving an organization between the batches does not erase what happened there.
+  const last = own.at(-1)!;
+  await t.run((ctx) => ctx.db.patch("memberships", last._id, { state: "removed" }));
+
+  await t.finishAllScheduledFunctions(vi.runAllTimers);
+  const { domain } = await emailAudits(t);
+  expect(domain.map((row) => row.target).sort()).toEqual(own.map((row) => row._id).sort());
+});
+
 it("asks for a recent login to request and to confirm the change, and tells the current address", async () => {
   vi.useFakeTimers({ toFake: ["Date"], now: Date.UTC(2026, 5, 15, 15) });
   const t = platformTest();

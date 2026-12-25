@@ -57,6 +57,11 @@ organizações, e excluir a conta não depende de quantos convites ela recebeu
 (#1267); `organizations.test.ts` e `accountRights.test.ts` provam os dois com
 banco em memória e relógio controlado.
 
+A troca do e-mail da conta deixa uma linha na auditoria de cada organização de
+que a pessoa é membro ativo, sem nenhum dos endereços (#1268);
+`accountRights.test.ts` prova o registro, a repetição e os lotes com banco em
+memória.
+
 As ações que deixam acesso ou confiança duradouros, encerrar a organização e
 excluir a conta, listadas em
 [Organizações](../plataforma/ORGANIZATIONS.md), exigem login por senha nos
