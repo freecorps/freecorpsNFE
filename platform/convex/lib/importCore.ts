@@ -4,7 +4,7 @@ import type { Doc, Id } from "../_generated/dataModel";
 import type { QueryCtx, MutationCtx } from "../_generated/server";
 import { keyAccess, humanAccess } from "./operationAccess";
 import { completeImport } from "./webhookOutbox";
-import { deny } from "./organizationAccess";
+import { deny, requireUser, type Proven } from "./organizationAccess";
 import { importResult, importTask, MAX_IMPORT_FILES, UPLOAD_TTL } from "./importValues";
 import { importFileOutcome, needsAttention } from "./importOutcome";
 import { releaseUsage } from "./usageCore";
@@ -47,21 +47,27 @@ export async function importAccess(
   batch: Doc<"imports">,
   keyHash?: string,
   write = true,
+  proven?: Proven,
 ) {
   const scope = { ...batch, task: importTask };
   if (keyHash) await keyAccess(ctx, keyHash, scope);
-  else await humanAccess(ctx, scope, write);
+  else await humanAccess(ctx, scope, write, proven);
 }
+/**
+ * A file and its batch, for a key or, without one, the caller's session. The session is checked
+ * before the record is read: after it, UNAUTHENTICATED would confirm that the id exists (#1190).
+ */
 export async function getFile(
   ctx: QueryCtx,
   fileId: Id<"importFiles">,
   keyHash?: string,
   write = true,
 ) {
+  const proven = keyHash ? undefined : { user: await requireUser(ctx) };
   const file = await ctx.db.get("importFiles", fileId);
   const batch = file ? await ctx.db.get("imports", file.importId) : null;
   if (!file || !batch) return deny("NOT_FOUND");
-  await importAccess(ctx, batch, keyHash, write);
+  await importAccess(ctx, batch, keyHash, write, proven);
   return { file, batch };
 }
 function batchFiles(ctx: QueryCtx, batch: Doc<"imports">) {
