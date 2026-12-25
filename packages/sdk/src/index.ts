@@ -419,7 +419,7 @@ export class FreecorpsClient {
      */
     const pause = async (delay: number, failure: FreecorpsError) => {
       const unsent = () => {
-        const note = `a nova tentativa não foi enviada: não cabia no prazo de ${timeoutMs} ms da chamada`;
+        const note = `a nova tentativa não foi enviada: o prazo de ${timeoutMs} ms da chamada não a permitia`;
         return rebuild(failure, { detail: failure.detail ? `${failure.detail} (${note})` : note });
       };
       if (!options.signal?.aborted && delay >= expires - performance.now()) throw unsent();

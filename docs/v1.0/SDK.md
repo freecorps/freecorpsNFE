@@ -626,11 +626,12 @@ Desde a 0.4.0 (#1147), uma espera que não cabe no que resta do prazo falha na
 hora com a recusa recebida (`RATE_LIMITED` e `retryAfterMs`, por exemplo) ou com
 `NETWORK_ERROR`; `TIMEOUT` fica para o prazo que acaba durante uma tentativa. Vale
 o mesmo quando a espera cabia, mas voltou atrasada, com o prazo já vencido
-(#1277). Nos dois casos, `detail` acrescenta à mensagem da API que a nova
-tentativa não foi enviada: o erro descreve a última resposta recebida, não o
-desfecho do pedido no servidor. O recuo sem `Retry-After` é fixo, sem variação aleatória: são no máximo cinco
-repetições curtas, e a recusa em massa, o 429 da admissão, traz o próprio
-instante. Um 429 sem `Retry-After` não se repete desde a 0.4.0 (#1146): vem de um
+(#1277). Nos dois casos, `detail` diz que a nova tentativa não foi enviada, depois
+da mensagem da API ou sozinho, quando ela não veio (`NETWORK_ERROR` e gateway sem
+JSON, em que era `null`): o erro descreve a última tentativa, não o desfecho do
+pedido no servidor. O recuo sem `Retry-After` é fixo, sem variação aleatória: são
+no máximo cinco repetições curtas, e a recusa em massa, o 429 da admissão, traz o
+próprio instante. Um 429 sem `Retry-After` não se repete desde a 0.4.0 (#1146): vem de um
 limite por ação, que vale o minuto inteiro, ou de duas exportações em andamento,
 e a repetição curta só gastaria as chamadas da chave. O erro continua com
 `retryable`, porque o mesmo pedido pode ser aceito mais tarde.
