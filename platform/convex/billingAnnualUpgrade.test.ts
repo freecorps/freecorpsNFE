@@ -695,6 +695,13 @@ describe("anual por cartão: a fatura vira termo (ADR 0010, decisão 9, e ADR 00
       const expiresAt = Number(session.expires_at) * 1000;
       expect(await failures(f)).toEqual([{ ...scope, expiresAt }]);
       expect(await reviewCodes(f)).toEqual([["checkout", "CHECKOUT_EXPIRY_FAILED"]]);
+      expect(
+        (
+          await f.t.query(internal.operatorSummary.billingOrganization, {
+            organizationId: f.organizationId,
+          })
+        ).checkouts,
+      ).toMatchObject([{ kind: "upgrade", state: "expired", expiry: "failed" }]);
       // The operator runs it again from the start: expired, and the flag goes away.
       f.fake.state.failPaths = [];
       await f.t.action(internal.billing.expireCheckout, { ...scope, attempt: 0 });
@@ -734,6 +741,32 @@ describe("anual por cartão: a fatura vira termo (ADR 0010, decisão 9, e ADR 00
       f.fake.state.failPaths = f.fake.state.failPaths.filter((item) => item !== path);
       await runUntil(f, (await serverNow(f)) + 15 * 60_000);
       expect(session.status).toBe("expired");
+    });
+
+    it("a sessão que o Stripe não expira não impede o encerramento de cancelar a assinatura (#1203)", async () => {
+      const { f, sub, session } = await unexpired();
+      // Bought again after the rescission: a subscription still live when the organization closes.
+      sub.status = "active";
+      const closing = () =>
+        f.t.run(async (ctx) =>
+          (await ctx.db.system.query("_scheduled_functions").collect()).filter(
+            (job) => job.name.includes("stopForClosure") && job.state.kind === "pending",
+          ),
+        );
+      const stop = () =>
+        f.t.action(internal.billing.stopForClosure, {
+          organizationId: f.organizationId,
+          attempt: 0,
+        });
+      await stop();
+      expect(sub.status).toBe("canceled");
+      expect(session.status).toBe("open");
+      // The session may still be paid: the closure keeps trying.
+      expect(await closing()).toHaveLength(1);
+      f.fake.state.failPaths = [];
+      await stop();
+      expect(session.status).toBe("expired");
+      expect(await closing()).toHaveLength(1);
     });
 
     it("uma falha que chega depois da expiração confirmada não a reabre (#1203)", async () => {

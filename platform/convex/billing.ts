@@ -1964,10 +1964,17 @@ export const stopForClosure = internalAction({
       // An open Checkout paid after this would start a new subscription: it expires first, and
       // one completed meanwhile left its subscription for the listing below.
       for (const sessionId of target.sessions) await expireSession(cfg, sessionId);
-      for (const sessionId of unexpired) {
-        await expireSession(cfg, sessionId);
-        await ctx.runMutation(internal.billing.checkoutExpired, { sessionId });
-      }
+      // One that already failed before must not hold back the cancellation below: its error waits,
+      // and the retry then also cancels what a payment meanwhile started.
+      let refused: StripeApiError | undefined;
+      for (const sessionId of unexpired)
+        try {
+          await expireSession(cfg, sessionId);
+          await ctx.runMutation(internal.billing.checkoutExpired, { sessionId });
+        } catch (error) {
+          if (!(error instanceof StripeApiError)) throw error;
+          refused = error;
+        }
       // Without `status`, Stripe lists the subscriptions not yet canceled; each page is cancelled
       // before the next listing, which then starts past them.
       for (let more = true; more;) {
@@ -1984,6 +1991,7 @@ export const stopForClosure = internalAction({
           );
         more = body.has_more === true && live.length > 0;
       }
+      if (refused) throw refused;
     } catch (error) {
       if (!(error instanceof StripeApiError)) throw error;
       console.error("billing.stopForClosure", error.message);

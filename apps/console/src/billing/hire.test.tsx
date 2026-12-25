@@ -232,6 +232,19 @@ it("um pagamento em análise não promete o plano", () => {
   expect(screen.queryByText("Esperando a confirmação do Stripe…")).toBeNull();
 });
 
+it("um link antigo por cancelar no Stripe não passa por pagamento em análise (#1203)", () => {
+  show({
+    back: "retorno",
+    data: overview({
+      reviews: [
+        { source: "checkout", code: "CHECKOUT_EXPIRY_FAILED", amountCents: null, createdAt: 1 },
+      ],
+    } as Partial<BillingOverview>),
+  });
+  expect(screen.getByText("Esperando a confirmação do Stripe…")).toBeTruthy();
+  expect(screen.queryByText("Pagamento em análise pela equipe")).toBeNull();
+});
+
 it("sem cartão, com plano pago ou com um pagamento aberto, não oferece outro Checkout", () => {
   show({ data: overview({ card: false }) });
   expect(screen.queryByRole("button", { name: "Pagar com cartão no Stripe" })).toBeNull();
