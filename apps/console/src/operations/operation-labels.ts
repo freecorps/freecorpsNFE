@@ -18,6 +18,7 @@ const actions: Record<string, string> = {
   "member.role-changed": "Papel de membro alterado",
   "member.removed": "Membro removido",
   "member.joined": "Membro entrou na organização",
+  "member.email-changed": "E-mail de membro alterado",
   "invitation.created": "Convite criado",
   "invitation.revoked": "Convite revogado",
   "invitation.sent": "Convite enviado",

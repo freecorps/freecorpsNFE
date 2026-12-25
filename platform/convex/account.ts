@@ -12,6 +12,7 @@ import {
 } from "./lib/accountMail";
 import { limitAccountMail } from "./lib/authRequest";
 import {
+  audit,
   deny,
   limitOrganizationAction,
   normalizeEmail,
@@ -268,10 +269,39 @@ export const requestEmailChange = action({
   },
 });
 
+/** Organizations told of an e-mail change per transaction; each one writes up to four rows. */
+const EMAIL_AUDIT_BATCH = 100;
+/**
+ * One line in each organization, about its own membership: no address, and nothing of the others
+ * (#1268). A membership the purge of a closed organization already removed has nowhere to record.
+ */
+async function auditEmailChange(ctx: MutationCtx, membershipIds: Id<"memberships">[]) {
+  for (const id of membershipIds) {
+    const membership = await ctx.db.get("memberships", id);
+    if (!membership) continue;
+    await audit(ctx, {
+      organizationId: membership.organizationId,
+      actorUserId: membership.authUserId,
+      action: "member.email-changed",
+      target: membership._id,
+    });
+  }
+}
+/** The memberships are the ones active at the change, so leaving meanwhile keeps the line. */
+export const auditEmailChangeBatch = internalMutation({
+  args: { membershipIds: v.array(v.id("memberships")) },
+  returns: v.null(),
+  handler: async (ctx, { membershipIds }) => {
+    await auditEmailChange(ctx, membershipIds);
+    return null;
+  },
+});
+
 /**
  * Returns the outcome instead of throwing, so a wrong code still commits its attempt. A valid
- * code changes `user` and every membership, removes the OTP rows of both addresses and ends the
- * open sessions: the person signs in again with the new address.
+ * code changes `user` and every membership, records the change in each organization the person
+ * belongs to, removes the OTP rows of both addresses and ends the open sessions: the person signs
+ * in again with the new address.
  */
 export const confirmEmailChange = mutation({
   args: { code: v.string() },
@@ -318,8 +348,17 @@ export const confirmEmailChange = mutation({
         update: { email: pending.email, emailVerified: true, updatedAt: Date.now() },
       },
     });
-    for (const membership of await membershipsOf(ctx, user._id))
+    const active: Id<"memberships">[] = [];
+    for (const membership of await membershipsOf(ctx, user._id)) {
       await ctx.db.patch("memberships", membership._id, { email: pending.email });
+      if (membership.state === "active") active.push(membership._id);
+    }
+    // Scheduled in this transaction and run once each: the code is spent, so no line repeats.
+    await auditEmailChange(ctx, active.slice(0, EMAIL_AUDIT_BATCH));
+    for (let at = EMAIL_AUDIT_BATCH; at < active.length; at += EMAIL_AUDIT_BATCH)
+      await ctx.scheduler.runAfter(0, internal.account.auditEmailChangeBatch, {
+        membershipIds: active.slice(at, at + EMAIL_AUDIT_BATCH),
+      });
     await deleteVerifications(ctx, previous);
     await deleteVerifications(ctx, pending.email);
     await deleteAll(ctx, "session", user._id);

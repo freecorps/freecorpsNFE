@@ -92,6 +92,7 @@ const knownActions = [
   "alert.recovered",
   "webhook.attempt",
   "member.joined",
+  "member.email-changed",
   "key.created",
 ];
 function field(data: FormData, name: string) {

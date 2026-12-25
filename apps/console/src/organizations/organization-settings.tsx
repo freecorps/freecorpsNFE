@@ -635,6 +635,7 @@ const activityLabels = {
   "member.role-changed": "Papel alterado",
   "member.removed": "Membro removido",
   "member.joined": "Convite aceito e acesso concedido",
+  "member.email-changed": "E-mail de membro alterado",
   "invitation.created": "Convite criado",
   "invitation.revoked": "Convite revogado",
   "invitation.sent": "Convite enviado",

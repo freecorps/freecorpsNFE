@@ -244,7 +244,11 @@ nenhum caminho altere o nome sem as cópias.
   que outra conta passou a usar e, na mesma transação, grava o novo endereço
   em `user` e nos `memberships`, mantém `emailVerified` e apaga as
   verificações dos dois endereços e as sessões da conta. A pessoa entra de
-  novo com o novo e-mail. Convites pendentes para o endereço antigo deixam de
+  novo com o novo e-mail. Cada organização de que ela é membro ativo recebe
+  `member.email-changed` na auditoria, com a data e o membership e sem nenhum
+  dos dois endereços (#1268), para que a trilha não vire outra cópia de dado
+  pessoal. Com muitas organizações, as linhas saem em lotes logo depois da
+  troca, cada uma com a hora do seu lote. Convites pendentes para o endereço antigo deixam de
   servir à conta, porque o aceite compara o e-mail; a organização convida o
   novo endereço.
 

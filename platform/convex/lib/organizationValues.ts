@@ -57,6 +57,8 @@ export const auditAction = v.union(
   v.literal("member.role-changed"),
   v.literal("member.removed"),
   v.literal("member.joined"),
+  /** The person changed the login e-mail (#1268). Neither address is recorded. */
+  v.literal("member.email-changed"),
   v.literal("invitation.created"),
   v.literal("invitation.revoked"),
   v.literal("invitation.sent"),
