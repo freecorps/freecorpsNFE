@@ -1224,18 +1224,6 @@ async function expireSession(cfg: BillingConfig, sessionId: string) {
     return false;
   }
 }
-/** What became of a complete session that Stripe does not say is paid, after a conference. */
-export const completedOutcome = internalQuery({
-  args: { checkoutId: v.id("billingCheckouts"), invoiceId: v.union(v.string(), v.null()) },
-  returns: v.union(v.literal("paid"), v.literal("processing"), v.literal("closed")),
-  handler: async (ctx, args) => {
-    if (args.invoiceId && (await invoiceWeighed(ctx, args.invoiceId))) return "paid";
-    const row = await ctx.db.get("billingCheckouts", args.checkoutId);
-    // Closed with no weighed invoice: it was voided or given up (`reconcile`), or the row was
-    // closed here first. Nothing waits for this payment any more.
-    return row?.state === "open" ? "processing" : "closed";
-  },
-});
 /** Closes the row of a session Stripe said is expired, whatever the conference does. */
 export const abandonedExpired = internalMutation({
   args: { checkoutId: v.id("billingCheckouts") },
@@ -1261,10 +1249,9 @@ const abandonOutcome = v.union(
 /**
  * Expires the Checkout at Stripe, so nobody can still pay it, and says what happened, which is all
  * the console may tell (#1232): `expired`, by this call or before it, is the only answer that
- * proves nothing was charged. `unopened`: no session had been handed out. `paid`: Stripe says so, or
- * its invoice was already read. `processing`: complete at Stripe, not paid yet. `closed`: complete,
- * and its invoice was voided or never came. Anything else is not confirmed, and refused
- * with `CHECKOUT_ABANDON_UNCONFIRMED`.
+ * proves nothing was charged. `unopened`: no session had been handed out. `paid` and `processing`:
+ * complete at Stripe, paid or not yet. `closed`: complete, and its invoice was voided. Anything
+ * else is not confirmed, and refused with `CHECKOUT_ABANDON_UNCONFIRMED`.
  */
 export const abandonCheckout = action({
   args: { ...scope, checkoutId: v.optional(v.id("billingCheckouts")) },
@@ -1293,16 +1280,16 @@ export const abandonCheckout = action({
         cfg,
         "GET",
         `/v1/checkout/sessions/${encodeURIComponent(sessionId)}`,
+        { "expand[0]": "invoice" },
       );
       if (session.status === "expired") return await close();
       // Refused, and still open: it may be paid.
       if (session.status !== "complete") return deny("CHECKOUT_ABANDON_UNCONFIRMED");
-      if (session.payment_status === "paid") return { outcome: "paid" };
+      // The invoice says it, not the row, which may have been closed here with the payment under way.
+      const invoice = obj(session.invoice)?.status;
+      if (session.payment_status === "paid" || invoice === "paid") return { outcome: "paid" };
       return {
-        outcome: await ctx.runQuery(internal.billing.completedOutcome, {
-          checkoutId,
-          invoiceId: ref(session.invoice) ?? null,
-        }),
+        outcome: invoice === "void" || invoice === "uncollectible" ? "closed" : "processing",
       };
     }, "CHECKOUT_ABANDON_UNCONFIRMED");
   },

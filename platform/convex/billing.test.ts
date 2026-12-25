@@ -1840,15 +1840,17 @@ describe("o que desistir de um Checkout fez (#1232)", () => {
   it("com a fatura anulada, não diz que foi paga nem que expirou", async () => {
     const f = await fixture();
     const { customer } = await startCard(f);
-    pay(f, customer, "void");
+    const invoice = pay(f, customer, "void");
     expect(await abandon(f)).toEqual({ outcome: "closed" });
-    // The same when the row had already been closed here, as a rescission does.
+    // The invoice decides also when the row had already been closed here, as a rescission does.
     await f.t.run(async (ctx) =>
       ctx.db.patch("billingCheckouts", (await ctx.db.query("billingCheckouts").first())!._id, {
         state: "expired",
       }),
     );
     expect(await abandon(f)).toEqual({ outcome: "closed" });
+    Object.assign(invoice, { status: "open" });
+    expect(await abandon(f)).toEqual({ outcome: "processing" });
   });
 
   it.each([
