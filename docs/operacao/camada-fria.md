@@ -136,8 +136,9 @@ parada. Uma execução atrasada, ainda na fila do Convex, não conta como parada
 started, one just started and one whose next run is late").
 
 Com as variáveis do bucket inválidas, o vigia não reinicia nada e manda o e-mail
-`ColdTierMisconfigured em coldTier:watch`; corrigidas, a cadeia volta no prazo
-acima.
+`ColdTierMisconfigured em coldTier:watch`, um só enquanto a configuração
+continuar inválida; corrigidas, a cadeia volta no prazo acima ou, na hora, com
+`coldTier:start`.
 
 Reiniciar é seguro porque a varredura recomeça da primeira página com outra
 geração: o passo atrasado da anterior não faz nada, e a nota já reclamada é
@@ -150,7 +151,12 @@ coldTier:watch` (prova: `platform/convex/coldTier.test.ts` › "starts again onc
 day a sweep whose step fails for good, telling the operator, until it passes").
 Ao recebê-lo, procure no log do Convex a falha de `coldTier:step` ou
 `coldTier:start` anterior à linha `chain_rearmed`; se o e-mail se repete a cada
-dia, o passo falha sempre e precisa de correção.
+dia, o passo falha sempre e precisa de correção. Sem falha no log, a causa foi o
+gate religado sem `coldTier:start`.
+
+Só `coldTier:start` arma o vigia. Uma cadeia já parada antes da #1261 pode não
+ser vista por ele num deployment sem operação nem monitor: rode a consulta depois
+do deploy e `coldTier:start` se ela disser `stopped`.
 
 ## Desligar
 

@@ -34,8 +34,9 @@ Actions. Nenhuma conta ou serviço novo. O cliente vê o mesmo monitor na
   `errors` ou `asset`. O cliente recebe `500` com `{"code":"WORKER_ERROR"}`.
 - **Convex.** Uma exceção da REST que não é `ConvexError`
   (`lib/externalHttp.ts`), com o nome da rota do contrato, e a varredura da
-  camada fria que parou e foi reiniciada, como `ColdTierSweepStopped`
-  ([o que fazer](camada-fria.md#varredura-parada)).
+  camada fria que parou e foi reiniciada (`ColdTierSweepStopped`) ou que não
+  roda por configuração inválida do bucket (`ColdTierMisconfigured`,
+  [o que fazer](camada-fria.md#varredura-parada)).
 
 Não são relatados: recusa do domínio (`ConvexError`, como `NOT_FOUND` ou
 `ACCESS_DENIED`), queda de rede ou da conexão com o Convex, chunk que não
