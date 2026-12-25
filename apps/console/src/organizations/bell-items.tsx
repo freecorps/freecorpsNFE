@@ -14,7 +14,7 @@ const pendingDate = (item: Pending) =>
 
 /**
  * Os itens do sino, com o texto de cada pendência. Carregado só quando o sino tem algo a mostrar,
- * porque o texto da captura é grande e o resto do console não precisa dele.
+ * porque o texto da captura é grande e, fora o Início e a aba Captura, o console não precisa dele.
  */
 export default function BellItems({
   pending,
