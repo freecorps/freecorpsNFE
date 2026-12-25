@@ -11,7 +11,7 @@ import { issueTicket } from "./documentDownloads";
 import { decodeBoundCursor, nextBoundCursor } from "./lib/boundCursor";
 import { refuseArchived } from "./lib/companyArchive";
 import { companyAudit, requireCompany } from "./lib/companyAccess";
-import { eventDecision, nfeVoidingView } from "./lib/nfeEventCore";
+import { eventDecision, isHeld, nfeVoidingView } from "./lib/nfeEventCore";
 import {
   canonicalSeries,
   nfeIssuanceAccess,
@@ -334,7 +334,9 @@ export async function listConsoleNfeIssuances(
 
 /**
  * The issuance as the REST serves it, plus what only the console shows (#919): the hold of each
- * cancellation request and its release, kept out of the public view.
+ * cancellation request and its release, and whether the voiding of its number is held, kept out of
+ * the public view. The held voiding's range and reason stay in `voidings`: it may cover issuances
+ * of other projects.
  */
 export const detail = query({
   args: { ...scope, issuanceId: v.string() },
@@ -343,6 +345,7 @@ export const detail = query({
     cancellationDecisions: v.array(
       v.object({ cancellationId: v.id("nfeCancellations"), ...nfeEventDecisionView.fields }),
     ),
+    voidingHeld: v.boolean(),
   }),
   handler: async (ctx, { organizationId, companyId, issuanceId }) => {
     const view = await getNfeIssuance(
@@ -360,7 +363,9 @@ export const detail = query({
         ...(await eventDecision(ctx, row, op)),
       });
     }
-    return { ...view, cancellationDecisions };
+    const { voidingId } = (await ctx.db.get("nfeIssuances", view.id))!;
+    const voiding = voidingId ? await ctx.db.get("nfeVoidings", voidingId) : null;
+    return { ...view, cancellationDecisions, voidingHeld: !!voiding && isHeld(voiding) };
   },
 });
 
@@ -453,34 +458,63 @@ export const releaseHold = mutation({
 /**
  * The company's voidings in the sandbox, newest first, with their range and preserved XML, for
  * whoever reads the issuances (`list`). Paginated to the end: a held voiding is only decided from
- * its row here (`releaseHold`), so none may fall out of reach (#1255).
+ * its row here (`releaseHold`), so none may fall out of reach (#1255). With `held`, only those
+ * waiting for that decision, by their own index: the console warns of them however old (#1281).
  */
+const voidingsArgs = v.object({
+  ...scope,
+  cursor: v.union(v.string(), v.null()),
+  limit: v.number(),
+  held: v.optional(v.boolean()),
+});
 export const voidings = query({
-  args: { ...scope, cursor: v.union(v.string(), v.null()), limit: v.number() },
+  args: voidingsArgs.fields,
   returns: v.object({
     page: v.array(nfeVoidingViewValidator),
     nextCursor: v.union(v.string(), v.null()),
   }),
-  handler: async (ctx, { organizationId, companyId, cursor, limit }) => {
-    await nfeIssuanceAccess(ctx, { organizationId, companyId, environment: "sandbox" }, "read");
-    if (!Number.isSafeInteger(limit) || limit < 1 || limit > 50) return deny("INVALID_PAGINATION");
-    const binding = JSON.stringify(["nfe-voidings", organizationId, companyId, "sandbox"]);
-    const batch = await ctx.db
-      .query("nfeVoidings")
-      .withIndex("by_organizationId_and_companyId_and_environment_and_createdAt", (q) =>
+  handler: (ctx, args) => listNfeVoidings(ctx, args),
+});
+
+/** The page of `voidings`; exported for the proof of what `held` reads. */
+export async function listNfeVoidings(
+  ctx: QueryCtx,
+  { organizationId, companyId, cursor, limit, held = false }: Infer<typeof voidingsArgs>,
+) {
+  // Proves that the company is the organization's: the index of the held ones starts at it.
+  await nfeIssuanceAccess(ctx, { organizationId, companyId, environment: "sandbox" }, "read");
+  if (!Number.isSafeInteger(limit) || limit < 1 || limit > 50) return deny("INVALID_PAGINATION");
+  const binding = JSON.stringify([
+    held ? "nfe-voidings-held" : "nfe-voidings",
+    organizationId,
+    companyId,
+    "sandbox",
+  ]);
+  const table = ctx.db.query("nfeVoidings");
+  const rows = held
+    ? table.withIndex("by_companyId_environment_state_protocol_status_hold_at", (q) =>
+        q
+          .eq("companyId", companyId)
+          .eq("environment", "sandbox")
+          .eq("state", "processing")
+          .eq("protocol.status", undefined)
+          // Without a hold the field is absent, which the index orders before any number.
+          .gte("hold.at", 0),
+      )
+    : table.withIndex("by_organizationId_and_companyId_and_environment_and_createdAt", (q) =>
         q
           .eq("organizationId", organizationId)
           .eq("companyId", companyId)
           .eq("environment", "sandbox"),
-      )
-      .order("desc")
-      .paginate({ cursor: decodeBoundCursor(cursor, binding), numItems: limit });
-    return {
-      page: await Promise.all(batch.page.map((row) => nfeVoidingView(ctx, row))),
-      nextCursor: nextBoundCursor(binding, batch),
-    };
-  },
-});
+      );
+  const batch = await rows
+    .order("desc")
+    .paginate({ cursor: decodeBoundCursor(cursor, binding), numItems: limit });
+  return {
+    page: await Promise.all(batch.page.map((row) => nfeVoidingView(ctx, row))),
+    nextCursor: nextBoundCursor(binding, batch),
+  };
+}
 
 /**
  * One-minute download ticket for a preserved XML of a voiding of the list, as `artifactTicket`.

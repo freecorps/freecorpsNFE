@@ -33,13 +33,25 @@ import {
 } from "../ui/layout";
 import { CursorPager, firstPage, type PageCursor } from "../ui/pagination";
 import { NfeArtifactDownload } from "./nfe-artifact-download";
-import { NfeCancellationCard, NfeVoidingCard, NfeVoidings, rejectionLabel } from "./nfe-events";
+import {
+  NfeCancellationCard,
+  NfeHeldVoidingsNotice,
+  NfeVoidingCard,
+  NfeVoidings,
+  rejectionLabel,
+} from "./nfe-events";
 import { NfeLogoCard, NfeNumbering, NfeProfileCard, type NfeScope } from "./nfe-profile";
 import { Rejections } from "./rejections";
 import { formatBytes } from "../billing/usage-format";
 import { nfeIssuanceStatus } from "./nfe-issuance-status";
 
-export type NfeIssuanceSearch = { company?: string; issuance?: string; state?: string };
+export type NfeIssuanceSearch = {
+  company?: string;
+  issuance?: string;
+  state?: string;
+  /** Only the held ones in the list of voidings (#1281). */
+  voidings?: "held";
+};
 type View = FunctionReturnType<typeof api.nfeIssuanceConsole.detail>;
 type State = View["state"];
 
@@ -216,7 +228,9 @@ export function NfeIssuanceWork({
   change: (search: NfeIssuanceSearch, options?: { resetScroll?: boolean }) => void;
 }) {
   const state = stateFrom(search.state);
-  const kept = state ? { state } : {};
+  const heldOnly = search.voidings === "held";
+  const heldSearch = heldOnly ? { voidings: "held" as const } : {};
+  const kept = { ...(state ? { state } : {}), ...heldSearch };
   const detail = !!search.issuance;
   // The list stays mounted (hidden) under an open issuance, so its page, filter and scroll are
   // there when the person comes back, as in the NFS-e and in Documentos. Another company or
@@ -237,6 +251,24 @@ export function NfeIssuanceWork({
     );
     (row ?? pageHeading())?.focus({ preventScroll: true });
   }, [search.issuance]);
+  const [heldRequest, setHeldRequest] = useState(0);
+  const showHeld = () => {
+    setHeldRequest((n) => n + 1);
+    change(
+      { company: scope.companyId, ...(state ? { state } : {}), voidings: "held" },
+      { resetScroll: false },
+    );
+  };
+  // Read when it is called: a request sent from the list may be accepted with an issuance already
+  // open over it, which stays open.
+  const latest = useRef(search);
+  useEffect(() => {
+    latest.current = search;
+  }, [search]);
+  const showAll = () => {
+    const { voidings: _held, ...rest } = latest.current;
+    change(rest, { resetScroll: false });
+  };
   const demonstration = company.kind === "demonstration";
   // Owner or admin; the server checks it again on every change.
   const manage = company.canManage,
@@ -283,6 +315,7 @@ export function NfeIssuanceWork({
               scope={scope}
               issuanceId={search.issuance}
               companyName={company.name}
+              showHeld={showHeld}
             />
           </Boundary>
         </>
@@ -298,7 +331,14 @@ export function NfeIssuanceWork({
                 </Callout>
               </div>
             ) : null}
-            {setupFirst ? setup : null}
+            {setupFirst ? (
+              setup
+            ) : (
+              // Silent: whoever may not read the held ones gets the same refusal in the lists below.
+              <ErrorBoundary resetKey={resetKey} fallback={() => null}>
+                <NfeHeldVoidingsNotice scope={scope} showHeld={showHeld} />
+              </ErrorBoundary>
+            )}
             <Boundary resetKey={resetKey}>
               <NfeIssuanceList
                 key={state}
@@ -306,7 +346,7 @@ export function NfeIssuanceWork({
                 state={state}
                 setState={(next) =>
                   change(
-                    { company: scope.companyId, ...(next ? { state: next } : {}) },
+                    { company: scope.companyId, ...(next ? { state: next } : {}), ...heldSearch },
                     { resetScroll: false },
                   )
                 }
@@ -323,6 +363,9 @@ export function NfeIssuanceWork({
                     org={org}
                     scope={scope}
                     demonstration={demonstration}
+                    held={heldOnly}
+                    heldRequest={heldRequest}
+                    showAll={showAll}
                     hidden={detail}
                     onInterrupted={() => backRef.current?.focus({ preventScroll: true })}
                   />
@@ -476,11 +519,13 @@ export function NfeIssuanceDetail({
   scope,
   issuanceId,
   companyName,
+  showHeld,
 }: {
   org: Organization;
   scope: NfeScope;
   issuanceId: string;
   companyName?: string;
+  showHeld: () => void;
 }) {
   const view = useQuery(api.nfeIssuanceConsole.detail, { ...scope, issuanceId });
   const ticket = useMutation(api.nfeIssuanceConsole.artifactTicket);
@@ -621,7 +666,7 @@ export function NfeIssuanceDetail({
         <DescriptionList items={identity} />
       </Card>
       <NfeCancellationCard org={org} scope={scope} view={view} />
-      <NfeVoidingCard org={org} scope={scope} view={view} />
+      <NfeVoidingCard org={org} scope={scope} view={view} showHeld={showHeld} />
       <Card title="Protocolo do autorizador">
         {protocolItems ? (
           <DescriptionList items={protocolItems} />

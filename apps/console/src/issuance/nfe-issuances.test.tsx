@@ -29,7 +29,8 @@ vi.mock("../lib/convex-query", () => ({
     if (args === "skip") return undefined;
     const name = getFunctionName(fn);
     state.asked.push({ name, args });
-    const answer = state.queries[name];
+    const held = (args as { held?: boolean }).held ? ":held" : "";
+    const answer = state.queries[`${name}${held}`];
     if (answer instanceof Error) throw answer;
     return answer;
   },
@@ -86,6 +87,7 @@ const issuance = {
   cancellations: [],
   cancellationDecisions: [],
   voiding: null,
+  voidingHeld: false,
   artifacts: [],
   version: 1,
   createdAt: Date.UTC(2026, 11, 10, 13),
@@ -112,6 +114,7 @@ beforeEach(() => {
     ],
     "nfeIssuanceConsole:list": { page: [listRow], nextCursor: null },
     "nfeIssuanceConsole:voidings": { page: [], nextCursor: null },
+    "nfeIssuanceConsole:voidings:held": { page: [], nextCursor: null },
   };
 });
 afterEach(() => {
@@ -119,11 +122,13 @@ afterEach(() => {
   vi.useRealTimers();
   state.asked = [];
   state.mutate.mockReset();
+  showHeld.mockReset();
 });
 
 const voidings = (...page: unknown[]) => {
   state.queries["nfeIssuanceConsole:voidings"] = { page, nextCursor: null };
 };
+const showHeld = vi.fn();
 const company = (canManage: boolean, kind: "declared" | "demonstration" = "declared") => ({
   name: "Empresa Fictícia",
   kind,
@@ -493,7 +498,15 @@ it("o detalhe mostra chave, protocolo, consulta, XML preservados e o documento p
       { id: "a1", kind: "nfe", sha256: "ab".repeat(32), size: 2048, createdAt: issuance.createdAt },
     ],
   };
-  render(<NfeIssuanceDetail org={org} scope={scope} issuanceId="nfe-1" companyName="Empresa" />);
+  render(
+    <NfeIssuanceDetail
+      org={org}
+      scope={scope}
+      issuanceId="nfe-1"
+      showHeld={showHeld}
+      companyName="Empresa"
+    />,
+  );
   expect(screen.getByRole("heading", { level: 1, name: "NF-e série 1 nº 7" })).toBeTruthy();
   expect(screen.getByText("3526 1211 4447 7700 0161 5500 1000 0000 0710 0000 0079")).toBeTruthy();
   expect(screen.getByText("135260000000001")).toBeTruthy();
@@ -513,7 +526,7 @@ it("o detalhe de uma emissão rejeitada mostra os motivos e nenhum protocolo de 
     operationState: "succeeded",
     rejections: [{ code: "225", message: "Rejeição: falha no schema XML" }],
   };
-  render(<NfeIssuanceDetail org={org} scope={scope} issuanceId="nfe-1" />);
+  render(<NfeIssuanceDetail org={org} scope={scope} issuanceId="nfe-1" showHeld={showHeld} />);
   expect(screen.getByText("225")).toBeTruthy();
   expect(screen.getByText(/falha no schema XML/)).toBeTruthy();
   expect(screen.getByText("Esta emissão não tem protocolo registrado.")).toBeTruthy();
@@ -578,7 +591,7 @@ it("baixa cada XML preservado e mostra a espera, o erro e a nova tentativa junto
   state.mutate.mockReturnValueOnce(new Promise((resolve) => (ready = resolve)));
   using browser = downloads();
   const { fetchMock, files } = browser;
-  render(<NfeIssuanceDetail org={org} scope={scope} issuanceId="nfe-1" />);
+  render(<NfeIssuanceDetail org={org} scope={scope} issuanceId="nfe-1" showHeld={showHeld} />);
   expect(screen.queryByText(/pela API/)).toBeNull();
   const signed = screen.getByRole("button", {
     name: "Baixar XML: NF-e assinada (enviada ao autorizador)",
@@ -641,7 +654,7 @@ it("cada pedido de cancelamento tem o seu XML com título, botão e arquivo pró
   };
   state.mutate.mockResolvedValue({ token: "t" });
   using browser = downloads();
-  render(<NfeIssuanceDetail org={org} scope={scope} issuanceId="nfe-1" />);
+  render(<NfeIssuanceDetail org={org} scope={scope} issuanceId="nfe-1" showHeld={showHeld} />);
   const event = "Evento de cancelamento assinado (enviado ao autorizador)";
   for (const [sequence, id] of [
     [1, "x2"],
@@ -681,11 +694,23 @@ it("cancelar: só no prazo e para quem pode; a justificativa curta não sai do f
   vi.setSystemTime(Date.parse("2026-12-10T20:00:00-03:00"));
   state.queries["nfeIssuanceConsole:detail"] = authorized;
   const viewer = render(
-    <NfeIssuanceDetail org={withRole("viewer")} scope={scope} issuanceId="nfe-1" />,
+    <NfeIssuanceDetail
+      org={withRole("viewer")}
+      scope={scope}
+      issuanceId="nfe-1"
+      showHeld={showHeld}
+    />,
   );
   expect(screen.queryByRole("button", { name: "Cancelar esta NF-e" })).toBeNull();
   viewer.unmount();
-  render(<NfeIssuanceDetail org={withRole("operator")} scope={scope} issuanceId="nfe-1" />);
+  render(
+    <NfeIssuanceDetail
+      org={withRole("operator")}
+      scope={scope}
+      issuanceId="nfe-1"
+      showHeld={showHeld}
+    />,
+  );
   expect(screen.getByText(/O prazo de cancelamento termina em/)).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Cancelar esta NF-e" }));
   fill("Justificativa", "curta");
@@ -715,7 +740,14 @@ it("cancelar: a recusa da justificativa marca o campo; a resposta perdida fica n
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(Date.parse("2026-12-10T20:00:00-03:00"));
   state.queries["nfeIssuanceConsole:detail"] = authorized;
-  render(<NfeIssuanceDetail org={withRole("owner")} scope={scope} issuanceId="nfe-1" />);
+  render(
+    <NfeIssuanceDetail
+      org={withRole("owner")}
+      scope={scope}
+      issuanceId="nfe-1"
+      showHeld={showHeld}
+    />,
+  );
   fireEvent.click(screen.getByRole("button", { name: "Cancelar esta NF-e" }));
   // A quote pasted from an e-mail is outside the layout's characters: refused before the dialog.
   fill("Justificativa", "Pedido cancelado “pelo comprador”");
@@ -752,7 +784,12 @@ it("cancelar: fora do prazo não oferece a ação; o pedido em andamento não pa
   vi.setSystemTime(Date.parse("2026-12-11T10:00:06-03:00"));
   state.queries["nfeIssuanceConsole:detail"] = authorized;
   const late = render(
-    <NfeIssuanceDetail org={withRole("owner")} scope={scope} issuanceId="nfe-1" />,
+    <NfeIssuanceDetail
+      org={withRole("owner")}
+      scope={scope}
+      issuanceId="nfe-1"
+      showHeld={showHeld}
+    />,
   );
   expect(screen.getByText(/prazo de 24 horas para cancelar esta NF-e terminou/)).toBeTruthy();
   expect(screen.queryByRole("button", { name: "Cancelar esta NF-e" })).toBeNull();
@@ -791,7 +828,14 @@ it("cancelar: fora do prazo não oferece a ação; o pedido em andamento não pa
       },
     ],
   };
-  render(<NfeIssuanceDetail org={withRole("owner")} scope={scope} issuanceId="nfe-1" />);
+  render(
+    <NfeIssuanceDetail
+      org={withRole("owner")}
+      scope={scope}
+      issuanceId="nfe-1"
+      showHeld={showHeld}
+    />,
+  );
   expect(screen.getByText(/aguarda o registro do evento. A NF-e continua autorizada/)).toBeTruthy();
   expect(screen.getByText(/SIM100 Rejeição simulada/)).toBeTruthy();
   expect(screen.queryByRole("button", { name: "Cancelar esta NF-e" })).toBeNull();
@@ -802,7 +846,14 @@ it("cancelar: o prazo que termina com a página aberta tira o formulário aberto
   vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
   vi.setSystemTime(Date.parse("2026-12-11T09:59:00-03:00"));
   state.queries["nfeIssuanceConsole:detail"] = authorized;
-  render(<NfeIssuanceDetail org={withRole("owner")} scope={scope} issuanceId="nfe-1" />);
+  render(
+    <NfeIssuanceDetail
+      org={withRole("owner")}
+      scope={scope}
+      issuanceId="nfe-1"
+      showHeld={showHeld}
+    />,
+  );
   fireEvent.click(screen.getByRole("button", { name: "Cancelar esta NF-e" }));
   expect(screen.getByRole("button", { name: "Revisar cancelamento" })).toBeTruthy();
   act(() => {
@@ -826,7 +877,12 @@ it("inutilizar: o número rejeitado tem a ação; denegada não; o estado vem do
   };
   state.queries["nfeIssuanceConsole:detail"] = { ...rejected, state: "denied" };
   const denied = render(
-    <NfeIssuanceDetail org={withRole("owner")} scope={scope} issuanceId="nfe-1" />,
+    <NfeIssuanceDetail
+      org={withRole("owner")}
+      scope={scope}
+      issuanceId="nfe-1"
+      showHeld={showHeld}
+    />,
   );
   expect(screen.queryByRole("button", { name: "Inutilizar este número" })).toBeNull();
   denied.unmount();
@@ -836,14 +892,24 @@ it("inutilizar: o número rejeitado tem a ação; denegada não; o estado vem do
     rejections: [{ code: "539", message: "Duplicidade de NF-e com diferença na chave" }],
   };
   const occupied = render(
-    <NfeIssuanceDetail org={withRole("owner")} scope={scope} issuanceId="nfe-1" />,
+    <NfeIssuanceDetail
+      org={withRole("owner")}
+      scope={scope}
+      issuanceId="nfe-1"
+      showHeld={showHeld}
+    />,
   );
   expect(screen.queryByRole("button", { name: "Inutilizar este número" })).toBeNull();
   expect(screen.getByText(/não pode ser inutilizado/)).toBeTruthy();
   occupied.unmount();
   state.queries["nfeIssuanceConsole:detail"] = rejected;
   const open = render(
-    <NfeIssuanceDetail org={withRole("operator")} scope={scope} issuanceId="nfe-1" />,
+    <NfeIssuanceDetail
+      org={withRole("operator")}
+      scope={scope}
+      issuanceId="nfe-1"
+      showHeld={showHeld}
+    />,
   );
   fireEvent.click(screen.getByRole("button", { name: "Inutilizar este número" }));
   fill("Justificativa", "Numero rejeitado pelo autorizador");
@@ -858,7 +924,14 @@ it("inutilizar: o número rejeitado tem a ação; denegada não; o estado vem do
     ...rejected,
     voiding: { state: "processing", protocol: null, code: null },
   };
-  render(<NfeIssuanceDetail org={withRole("owner")} scope={scope} issuanceId="nfe-1" />);
+  render(
+    <NfeIssuanceDetail
+      org={withRole("owner")}
+      scope={scope}
+      issuanceId="nfe-1"
+      showHeld={showHeld}
+    />,
+  );
   expect(screen.getByText(/aguardando a homologação do autorizador/)).toBeTruthy();
   expect(screen.queryByRole("button", { name: "Inutilizar este número" })).toBeNull();
   expect(screen.queryByText("Inutilizada")).toBeNull();
@@ -996,10 +1069,17 @@ it("inutilização retida mostra o motivo; só proprietário ou administrador en
   const props = { company: company(false), scope, search: { company: "company" }, change: vi.fn() };
   const operator = render(<NfeIssuanceWork org={withRole("operator")} {...props} />);
   expect(screen.getByText("Inutilização retida")).toBeTruthy();
+  expect(screen.getByText("Retido")).toBeTruthy();
+  expect(screen.queryByText("Em andamento")).toBeNull();
+  expect(screen.getByText(/deixa o número livre para um novo pedido/)).toBeTruthy();
   expect(screen.getByText(/241 Um numero da faixa ja foi utilizado/)).toBeTruthy();
   expect(screen.getByText(/Só proprietário ou administrador/)).toBeTruthy();
   expect(screen.queryByRole("button", { name: "Encerrar a retenção" })).toBeNull();
   operator.unmount();
+  voidings({ ...held, last: 11 });
+  const several = render(<NfeIssuanceWork org={withRole("operator")} {...props} />);
+  expect(screen.getByText(/deixa os números livres para um novo pedido/)).toBeTruthy();
+  several.unmount();
 
   // Ainda reconciliando: nenhum papel encerra.
   voidings({ ...held, decision: { ...held.decision, paused: false } });
@@ -1062,11 +1142,41 @@ it("inutilização retida mostra o motivo; só proprietário ou administrador en
   expect(screen.queryByText("Inutilização retida")).toBeNull();
 });
 
+it("o detalhe diz que o pedido está retido e leva até onde ele se resolve", () => {
+  const rejected = {
+    ...issuance,
+    state: "rejected",
+    voiding: { state: "processing", protocol: null, code: null },
+  };
+  state.queries["nfeIssuanceConsole:detail"] = { ...rejected, voidingHeld: true };
+  // Quem não decide também precisa saber onde está.
+  render(
+    <NfeIssuanceDetail
+      org={withRole("operator")}
+      scope={scope}
+      issuanceId="nfe-1"
+      showHeld={showHeld}
+    />,
+  );
+  expect(screen.getByText("Retido")).toBeTruthy();
+  expect(screen.getByText(/por um proprietário ou administrador/)).toBeTruthy();
+  expect(screen.queryByText(/aguardando a homologação do autorizador/)).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Ver inutilizações retidas" }));
+  expect(showHeld).toHaveBeenCalledOnce();
+});
+
 it("a emissão da homologação oferece o cancelamento e diz quem registrou", () => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(Date.parse("2026-12-10T11:00:00-03:00"));
   state.queries["nfeIssuanceConsole:detail"] = { ...authorized, transport: "sefaz-homologacao" };
-  render(<NfeIssuanceDetail org={withRole("owner")} scope={scope} issuanceId="nfe-1" />);
+  render(
+    <NfeIssuanceDetail
+      org={withRole("owner")}
+      scope={scope}
+      issuanceId="nfe-1"
+      showHeld={showHeld}
+    />,
+  );
   expect(screen.getByRole("button", { name: "Cancelar esta NF-e" })).toBeTruthy();
   expect(
     nfeIssuanceStatus({

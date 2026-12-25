@@ -49,8 +49,19 @@ const eventStates: Record<Cancellation["state"], [string, "neutral" | "success" 
 };
 /** `NFE_HOLD_RELEASED`: closed by a person's decision (#919), not refused by the authority. */
 const RELEASED = "NFE_HOLD_RELEASED";
-const EventState = ({ state, code }: { state: Cancellation["state"]; code?: string | null }) =>
-  state === "rejected" && code === RELEASED ? (
+const EventState = ({
+  state,
+  code,
+  held,
+}: {
+  state: Cancellation["state"];
+  code?: string | null;
+  /** Waiting for a person's decision, not for the authority (#1281). */
+  held?: boolean;
+}) =>
+  held ? (
+    <StatusBadge tone="warning">Retido</StatusBadge>
+  ) : state === "rejected" && code === RELEASED ? (
     <StatusBadge tone="neutral">Encerrado por decisão</StatusBadge>
   ) : (
     <StatusBadge tone={eventStates[state][1]}>{eventStates[state][0]}</StatusBadge>
@@ -386,9 +397,9 @@ const holdReasons: Record<NonNullable<Decision["hold"]>["code"], string> = {
   NFE_EVENT_MISMATCH:
     "A consulta ao autorizador achou um cancelamento desta chave com outro conteúdo, que não é o evento deste pedido. A plataforma não registra o evento de outro pedido nem reenvia o deste.",
   NFE_VOIDING_CONFLICT:
-    "O autorizador respondeu que parte da faixa já foi usada ou já tem outra inutilização. A plataforma não libera os números sem saber qual dos dois aconteceu.",
+    "O autorizador respondeu que parte da faixa já foi usada ou já tem outra inutilização. A plataforma não libera a faixa sem saber qual dos dois aconteceu.",
   NFE_VOIDING_REJECTED_AFTER_RESEND:
-    "O reenvio foi rejeitado, mas o primeiro envio pode ter inutilizado a faixa, e a inutilização não tem consulta. A plataforma mantém os números retidos.",
+    "O reenvio foi rejeitado, mas o primeiro envio pode ter inutilizado a faixa, e a inutilização não tem consulta. A plataforma mantém a faixa retida.",
 };
 
 /**
@@ -407,6 +418,7 @@ function HoldDecision({
   id: string;
   decision: Decision;
   title: string;
+  /** What the release frees, with its adjective: "a NF-e livre", "os números livres". */
   freed: string;
   org: Pick<Organization, "role">;
   release: (evidence: string) => Promise<string>;
@@ -436,8 +448,8 @@ function HoldDecision({
       ) : null}
       <p>
         Confira o número ou o evento no portal do autorizador. Encerrar a retenção fecha este pedido
-        sem registro aqui e deixa {freed} livre para um novo pedido. Nada é enviado ao fisco, e o
-        XML assinado e as tentativas continuam guardados.
+        sem registro aqui e deixa {freed} para um novo pedido. Nada é enviado ao fisco, e o XML
+        assinado e as tentativas continuam guardados.
       </p>
       {!decision.paused ? (
         <p>
@@ -619,7 +631,7 @@ export function NfeCancellationCard({
                     id={`nfe-hold-${item.id}`}
                     decision={decisionOf(view, item.id)!}
                     title="Cancelamento retido"
-                    freed="a NF-e"
+                    freed="a NF-e livre"
                     org={org}
                     release={async (evidence) => {
                       try {
@@ -712,10 +724,13 @@ export function NfeVoidingCard({
   org,
   scope,
   view,
+  showHeld,
 }: {
   org: Pick<Organization, "role">;
   scope: NfeScope;
   view: View;
+  /** Goes to the company's held voidings, where the hold is resolved. */
+  showHeld: () => void;
 }) {
   const voidNumbers = useMutation(api.nfeIssuanceConsole.voidNumbers);
   const [open, setOpen] = useState(false);
@@ -735,8 +750,12 @@ export function NfeVoidingCard({
                 term: "Situação",
                 value: (
                   <span className="fiscal-situation" aria-live="polite">
-                    <EventState state={view.voiding.state} />
-                    <span className="fiscal-note">{voidingStates[view.voiding.state]}</span>
+                    <EventState state={view.voiding.state} held={view.voidingHeld} />
+                    <span className="fiscal-note">
+                      {view.voidingHeld
+                        ? "Inutilização retida: a resposta do autorizador não registra nem libera o número. A retenção se resolve na lista de inutilizações da empresa, por um proprietário ou administrador."
+                        : voidingStates[view.voiding.state]}
+                    </span>
                   </span>
                 ),
               },
@@ -757,6 +776,11 @@ export function NfeVoidingCard({
             o número avisa o autorizador que ele não será usado.
           </p>
         )}
+        {view.voidingHeld ? (
+          <div className="ui-actions">
+            <Button onClick={showHeld}>Ver inutilizações retidas</Button>
+          </div>
+        ) : null}
         {allowed ? (
           open ? (
             <JustificationForm
@@ -814,29 +838,90 @@ const voidingArtifactLabels: Record<Voiding["artifacts"][number]["kind"], string
 };
 
 /**
+ * Warns, before the lists, that numbers of the company wait for a person's decision, however old
+ * the request is (#1281). It counts one page of the held ones, the same page `NfeVoidings` shows.
+ */
+export function NfeHeldVoidingsNotice({
+  scope,
+  showHeld,
+}: {
+  scope: NfeScope;
+  showHeld: () => void;
+}) {
+  const held = useQuery(api.nfeIssuanceConsole.voidings, {
+    ...scope,
+    cursor: null,
+    limit: NFE_VOIDINGS_PAGE_SIZE,
+    held: true,
+  });
+  if (!held?.page.length) return null;
+  const one = held.page.length === 1 && !held.nextCursor;
+  return (
+    <Callout
+      tone="warning"
+      title={
+        one
+          ? "Há 1 inutilização retida"
+          : // A full last page also brings a cursor: more than it is not certain.
+            `Há ${held.page.length}${held.nextCursor ? " ou mais" : ""} inutilizações retidas`
+      }
+      actions={
+        <Button onClick={showHeld}>
+          {one ? "Ver a inutilização retida" : "Ver as inutilizações retidas"}
+        </Button>
+      }
+    >
+      <p>
+        A numeração {one ? "dela" : "delas"} fica presa e não aceita outro pedido até a retenção se
+        resolver. Proprietário ou administrador encerra a retenção depois de conferir no portal do
+        autorizador.
+      </p>
+    </Callout>
+  );
+}
+
+/**
  * The company's voidings, page by page down to the oldest, with the download of the preserved XML,
- * and the range form of the owner and admin. The hold of a voiding ends only here.
+ * and the range form of the owner and admin. The hold of a voiding ends only here. With `held`,
+ * only the held ones.
  */
 export function NfeVoidings({
   org,
   scope,
   demonstration,
+  held = false,
+  heldRequest = 0,
+  showAll,
   hidden,
   onInterrupted,
 }: {
   org: Pick<Organization, "role">;
   scope: NfeScope;
   demonstration: boolean;
+  held?: boolean;
+  /** Grows at each request to see the held ones: the card takes the focus once it shows them. */
+  heldRequest?: number;
+  showAll?: () => void;
   /** Mounted but not shown, under an open issuance. */
   hidden?: boolean;
   /** The issuance opened over the confirmation, which closed: the focus is the screen's to place. */
   onInterrupted?: () => void;
 }) {
   const [cursor, setCursor] = useState<PageCursor>(firstPage);
+  // In the list of the held ones, the row leaves with its hold: what was decided is said here.
+  const [released, setReleased] = useState("");
+  // Another list starts at its first page; what was typed in the range form stays.
+  const [listed, setListed] = useState(held);
+  if (listed !== held) {
+    setListed(held);
+    setCursor(firstPage);
+    setReleased("");
+  }
   const page = useQuery(api.nfeIssuanceConsole.voidings, {
     ...scope,
     cursor: cursor.current,
     limit: NFE_VOIDINGS_PAGE_SIZE,
+    ...(held ? { held } : {}),
   });
   const rows = page?.page;
   const voidingTicket = useMutation(api.nfeIssuanceConsole.voidingTicket);
@@ -847,6 +932,12 @@ export function NfeVoidings({
   // The pager leaves while the page loads: the focus goes to the card's title, above the new rows.
   const [turned, setTurned] = useState(0);
   useFocusOnRequest(turned, () => focus.title.current?.focus());
+  const answered = useRef(0);
+  useEffect(() => {
+    if (hidden || !held || answered.current === heldRequest) return;
+    answered.current = heldRequest;
+    focus.title.current?.focus();
+  }, [hidden, held, heldRequest, focus.title]);
   const [series, setSeries] = useState("1");
   const [first, setFirst] = useState("");
   const [last, setLast] = useState("");
@@ -861,8 +952,29 @@ export function NfeVoidings({
   };
   const count = target.last - target.first + 1;
   return (
-    <Card title="Inutilizações" titleRef={focus.title}>
+    <Card title={held ? "Inutilizações retidas" : "Inutilizações"} titleRef={focus.title}>
       <div className="fiscal-stack">
+        {released ? (
+          <Callout tone="success" role="status" title="Retenção encerrada">
+            <p>
+              {released}: a numeração aceita um novo pedido. O pedido encerrado e a evidência
+              continuam em todas as inutilizações.
+            </p>
+          </Callout>
+        ) : null}
+        {held ? (
+          <div className="ui-actions">
+            <Button
+              onClick={() => {
+                showAll?.();
+                // The button leaves with the held ones.
+                setTurned((n) => n + 1);
+              }}
+            >
+              Ver todas as inutilizações
+            </Button>
+          </div>
+        ) : null}
         {rows === undefined ? (
           <SkeletonBlock label="Carregando inutilizações…" />
         ) : rows.length ? (
@@ -870,7 +982,12 @@ export function NfeVoidings({
             {rows.map((row) => (
               <li key={row.id}>
                 <p className="company-row__title">
-                  {rangeOf(row)} <EventState state={row.state} code={row.code} />
+                  {rangeOf(row)}{" "}
+                  <EventState
+                    state={row.state}
+                    code={row.code}
+                    held={row.state === "processing" && !!row.decision.hold}
+                  />
                 </p>
                 <p className="company-row__meta">
                   {formatDateTime(row.createdAt)} · {row.justification}
@@ -891,11 +1008,15 @@ export function NfeVoidings({
                   id={`nfe-hold-${row.id}`}
                   decision={row.decision}
                   title="Inutilização retida"
-                  freed={row.first === row.last ? "o número" : "os números"}
+                  freed={row.first === row.last ? "o número livre" : "os números livres"}
                   org={org}
                   release={async (evidence) => {
                     try {
                       await releaseHold({ ...scope, target: { voidingId: row.id }, evidence });
+                      if (held) {
+                        setReleased(rangeOf(row));
+                        setTurned((n) => n + 1);
+                      }
                       return "";
                     } catch (failure) {
                       return nfeEventError(failure, "encerramento");
@@ -929,6 +1050,8 @@ export function NfeVoidings({
           </ul>
         ) : cursor.previous.length ? (
           <p className="ui-help">Nenhuma inutilização nesta página.</p>
+        ) : held ? (
+          <p className="ui-help">Nenhuma inutilização retida nesta empresa.</p>
         ) : (
           <p className="ui-help">
             Nenhuma inutilização pedida. Só números de emissões rejeitadas podem ser inutilizados;
@@ -1028,6 +1151,7 @@ export function NfeVoidings({
                 await voidNumbers({ ...scope, target, justification, idempotencyKey });
                 // The new request is the first row of the first page.
                 setCursor(firstPage);
+                if (held) showAll?.();
               }}
               onClose={() => {
                 setOpen(false);

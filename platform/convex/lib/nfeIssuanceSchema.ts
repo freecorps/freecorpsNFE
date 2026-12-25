@@ -232,6 +232,15 @@ export const nfeIssuanceTables = {
       "environment",
       "createdAt",
     ])
+    // The held ones (`isHeld`) without reading the history (#1281). With `_and_` between the
+    // fields the name would pass Convex's 64 characters.
+    .index("by_companyId_environment_state_protocol_status_hold_at", [
+      "companyId",
+      "environment",
+      "state",
+      "protocol.status",
+      "hold.at",
+    ])
     .index("by_organizationId", ["organizationId"])
     .index("by_organizationId_and_environment", ["organizationId", "environment"]),
   /**
