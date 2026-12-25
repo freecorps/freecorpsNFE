@@ -53,7 +53,7 @@ const isSlice = (tx: { functions: string[] }) =>
 
 async function measure(f: ColdTierFixture) {
   enableColdTier(bucket);
-  const ledger = transactionLedger();
+  const ledger = transactionLedger(f.t);
   try {
     expect(await f.sweep(13)).toBe("started");
     const transactions = await ledger.finish(f.t);

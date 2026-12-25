@@ -101,7 +101,7 @@ it("lote de 15 pela REST: o processamento não lê os arquivos que o cliente ain
   const files = Array.from({ length: FILES }, (_, i) => nfeNumber(200 + i));
   const f = await importFixture(files[0]!);
   const batch = await reserveBatch(f, files);
-  const ledger = transactionLedger();
+  const ledger = transactionLedger(f.t);
   try {
     const workers: Promise<unknown>[] = [];
     for (const [i, bytes] of files.entries()) {

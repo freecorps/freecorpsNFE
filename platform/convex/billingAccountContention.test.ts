@@ -56,7 +56,7 @@ it("eventos e conferências simultâneos sem mudança não escrevem na conta, se
 
   vi.setSystemTime(OCT + 60_000);
   const paid = { type: "invoice.paid", data: { object: { id: "in_1", customer } } };
-  const ledger = transactionLedger();
+  const ledger = transactionLedger(f.t);
   try {
     // Stripe delivers the end of a Checkout together, and repeats one of the events.
     const answers = await Promise.all([

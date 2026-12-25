@@ -105,7 +105,7 @@ async function measure(policy: boolean) {
         .filter((key) => key in query)
         .map((key) => [key, values[key] ?? "a".repeat(32)]),
     );
-    const ledger = transactionLedger();
+    const ledger = transactionLedger(f.t);
     try {
       const response = await f.request(`${path}${search.size ? `?${search}` : ""}`, "GET");
       const transactions = await ledger.finish(f.t);
@@ -145,3 +145,24 @@ it.each([
   },
   120_000,
 );
+
+// A file before this one in the same worker can leave its import worker running (#1193).
+it("a leitura medida não conta o worker de importação de outro banco do processo", async () => {
+  const f = await documentsFixture();
+  const other = await documentsFixture();
+  await other.importXml();
+  using worker = transactionLedger(other.t);
+  using read = transactionLedger(f.t);
+  const response = f.get();
+  vi.advanceTimersByTime(1); // The other database's worker is due: it writes while the read runs.
+  await other.t.finishInProgressScheduledFunctions();
+  expect((await response).status).toBe(200);
+  const wrote = (txs: LedgerTransaction[]) => [
+    ...new Set(txs.filter((tx) => tx.writes.some((w) => !w.rolledBack)).map(nameOf)),
+  ];
+  expect(wrote(await read.finish(f.t)).sort()).toEqual([
+    "component:rateLimiter",
+    "observability:recordRequest",
+  ]);
+  expect(wrote(await worker.finish(other.t))).toContain("component:importPool/batchWorker");
+});

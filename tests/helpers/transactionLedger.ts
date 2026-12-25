@@ -13,6 +13,10 @@
  * the snapshot, the usage counters and the function metadata in that same tick and does its
  * bookkeeping afterwards, in call order. `finish` (or `flush`) waits for that bookkeeping.
  *
+ * One database. The global serves every convex-test instance of the process, and a test file can
+ * leave scheduled functions of its own instance running into the next file of the worker (#1193).
+ * The ledger records only the instance of the `t` it was given; the others pass through.
+ *
  * Splitting transactions. Top-level transactions are serialized and each starts with its usage
  * counters (`getTransactionMetrics`) at zero, so a database call that finds nothing counted yet,
  * besides the queries it just opened, starts a new transaction; so does a new snapshot timestamp.
@@ -101,18 +105,45 @@ const DATABASE_CALLS = new Set([
   "1.0/replace",
   "1.0/remove",
 ]);
+/** The convex-test global under each installed ledger, for ledgers that nest. */
+const bases = new WeakMap<Syscalls, Syscalls>();
+/** Any accessor of a convex-test instance: `platformTest()` or a client derived from it. */
+type Instance = {
+  finishAllScheduledFunctions: (advanceTimers: () => void) => Promise<void>;
+};
+/**
+ * The syscalls of the instance behind `t`, which identify it: convex-test makes one set per
+ * instance and exposes them only inside its context. The callback runs there, synchronously and
+ * before anything else, and its throw ends the call with no function run and no timer advanced.
+ */
+function syscallsOf(t: Instance, base: Syscalls) {
+  const done = new Error("transactionLedger: instance found");
+  let found: Syscalls["asyncSyscall"] | undefined;
+  t.finishAllScheduledFunctions(() => {
+    found = base.asyncSyscall;
+    throw done;
+  }).catch((error: unknown) => {
+    if (error !== done) throw error;
+  });
+  if (!found) throw new Error("transactionLedger: convex-test no longer exposes its instance");
+  return found;
+}
 const tableOf = (id: string) => id.replace(/^[0-9]+/, "");
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 const live = (w: DocWrite) => !w.rolledBack;
 
 /**
- * Starts recording. Call after the first `platformTest()` of the process, which installs the
- * global. `finish(t)` stops, waits for the bookkeeping and decides the last transaction.
+ * Starts recording the transactions of `t`'s database. `finish(t)` stops, waits for the
+ * bookkeeping and decides the last transaction.
  */
-export function transactionLedger() {
+export function transactionLedger(t: Instance) {
   const host = globalThis as unknown as { Convex: Syscalls };
   const original = host.Convex;
   if (!original) throw new Error("transactionLedger: create the convex-test instance first");
+  const base = bases.get(original) ?? original;
+  const instance = syscallsOf(t, base);
+  /** Whether the call being made comes from `t`'s database. */
+  const ours = () => base.asyncSyscall === instance;
   const transactions: LedgerTransaction[] = [];
   type State = { tx: LedgerTransaction; snapshot: string; seen: Map<string, Json> };
   let current: State | null = null;
@@ -316,7 +347,7 @@ export function transactionLedger() {
   const wrapper: Syscalls = {
     syscall(op, args) {
       const result = original.syscall(op, args);
-      if (op === "1.0/queryStream" && recording) {
+      if (op === "1.0/queryStream" && recording && ours()) {
         // Placed with the next database call, which tells which transaction opened it.
         pending.queries++;
         const source = (JSON.parse(args) as { query: { source: Json } }).query.source;
@@ -332,7 +363,7 @@ export function transactionLedger() {
       return result;
     },
     asyncSyscall(op, args) {
-      if (!recording) return original.asyncSyscall(op, args);
+      if (!recording || !ours()) return original.asyncSyscall(op, args);
       if (op === "1.0/runUdf") {
         pending.callers.push(metadataNow());
         let snapshot: string | null = null;
@@ -384,6 +415,7 @@ export function transactionLedger() {
     },
   };
   // Ledgers nest; stopped out of order, the outer one's wrapper stays installed, passing through.
+  bases.set(installed, base);
   host.Convex = installed;
 
   /** Stops recording; safe to repeat, and leaves alone a global someone else installed since. */
