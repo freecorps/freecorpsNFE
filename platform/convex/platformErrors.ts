@@ -21,7 +21,7 @@ import { recordPlatformError } from "./lib/platformErrorReport";
  * Unexpected errors reach the operator without anyone opening a panel (#665). The console and
  * the Worker post to the Worker's `/api/errors`, which signs and relays here (`/errors`); the REST
  * wrapper records its own unexpected exceptions directly (`recordPlatformError`). Each distinct
- * error (`errorFingerprintInput`, plus the `occasion` its caller gives) is one row and one e-mail to the operation's addresses
+ * error (`errorFingerprintInput`, plus its `occasion`) is one row and one e-mail to the operation's addresses
  * (`FNFE_CAPTURE_ALERT_EMAIL`, the same as the capture alerts); it e-mails again when it comes
  * back after a day of silence, or on its next occurrence when the last one could not be sent
  * (hourly ceiling, no address). Runbook: docs/operacao/monitoramento.md.

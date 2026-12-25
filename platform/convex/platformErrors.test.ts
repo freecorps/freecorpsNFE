@@ -372,13 +372,9 @@ describe("erros inesperados da plataforma", () => {
 });
 
 describe("pagamento retido de organização encerrada (#1312)", () => {
-  it("o e-mail recusado sai na repetição, uma vez só e sem dizer de quem é", async () => {
-    const t = platformTest();
-    const fetch = vi
-      .fn(async (_url: string, _init?: RequestInit) => Response.json({ id: "email-1" }))
-      .mockResolvedValueOnce(Response.json({ message: "synthetic refusal" }, { status: 422 }));
-    vi.stubGlobal("fetch", fetch);
-    const { organizationId, grantId } = await t.run(async (ctx) => {
+  /** An organization with one payment held per invoice, whose closure is reported. */
+  async function closed(t: PlatformTest, ...invoices: string[]) {
+    const held = await t.run(async (ctx) => {
       const organizationId = await ctx.db.insert("organizations", {
         name: "Organização sintética",
         slug: "organizacao-sintetica",
@@ -387,29 +383,62 @@ describe("pagamento retido de organização encerrada (#1312)", () => {
         createdAt: T0,
         updatedAt: T0,
       });
-      const grantId = await ctx.db.insert("billingGrants", {
-        organizationId,
-        invoiceId: "in_held",
-        tier: null,
-        period: null,
-        amountCents: 14900,
-        state: "blocked",
-        createdAt: T0,
-      });
-      return { organizationId, grantId };
+      const grantIds: Id<"billingGrants">[] = [];
+      for (const invoiceId of invoices)
+        grantIds.push(
+          await ctx.db.insert("billingGrants", {
+            organizationId,
+            invoiceId,
+            tier: null,
+            period: null,
+            amountCents: 14900,
+            state: "blocked",
+            createdAt: T0,
+          }),
+        );
+      return { organizationId, grantIds };
     });
-    await t.mutation(internal.billing.reportHeldAfterClosure, { organizationId, attempt: 0 });
-    for (let i = 0; i < 3 * 24; i++) {
+    await t.mutation(internal.billing.reportHeldAfterClosure, {
+      organizationId: held.organizationId,
+      attempt: 0,
+    });
+    return held;
+  }
+  const hours = async (t: PlatformTest, count: number) => {
+    for (let i = 0; i < count; i++) {
       vi.advanceTimersByTime(60 * MINUTE);
       await t.finishInProgressScheduledFunctions();
     }
+  };
+
+  it("o e-mail recusado sai na repetição, uma vez só e sem dizer de quem é", async () => {
+    const t = platformTest();
+    const fetch = vi
+      .fn(async (_url: string, _init?: RequestInit) => Response.json({ id: "email-1" }))
+      .mockResolvedValueOnce(Response.json({ message: "synthetic refusal" }, { status: 422 }));
+    vi.stubGlobal("fetch", fetch);
+    const { organizationId, grantIds } = await closed(t, "in_held");
+    await hours(t, 72);
     expect(fetch).toHaveBeenCalledTimes(2);
     expect(await rows(t)).toMatchObject([
       { kind: "ClosedOrganizationHeldPayment", channel: "server", delivery: "sent" },
     ]);
     const sent = fetch.mock.calls[1]![1]!.body as string;
     expect(sent).toContain("ClosedOrganizationHeldPayment");
-    for (const secret of [organizationId, grantId, "in_held", "sintetica"])
-      expect(sent).not.toContain(secret);
+    for (const id of [organizationId, ...grantIds, "in_held", "sintetica"])
+      expect(sent).not.toContain(id);
+  });
+
+  it("resolver parte dos pagamentos já avisados não manda outro e-mail", async () => {
+    const t = platformTest();
+    const fetch = mailbox();
+    const { grantIds } = await closed(t, "in_1", "in_2", "in_3");
+    for (const grantId of grantIds.slice(1)) {
+      await hours(t, 1);
+      await t.mutation(internal.billing.resolveReview, { grantId, actor: "synthetic-operator" });
+      await hours(t, 3);
+    }
+    await hours(t, 72);
+    expect(fetch).toHaveBeenCalledTimes(1);
   });
 });

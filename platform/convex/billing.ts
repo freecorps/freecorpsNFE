@@ -2170,21 +2170,28 @@ export const resolveReview = internalMutation({
   },
 });
 
+/** Times one alert of `reportHeldAfterClosure` is recorded, within 12 hours. */
+const HELD_REPORTS = 4;
 /**
  * Tells the operator that a closed organization has a payment waiting for a person (#1312): the
  * owner closed it with one (`organizationClosure.close`), or one became so later
  * (`applyInvoice`). The alert names nobody; `operatorSummary:heldPayments` lists the payments,
  * also after the purge. A different set of payments is another alert. The channel e-mails again
- * only when the same alert is recorded again, so it is, `HELD_REPORTS` times within a day: one
- * already sent only counts, one that failed or met a ceiling goes then.
+ * only when the same alert is recorded again, so it is, while one of its payments is still held
+ * (`grantIds`, the ones first told): one already sent only counts, one that failed or met a
+ * ceiling goes then.
  */
-const HELD_REPORTS = 4;
 export const reportHeldAfterClosure = internalMutation({
-  args: { ...scope, attempt: v.number() },
+  args: {
+    ...scope,
+    attempt: v.number(),
+    grantIds: v.optional(v.array(v.id("billingGrants"))),
+  },
   returns: v.null(),
-  handler: async (ctx, { organizationId, attempt }) => {
-    const grantIds = (await heldPayments(ctx, organizationId)).map((grant) => grant._id);
-    if (!grantIds.length) return null;
+  handler: async (ctx, { organizationId, attempt, grantIds: told }) => {
+    const held = (await heldPayments(ctx, organizationId)).map((grant) => grant._id);
+    const grantIds = told ?? held;
+    if (!grantIds.some((id) => held.includes(id))) return null;
     console.warn(
       JSON.stringify({ type: "organization.closed-with-held-payment", organizationId, grantIds }),
     );
@@ -2202,7 +2209,7 @@ export const reportHeldAfterClosure = internalMutation({
       await ctx.scheduler.runAfter(
         (attempt + 1) * 2 * 60 * 60 * 1000,
         internal.billing.reportHeldAfterClosure,
-        { organizationId, attempt: attempt + 1 },
+        { organizationId, attempt: attempt + 1, grantIds },
       );
     return null;
   },
