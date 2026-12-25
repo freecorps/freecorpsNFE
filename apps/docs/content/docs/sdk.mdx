@@ -176,7 +176,8 @@ Confira o seu tratamento de erros antes de atualizar:
 
 - a chave de idempotência ausente ou fora do formato deixa de ter o código `IDEMPOTENCY_KEY_REQUIRED`. O `code` passa a ser `INVALID_REQUEST`, como na API, e a causa fica em `reason`: `IDEMPOTENCY_KEY_REQUIRED` ou `IDEMPOTENCY_KEY_INVALID`. Troque `error.code === "IDEMPOTENCY_KEY_REQUIRED"` pela comparação com `error.reason`;
 - um `Retry-After` maior que o resto do prazo deixa de virar `TIMEOUT` no fim da espera. A chamada falha na hora com a recusa recebida, como `RATE_LIMITED`, e `retryAfterMs` diz quanto esperar. Se você trata só `TIMEOUT`, trate também a recusa;
-- um 429 sem `Retry-After`, de um limite por ação ou de duas exportações em andamento, deixa de ser repetido sozinho. Se você contava com `maxRetries` nesse caso, espere o minuto seguinte ou, com duas exportações em andamento, o fim de uma delas, e chame de novo.
+- um 429 sem `Retry-After`, de um limite por ação ou de duas exportações em andamento, deixa de ser repetido sozinho. Se você contava com `maxRetries` nesse caso, espere o minuto seguinte ou, com duas exportações em andamento, o fim de uma delas, e chame de novo;
+- um download que recebe 200 com outro `Content-Type`, como o HTML de um proxy, falha com `INVALID_RESPONSE`.
 
 O <a href="/developer/SDK.md">guia completo do SDK</a> detalha cada mudança.
 
