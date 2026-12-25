@@ -35,7 +35,11 @@ O console só manda a intenção (plano, ciclo e chave de idempotência). O serv
 confere papel, organização, catálogo e admissão, calcula o valor e cria a sessão
 de Checkout com o preço que ele escolheu. O retorno do navegador
 (`?cobranca=retorno`) só pede uma nova conferência; o plano muda quando uma
-**fatura paga** é lida de volta da API do Stripe.
+**fatura paga** é lida de volta da API do Stripe. A volta pelo link de cancelar
+(`?cobranca=cancelado`) não pede nada e não afirma nada sobre a cobrança: a
+sessão pode estar paga em outra aba ou ainda aberta (#1300; prova:
+`apps/console/src/billing/hire.test.tsx` › "a volta pelo link de cancelar não
+afirma nada sobre a cobrança nem consulta o Stripe (#1300)").
 
 - **Papéis.** `owner` e `admin` contratam, mudam, cancelam e abrem o portal
   (`requireManager`). Os demais papéis não veem a cobrança; login sem

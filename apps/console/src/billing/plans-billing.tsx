@@ -79,6 +79,12 @@ const abandonOutcomes: Record<
   closed:
     "Este pagamento foi encerrado sem a cobrança ser confirmada. Confira a situação em “Cartão e faturas”.",
 };
+/**
+ * Back by the cancel link of the Checkout. The address proves nothing: the session may be paid in
+ * another tab, or still open (#1300).
+ */
+export const leftCheckout =
+  "Você voltou da página de pagamento do Stripe. Esta volta não diz se houve cobrança.";
 const ended = ["canceled", "incomplete_expired"];
 
 /**
@@ -387,7 +393,10 @@ export function Billing({
     // Only the two addresses the server gives Stripe; anything else is not a return.
     if ((back !== "retorno" && back !== "cancelado") || returned.current || !data.card) return;
     returned.current = true;
-    if (back === "cancelado") return setMessage("Pagamento não concluído. Nada foi cobrado.");
+    if (back === "cancelado")
+      return setMessage(
+        `${leftCheckout} A situação atual está abaixo; use “Conferir pagamento” para consultar o Stripe de novo.`,
+      );
     if (canManage) void refreshCard(org.id);
   }, [data.card, canManage, org.id]);
 

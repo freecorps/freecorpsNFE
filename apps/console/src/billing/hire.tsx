@@ -18,6 +18,7 @@ import {
   cardAction,
   cardState,
   failure,
+  leftCheckout,
   monthly,
   paymentUnderReview,
   type BillingOverview,
@@ -178,6 +179,14 @@ export function Hire({
       <Callout tone="warning">{action.error}</Callout>
     </ActionFailure>
   );
+  const underReview = (
+    <Callout tone="info" title="Pagamento em análise pela equipe" actions={usage}>
+      O plano não muda por conta própria enquanto a equipe da Freecorps confere o pagamento. Os
+      detalhes ficam em Cobrança, em Uso e plano.
+    </Callout>
+  );
+  // Back by the cancel link, the payment may have been made: only what is recorded is said (#1300).
+  const left = back === "cancelado";
   const header = (title: string, description: string) => (
     <PageHeader eyebrow={org.name} title={title} description={description} />
   );
@@ -199,10 +208,7 @@ export function Hire({
             "O plano começa quando o Stripe confirmar a fatura paga. Esta página continua sozinha.",
           )}
           {paymentUnderReview(data) ? (
-            <Callout tone="info" title="Pagamento em análise pela equipe" actions={usage}>
-              O plano não muda por conta própria enquanto a equipe da Freecorps confere o pagamento.
-              Os detalhes ficam em Cobrança, em Uso e plano.
-            </Callout>
+            underReview
           ) : (
             <Card className="hire__card">
               <p className="hire__waiting" role="status" aria-busy="true">
@@ -268,7 +274,9 @@ export function Hire({
         <div className="hire">
           {header(
             `O ${name} não pode ser contratado agora`,
-            "A organização está pronta e segue no Sandbox, sem cobrança. Os planos disponíveis ficam em Uso e plano.",
+            left
+              ? "A situação da cobrança e os planos disponíveis ficam em Uso e plano."
+              : "A organização está pronta e segue no Sandbox, sem cobrança. Os planos disponíveis ficam em Uso e plano.",
           )}
           <div className="ui-actions">
             {usage}
@@ -297,14 +305,18 @@ export function Hire({
     <Page>
       <div className="hire">
         {header(
-          `Falta o pagamento do ${name}`,
-          "A organização foi criada e está no Sandbox, sem cobrança. O plano pago começa quando o Stripe confirmar o pagamento.",
+          left ? `Contratação do ${name}` : `Falta o pagamento do ${name}`,
+          left
+            ? "O plano pago começa quando o Stripe confirmar o pagamento."
+            : "A organização foi criada e está no Sandbox, sem cobrança. O plano pago começa quando o Stripe confirmar o pagamento.",
         )}
-        {back === "cancelado" ? (
-          <Callout role="status" tone="info">
-            Pagamento não concluído. Nada foi cobrado.
+        {!left ? null : paymentUnderReview(data) ? (
+          underReview
+        ) : (
+          <Callout role="status" tone="info" actions={usage}>
+            {leftCheckout} Se você já pagou, confira em Uso e plano antes de tentar de novo.
           </Callout>
-        ) : null}
+        )}
         <Card title={name}>
           <DescriptionList
             items={[

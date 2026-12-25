@@ -246,6 +246,31 @@ it("um pagamento em análise não promete o plano", () => {
   expect(screen.queryByText("Esperando a confirmação do Stripe…")).toBeNull();
 });
 
+it("a volta pelo link de cancelar não afirma nada sobre a cobrança nem consulta o Stripe (#1300)", () => {
+  // Paid in another tab, unknown here yet: the same data as a session that expired unpaid.
+  const view = show({ back: "cancelado" });
+  const claims = /Nada foi cobrado|não concluído|Falta o pagamento|sem cobrança/;
+  expect(screen.getByRole("status").textContent).toContain("não diz se houve cobrança");
+  expect(document.body.textContent).not.toMatch(claims);
+  expect(screen.getByRole("link", { name: "Ir para Uso e plano" })).toBeTruthy();
+  expect(pay()).toBeTruthy();
+  view.unmount();
+  // Paid, and held for the team: what is recorded is said.
+  show({
+    back: "cancelado",
+    data: overview({
+      reviews: [{ source: "event", code: "AMOUNT_MISMATCH", amountCents: 14900, createdAt: 1 }],
+    } as Partial<BillingOverview>),
+  });
+  expect(screen.getByText("Pagamento em análise pela equipe")).toBeTruthy();
+  expect(document.body.textContent).not.toMatch(claims);
+  cleanup();
+  // Nothing to sell now: the step still does not say that nothing was charged.
+  show({ back: "cancelado", data: overview({ catalog: false }) });
+  expect(document.body.textContent).not.toMatch(claims);
+  expect(state.calls).toEqual([]);
+});
+
 it("um link antigo por cancelar no Stripe não passa por pagamento em análise (#1203)", () => {
   show({
     back: "retorno",
