@@ -549,11 +549,11 @@ nas da Freecorps. Retenção em
 | Liberada                                         | Captura, documentos, exportações, webhooks e monitores                                                                                                                                                             |
 | Desligada, retirada ou sem a chave do deployment | Só leitura: empresa, documentos, exportação e consulta da captura; o que já foi recebido ainda vira documento; nada novo é capturado. Webhook e monitor que já existem só podem ser desligados e excluídos (#1040) |
 
-A tabela trata só desta liberação: a emissão real
+A tabela trata só desta liberação: a emissão real de NFS-e
 ([ISSUANCE.md](ISSUANCE.md#liberação-da-emissão-real)) e a captura de NFS-e
 ([ADR 0018](#liberação-da-captura-nfs-e-adr-0018)) abrem `production` pelas
-suas. Importação, cadastro, referências, certificados e alteração da empresa
-nunca rodam em `production` no site. Empresa de demonstração nunca é
+próprias liberações. Importação, emissão de NF-e, cadastro, referências,
+certificados e alteração da empresa nunca rodam em `production` no site. Empresa de demonstração nunca é
 liberada.
 
 **Ligar e desligar (empresa).** O Proprietário ou Administrador com acesso à

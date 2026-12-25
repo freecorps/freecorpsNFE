@@ -591,11 +591,11 @@ ou já teve, a captura de NF-e, a captura de NFS-e
 a emissão real. Como `55` acompanha `documents.read`, aparece em `models` mesmo
 quando só a emissão foi liberada; `nfse` aparece com a emissão real ou a captura
 de NFS-e (ADR 0018). Importação, referências e consulta de CNPJ ficam no
-sandbox. `connections.*` não diz qual das duas capturas a abriu; a rota da outra
-responde `NOT_FOUND`. Quando a liberação de uma captura é retirada, ou
-a captura é cortada no deployment, restam dela `companies.read`,
-`documents.read` e `connections.read`, para ler e exportar o que já foi
-capturado. Quando a emissão é retirada ou cortada, as capacidades dela continuam
+sandbox. `connections.*` não diz qual das duas capturas a abriu; a rota da
+outra, se nunca foi liberada, responde `NOT_FOUND`. Quando a liberação de uma
+captura é retirada, ou a captura é cortada no deployment, restam dela
+`companies.read`, `documents.read` e `connections.read`, para ler e exportar o
+que já foi capturado. Quando a emissão é retirada ou cortada, as capacidades dela continuam
 na lista, mas emitir passa a ser recusado e cancelar segue a
 [liberação](../plataforma/ISSUANCE.md#liberação-da-emissão-real). Com várias
 empresas na chave, uma capacidade aparece quando a Produção a atende para ao
