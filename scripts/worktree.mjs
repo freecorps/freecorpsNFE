@@ -115,9 +115,11 @@ try {
       break;
     case "install": {
       // Só dependências: o banco Convex continua para o primeiro dev (#852).
-      const { installDependencies } = await import("./lib/worktree/install.mjs");
+      const { installDependencies, withGitHooks } = await import("./lib/worktree/install.mjs");
       const paths = worktreePaths(currentRoot);
-      await withOperation(paths, "install", () => installDependencies(paths));
+      await withOperation(paths, "install", () =>
+        withGitHooks(paths, () => installDependencies(paths)),
+      );
       try {
         await (await import("./lib/worktree/lifecycle.mjs")).prune({ settledOnly: true });
       } catch (error) {

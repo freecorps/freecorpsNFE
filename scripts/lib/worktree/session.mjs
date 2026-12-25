@@ -35,7 +35,7 @@ import {
   releaseInterruptedOperation,
   withOperation,
 } from "./operation.mjs";
-import { ownedInstallOptions, stopInterruptedInstall } from "./install.mjs";
+import { ownedInstallOptions, stopInterruptedInstall, withGitHooks } from "./install.mjs";
 import { waitForInstall, waitForObservedSetup } from "./readiness.mjs";
 import {
   bunExecutable,
@@ -250,7 +250,9 @@ export async function setup(options = {}) {
       );
   }
   if (options.install !== false) {
-    commandResult(bunExecutable, ["install", "--frozen-lockfile"], ownedInstallOptions(paths));
+    await withGitHooks(paths, () =>
+      commandResult(bunExecutable, ["install", "--frozen-lockfile"], ownedInstallOptions(paths)),
+    );
   }
   console.log(`Usando ${ensureLocalNode(paths)} para as actions locais do Convex.`);
 

@@ -7,6 +7,7 @@ import { once } from "node:events";
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fail } from "./exec.mjs";
+import { hooksProblem, repairHooksPath } from "./hooks.mjs";
 import { readOperation } from "./operation.mjs";
 import { spawnOwnedProcess } from "./owned-process.mjs";
 import { bunExecutable } from "./paths.mjs";
@@ -26,6 +27,20 @@ export const ownedInstallOptions = (paths) => ({
   env: { ...process.env, [OWNED_INSTALL_ENV]: "1" },
   stdio: ["ignore", "inherit", "inherit"],
 });
+
+/**
+ * Envolve a instalação para o `vp config` do `prepare` deixar o dispatcher dos
+ * hooks. O que restar de errado sai como aviso: as dependências estão prontas,
+ * e quem reprova antes do push é o `check:changed`.
+ */
+export async function withGitHooks(paths, install) {
+  if (repairHooksPath(paths.root))
+    console.log("core.hooksPath apontava para outro checkout; voltou ao caminho relativo.");
+  const result = await install();
+  const problem = hooksProblem(paths.root);
+  if (problem) console.warn(`AVISO: ${problem}`);
+  return result;
+}
 
 const recordPath = (paths) => join(paths.convexDir, "worktree-install.json");
 
