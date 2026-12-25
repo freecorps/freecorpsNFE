@@ -108,7 +108,9 @@ só escura ([DESIGN.md](../../DESIGN.md#cor)). As fontes são as declaradas em
 Os Workers do console (`deploy/selfhost/worker.ts`, publicado, e
 `apps/console/worker.ts`, da validação) servem os assets com
 `not_found_handling: "none"`. Arquivo existente sai da camada de assets com os
-headers de `public/_headers`; um endereço sem arquivo chega ao Worker, e
+headers de `public/_headers`; um endereço sem arquivo chega ao Worker. Os
+caminhos da API (`/v1/*` e `/health`) respondem 404 no corpo de erro da API,
+porque ela atende em outro host (#1266); nos demais,
 `apps/console/asset-fallback.ts` decide:
 
 - navegação sob `/docs` recebe `/docs/404` com status 404;

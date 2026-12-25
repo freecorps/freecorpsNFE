@@ -31,7 +31,8 @@ serve o console em `https://nfe.freecorps.com.br` e encaminha `/api/auth/*`
 pelo proxy assinado, além dos relatos de erro de `/api/errors`
 ([monitoramento.md](operacao/monitoramento.md)). Em `https://api.nfe.freecorps.com.br`, aceita somente
 `/v1/*` e `/health` e repassa a chamada ao backend com o IP do cliente
-assinado. O backend tem 100 s para responder (15 s no proxy de
+assinado; em qualquer outro host, esses caminhos respondem 404 em JSON com o
+endereço da API, nunca o HTML do Painel (#1266). O backend tem 100 s para responder (15 s no proxy de
 autenticação); sem resposta no prazo, ou com falha de rede, a REST devolve 503
 `UNAVAILABLE` no corpo de erro da API, e o log do Worker registra
 `api_proxy_unavailable` com a causa `upstream`. O prazo para quando chegam os cabeçalhos da

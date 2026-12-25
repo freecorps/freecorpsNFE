@@ -31,7 +31,11 @@ Actions. Nenhuma conta ou serviço novo. O cliente vê o mesmo monitor na
   como erro do backend, com o nome da função.
 - **Worker.** Uma exceção do próprio Worker de produção
   (`deploy/selfhost/worker.ts`), com a parte que falhou: `api`, `auth`,
-  `errors` ou `asset`. O cliente recebe `500` com `{"code":"WORKER_ERROR"}`.
+  `errors` ou `asset`. No host da API, o cliente recebe 503 `UNAVAILABLE` no
+  corpo de erro da API; quem navega no Painel, uma página de erro em português
+  com status 500; as outras chamadas do Painel, 500 com
+  `{"code":"WORKER_ERROR"}`. A referência que a pessoa informa ao suporte é o
+  `requestId` da linha `worker_exception` no log do Worker (#1266).
 - **Convex.** Uma exceção da REST que não é `ConvexError`
   (`lib/externalHttp.ts`), com o nome da rota do contrato, e a varredura da
   camada fria que parou e foi reiniciada (`ColdTierSweepStopped`) ou que não

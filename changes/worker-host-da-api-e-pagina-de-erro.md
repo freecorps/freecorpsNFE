@@ -1,0 +1,2 @@
+- `/v1/*` e `/health` no endereço do Painel respondem 404 `NOT_FOUND` em JSON, com o endereço da API na mensagem, em vez do HTML do Painel com status 200 (#1266).
+- Uma falha interna do serviço responde 503 `UNAVAILABLE` com `requestId` na API e, para quem abre uma página, um aviso em português com a referência para o suporte, em vez de JSON cru (#1266).
