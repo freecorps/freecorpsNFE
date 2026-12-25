@@ -1,11 +1,13 @@
 import { unavailable } from "./api-proxy";
 import { acceptsHtml } from "./page-request.mjs";
+import { SUPPORT_EMAIL, SUPPORT_MAILTO } from "./src/lib/support";
 
 /**
  * What an exception of the Worker itself answers (#1266): on the REST address the API's error
  * body, to a browser that navigates a page in Portuguese, to the rest of the console's calls a
- * short JSON. None of them carries the exception: the caller gets a reference, and the log keeps
- * it with the part that failed and the error's name.
+ * short JSON. None of them carries the exception: the caller gets a reference, and the log line has
+ * it with the part that failed and the error's name. The Worker stores no logs, so the line is
+ * only seen live; later, the time and the part match the report the operator received (#665).
  */
 export function answerFailure(request: Request, error: unknown, part: string) {
   const response =
@@ -77,7 +79,7 @@ code{font-family:ui-monospace,Menlo,Consolas,monospace;overflow-wrap:anywhere}
 <h1>Não foi possível abrir esta página</h1>
 <p>A falha foi do nosso lado, não do seu aparelho nem da sua conexão. Tente de novo em instantes.</p>
 <a class="retry" href="">Tentar de novo</a>
-<p class="ref">Se continuar, escreva para <a class="mail" href="mailto:suporte@nfe.freecorps.com.br">suporte@nfe.freecorps.com.br</a> e informe a referência <code>${requestId}</code>.</p>
+<p class="ref">Se continuar, escreva para <a class="mail" href="${SUPPORT_MAILTO}">${SUPPORT_EMAIL}</a> e informe o horário e a referência <code>${requestId}</code>.</p>
 </main>
 </body>
 </html>

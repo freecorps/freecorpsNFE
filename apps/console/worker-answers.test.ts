@@ -45,7 +45,14 @@ describe("endereço da API fora do host da API (#1266)", () => {
     ["instalação", installed, env.CONSOLE_ORIGIN],
     ["validação", validation, validationOrigin],
   ] as const)("responde 404 em JSON em todo método e Accept: %s", async (_name, fetch, origin) => {
-    for (const path of ["/v1", "/v1/", "/v1/documents", "/v1/documents/?limit=1", "/v1/x.json"])
+    for (const path of [
+      "/v1",
+      "/v1/",
+      "/v1/documents",
+      "/v1/documents/?limit=1",
+      "/v1/x.json",
+      "//v1/documents",
+    ])
       await expectRefused(fetch, origin + path);
     for (const path of ["/health", "/health/", "/health?x=1"])
       await expectRefused(fetch, origin + path);

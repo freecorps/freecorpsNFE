@@ -38,8 +38,8 @@ export function unavailable(cause: "configuration" | "client_ip" | "upstream" | 
   );
   return response;
 }
-/** The API's addresses, with or without the final slash; no page of the site or console uses them. */
-export const isApiPath = (pathname: string) => /^\/(v1(\/|$)|health\/?$)/.test(pathname);
+/** The API's addresses, with or without the final slash or a doubled first one. No page uses them. */
+export const isApiPath = (pathname: string) => /^\/+(v1(\/|$)|health\/?$)/.test(pathname);
 
 /**
  * A call of the API on any other host (#1266). Without this the console's fallback answered it

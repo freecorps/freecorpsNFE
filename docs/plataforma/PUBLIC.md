@@ -123,7 +123,8 @@ Antes, o fallback `single-page-application` da Cloudflare devolvia a landing
 com 200 para qualquer endereço ausente, inclusive um chunk em `/assets/` com
 cache de um ano (#453). O servidor da instalação própria
 (`scripts/lib/selfhost-server.mjs`) e o de desenvolvimento usam a mesma regra
-(`apps/console/page-request.mjs`); `scripts/console/asset-fallback.test.ts`
+(`apps/console/page-request.mjs`), menos a recusa dos caminhos da API, que é só
+dos Workers; `scripts/console/asset-fallback.test.ts`
 cobre as decisões, a configuração dos Workers e as regras de cache.
 
 O build retira de `docs/404.html` os scripts e os botões que dependem deles:
