@@ -71,6 +71,7 @@ const tabCode = {
 };
 const NfseProfile = pageSection(tabCode.fiscal, "NfseProfile");
 const Certificates = pageSection(tabCode.certificado, "Certificates");
+const ProductionPendings = pageSection(tabCode.captura, "ProductionPendings");
 const Captures = pageSection(tabCode.captura, "Captures");
 const NfseCaptures = pageSection(tabCode.captura, "NfseCaptures");
 const CteCaptures = pageSection(tabCode.captura, "CteCaptures");
@@ -846,6 +847,12 @@ function CompanyDetail({ org, company, contextKey }: ScopeProps & { company: Com
       case "captura":
         return (
           <>
+            <ProductionPendings
+              key={`capture-pendings:${company.id}:${contextKey}`}
+              org={org}
+              companyId={company.id}
+              contextKey={contextKey}
+            />
             <Captures
               key={`capture:${company.id}:${contextKey}`}
               org={org}

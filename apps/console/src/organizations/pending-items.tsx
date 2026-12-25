@@ -7,15 +7,16 @@ import type { Organization } from "./organizations";
 /**
  * Uma pendência, como o Início e o sino da lateral a mostram, e para onde leva. O texto de cada
  * tipo fica em `pending-text.ts`, que traz as mensagens da captura e por isso só carrega com o
- * Início ou com o sino aberto. Os dois leem `consoleHome.alerts` com os mesmos argumentos
+ * Início, com o sino que tem algo a mostrar ou com a aba Captura, que no Sandbox avisa das
+ * capturas de Produção (#1210). Os três leem `consoleHome.alerts` com os mesmos argumentos
  * (`alertsArgs`), então o console mantém uma assinatura só (#569).
  */
 export type Pending = FunctionReturnType<typeof api.consoleHome.alerts>["pending"][number];
 
 /**
- * One clock, rounded to the hour, for the bell and the Início: the shell stays mounted for hours,
+ * One clock, rounded to the hour, for the bell, the Início and the capture tab: the shell stays mounted for hours,
  * so it moves on (a certificate that expired, a month that turned), and every reader sees the
- * same value at the same moment. The bell and the Início then ask `consoleHome.alerts` with the
+ * same value at the same moment. They then ask `consoleHome.alerts` with the
  * same arguments, one subscription, and the Início's month and pending items share one month
  * (#569). One timer runs while someone reads it.
  */

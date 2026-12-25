@@ -1,0 +1,183 @@
+import { useLocation } from "@tanstack/react-router";
+import { describe, expect, it } from "vite-plus/test";
+import { page } from "vite-plus/test/browser";
+import { api } from "../../../../platform/convex/_generated/api";
+import { FakeConvex, render } from "../../test/render";
+import { Companies } from "../companies/companies";
+import { FixedProductEnvironment } from "../lib/product-environment";
+import { OrganizationStart } from "../organizations/organization-home";
+import type { Organization } from "../organizations/organizations";
+import { AlertsBell } from "../organizations/sidebar-tools";
+
+const operator = {
+  id: "org",
+  slug: "equipe",
+  name: "Equipe",
+  role: "operator",
+  membershipId: "m1",
+  membershipVersion: 1,
+  capabilities: { operateDocuments: true, readDocuments: true },
+} as unknown as Organization;
+const item = (
+  kind: string,
+  fields: { service?: string; code?: string; recordId?: string | null } = {},
+) => ({
+  kind,
+  companyId: "c1",
+  companyName: "Ipê Serviços",
+  recordId: `${kind}-${fields.service ?? "nfe"}`,
+  at: Date.UTC(2026, 9, 8, 15),
+  ...fields,
+});
+const nfe = item("capture-attention", { code: "SOURCE_CONSUMPTION_BLOCKED" });
+const nfse = item("capture-attention", {
+  code: "CERTIFICATE_UNAVAILABLE",
+  service: "nfse-distribution",
+});
+const quiet = item("capture-quiet");
+const TITLE = "Captura em Produção pede atenção";
+
+function server(pending: unknown[]) {
+  const convex = new FakeConvex();
+  convex.answer(api.consoleHome.alerts, {
+    pending,
+    total: pending.length,
+    failedImports: 0,
+    partial: false,
+  });
+  convex.answer(api.consoleHome.summary, {
+    environment: "sandbox",
+    companies: { count: 1, truncated: false },
+    month: {
+      issuances: { authorized: 0, processing: 0, rejected: 0, cancelled: 0 },
+      received: 0,
+      production: null,
+      partial: false,
+    },
+    tasks: { import: null, issue: null, capture: null, integrate: null },
+  });
+  convex.answer(api.companies.get, {
+    id: "c1",
+    name: "Ipê Serviços",
+    cnpj: "00000000000191",
+    kind: "declared",
+    version: 1,
+    accessVersion: 1,
+    archived: false,
+    registryStatus: "not-consulted",
+    fiscalAccess: "not-configured",
+    fieldSources: { name: "manual", address: "manual" },
+    address: {
+      street: "Rua A",
+      number: "1",
+      complement: "",
+      district: "Centro",
+      city: "Campinas",
+      state: "SP",
+      postalCode: "13010000",
+    },
+    capabilities: { read: true, manage: false, operateDocuments: true },
+  });
+  // The test captures of the Sandbox were never activated, and the NF-e terms are in force.
+  convex.answer(api.captures.get, null, { environment: "sandbox" });
+  convex.answer(api.captureRelease.status, {
+    available: true,
+    state: "released",
+    blocked: false,
+    minIntervalHours: 1,
+    releaseRecorded: true,
+    updatedAt: null,
+    canManage: false,
+    requirements: { declared: true, certificate: true },
+    terms: "captura-fiscal-2026-10-22",
+    acceptedTerms: null,
+  });
+  return convex;
+}
+/** The bell beside the page of the address, as the shell shows them. */
+function Shell() {
+  const { pathname } = useLocation();
+  return (
+    <>
+      {/* On the right, so the menu, aligned to the bell's end, opens inside the window. */}
+      <div style={{ display: "flex", justifyContent: "flex-end" }}>
+        <AlertsBell org={operator} contextKey="k" />
+      </div>
+      {pathname.includes("/companies/") ? (
+        <Companies org={operator} contextKey="k" companyId="c1" />
+      ) : (
+        <OrganizationStart org={operator} contextKey="k" />
+      )}
+    </>
+  );
+}
+const panel = (
+  environment: "sandbox" | "production",
+  { chosen = [], offered }: { chosen?: string[]; offered?: ["sandbox"] } = {},
+) => (
+  <FixedProductEnvironment
+    environment={environment}
+    offered={offered}
+    onChoose={(next) => chosen.push(next)}
+  >
+    <Shell />
+  </FixedProductEnvironment>
+);
+const tab = "/app/equipe/companies/c1?aba=captura";
+
+describe("pendência de captura em Produção com o painel no Sandbox (#1210)", () => {
+  it.each([
+    ["NF-e em atenção", nfe, "Captura fiscal (Produção) em atenção"],
+    ["NFS-e em atenção", nfse, "Captura de NFS-e (Produção) em atenção"],
+    ["NF-e sem consulta há 30 dias", quiet, "Captura fiscal (Produção) sem consulta"],
+  ])(
+    "%s: o Início e o sino levam ao aviso, e só a pessoa troca de ambiente",
+    async (_, pending, title) => {
+      // The page, not `screen`: its root is found by the text of the first page, which leaves.
+      for (const from of ["Início", "sino"]) {
+        const chosen: string[] = [];
+        await using _screen = await render(panel("sandbox", { chosen }), {
+          convex: server([pending]),
+          path: "/app/equipe",
+        });
+        if (from === "Início") await page.getByRole("link", { name: "Abrir captura" }).click();
+        else {
+          await page.getByRole("button", { name: "Alertas: 1 pendência" }).click();
+          await page.getByRole("menuitem").getByText(title).click();
+        }
+        await expect.element(page.getByText(TITLE), { message: from }).toBeVisible();
+        await expect.element(page.getByText(title)).toBeVisible();
+        expect(chosen).toEqual([]);
+        await page.getByRole("button", { name: "Trocar para Produção" }).click();
+        expect(chosen).toEqual(["production"]);
+      }
+    },
+  );
+
+  it("as duas capturas paradas cabem num aviso só; sem o que avisar ou sem Produção a escolher, nada", async () => {
+    {
+      await using screen = await render(panel("sandbox"), {
+        convex: server([nfe, nfse]),
+        path: tab,
+      });
+      await expect.element(screen.getByText("Captura fiscal (Produção) em atenção")).toBeVisible();
+      await expect
+        .element(screen.getByText("Captura de NFS-e (Produção) em atenção"))
+        .toBeVisible();
+      expect(screen.getByRole("button", { name: "Trocar para Produção" }).all()).toHaveLength(1);
+      // The tab reads the bell's subscription, not one of its own (#569).
+      const asked = screen.convex.subscriptions.filter(({ name }) => name === "consoleHome:alerts");
+      expect(new Set(asked.map(({ args }) => JSON.stringify(args))).size).toBe(1);
+    }
+    for (const [ui, pending] of [
+      [panel("sandbox"), { ...nfe, companyId: "c2" }],
+      [panel("sandbox"), item("certificate-expired", { recordId: null })],
+      [panel("production"), nfe],
+      [panel("sandbox", { offered: ["sandbox"] }), nfe],
+    ] as const) {
+      await using screen = await render(ui, { convex: server([pending]), path: tab });
+      await expect.element(screen.getByText(/^Captura de CT-e/).first()).toBeVisible();
+      expect(screen.getByText(TITLE).query()).toBeNull();
+    }
+  });
+});

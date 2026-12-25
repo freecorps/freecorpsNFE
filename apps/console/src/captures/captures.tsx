@@ -41,6 +41,9 @@ import {
 import type { Id } from "../../../../platform/convex/_generated/dataModel";
 import { api } from "../../../../platform/convex/_generated/api";
 import type { Organization } from "../organizations/organizations";
+import { useHourClock, useKept } from "../organizations/pending-items";
+import { pendingText } from "../organizations/pending-text";
+import { alertsArgs } from "../lib/page-queries";
 import {
   formatDate,
   formatDateRange,
@@ -1462,6 +1465,62 @@ function useStreamClock(stream: Stream | null | undefined): Stream | null | unde
     const { notesQuota: _quota, ...rest } = shown;
     return { ...rest, code: "CAPTURE_TERMS_PENDING", freecorpsCut: false };
   }, [stream, pending, expired]);
+}
+
+/**
+ * The captures of Produção that ask for action, for who opens the capture tab in the Sandbox
+ * (#1210): the Início and the bell link here, and the console opens in the Sandbox. It reads the
+ * bell's own subscription (`consoleHome.alerts`, same arguments), so whatever they list for the
+ * company, NF-e or NFS-e, has its way out here. The wait for new terms has its own notice in
+ * `Captures`, which follows the deadline and not the bell's hour (#1188).
+ */
+export function ProductionPendings({
+  org,
+  companyId,
+  contextKey,
+}: {
+  org: Organization;
+  companyId: Id<"companies">;
+  contextKey: string;
+}) {
+  const { environment, offered, choose } = useProductEnvironment();
+  const now = useHourClock();
+  const shown = org.capabilities.readDocuments && environment === "sandbox";
+  // The turn of the hour opens another subscription: the notice stays while it loads.
+  const alerts = useKept(
+    useQuery(api.consoleHome.alerts, shown ? alertsArgs({ org, contextKey }, now) : "skip"),
+    `${org.id}:${contextKey}`,
+  );
+  const stopped = alerts?.pending.filter(
+    (item) =>
+      item.companyId === companyId &&
+      item.kind.startsWith("capture") &&
+      item.kind !== "capture-terms",
+  );
+  if (!shown || !stopped?.length || !offered?.includes("production")) return null;
+  return (
+    <Callout
+      tone="warning"
+      title="Captura em Produção pede atenção"
+      headingLevel={3}
+      actions={<Button onClick={() => choose("production")}>Trocar para Produção</Button>}
+    >
+      {stopped.map((item) => {
+        const text = pendingText[item.kind](item);
+        return (
+          <p key={item.recordId}>
+            <strong>{text.title}</strong>
+            <br />
+            {text.note}
+          </p>
+        );
+      })}
+      <p>
+        Esta página mostra só o Sandbox. A captura de Produção, com o que fazer, aparece depois da
+        troca.
+      </p>
+    </Callout>
+  );
 }
 
 /**

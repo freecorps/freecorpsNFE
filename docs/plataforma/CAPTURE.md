@@ -1066,7 +1066,10 @@ supervisão que faltar; não muda liberação, stream nem dado do cliente.
 "Captura fiscal (Produção)" em atenção, a que espera o aceite dos novos termos
 depois do prazo (#1188) e a sem consulta respondida há 30 dias ou mais,
 enquanto a liberação vale
-([frontend](../desenvolvimento/frontend.md#início)).
+([frontend](../desenvolvimento/frontend.md#início)). A captura de NFS-e só entra
+quando está em atenção. Os itens levam à aba Captura no ambiente em que o painel
+está, sem trocá-lo: no Sandbox, a aba avisa da captura de Produção e oferece
+"Trocar para Produção" (#1210).
 
 **Evento final.** Retirar uma liberação que estava valendo, no console ou pela
 emergência da Freecorps, emite `connection.release_withdrawn` do stream de
