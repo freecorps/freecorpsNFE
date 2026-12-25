@@ -446,6 +446,75 @@ describe("Conectar meu sistema no console", () => {
     },
   );
 
+  const nfseGuide = "/docs/emitir-nfse";
+  const nfeReference = "/docs/api/createnfeissuance";
+  it.each([
+    [
+      "só emissão de NFS-e",
+      ["documents:issue"],
+      [nfseGuide],
+      /a chave pede a emissão de NFS-e simulada, sem validade fiscal\. Só empresa declarada emite, depois de preencher o perfil de emissão\./,
+    ],
+    [
+      "emissão e cancelamento de NFS-e, com consulta",
+      ["documents:read", "documents:issue", "documents:cancel"],
+      [nfseGuide],
+      /a emissão e o cancelamento de NFS-e simulada.*também lê os documentos/,
+    ],
+    [
+      "só cancelamento de NFS-e",
+      ["documents:cancel"],
+      ["/docs/emitir-nfse#cancelar"],
+      /a chave pede o cancelamento de NFS-e simulada, sem validade fiscal\. Siga/,
+    ],
+    [
+      "só emissão de NF-e",
+      ["nfe:issue"],
+      [nfeReference],
+      /a chave pede a emissão de NF-e, sem validade fiscal\. Só empresa declarada emite, depois de preencher o perfil NF-e\./,
+    ],
+    [
+      "só cancelamento de NF-e",
+      ["nfe:cancel"],
+      ["/docs/api/cancelnfeissuance"],
+      /a chave pede o cancelamento e a inutilização de NF-e, sem validade fiscal\. Siga/,
+    ],
+    [
+      "emissão de NFS-e e de NF-e",
+      ["documents:issue", "nfe:issue", "nfe:cancel"],
+      [nfseGuide, nfeReference],
+      /a emissão de NFS-e simulada e a emissão, o cancelamento e a inutilização de NF-e/,
+    ],
+    [
+      "só consulta",
+      ["documents:read"],
+      ["/docs/primeira-chamada"],
+      /A primeira importação precisa de documents:import/,
+    ],
+    [
+      "importação sem consulta, com emissão",
+      ["documents:import", "documents:issue"],
+      ["/docs/primeira-chamada"],
+      /A primeira importação precisa de documents:read/,
+    ],
+    [
+      "importação e emissão",
+      ["documents:import", "documents:read", "documents:issue"],
+      ["/docs/importar-xml"],
+      /Importe um XML da sua empresa/,
+    ],
+  ])("no Sandbox, a chave de %s leva ao que ela faz (#1226)", (_, scopes, hrefs, text) => {
+    resume({
+      project: { grantableScopes: [...allScopes, "documents:cancel", "nfe:issue", "nfe:cancel"] },
+      grants: [grant("c2", scopes)],
+      keys: [key({ scopes, companyIds: ["c2"] })],
+      candidates: [],
+    });
+    const links = screen.getAllByRole("link", { name: /^Ler / });
+    expect(links.map((link) => link.getAttribute("href"))).toEqual(hrefs);
+    expect(links[0]!.closest(".ui-card")!.textContent).toMatch(text);
+  });
+
   it("na instalação de Produção, que não emite, a chave de emissão não recebe o guia da emissão", () => {
     const scopes = ["documents:issue"];
     resume({
