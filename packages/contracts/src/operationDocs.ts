@@ -809,7 +809,7 @@ export const operationDocs: { [K in RouteName]: RouteDoc<K> } = {
   getExport: {
     summary: "Consultar exportação",
     description:
-      "Devolve escopo, estado, número de partes, bytes e prazo da exportação. Depois de `expiresAt` a exportação `running` ou `succeeded` aparece como `expired` e as partes não são mais baixadas; `failed` e `revoked` são finais e continuam assim depois do prazo.",
+      "Devolve escopo, estado, número de partes, bytes e prazo da exportação. Depois de `expiresAt`, `running` e `succeeded` viram `expired`; `expired` e `revoked` encerram os downloads.",
     example: {
       request: { path: { exportId: ids.export }, query: none, body: none },
       response: ok(documentExport),
@@ -830,7 +830,7 @@ export const operationDocs: { [K in RouteName]: RouteDoc<K> } = {
   revokeExport: {
     summary: "Revogar exportação",
     description:
-      "Interrompe a geração e invalida os downloads da exportação, inclusive tickets já emitidos. Devolve a exportação em `revoked`, ou em `expired` quando ela já tinha vencido.",
+      "Interrompe a geração e invalida os downloads da exportação, inclusive tickets já emitidos. Devolve a exportação em `revoked` ou no estado final que já tinha.",
     example: {
       request: { path: { exportId: ids.export }, query: none, body: none },
       response: ok({ ...documentExport, state: "revoked" }),

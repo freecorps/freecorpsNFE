@@ -384,10 +384,11 @@ export const parts = query({
     };
   },
 });
-/** Console and REST, after `exportActor`. Past the deadline, `expired` stays the final state. */
+/** Console and REST, after `exportActor`. A final state stays as it is and is answered (#1263). */
 export async function revokeExport(ctx: MutationCtx, job: Doc<"documentExports">) {
-  const state = exportStateAt(job, Date.now()) === "expired" ? "expired" : "revoked";
-  await ctx.db.patch("documentExports", job._id, { state });
+  const now = Date.now();
+  if (!["running", "succeeded"].includes(exportStateAt(job, now))) return summarizeExport(job, now);
+  await ctx.db.patch("documentExports", job._id, { state: "revoked" });
   await recordAudit(ctx, {
     organizationId: job.organizationId,
     actor: job.actor,
@@ -395,7 +396,7 @@ export async function revokeExport(ctx: MutationCtx, job: Doc<"documentExports">
     target: job._id,
   });
   await ctx.scheduler.runAfter(0, internal.exports.expire, { exportId: job._id });
-  return summarizeExport({ ...job, state }, Date.now());
+  return summarizeExport({ ...job, state: "revoked" }, now);
 }
 export const revoke = mutation({
   args: { exportId: v.id("documentExports") },
@@ -507,7 +508,8 @@ export const completed = internalMutation({
   returns: v.null(),
   handler: async (ctx, { context }) => {
     const job = await ctx.db.get("documentExports", context.exportId);
-    if (job?.state === "running" && job.sequence === context.sequence) {
+    // A step that ends past the deadline published nothing because of it: `expire` ends the export.
+    if (job && exportStateAt(job, Date.now()) === "running" && job.sequence === context.sequence) {
       await ctx.db.patch("documentExports", job._id, { state: "failed", code: "EXPORT_FAILED" });
       await recordAudit(ctx, {
         organizationId: job.organizationId,

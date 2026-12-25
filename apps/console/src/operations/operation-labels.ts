@@ -181,7 +181,7 @@ const restRoutes: Record<string, string> = {
   createExport: "Exportação solicitada pelo seu sistema",
   getExport: "Consulta de exportação pelo seu sistema",
   exportParts: "Consulta das partes da exportação pelo seu sistema",
-  revokeExport: "Exportação revogada pelo seu sistema",
+  revokeExport: "Revogação de exportação pedida pelo seu sistema",
   exportTicket: "Link de download da exportação pedido pelo seu sistema",
   controlCapture: "Captura controlada pelo seu sistema",
   recoverCapture: "Recuperação por chave de acesso pedida pelo seu sistema",
