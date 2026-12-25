@@ -147,7 +147,7 @@ A tolerância padrão é de <Tolerance /> minutos para passado e futuro, então 
 - Respostas `2xx` confirmam. Cada tentativa espera a resposta por até 15 segundos; sem resposta nesse prazo, conta como falha de rede.
 - `429`, `5xx` e falhas de rede geram até 16 tentativas, com espera de 5 segundos que dobra até o teto de seis horas: um receptor fora do ar é tentado por cerca de um dia. Um `Retry-After` do seu receptor, em segundos ou data HTTP, adia a próxima tentativa por até 24 horas. Outros `3xx` e `4xx` encerram a entrega como falha.
 - Uma nova tentativa leva timestamp novo e conserva `eventId` e `deliveryId`.
-- `code: "NOT_SENT"` indica que a tentativa foi interrompida antes de sair, por exemplo porque o destino foi editado naquele instante: seu receptor não a recebeu. Em `retry_wait`, há outra tentativa agendada; em `failed`, as tentativas acabaram e cabe reenviar.
+- `NOT_SENT`: a tentativa não saiu para o receptor.
 - Com o destino ativo, você pode reenviar pelo Painel, pela API ou pelo SDK uma entrega em espera (`retry_wait`), com falha, pausada ou já confirmada. Cada reenvio conta no limite de três por entrega e inicia um novo ciclo imediatamente. Em espera, ele substitui a tentativa agendada, mesmo antes do prazo de `Retry-After`.
 - Cada empresa admite, por ambiente, até 20 destinos ativos e 50 cadastrados, contando os desativados. Um destino excluído não conta. Os limites por minuto das rotas de webhook estão no [contrato](/docs/contrato#limites).
 
