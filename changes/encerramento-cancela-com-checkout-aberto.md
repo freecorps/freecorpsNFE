@@ -1,0 +1,1 @@
+- Encerrar a organização cancela a assinatura por cartão na primeira tentativa, mesmo que o Stripe não consiga expirar na hora um Checkout ainda aberto; só essa expiração espera a repetição (#1228).

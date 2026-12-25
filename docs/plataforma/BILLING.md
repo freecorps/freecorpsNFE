@@ -684,7 +684,11 @@ são resolvidos. Pelo id do Stripe, a saída não vai para issue nem PR.
 - O encerramento da organização agenda `billing:stopForClosure`, que lista no
   Stripe as assinaturas não canceladas do Customer, sem depender da conta
   local, e cancela cada uma; antes, expira os Checkouts que ainda podem ser
-  pagos. Esgotadas as retentativas,
+  pagos. A expiração que falha não segura o cancelamento: só ela espera a
+  repetição, que também cancela a assinatura de um Checkout pago nesse meio
+  tempo (#1228; prova: `platform/convex/billing.test.ts` › "o Checkout que o
+  Stripe não expirou, pago depois do cancelamento, tem a assinatura nova
+  cancelada na repetição (#1228)"). Esgotadas as retentativas,
   `bunx convex run billing:closureStopFailures` lista as organizações marcadas,
   e o operador repete com `billing:stopForClosure`, `organizationId` e
   `attempt: 0`. Sem `subscription_write` na chave, o Stripe responde 403 e a
