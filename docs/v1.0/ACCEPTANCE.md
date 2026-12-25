@@ -52,6 +52,11 @@ com banco em memória e relógio controlado. Isso não comprova a publicação
 da regra no site hospedado. O contrato está em
 [Organizações](../plataforma/ORGANIZATIONS.md).
 
+Um endereço recebe um número limitado de convites por dia, somando todas as
+organizações, e excluir a conta não depende de quantos convites ela recebeu
+(#1267); `organizations.test.ts` e `accountRights.test.ts` provam os dois com
+banco em memória e relógio controlado.
+
 As ações que deixam acesso ou confiança duradouros, encerrar a organização e
 excluir a conta, listadas em
 [Organizações](../plataforma/ORGANIZATIONS.md), exigem login por senha nos

@@ -492,10 +492,19 @@ it("bounds the invitations one address receives a day, across organizations and 
     const org = [first, second][i % 2]!;
     const { invitationId, delivered } = await send(org, spellings[i % 3]!);
     expect(delivered).toBe(true);
-    await org.owner.client.mutation(api.invitations.revoke, {
-      organizationId: org.organizationId,
-      invitationId,
-    });
+    if (i < 9)
+      await org.owner.client.mutation(api.invitations.revoke, {
+        organizationId: org.organizationId,
+        invitationId,
+      });
+    // With the day spent, what this organization still has pending answers first.
+    else {
+      await expect(send(org, recipient.email)).rejects.toThrow("INVITATION_PENDING");
+      await org.owner.client.mutation(api.invitations.revoke, {
+        organizationId: org.organizationId,
+        invitationId,
+      });
+    }
   }
   vi.setSystemTime(Date.now() + 60_000);
   for (const org of [first, second, third])
@@ -512,8 +521,6 @@ it("bounds the invitations one address receives a day, across organizations and 
   vi.setSystemTime(new Date("2026-06-16T00:00:00Z"));
   first.owner.client = await loginAgain(t, first.owner.userId);
   expect((await send(first, recipient.email)).delivered).toBe(true);
-  // What this organization already has pending answers first, day spent or not.
-  await expect(send(first, recipient.email)).rejects.toThrow("INVITATION_PENDING");
 });
 
 it("holds the daily invitation budget under concurrent sends from several organizations", async () => {

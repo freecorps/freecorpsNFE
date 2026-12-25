@@ -21,7 +21,12 @@ import {
   withdrawMembership,
 } from "./lib/organizationAccess";
 import { closureOf } from "./lib/organizationClosure";
-import { ERASURE_BATCH, eraseInvitations, newestInvitation } from "./lib/organizationInvitations";
+import {
+  ERASURE_BATCH,
+  erasedUntil,
+  eraseInvitations,
+  newestInvitation,
+} from "./lib/organizationInvitations";
 import { membershipRole } from "./lib/organizationValues";
 import { sha256Hex } from "./lib/sha256";
 
@@ -372,15 +377,13 @@ async function eraseAccount(ctx: MutationCtx, authUserId: string, emails: string
     const until = await newestInvitation(ctx, email);
     if (until === null) continue;
     const limit = ERASURE_BATCH - invitations - closedInvitations;
-    const erased = await eraseInvitations(ctx, { authUserId, email, until }, limit);
+    const erasure = { authUserId, email, after: await erasedUntil(ctx, email), until };
+    const erased = await eraseInvitations(ctx, erasure, limit);
     invitations += erased.revoked;
     closedInvitations += erased.closed;
     if (erased.revoked + erased.closed < limit) continue;
     invitationsPending = true;
-    await armAccountErasure(
-      ctx,
-      await ctx.db.insert("accountErasures", { authUserId, email, until }),
-    );
+    await armAccountErasure(ctx, await ctx.db.insert("accountErasures", erasure));
   }
   // Role, dates, state and `authUserId` stay: they are the organization's history.
   const memberships = await membershipsOf(ctx, authUserId);

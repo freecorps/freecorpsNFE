@@ -271,8 +271,10 @@ nenhum caminho altere o nome sem as cópias.
      `Conta excluída`. Qualquer um pode convidar um endereço, então os
      convites não têm limite de quantidade: a transação reescreve um lote, e o
      que sobra fica fora de uso na hora, por uma linha em `accountErasures`,
-     e perde o e-mail em lotes seguintes (#1267). Só valem os convites criados
-     antes da exclusão; um posterior é de quem recadastrou o endereço;
+     e perde o e-mail em lotes seguintes (#1267). Só entram os convites
+     criados até a exclusão; um posterior é de quem recadastrou o endereço e
+     continua valendo. A revogação de cada um fica na auditoria em nome do
+     titular, mesmo que a organização mexa no convite nesse intervalo;
    - grava `name` como `Conta excluída` e `email` vazio em cada membership
      do `authUserId`. Papel, datas, estado e o próprio `authUserId` ficam:
      são o histórico da organização, e a auditoria aponta para eles por id;

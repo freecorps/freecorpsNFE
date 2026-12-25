@@ -16,13 +16,19 @@ export const ERASURE_BATCH = 100;
 
 /**
  * Revokes the open invitations of the address and removes it from all of them, at most `limit` and
- * only those created up to `until`: a later one belongs to whoever registered the address again.
+ * only those created after `after` and up to `until`: an earlier one is of a previous account with
+ * the same address, still being erased, and a later one of whoever registered it again.
  * Each rewritten row leaves the index range, so a repetition starts from what is left. A batch
  * under `limit` read every status to the end in this same transaction: nothing is left.
  */
 export async function eraseInvitations(
   ctx: MutationCtx,
-  { authUserId, email, until }: { authUserId: string; email: string; until: number },
+  {
+    authUserId,
+    email,
+    after,
+    until,
+  }: Pick<Doc<"accountErasures">, "authUserId" | "email" | "after" | "until">,
   limit: number,
 ) {
   let revoked = 0,
@@ -33,7 +39,11 @@ export async function eraseInvitations(
     const rows = await ctx.db
       .query("invitations")
       .withIndex("by_email_and_status", (q) =>
-        q.eq("email", email).eq("status", status).lte("_creationTime", until),
+        q
+          .eq("email", email)
+          .eq("status", status)
+          .gt("_creationTime", after)
+          .lte("_creationTime", until),
       )
       .take(left);
     for (const invitation of rows) {
@@ -60,6 +70,16 @@ export async function eraseInvitations(
   return { revoked, closed };
 }
 
+/** Where the invitations of this account begin: after those of a deletion still in progress. */
+export async function erasedUntil(ctx: QueryCtx, email: string) {
+  const latest = await ctx.db
+    .query("accountErasures")
+    .withIndex("by_email_and_until", (q) => q.eq("email", email))
+    .order("desc")
+    .first();
+  return latest?.until ?? 0;
+}
+
 /** The creation of the newest invitation still with the address, or null when none is left. */
 export async function newestInvitation(ctx: QueryCtx, email: string) {
   let newest: number | null = null;
@@ -72,16 +92,4 @@ export async function newestInvitation(ctx: QueryCtx, email: string) {
     if (row) newest = Math.max(newest ?? 0, row._creationTime);
   }
   return newest;
-}
-
-/** Whether the invitation is one a deleted account left to a pending erasure. */
-export async function awaitingErasure(ctx: QueryCtx, invitation: Doc<"invitations">) {
-  if (!invitation.email) return false;
-  const erasure = await ctx.db
-    .query("accountErasures")
-    .withIndex("by_email_and_until", (q) =>
-      q.eq("email", invitation.email).gte("until", invitation._creationTime),
-    )
-    .first();
-  return erasure !== null;
 }

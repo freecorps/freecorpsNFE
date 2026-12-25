@@ -5,6 +5,7 @@ import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import {
   audit,
+  awaitingErasure,
   deny,
   limitOrganizationAction,
   requireMembership,
@@ -522,7 +523,10 @@ export const revoke = internalMutation({
         .paginate(page);
       result = invitations;
       for (const invitation of invitations.page)
-        if (invitation.status === "pending" || invitation.status === "sending")
+        if (
+          (invitation.status === "pending" || invitation.status === "sending") &&
+          !(await awaitingErasure(ctx, invitation))
+        )
           await ctx.db.patch("invitations", invitation._id, { status: "revoked", updatedAt: now });
     } else {
       const monitors = await ctx.db

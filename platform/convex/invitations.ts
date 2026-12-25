@@ -15,10 +15,10 @@ import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { requirePlatformEnvironment } from "./environment";
 import { accountSenderName, createAccountMailProvider } from "./lib/accountMail";
-import { awaitingErasure } from "./lib/organizationInvitations";
 import { limitInvitationMail } from "./lib/authRequest";
 import {
   audit,
+  awaitingErasure,
   boundedPagination,
   deny,
   findMembership,
@@ -62,13 +62,6 @@ const acceptedValue = v.object({
     v.object({ companyId: v.id("companies"), reason: v.literal("company-unavailable") }),
   ),
 });
-/**
- * Whether an open invitation may still be accepted: the issuer is unchanged and the address is not
- * of a deleted account whose invitations are still being erased (#1267).
- */
-async function stands(ctx: QueryCtx, invitation: Doc<"invitations">) {
-  return (await issuerActive(ctx, invitation)) && !(await awaitingErasure(ctx, invitation));
-}
 async function issuerActive(ctx: QueryCtx, invitation: Doc<"invitations">) {
   const issuer = await ctx.db.get("memberships", invitation.issuerMembershipId);
   return (
@@ -123,7 +116,7 @@ async function companyIntent(
 /**
  * Grants the still valid companies of an accepted invitation to the new membership, on the
  * issuer's authority: the caller has just checked, in this transaction, that the issuer is still
- * the same owner or admin (`stands`). An active grant at the current epoch stays as it is.
+ * the same owner or admin (`issuerActive`). An active grant at the current epoch stays as it is.
  */
 async function applyCompanyIntent(
   ctx: MutationCtx,
@@ -174,7 +167,8 @@ async function eligible(ctx: QueryCtx, tokenHash: string, asOf: number) {
     invitation.status !== "pending" ||
     invitation.expiresAt <= asOf ||
     invitation.email !== normalizeEmail(user.email) ||
-    !(await stands(ctx, invitation))
+    !(await issuerActive(ctx, invitation)) ||
+    (await awaitingErasure(ctx, invitation))
   )
     return deny("INVITATION_UNAVAILABLE");
   const organization = await ctx.db.get("organizations", invitation.organizationId);
@@ -211,14 +205,17 @@ export const reserve = internalMutation({
         .withIndex("by_organizationId_and_email_and_status", (q) =>
           q.eq("organizationId", organizationId).eq("email", email).eq("status", status),
         )
+        .order("desc")
         .take(2);
       for (const invitation of existing) {
+        if (await awaitingErasure(ctx, invitation)) continue;
         // A crashed sender can be replaced explicitly after the bounded delivery window.
         const expiresAt =
           status === "sending"
             ? Math.min(invitation.expiresAt, invitation.createdAt + 60_000)
             : invitation.expiresAt;
-        if (expiresAt > Date.now() && (await stands(ctx, invitation))) deny("INVITATION_PENDING");
+        if (expiresAt > Date.now() && (await issuerActive(ctx, invitation)))
+          deny("INVITATION_PENDING");
         await ctx.db.patch("invitations", invitation._id, {
           status: "revoked",
           updatedAt: Date.now(),
@@ -264,9 +261,10 @@ export const finishDelivery = internalMutation({
   handler: async (ctx, { invitationId, delivered }) => {
     const invitation = await ctx.db.get("invitations", invitationId);
     if (!invitation || invitation.status !== "sending") return false;
+    if (await awaitingErasure(ctx, invitation)) return false;
     const issuer = await ctx.db.get("memberships", invitation.issuerMembershipId);
     if (!issuer) return false;
-    const active = await stands(ctx, invitation);
+    const active = await issuerActive(ctx, invitation);
     const status = active ? (delivered ? "pending" : "delivery-failed") : "revoked";
     await ctx.db.patch("invitations", invitationId, { status, updatedAt: Date.now() });
     await audit(ctx, {
@@ -400,7 +398,10 @@ export const revoke = mutation({
     const invitation = await ctx.db.get("invitations", invitationId);
     if (!invitation || invitation.organizationId !== organizationId) return deny();
     requireRoleGrant(membership, invitation.role);
-    if (invitation.status !== "pending" && invitation.status !== "sending")
+    if (
+      (invitation.status !== "pending" && invitation.status !== "sending") ||
+      (await awaitingErasure(ctx, invitation))
+    )
       deny("INVITATION_UNAVAILABLE");
     await ctx.db.patch("invitations", invitationId, { status: "revoked", updatedAt: Date.now() });
     await audit(ctx, {

@@ -1,6 +1,6 @@
 import { beforeEach, afterEach, expect, it, vi } from "vite-plus/test";
 import { api, components, internal } from "./_generated/api";
-import type { Doc } from "./_generated/dataModel";
+import type { Doc, Id } from "./_generated/dataModel";
 import { sha256Hex } from "./lib/sha256";
 import {
   loginAgain,
@@ -634,3 +634,95 @@ it("replaces an invitation still awaiting erasure and finishes after losing its 
   expect(await erasures(t)).toEqual([]);
   expect((await addressed(t, person.email)).map((row) => row._id)).toEqual([again.invitationId]);
 });
+
+type Interrupted = {
+  t: T;
+  person: Actor;
+  org: Awaited<ReturnType<typeof organization>>;
+  target: Id<"invitations">;
+};
+it.each<[string, (setup: Interrupted) => Promise<unknown>]>([
+  [
+    "the organization revokes it",
+    ({ org, target }) =>
+      expect(
+        org.owner.client.mutation(api.invitations.revoke, {
+          organizationId: org.organizationId,
+          invitationId: target,
+        }),
+      ).rejects.toThrow("INVITATION_UNAVAILABLE"),
+  ],
+  [
+    "the organization invites the address again",
+    ({ org, person }) =>
+      org.owner.client.action(api.invitations.send, {
+        organizationId: org.organizationId,
+        email: person.email,
+        role: "viewer",
+      }),
+  ],
+  [
+    "its delivery is confirmed late",
+    async ({ t, target }) =>
+      expect(
+        await t.mutation(internal.invitations.finishDelivery, {
+          invitationId: target,
+          delivered: true,
+        }),
+      ).toBe(false),
+  ],
+  [
+    "the address is registered and deleted again",
+    async ({ t, person }) =>
+      (await signedIn(t, { email: person.email })).client.mutation(api.account.remove, {
+        confirmation: person.email,
+      }),
+  ],
+  [
+    "the organization is closed",
+    async ({ t, org }) => {
+      await org.owner.client.mutation(api.organizationClosure.close, {
+        organizationId: org.organizationId,
+        confirmation: org.slug,
+      });
+      const closure = await t.run((ctx) => ctx.db.query("organizationClosures").first());
+      await t.mutation(internal.organizationClosure.revoke, {
+        closureId: closure!._id,
+        phase: 2,
+        cursor: null,
+      });
+    },
+  ],
+])(
+  "audits a leftover invitation once, as revoked by its deleted holder, when %s",
+  async (_, act) => {
+    vi.useFakeTimers({ now: Date.UTC(2026, 5, 15, 15) });
+    const t = platformTest({}, { documentsWritten: 400 });
+    const person = await actor(t);
+    const org = await organization(await actor(t));
+    // One batch belongs to another organization, and this one is the first it leaves behind.
+    await invited(t, await organization(await actor(t)), person.email, "sending", 100);
+    await invited(t, org, person.email, "sending", 1);
+    const last = (await addressed(t, person.email)).at(-1)!;
+    await person.client.mutation(api.account.remove, { confirmation: person.email });
+    expect(await t.run((ctx) => ctx.db.get("invitations", last._id))).toMatchObject({
+      status: "sending",
+    });
+
+    await act({ t, person, org, target: last._id });
+    for (const erasure of await erasures(t))
+      await t.mutation(internal.account.eraseInvitationsBatch, { erasureId: erasure._id });
+    expect(await erasures(t)).toEqual([]);
+
+    expect(await t.run((ctx) => ctx.db.get("invitations", last._id))).toMatchObject({
+      status: "revoked",
+      email: "",
+    });
+    const audits = await t.run((ctx) => ctx.db.query("organizationAudit").collect());
+    expect(
+      audits
+        .filter((row) => row.target === last._id && row.action === "invitation.revoked")
+        .map((row) => row.actorUserId),
+    ).toEqual([person.userId]);
+  },
+);
