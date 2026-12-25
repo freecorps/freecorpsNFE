@@ -61,7 +61,9 @@ import {
   type BillingConfig,
   type CatalogPrices,
   type InvoiceFacts,
+  type Json,
   type Params,
+  list,
   obj,
   ref,
 } from "./lib/billingStripe";
@@ -1466,27 +1468,26 @@ async function syncOnce(
       }),
       listInvoices(ctx, cfg, target.customerId),
     ]);
-    const { current, duplicates, annualIds, anchors } = readSubscriptions(
-      subscriptions,
-      target.customerId,
-    );
+    const listed = readSubscriptions(subscriptions, target.customerId).anchors;
     const facts = invoices.filter((invoice) => invoice.customerId === target.customerId);
     // The list holds at most 10 subscriptions, and one created while it was read (a Checkout
     // completing) may be missing: an invoice's own subscription is then read by its id, so its
-    // anchor is known. One that failed to load, or came without an anchor, leaves the invoice for
+    // anchor is known and the account records it as if listed (#1219). One that failed to load, or came without an anchor, leaves the invoice for
     // the next reconciliation; one Stripe says is gone (404), or another customer's, never will
     // anchor it, so it gets the anchor -1, which no line matches: the paid invoice goes to review
     // (`INVOICE_UNEXPECTED`) instead of waiting forever.
     const missing = new Set(
       facts.flatMap((invoice) =>
         invoice.subscriptionId &&
-        !anchors.some((item) => item.subscriptionId === invoice.subscriptionId)
+        !listed.some((item) => item.subscriptionId === invoice.subscriptionId)
           ? [invoice.subscriptionId]
           : [],
       ),
     );
+    const found: Json[] = [];
+    const gone: typeof listed = [];
     for (const subscriptionId of missing) {
-      let body: Record<string, unknown>;
+      let body: Json;
       try {
         body = await stripeApi(
           cfg,
@@ -1495,7 +1496,7 @@ async function syncOnce(
         );
       } catch (error) {
         if (error instanceof StripeApiError && error.status === 404) {
-          anchors.push({ subscriptionId, anchor: -1 });
+          gone.push({ subscriptionId, anchor: -1 });
           continue;
         }
         throw error;
@@ -1503,9 +1504,19 @@ async function syncOnce(
       // Another customer's subscription never anchors this one's invoice.
       const customer = typeof body.customer === "string" ? body.customer : null;
       if (customer !== null && customer !== target.customerId)
-        anchors.push({ subscriptionId, anchor: -1 });
-      else anchors.push(...readSubscriptions({ data: [body] }, target.customerId).anchors);
+        gone.push({ subscriptionId, anchor: -1 });
+      else found.push(body);
     }
+    // One listed without its anchor was read again by id: the newer read replaces it.
+    const { current, duplicates, annualIds, anchors } = readSubscriptions(
+      {
+        data: [
+          ...found,
+          ...list(subscriptions).filter((item) => !found.some((body) => body.id === item.id)),
+        ],
+      },
+      target.customerId,
+    );
     const change = await ctx.runMutation(internal.billing.reconcile, {
       organizationId,
       livemode: cfg.livemode,
@@ -1517,7 +1528,7 @@ async function syncOnce(
       prices,
       annualPrices,
       annualSubscriptions: annualIds,
-      anchors,
+      anchors: [...anchors, ...gone],
       sessions,
     });
     if (change === "stale") return change;

@@ -1481,6 +1481,9 @@ describe("pagamento concluído durante a conferência (#1219)", () => {
         });
         f.fake.state.prices.push(...YEARLY_PRICES);
         const { customer } = await startCard(f);
+        // Two pages of invoices never weighed, so the payment also lands between two pages.
+        for (let i = 0; i < 25; i++)
+          f.fake.invoice({ customer, status: "void", amount_paid: 0, amount_due: 0 });
         let paid = false;
         const { fired } = beforeStripeCall(n, async () => {
           if (overtaken) {
@@ -1496,8 +1499,8 @@ describe("pagamento concluído durante a conferência (#1219)", () => {
         });
         await conferences[name]!(f, customer);
         if (!fired()) {
-          // Prices, session, subscriptions and invoices at least.
-          expect(n).toBeGreaterThan(4);
+          // Prices, session, subscriptions and two pages of invoices at least.
+          expect(n).toBeGreaterThan(5);
           return;
         }
         if (!paid) {
@@ -1516,6 +1519,24 @@ describe("pagamento concluído durante a conferência (#1219)", () => {
       }
     },
   );
+
+  it("a assinatura fora da lista do Stripe é gravada pela fatura antes de a vaga ser liberada", async () => {
+    const f = await fixture();
+    await f.t.mutation(internal.plans.configureAnnual, {
+      enabled: true,
+      expectedVersion: 1,
+      evidence: "synthetic-annual-on",
+    });
+    f.fake.state.prices.push(...YEARLY_PRICES);
+    const { customer } = await startCard(f);
+    const sub = f.fake.subscribe(customer, "intermediate");
+    f.fake.state.unlisted.push(sub.id);
+    f.fake.invoice(startInvoice(customer, sub.id, f.organizationId, 14900));
+    await f.t.action(internal.billing.sync, { organizationId: f.organizationId });
+    expect(await checkoutState(f)).toBe("complete");
+    expect((await f.billing()).account?.subscription).toMatchObject({ tier: "intermediate" });
+    expect(await second(f, "annual")).toBe("SUBSCRIPTION_RENEWING");
+  });
 
   it.each([
     ["ainda não existe", null],
