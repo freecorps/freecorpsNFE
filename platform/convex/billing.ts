@@ -53,6 +53,7 @@ import {
   pricedTier,
   readAnnualPrices,
   readCatalogPrices,
+  readInvoice,
   readInvoices,
   readPortalSession,
   readSubscriptions,
@@ -75,6 +76,7 @@ import {
   UPGRADE_SWITCH_MARGIN,
   invoiceWeighed,
   heldPayments,
+  unsettledAfter,
   needsPerson,
   accountOf,
   applyInvoice,
@@ -1299,7 +1301,15 @@ export const abandonCheckout = action({
 
 export const syncTarget = internalQuery({
   args: { ...scope, livemode: v.boolean() },
-  returns: v.union(v.null(), v.object({ customerId: v.string(), sessions: v.array(v.string()) })),
+  returns: v.union(
+    v.null(),
+    v.object({
+      customerId: v.string(),
+      sessions: v.array(v.string()),
+      /** Null: no conference has read the whole history of invoices yet (#1318). */
+      unsettledInvoices: v.union(v.array(v.string()), v.null()),
+    }),
+  ),
   handler: async (ctx, args) => {
     const account = await accountOf(ctx, args.organizationId, args.livemode);
     if (!account) return null;
@@ -1314,6 +1324,7 @@ export const syncTarget = internalQuery({
       sessions: open.flatMap((row) =>
         row.sessionId && readableSession(row, args.livemode) ? [row.sessionId] : [],
       ),
+      unsettledInvoices: (await conferenceOf(ctx, account)).row?.unsettledInvoices ?? null,
     };
   },
 });
@@ -1359,6 +1370,8 @@ export const reconcile = internalMutation({
     subscription: v.union(subscriptionFacts, v.null()),
     duplicates: v.boolean(),
     invoices: v.array(invoiceFacts),
+    /** Unsettled invoices Stripe no longer has: a draft somebody deleted. */
+    deletedInvoices: v.array(v.string()),
     prices: pricesValue,
     annualPrices: pricesValue.partial(),
     annualSubscriptions: v.array(v.string()),
@@ -1436,7 +1449,20 @@ export const reconcile = internalMutation({
     }
     const account = (await ctx.db.get("billingAccounts", first._id))!;
     const last = await conferenceOf(ctx, account);
-    if (last.readAt !== undefined && args.readAt < last.readAt) return "stale";
+    const known = last.row?.unsettledInvoices;
+    const unsettledInvoices = await unsettledAfter(
+      ctx,
+      known ?? [],
+      args.invoices,
+      args.deletedInvoices,
+    );
+    if (last.readAt !== undefined && args.readAt < last.readAt) {
+      // It may be the only one that listed an open invoice: the newer read stops at the first page
+      // with one weighed, which this one may just have weighed.
+      if (last.row && unsettledInvoices.some((id) => !known?.includes(id)))
+        await ctx.db.patch("billingConferences", last.row._id, { unsettledInvoices });
+      return "stale";
+    }
     const sub = args.subscription;
     const priced = sub ? pricedTier(args.prices, args.annualPrices, sub.priceId) : null;
     const tier = priced?.tier ?? null;
@@ -1456,6 +1482,7 @@ export const reconcile = internalMutation({
       await ctx.db.patch("billingConferences", last.row._id, {
         readAt: args.readAt,
         syncedAt: now,
+        unsettledInvoices,
       });
     else
       await ctx.db.insert("billingConferences", {
@@ -1463,6 +1490,7 @@ export const reconcile = internalMutation({
         organizationId: account.organizationId,
         readAt: args.readAt,
         syncedAt: now,
+        unsettledInvoices,
       });
     const reconciled: Omit<Doc<"billingAccounts">, "_id" | "_creationTime"> = {
       organizationId: account.organizationId,
@@ -1583,14 +1611,19 @@ const MAX_INVOICE_PAGES = 10;
 /**
  * The customer's invoices, newest first, page after page until a page holds one already weighed
  * (`billingGrants`) or Stripe has no more: a paid invoice that was not applied while 20 newer ones
- * arrived is still read. Bounded at 200 invoices; past that, the newest ones are weighed.
+ * arrived is still read. Then the older ones a conference left unsettled, each by its id (#1318):
+ * their payment may come long after, with the notice lost. Until a conference recorded those
+ * (`unsettled` null), the pages go to the end. Bounded at 200 invoices; past that, the newest ones
+ * are weighed.
  */
 async function listInvoices(
   ctx: Pick<ActionCtx, "runQuery">,
   cfg: BillingConfig,
   customerId: string,
+  unsettled: readonly string[] | null,
 ) {
   const invoices: InvoiceFacts[] = [];
+  const deleted: string[] = [];
   let after: string | undefined;
   for (let page = 0; page < MAX_INVOICE_PAGES; page++) {
     const body = await stripeApi(cfg, "GET", "/v1/invoices", {
@@ -1608,10 +1641,26 @@ async function listInvoices(
       : [];
     after = ids.at(-1);
     if (body.has_more !== true || !after) break;
-    if (await ctx.runQuery(internal.billing.weighedAny, { invoiceIds: facts.map((f) => f.id) }))
+    if (
+      unsettled &&
+      (await ctx.runQuery(internal.billing.weighedAny, { invoiceIds: facts.map((f) => f.id) }))
+    )
       break;
   }
-  return invoices;
+  const listed = new Set(invoices.map((invoice) => invoice.id));
+  for (const id of unsettled ?? []) {
+    if (listed.has(id)) continue;
+    try {
+      const invoice = readInvoice(
+        await stripeApi(cfg, "GET", `/v1/invoices/${encodeURIComponent(id)}`),
+      );
+      if (invoice) invoices.push(invoice);
+    } catch (error) {
+      if (!(error instanceof StripeApiError && error.status === 404)) throw error;
+      deleted.push(id);
+    }
+  }
+  return { invoices, deleted };
 }
 export const weighedAny = internalQuery({
   args: { invoiceIds: v.array(v.string()) },
@@ -1695,13 +1744,13 @@ async function syncOnce(
       }),
     );
     const readAt = Date.now();
-    const [subscriptions, invoices] = await Promise.all([
+    const [subscriptions, { invoices, deleted }] = await Promise.all([
       stripeApi(cfg, "GET", "/v1/subscriptions", {
         customer: target.customerId,
         status: "all",
         limit: 10,
       }),
-      listInvoices(ctx, cfg, target.customerId),
+      listInvoices(ctx, cfg, target.customerId, target.unsettledInvoices),
     ]);
     const listed = readSubscriptions(subscriptions, target.customerId).anchors;
     const facts = invoices.filter((invoice) => invoice.customerId === target.customerId);
@@ -1761,6 +1810,7 @@ async function syncOnce(
       subscription: current,
       duplicates,
       invoices: facts,
+      deletedInvoices: deleted,
       prices,
       annualPrices,
       annualSubscriptions: annualIds,

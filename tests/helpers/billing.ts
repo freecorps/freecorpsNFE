@@ -211,6 +211,11 @@ export function fakeStripe() {
       const limit = Number(params.get("limit") ?? 10);
       return reply({ data: all.slice(from, from + limit), has_more: from + limit < all.length });
     }
+    const invoice = /^\/v1\/invoices\/([^/]+)$/.exec(path);
+    if (invoice) {
+      const found = state.invoices.find((x) => x.id === invoice[1]);
+      return found ? reply(found) : reply({ error: { code: "resource_missing" } }, 404);
+    }
     const charge = /^\/v1\/charges\/([^/]+)$/.exec(path);
     if (charge) return reply(state.charges.get(charge[1]!) ?? {});
     if (path === "/v1/billing_portal/sessions")

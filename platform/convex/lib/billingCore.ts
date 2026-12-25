@@ -291,6 +291,31 @@ export const invoiceWeighed = async (ctx: QueryCtx, invoiceId: string) =>
     .withIndex("by_invoiceId", (q) => q.eq("invoiceId", invoiceId))
     .first());
 
+/**
+ * The invoices of `billingConferences.unsettledInvoices` after one more read (#1318). One leaves only
+ * by what never changes back: weighed, void or deleted at Stripe. So conferences that overlap may
+ * record in any order without losing one; an older read may bring back a void one, which the next
+ * conference drops again.
+ */
+export async function unsettledAfter(
+  ctx: QueryCtx,
+  stored: readonly string[],
+  read: readonly InvoiceFacts[],
+  deleted: readonly string[],
+) {
+  const settled = new Set(deleted);
+  const ids = new Set<string>();
+  for (const invoice of read)
+    if (
+      invoice.status === "void" ||
+      (invoice.status === "paid" && (await invoiceWeighed(ctx, invoice.id)))
+    )
+      settled.add(invoice.id);
+    else ids.add(invoice.id);
+  for (const id of stored) if (!settled.has(id)) ids.add(id);
+  return [...ids];
+}
+
 /** Records how one invoice was weighed, once (`billingGrants`). */
 type GrantRecord = (
   state: Doc<"billingGrants">["state"],
