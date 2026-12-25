@@ -75,6 +75,39 @@ export async function allHeldPayments(ctx: QueryCtx, limit: number) {
   // The code belongs to applied grants; a blocked one with it is already above.
   return [...blocked, ...below.filter((grant) => grant.state !== "blocked" && needsPerson(grant))];
 }
+/** What an organization's billing still waits for, for its own screen: the newest of each kind. */
+export async function pendingGrants(ctx: QueryCtx, organizationId: Id<"organizations">) {
+  const blocked = await ctx.db
+    .query("billingGrants")
+    .withIndex("by_organizationId_and_state_and_resolvedBy", (q) =>
+      q.eq("organizationId", organizationId).eq("state", "blocked").eq("resolvedBy", undefined),
+    )
+    .order("desc")
+    .take(5);
+  const below = await ctx.db
+    .query("billingGrants")
+    .withIndex("by_organizationId_and_code_and_resolvedBy", (q) =>
+      q
+        .eq("organizationId", organizationId)
+        .eq("code", "RENEWAL_BELOW_UPGRADE")
+        .eq("resolvedBy", undefined),
+    )
+    .order("desc")
+    .take(5);
+  const stops: Doc<"billingGrants">[] = [];
+  for (const state of ["pending", "failed"] as const)
+    stops.push(
+      ...(await ctx.db
+        .query("billingGrants")
+        .withIndex("by_organizationId_and_subscriptionStop_state", (q) =>
+          q.eq("organizationId", organizationId).eq("subscriptionStop.state", state),
+        )
+        .order("desc")
+        .take(20)),
+    );
+  // The code belongs to applied grants; a blocked one with it is already above.
+  return { held: [...blocked, ...below.filter((grant) => grant.state === "applied")], stops };
+}
 /** A Checkout Session whose creation never answered is abandoned after this, never reused. */
 export const CREATING_TTL = 10 * 60 * 1000;
 /**
@@ -256,16 +289,19 @@ export async function cardBilling(ctx: QueryCtx, organizationId: Id<"organizatio
  * Whether a card invoice granted this plan row. The row records no payment method, so this relies
  * on `applyInvoice`: every card grant that writes the row records, in `billingGrants`, the version
  * it wrote (`planVersion`), and any later write (an operator's assignment)
- * raises the row's version past it. The last 20 grants are enough: only the newest applied one can
- * match the row in force.
+ * raises the row's version past it.
  */
 export async function paidByCard(ctx: QueryCtx, plan: Doc<"usagePlans">) {
-  const grants = await ctx.db
+  const grant = await ctx.db
     .query("billingGrants")
-    .withIndex("by_organizationId", (q) => q.eq("organizationId", plan.organizationId))
-    .order("desc")
-    .take(20);
-  return grants.some((grant) => grant.state === "applied" && grant.planVersion === plan.version);
+    .withIndex("by_organizationId_and_state_and_planVersion", (q) =>
+      q
+        .eq("organizationId", plan.organizationId)
+        .eq("state", "applied")
+        .eq("planVersion", plan.version),
+    )
+    .first();
+  return grant !== null;
 }
 
 /**

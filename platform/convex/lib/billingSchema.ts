@@ -206,6 +206,19 @@ export const billingTables = {
     // `needsPerson` has two kinds, each oldest first in its own index.
     .index("by_state_and_resolvedBy", ["state", "resolvedBy"])
     .index("by_code_and_resolvedBy", ["code", "resolvedBy"])
+    // The same two kinds in one organization, and its subscriptions still to stop (`billing:overview`).
+    .index("by_organizationId_and_state_and_resolvedBy", ["organizationId", "state", "resolvedBy"])
+    .index("by_organizationId_and_code_and_resolvedBy", ["organizationId", "code", "resolvedBy"])
+    .index("by_organizationId_and_subscriptionStop_state", [
+      "organizationId",
+      "subscriptionStop.state",
+    ])
+    // The grant that wrote the plan row in force (`paidByCard`).
+    .index("by_organizationId_and_state_and_planVersion", [
+      "organizationId",
+      "state",
+      "planVersion",
+    ])
     .index("by_organizationId", ["organizationId"]),
   /** Authenticated Stripe events, deduplicated by id. `review` waits for a person (refund, dispute). */
   billingEvents: defineTable({
@@ -231,5 +244,12 @@ export const billingTables = {
     .index("by_customerId_and_createdAt", ["customerId", "createdAt"])
     .index("by_organizationId_and_review", ["organizationId", "review"])
     .index("by_organizationId_and_state", ["organizationId", "state"])
+    // The failed ones a conference settles (`billing:syncSucceeded`): its mode, up to its start.
+    .index("by_organizationId_and_livemode_and_state_and_updatedAt", [
+      "organizationId",
+      "livemode",
+      "state",
+      "updatedAt",
+    ])
     .index("by_state", ["state"]),
 };

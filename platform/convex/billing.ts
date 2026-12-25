@@ -1,4 +1,4 @@
-import { v, type Infer } from "convex/values";
+import { v, type Infer, type ObjectType } from "convex/values";
 import {
   action,
   internalAction,
@@ -88,6 +88,7 @@ import {
   PROCESSING_TTL,
   checkoutEndsAt,
   paidByCard,
+  pendingGrants,
   periodStart,
   renews,
 } from "./lib/billingCore";
@@ -309,16 +310,15 @@ export const overview = query({
       )
       .order("desc")
       .take(5);
-    const grants = await ctx.db
-      .query("billingGrants")
-      .withIndex("by_organizationId", (q) => q.eq("organizationId", args.organizationId))
-      .order("desc")
-      .take(20);
-    const rescinded = await ctx.db
+    // Every pending item is found by an index: a limit over all the rows would hide an old one
+    // behind settled ones (#1252).
+    const { held, stops } = await pendingGrants(ctx, args.organizationId);
+    const unstopped = await ctx.db
       .query("platformPlanTerms")
-      .withIndex("by_organizationId_and_state_and_endsAt", (q) =>
-        q.eq("organizationId", args.organizationId).eq("state", "rescinded"),
+      .withIndex("by_organizationId_and_rescission_renewalStopFailed_at", (q) =>
+        q.eq("organizationId", args.organizationId).gte("rescission.renewalStopFailed.at", 0),
       )
+      .order("desc")
       .take(20);
     const unexpired = await ctx.db
       .query("billingCheckouts")
@@ -358,41 +358,28 @@ export const overview = query({
           amountCents: event.amountCents ?? null,
           createdAt: event.createdAt,
         })),
-        ...grants
-          .filter((grant) => needsPerson(grant) && !grant.resolvedBy)
-          .slice(0, 5)
-          .map((grant) => ({
-            source: "grant" as const,
-            code: grant.code ?? "BLOCKED",
-            amountCents: grant.amountCents,
-            createdAt: grant.createdAt,
-          })),
+        ...held.map((grant) => ({
+          source: "grant" as const,
+          code: grant.code ?? "BLOCKED",
+          amountCents: grant.amountCents,
+          createdAt: grant.createdAt,
+        })),
         // The subscription of a blocked first annual charge, until it is cancelled at Stripe.
-        ...grants.flatMap((grant) =>
-          grant.subscriptionStop && grant.subscriptionStop.state !== "done"
-            ? [
-                {
-                  source: "grant" as const,
-                  code:
-                    grant.subscriptionStop.state === "failed"
-                      ? "SUBSCRIPTION_STOP_FAILED"
-                      : "SUBSCRIPTION_STOP_PENDING",
-                  amountCents: null,
-                  createdAt: grant.createdAt,
-                },
-              ]
-            : [],
-        ),
+        ...stops.map((grant) => ({
+          source: "grant" as const,
+          code:
+            grant.subscriptionStop?.state === "failed"
+              ? "SUBSCRIPTION_STOP_FAILED"
+              : "SUBSCRIPTION_STOP_PENDING",
+          amountCents: null,
+          createdAt: grant.createdAt,
+        })),
         // A term and its scheduled renewal, rescinded together, share one subscription to stop.
-        ...rescinded.flatMap((term, index) => {
+        ...unstopped.flatMap((term, index) => {
           const failed = term.rescission?.renewalStopFailed;
-          const repeated = rescinded
+          const repeated = unstopped
             .slice(0, index)
-            .some(
-              (prior) =>
-                prior.rescission?.renewalStopFailed &&
-                prior.stripeSubscriptionId === term.stripeSubscriptionId,
-            );
+            .some((prior) => prior.stripeSubscriptionId === term.stripeSubscriptionId);
           return failed && !repeated
             ? [
                 {
@@ -1681,10 +1668,12 @@ async function syncOrganization(
   organizationId: Id<"organizations">,
   cfg: BillingConfig,
 ) {
+  const startedAt = Date.now();
   if ((await syncOnce(ctx, organizationId, cfg)) === "stale") return;
   await ctx.runMutation(internal.billing.syncSucceeded, {
     organizationId,
     livemode: cfg.livemode,
+    startedAt,
   });
 }
 /**
@@ -1953,13 +1942,48 @@ export const retrySync = internalMutation({
 
 /** A refund or a dispute of a known customer waits for a person (decision of 28/10/2026). */
 const REVIEW_TYPES = ["charge.refunded", "charge.dispute.created", "charge.dispute.closed"];
+/** Failed events settled per transaction. */
+const SETTLE_BATCH = 50;
+const settlement = { ...scope, livemode: v.boolean(), until: v.number() };
 /**
- * A whole conference succeeded: the retries stop, and the organization's `failed` events of the
- * same mode are settled as processed, because they were for reading Stripe again. A refund or
- * dispute is still flagged for review, unless the operator already settled it.
+ * Settles the organization's `failed` events of one mode as processed, because they were for
+ * reading Stripe again. A refund or dispute is still flagged for review, unless the operator
+ * already settled it. Only those that failed up to `until`, the start of the conference: a later
+ * failure keeps its own (`finishEvent` schedules it). A settled event leaves the range read, so
+ * each batch goes on from the last without a cursor, and a repeated one finds nothing (#1252).
  */
+async function settleFailed(ctx: MutationCtx, args: ObjectType<typeof settlement>) {
+  const failed = await ctx.db
+    .query("billingEvents")
+    .withIndex("by_organizationId_and_livemode_and_state_and_updatedAt", (q) =>
+      q
+        .eq("organizationId", args.organizationId)
+        .eq("livemode", args.livemode)
+        .eq("state", "failed")
+        .lte("updatedAt", args.until),
+    )
+    .take(SETTLE_BATCH);
+  for (const event of failed)
+    await ctx.db.patch("billingEvents", event._id, {
+      state: "processed",
+      review: !event.resolvedBy && REVIEW_TYPES.includes(event.type),
+      updatedAt: Date.now(),
+    });
+  if (failed.length === SETTLE_BATCH)
+    await ctx.scheduler.runAfter(0, internal.billing.settleFailedEvents, args);
+}
+/** The next batch of `settleFailed`; it leaves the retries alone, which may be newer by then. */
+export const settleFailedEvents = internalMutation({
+  args: settlement,
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    await settleFailed(ctx, args);
+    return null;
+  },
+});
+/** A whole conference succeeded: the retries stop, and the failed events it covers are settled. */
 export const syncSucceeded = internalMutation({
-  args: { ...scope, livemode: v.boolean() },
+  args: { ...scope, livemode: v.boolean(), startedAt: v.number() },
   returns: v.null(),
   handler: async (ctx, args) => {
     // Every account of the organization: a retry recorded without the mode (configuration
@@ -1973,19 +1997,8 @@ export const syncSucceeded = internalMutation({
     for (const account of accounts)
       if (account.syncRetry)
         await ctx.db.patch("billingAccounts", account._id, { syncRetry: undefined });
-    const failed = await ctx.db
-      .query("billingEvents")
-      .withIndex("by_organizationId_and_state", (q) =>
-        q.eq("organizationId", args.organizationId).eq("state", "failed"),
-      )
-      .take(50);
-    for (const event of failed)
-      if (event.livemode === args.livemode)
-        await ctx.db.patch("billingEvents", event._id, {
-          state: "processed",
-          review: !event.resolvedBy && REVIEW_TYPES.includes(event.type),
-          updatedAt: Date.now(),
-        });
+    const { startedAt: until, ...rest } = args;
+    await settleFailed(ctx, { ...rest, until });
     return null;
   },
 });
@@ -2269,6 +2282,11 @@ export const reportHeldAfterClosure = internalMutation({
 });
 
 /**
+ * How many rows each operator list below returns; `capped` says there are more, which show up as
+ * these are settled.
+ */
+const OPERATOR_CAP = { events: 100, closures: 50, checkouts: 50 };
+/**
  * For the operator: the events whose attempts ran out, newest first. One of a known organization
  * is settled by its next successful conference (`retrySync`); one without an organization (its
  * customer could not be read) waits for a person, who marks it with `resolveReview`. A refund or
@@ -2276,34 +2294,40 @@ export const reportHeldAfterClosure = internalMutation({
  */
 export const failedEvents = internalQuery({
   args: {},
-  returns: v.array(
-    v.object({
-      eventId: v.id("billingEvents"),
-      stripeEventId: v.string(),
-      type: v.string(),
-      organizationId: v.union(v.id("organizations"), v.null()),
-      error: v.union(v.string(), v.null()),
-      attempts: v.number(),
-      updatedAt: v.number(),
-    }),
-  ),
+  returns: v.object({
+    events: v.array(
+      v.object({
+        eventId: v.id("billingEvents"),
+        stripeEventId: v.string(),
+        type: v.string(),
+        organizationId: v.union(v.id("organizations"), v.null()),
+        error: v.union(v.string(), v.null()),
+        attempts: v.number(),
+        updatedAt: v.number(),
+      }),
+    ),
+    capped: v.boolean(),
+  }),
   handler: async (ctx) => {
     requirePlatformEnvironment();
     const rows = await ctx.db
       .query("billingEvents")
       .withIndex("by_state", (q) => q.eq("state", "failed"))
       .order("desc")
-      .take(100);
-    return rows.map((event) => ({
-      eventId: event._id,
-      stripeEventId: event.stripeEventId,
-      type: event.type,
-      organizationId: event.organizationId ?? null,
-      // Events failed before `error` existed kept the code there.
-      error: event.error ?? event.code ?? null,
-      attempts: event.attempts,
-      updatedAt: event.updatedAt,
-    }));
+      .take(OPERATOR_CAP.events + 1);
+    return {
+      events: rows.slice(0, OPERATOR_CAP.events).map((event) => ({
+        eventId: event._id,
+        stripeEventId: event.stripeEventId,
+        type: event.type,
+        organizationId: event.organizationId ?? null,
+        // Events failed before `error` existed kept the code there.
+        error: event.error ?? event.code ?? null,
+        attempts: event.attempts,
+        updatedAt: event.updatedAt,
+      })),
+      capped: rows.length > OPERATOR_CAP.events,
+    };
   },
 });
 
@@ -2427,19 +2451,27 @@ export const markClosureStop = internalMutation({
  */
 export const closureStopFailures = internalQuery({
   args: {},
-  returns: v.array(
-    v.object({ organizationId: v.id("organizations"), at: v.number(), code: v.string() }),
-  ),
+  returns: v.object({
+    organizations: v.array(
+      v.object({ organizationId: v.id("organizations"), at: v.number(), code: v.string() }),
+    ),
+    capped: v.boolean(),
+  }),
   handler: async (ctx) => {
     const closures = await ctx.db
       .query("organizationClosures")
       .withIndex("by_billingStopFailed_at", (q) => q.gte("billingStopFailed.at", 0))
-      .take(50);
-    return closures.flatMap((closure) =>
-      closure.billingStopFailed
-        ? [{ organizationId: closure.organizationId, ...closure.billingStopFailed }]
-        : [],
-    );
+      .take(OPERATOR_CAP.closures + 1);
+    return {
+      organizations: closures
+        .slice(0, OPERATOR_CAP.closures)
+        .flatMap((closure) =>
+          closure.billingStopFailed
+            ? [{ organizationId: closure.organizationId, ...closure.billingStopFailed }]
+            : [],
+        ),
+      capped: closures.length > OPERATOR_CAP.closures,
+    };
   },
 });
 /**
@@ -2750,29 +2782,36 @@ export const checkoutNotExpired = internalMutation({
  */
 export const checkoutExpiryFailures = internalQuery({
   args: {},
-  returns: v.array(
-    v.object({
-      organizationId: v.id("organizations"),
-      sessionId: v.string(),
-      expiresAt: v.number(),
-    }),
-  ),
+  returns: v.object({
+    checkouts: v.array(
+      v.object({
+        organizationId: v.id("organizations"),
+        sessionId: v.string(),
+        expiresAt: v.number(),
+      }),
+    ),
+    capped: v.boolean(),
+  }),
   handler: async (ctx) => {
     const rows = await ctx.db
       .query("billingCheckouts")
       .withIndex("by_expiry_and_organizationId", (q) => q.eq("expiry", "failed"))
-      .take(50);
-    return rows.flatMap((row) =>
-      row.sessionId
-        ? [
-            {
-              organizationId: row.organizationId,
-              sessionId: row.sessionId,
-              expiresAt: row.expiresAt,
-            },
-          ]
-        : [],
-    );
+      .take(OPERATOR_CAP.checkouts + 1);
+    return {
+      // `checkoutNotExpired` finds the row by its session, so a flagged one always has it.
+      checkouts: rows.slice(0, OPERATOR_CAP.checkouts).flatMap((row) =>
+        row.sessionId
+          ? [
+              {
+                organizationId: row.organizationId,
+                sessionId: row.sessionId,
+                expiresAt: row.expiresAt,
+              },
+            ]
+          : [],
+      ),
+      capped: rows.length > OPERATOR_CAP.checkouts,
+    };
   },
 });
 export const retryClosure = internalMutation({

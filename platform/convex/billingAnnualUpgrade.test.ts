@@ -655,7 +655,8 @@ describe("anual por cartão: a fatura vira termo (ADR 0010, decisão 9, e ADR 00
         await runUntil(f, (await serverNow(f)) + attempt * 15 * 60_000);
       expect(await pendingExpiries(f)).toEqual([]);
     };
-    const failures = (f: Fixture) => f.t.query(internal.billing.checkoutExpiryFailures, {});
+    const failures = async (f: Fixture) =>
+      (await f.t.query(internal.billing.checkoutExpiryFailures, {})).checkouts;
     const reviewCodes = async (f: Fixture) =>
       (
         await (

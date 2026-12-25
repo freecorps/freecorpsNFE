@@ -582,7 +582,10 @@ faturas e sessões abertas do Customer pela API (versão fixada
   reagendamento, porque os crons ficam desligados no perfil hospedado, até uma
   dar certo. Uma conferência bem-sucedida marca os eventos `failed` da
   organização como `processed`, porque fez o que eles fariam: ler o Stripe de
-  novo.
+  novo. Ela quita todos, em lotes, mas só os do próprio modo do Stripe que
+  falharam até ela começar: a falha posterior espera a conferência seguinte
+  (#1252; prova: `platform/convex/billingPendingReads.test.ts` › "a falha
+  posterior à conferência fica, e repetir um lote não refaz nada").
 - **Entrega perdida:** uma conferência é agendada duas horas depois do fim de
   cada período pago, e "Conferir pagamento" no console lê o Stripe a qualquer
   momento.
@@ -678,6 +681,9 @@ são resolvidos. Pelo id do Stripe, a saída não vai para issue nem PR.
 - `billing:failedEvents` lista os eventos `failed`. Os sem organização (o
   Customer não pôde ser lido) esperam uma pessoa, que confere o pagamento e
   marca o evento com `billing:resolveReview`.
+- `billing:failedEvents`, `billing:closureStopFailures` e
+  `billing:checkoutExpiryFailures` param num limite. Com `capped: true` há mais,
+  que aparecem conforme estes são resolvidos (#1252).
 - `billing:resolveReview` com `eventId` ou `grantId` e `actor` marca uma
   pendência como tratada fora da plataforma. O plano de um pagamento bloqueado
   é ajustado por `usage:assignPlan`, nunca editando `billingGrants`.
