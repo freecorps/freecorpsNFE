@@ -495,10 +495,10 @@ de qualquer reenvio.
   emissão; a primeira reserva trava a configuração (`DPS_START_LOCKED`). A
   plataforma não consulta o fisco para descobrir o último número usado: o
   número informado é responsabilidade de quem configura. No Painel, o número
-  digitado pertence à série e ao ambiente que estavam na tela: se deixam de
-  estar livres durante a edição, o formulário o descarta e pede nova escolha,
-  porque o servidor aceitaria gravá-lo em outra série livre, inclusive da
-  produção (#1284).
+  digitado pertence à série e ao ambiente que estavam na tela: trocar a escolha
+  limpa o campo e, se eles deixam de estar livres durante a edição, o
+  formulário pede nova escolha, porque o servidor aceitaria o número em outra
+  série livre, inclusive da produção (#1284).
 - **Snapshot.** Na aceitação, o pedido normalizado, o perfil vigente, a rota,
   a decisão sobre o [grupo IBSCBS](#grupo-ibscbs), a leitura dos parâmetros
   municipais usada, o transporte, `dhEmi`, `dCompet`, número e `dpsId` são

@@ -344,6 +344,15 @@ describe("número inicial da DPS (#1284)", () => {
     );
   });
 
+  it("trocar o sandbox pela produção no seletor não leva o número digitado", async () => {
+    const form = numbering(sequence("sandbox", "1"), sequence("production", "1"));
+    fireEvent.change(form.number(), { target: { value: "500" } });
+    fireEvent.change(form.series(), { target: { value: "production:1" } });
+    expect(form.number().value).toBe("");
+    await submit("Definir número inicial");
+    expect(state.mutate).not.toHaveBeenCalled();
+  });
+
   it("perfil salvo por outra sessão não troca a série e o ambiente que a pessoa escolheu", () => {
     const rows = [sequence("sandbox", "1"), sequence("production", "1")];
     const form = numbering(...rows);

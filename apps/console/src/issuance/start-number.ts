@@ -64,8 +64,9 @@ export function useStartNumber<Row extends NumberingKey & { locked: boolean }>(
     choose: (row: Row | undefined) => {
       if (!row) return;
       setSelected(row);
-      // What was typed without a series may be the rest of a discarded number.
-      if (!target) setStart("");
+      // The number belongs to the numbering it was typed for, also when the person moves on.
+      setStart("");
+      setFieldError("");
       setEditing(true);
       setLost(null);
       setSeriesError("");
