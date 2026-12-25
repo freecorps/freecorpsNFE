@@ -15,6 +15,18 @@ import { readProcessIdentity, stopRecordedProcesses } from "./process-identity.m
 /** O `preinstall` da raiz deixa passar só a instalação que carrega esta marca. */
 export const OWNED_INSTALL_ENV = "FNFE_WORKTREE_OWNED_INSTALL";
 
+/**
+ * Como `worktree install` e o setup rodam o `bun install`: com a marca e sem
+ * entrada. O Bun não define `npm_lifecycle_event`, então o `vp config` do
+ * `prepare` não sabe que roda numa instalação e, com terminal, pergunta se
+ * instala os hooks e espera a resposta (#1224). Sem terminal, ele não pergunta.
+ */
+export const ownedInstallOptions = (paths) => ({
+  cwd: paths.root,
+  env: { ...process.env, [OWNED_INSTALL_ENV]: "1" },
+  stdio: ["ignore", "inherit", "inherit"],
+});
+
 const recordPath = (paths) => join(paths.convexDir, "worktree-install.json");
 
 /**
@@ -39,9 +51,7 @@ export async function installDependencies(
   { command = bunExecutable, args = ["install", "--frozen-lockfile"] } = {},
 ) {
   const child = spawnOwnedProcess(command, args, {
-    cwd: paths.root,
-    env: { ...process.env, [OWNED_INSTALL_ENV]: "1" },
-    stdio: "inherit",
+    ...ownedInstallOptions(paths),
     windowsHide: true,
   });
   const exited = once(child, "exit");

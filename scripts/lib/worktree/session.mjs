@@ -35,7 +35,7 @@ import {
   releaseInterruptedOperation,
   withOperation,
 } from "./operation.mjs";
-import { OWNED_INSTALL_ENV, stopInterruptedInstall } from "./install.mjs";
+import { ownedInstallOptions, stopInterruptedInstall } from "./install.mjs";
 import { waitForInstall, waitForObservedSetup } from "./readiness.mjs";
 import {
   bunExecutable,
@@ -250,11 +250,7 @@ export async function setup(options = {}) {
       );
   }
   if (options.install !== false) {
-    commandResult(bunExecutable, ["install", "--frozen-lockfile"], {
-      cwd: paths.root,
-      // O `preinstall` da raiz recusa instalação de fora durante o setup.
-      env: { ...process.env, [OWNED_INSTALL_ENV]: "1" },
-    });
+    commandResult(bunExecutable, ["install", "--frozen-lockfile"], ownedInstallOptions(paths));
   }
   console.log(`Usando ${ensureLocalNode(paths)} para as actions locais do Convex.`);
 
