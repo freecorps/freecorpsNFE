@@ -58,18 +58,22 @@ export async function heldPayments(ctx: QueryCtx, organizationId: Id<"organizati
     if (needsPerson(grant) && grant.resolvedBy === undefined) held.push(grant);
   return held;
 }
-/** The same payments across every organization (#1312), at most `limit` of each kind. */
+/** The same payments across every organization (#1312): the oldest `limit` of each kind. */
 export async function allHeldPayments(ctx: QueryCtx, limit: number) {
-  const unsettled = (state: Doc<"billingGrants">["state"]) =>
-    ctx.db
-      .query("billingGrants")
-      .withIndex("by_state_and_resolvedBy_and_code", (q) =>
-        state === "blocked"
-          ? q.eq("state", state).eq("resolvedBy", undefined)
-          : q.eq("state", state).eq("resolvedBy", undefined).eq("code", "RENEWAL_BELOW_UPGRADE"),
-      )
-      .take(limit);
-  return [...(await unsettled("blocked")), ...(await unsettled("applied"))];
+  const blocked = await ctx.db
+    .query("billingGrants")
+    .withIndex("by_state_and_resolvedBy", (q) =>
+      q.eq("state", "blocked").eq("resolvedBy", undefined),
+    )
+    .take(limit);
+  const below = await ctx.db
+    .query("billingGrants")
+    .withIndex("by_code_and_resolvedBy", (q) =>
+      q.eq("code", "RENEWAL_BELOW_UPGRADE").eq("resolvedBy", undefined),
+    )
+    .take(limit);
+  // The code belongs to applied grants; a blocked one with it is already above.
+  return [...blocked, ...below.filter((grant) => grant.state !== "blocked" && needsPerson(grant))];
 }
 /** A Checkout Session whose creation never answered is abandoned after this, never reused. */
 export const CREATING_TTL = 10 * 60 * 1000;
@@ -379,7 +383,10 @@ export async function applyInvoice(
       });
     // Nobody opens the billing of a closed organization: the operator is told (#1312).
     if (needsPerson({ state, code }) && (await closureOf(ctx, organizationId)))
-      await ctx.scheduler.runAfter(0, internal.billing.reportHeldAfterClosure, { organizationId });
+      await ctx.scheduler.runAfter(0, internal.billing.reportHeldAfterClosure, {
+        organizationId,
+        attempt: 0,
+      });
     return grantId;
   };
   if (decision.kind === "none") return void (await record("skipped", decision.code));

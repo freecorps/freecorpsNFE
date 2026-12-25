@@ -458,11 +458,15 @@ describe("Encerramento pela Freecorps com pagamento retido para uma pessoa (#129
     expect(await alerts(f)).toEqual([]);
   });
 
-  it("pagamento que só fica retido depois do encerramento também avisa, mesmo no mesmo dia", async () => {
+  it.each([
+    ["encerramento", 60_000, "closing"],
+    ["expurgo", 40 * DAY, "purged"],
+  ])("pagamento que só fica retido depois do %s também avisa", async (_, wait, state) => {
     const { f, grantId } = await held();
     await closeAsOwner(f);
-    await pass(f, 60_000);
-    expect(await alerts(f)).toHaveLength(1);
+    await pass(f, wait);
+    // The alert of the closure itself leaves 30 days later.
+    const before = (await alerts(f)).length;
     const { customerId } = (await f.t.run((ctx) => ctx.db.query("billingAccounts").first()))!;
     const { id } = f.fake.subscribe(customerId, "intermediate");
     f.fake.invoice(startInvoice(customerId, id, f.organizationId, 14900));
@@ -470,11 +474,16 @@ describe("Encerramento pela Freecorps com pagamento retido para uma pessoa (#129
       await sync(f);
       await pass(f, 2 * 60_000);
     }
-    expect((await alerts(f)).map((row) => row.count)).toEqual([1, 1]);
+    // Weighed once: the second conference tells nothing new.
+    expect(await alerts(f)).toHaveLength(before + 1);
     const { payments } = await listed(f);
     expect(payments).toHaveLength(2);
     expect(payments[0]).toMatchObject({ grantId });
-    expect(payments[1]).toMatchObject({ code: "ORGANIZATION_CLOSED", amountCents: 14900 });
+    expect(payments[1]).toMatchObject({
+      code: "ORGANIZATION_CLOSED",
+      amountCents: 14900,
+      closure: { state },
+    });
   });
 });
 

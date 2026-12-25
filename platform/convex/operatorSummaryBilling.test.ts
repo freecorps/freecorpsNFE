@@ -149,10 +149,14 @@ describe("operatorSummary.heldPayments", () => {
     });
   });
 
-  it("para no limite de leitura e diz que há mais", async () => {
+  it("para no limite de leitura, com os mais antigos, e diz que há mais", async () => {
     const f = await fixture();
-    for (let i = 0; i < 101; i++) await insert(f, `in_${i}`, { createdAt: i });
+    // The oldest has the last code in alphabetical order: the cap is by date, not by code.
+    const oldest = await insert(f, "in_oldest", { code: "ORGANIZATION_CLOSED", createdAt: 0 });
+    for (let i = 1; i <= 100; i++)
+      await insert(f, `in_${i}`, { code: "AMOUNT_MISMATCH", createdAt: i });
     const { payments, capped } = await list(f);
     expect({ read: payments.length, capped }).toEqual({ read: 100, capped: true });
+    expect(payments[0]!.grantId).toBe(oldest);
   });
 });

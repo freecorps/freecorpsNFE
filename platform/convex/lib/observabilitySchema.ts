@@ -215,7 +215,7 @@ export const observabilityTables = {
     source: v.union(v.literal("console"), v.literal("worker"), v.literal("convex")),
     /**
      * Who reported it: `browser` (the console, unauthenticated, relayed by the Worker) or
-     * `server` (the Worker itself or the REST). Each has its own hourly ceilings, so reports
+     * `server` (the Worker itself or the backend). Each has its own hourly ceilings, so reports
      * forged from a browser never silence the server's.
      */
     channel: v.union(v.literal("browser"), v.literal("server")),

@@ -370,3 +370,46 @@ describe("erros inesperados da plataforma", () => {
     expect(row).not.toHaveProperty("message");
   });
 });
+
+describe("pagamento retido de organização encerrada (#1312)", () => {
+  it("o e-mail recusado sai na repetição, uma vez só e sem dizer de quem é", async () => {
+    const t = platformTest();
+    const fetch = vi
+      .fn(async (_url: string, _init?: RequestInit) => Response.json({ id: "email-1" }))
+      .mockResolvedValueOnce(Response.json({ message: "synthetic refusal" }, { status: 422 }));
+    vi.stubGlobal("fetch", fetch);
+    const { organizationId, grantId } = await t.run(async (ctx) => {
+      const organizationId = await ctx.db.insert("organizations", {
+        name: "Organização sintética",
+        slug: "organizacao-sintetica",
+        memberCount: 1,
+        ownerCount: 1,
+        createdAt: T0,
+        updatedAt: T0,
+      });
+      const grantId = await ctx.db.insert("billingGrants", {
+        organizationId,
+        invoiceId: "in_held",
+        tier: null,
+        period: null,
+        amountCents: 14900,
+        state: "blocked",
+        createdAt: T0,
+      });
+      return { organizationId, grantId };
+    });
+    await t.mutation(internal.billing.reportHeldAfterClosure, { organizationId, attempt: 0 });
+    for (let i = 0; i < 3 * 24; i++) {
+      vi.advanceTimersByTime(60 * MINUTE);
+      await t.finishInProgressScheduledFunctions();
+    }
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(await rows(t)).toMatchObject([
+      { kind: "ClosedOrganizationHeldPayment", channel: "server", delivery: "sent" },
+    ]);
+    const sent = fetch.mock.calls[1]![1]!.body as string;
+    expect(sent).toContain("ClosedOrganizationHeldPayment");
+    for (const secret of [organizationId, grantId, "in_held", "sintetica"])
+      expect(sent).not.toContain(secret);
+  });
+});

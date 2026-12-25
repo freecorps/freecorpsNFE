@@ -639,7 +639,8 @@ continua devendo o acerto (#1312). Se há pagamento retido no encerramento, ou s
 um fica retido depois dele, o operador recebe um e-mail pelo canal dos
 [erros inesperados](../operacao/monitoramento.md#pagamento-retido-de-organização-encerrada),
 sem dizer de quem é. A fatura fica guardada depois do expurgo, na classe
-`commercial`, e a lista abaixo a mostra (prova:
+`commercial`, até o [fim da guarda dela](RETENTION.md#encerramento-implementado-d01),
+e a lista abaixo a mostra enquanto isso (prova:
 `platform/convex/closureCheckout.test.ts` › "o pedido do owner não espera, avisa
 o operador, e a cobrança fica na lista depois do expurgo").
 

@@ -84,7 +84,7 @@ ou segredo.
    e qualquer pessoa pode mandá-lo.
 
 Cada linha tem um canal: `browser` (o console, sem autenticação, relatado pelo
-Worker) ou `server` (o Worker e a REST). Cada canal tem os próprios tetos: 50
+Worker) ou `server` (o Worker e o Convex). Cada canal tem os próprios tetos: 50
 erros novos por hora (o resto fica só na linha de log `platform_error` com
 `dropped`) e 10 e-mails por hora (o resto fica `suppressed`). Qualquer pessoa
 pode mandar relatos falsos pelo console e encher os tetos do canal `browser`
@@ -115,9 +115,10 @@ com um pagamento à espera de uma pessoa, ou um ficou assim depois do
 encerramento (#1312). Rode `operatorSummary:heldPayments`, faça o acerto e
 marque com `billing:resolveReview`
 ([como](../plataforma/BILLING.md#pagamento-retido-e-encerramento)). Cada
-conjunto de pagamentos retidos é um aviso próprio, mesmo no mesmo dia. O e-mail
-que não sai pelo teto da hora ou por falta de endereço não se repete; a lista
-continua mostrando o pagamento.
+conjunto de pagamentos retidos é um aviso próprio, mesmo no mesmo dia, e o
+e-mail que não sai (teto da hora, endereço ausente, recusa do provedor) tem
+novas chances só nas horas seguintes. A lista mostra o pagamento mesmo sem
+e-mail: rode-a também de tempos em tempos.
 
 ## Site fora do ar
 

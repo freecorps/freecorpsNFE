@@ -2174,12 +2174,15 @@ export const resolveReview = internalMutation({
  * Tells the operator that a closed organization has a payment waiting for a person (#1312): the
  * owner closed it with one (`organizationClosure.close`), or one became so later
  * (`applyInvoice`). The alert names nobody; `operatorSummary:heldPayments` lists the payments,
- * also after the purge. A different set of payments is another alert.
+ * also after the purge. A different set of payments is another alert. The channel e-mails again
+ * only when the same alert is recorded again, so it is, `HELD_REPORTS` times within a day: one
+ * already sent only counts, one that failed or met a ceiling goes then.
  */
+const HELD_REPORTS = 4;
 export const reportHeldAfterClosure = internalMutation({
-  args: scope,
+  args: { ...scope, attempt: v.number() },
   returns: v.null(),
-  handler: async (ctx, { organizationId }) => {
+  handler: async (ctx, { organizationId, attempt }) => {
     const grantIds = (await heldPayments(ctx, organizationId)).map((grant) => grant._id);
     if (!grantIds.length) return null;
     console.warn(
@@ -2195,6 +2198,12 @@ export const reportHeldAfterClosure = internalMutation({
       "server",
       grantIds.join(),
     );
+    if (attempt + 1 < HELD_REPORTS)
+      await ctx.scheduler.runAfter(
+        (attempt + 1) * 2 * 60 * 60 * 1000,
+        internal.billing.reportHeldAfterClosure,
+        { organizationId, attempt: attempt + 1 },
+      );
     return null;
   },
 });
