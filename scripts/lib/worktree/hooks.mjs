@@ -7,7 +7,7 @@ import { existsSync, realpathSync } from "node:fs";
 import { isAbsolute, join, resolve } from "node:path";
 import { sleepSync, tryGit } from "./exec.mjs";
 import { normalizePath } from "./paths.mjs";
-import { isLinkedWorktree, listGitWorktrees } from "./registry.mjs";
+import { isLinkedWorktree } from "./registry.mjs";
 
 /** Relativo, para cada checkout usar o próprio: `core.hooksPath` é um só para todos. */
 export const HOOKS_PATH = ".vite-hooks/_";
@@ -30,7 +30,7 @@ function hooksDisabled(root, env) {
 
 /**
  * Troca pelo relativo o `core.hooksPath` que aponta, por caminho absoluto, para
- * o dispatcher de um checkout deste repositório. Com ele, o `vp config` de
+ * o dispatcher de um checkout, mesmo já removido. Com ele, o `vp config` de
  * outro worktree diz "already set, skipping", não instala nada e sai com 0; o
  * `vp hooks enable` também. O valor certo não é regravado: o `.git/config` é
  * um só, e vários worktrees instalam ao mesmo tempo. Um caminho de outra
@@ -38,15 +38,9 @@ function hooksDisabled(root, env) {
  */
 export function repairHooksPath(root, env = process.env) {
   if (hooksDisabled(root, env)) return false;
-  const read = () => tryGit(["config", "--local", "--get", "core.hooksPath"], { cwd: root }).stdout;
   const needsRepair = () => {
-    const current = read();
-    return (
-      isAbsolute(current) &&
-      listGitWorktrees(root).some(
-        ({ path }) => canonical(join(path, HOOKS_PATH)) === canonical(current),
-      )
-    );
+    const current = tryGit(["config", "--local", "--get", "core.hooksPath"], { cwd: root }).stdout;
+    return isAbsolute(current) && normalizePath(current).endsWith(`/${HOOKS_PATH}`);
   };
   for (const delay of [...LOCK_RETRY_MS, 0]) {
     if (!needsRepair()) return false;
@@ -62,13 +56,19 @@ export function repairHooksPath(root, env = process.env) {
 export function hooksProblem(root, env = process.env) {
   if (!tryGit(["rev-parse", "--git-dir"], { cwd: root }).ok) return null;
   if (hooksDisabled(root, env)) return null;
-  const fix = isLinkedWorktree(root) ? "bun run worktree install" : "vp install --frozen-lockfile";
+  // O principal não tem `worktree install`, que conserta o caminho sozinho.
+  const fix = isLinkedWorktree(root)
+    ? "`bun run worktree install`"
+    : `\`git config core.hooksPath ${HOOKS_PATH}\` e depois \`vp install --frozen-lockfile\``;
   const own = join(root, HOOKS_PATH);
-  if (!["h", "pre-commit", "pre-push"].every((name) => existsSync(join(own, name))))
-    return `Os hooks do Git não estão instalados neste checkout (falta ${HOOKS_PATH}): commit e push sairiam sem a conferência local. Rode \`${fix}\`.`;
+  // O caminho vem antes: com o de outra ferramenta, o Vite+ não instala nada, e
+  // repetir a instalação não resolveria.
   const current = tryGit(["config", "--type=path", "--get", "core.hooksPath"], {
     cwd: root,
   }).stdout;
-  if (current && canonical(resolve(root, current)) === canonical(own)) return null;
-  return `O Git não usa os hooks deste checkout: core.hooksPath é ${current ? `"${current}"` : "vazio"}, e não "${HOOKS_PATH}". Rode \`${fix}\`; se o caminho é de outra ferramenta, remova-o da configuração do Git ou desligue os hooks com \`vp hooks disable\`.`;
+  if (!current || canonical(resolve(root, current)) !== canonical(own))
+    return `O Git não usa os hooks deste checkout, e commit e push sairiam sem a conferência local: core.hooksPath é ${current ? `"${current}"` : "vazio"}, e não "${HOOKS_PATH}". Rode ${fix}. Se o caminho é de outra ferramenta, remova-o antes da configuração do Git, ou desligue os hooks com \`vp hooks disable\`.`;
+  if (!["h", "pre-commit", "pre-push"].every((name) => existsSync(join(own, name))))
+    return `Os hooks do Git não estão instalados neste checkout (falta ${HOOKS_PATH}), e commit e push sairiam sem a conferência local. Rode ${fix}.`;
+  return null;
 }

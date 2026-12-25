@@ -139,6 +139,7 @@ console.log(
 if (options.dryRun) {
   for (const file of change.files) console.log(`  arquivo ${file}`);
   for (const step of plan) console.log(`  ${step.name}: ${step.command.join(" ")}`);
+  console.log("  hooks do Git: core.hooksPath e dispatcher deste checkout");
   process.exit(0);
 }
 

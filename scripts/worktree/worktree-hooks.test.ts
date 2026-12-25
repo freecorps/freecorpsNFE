@@ -43,6 +43,10 @@ beforeEach(() => {
   vi.spyOn(console, "log").mockImplementation(() => {});
   vi.spyOn(console, "warn").mockImplementation(() => {});
   base = mkdtempSync(join(tmpdir(), "fnfe-hooks-"));
+  // Sem a configuração da máquina: um core.hooksPath ou gpgsign global mudaria o resultado.
+  writeFileSync(join(base, "gitconfig"), "");
+  vi.stubEnv("GIT_CONFIG_GLOBAL", join(base, "gitconfig"));
+  vi.stubEnv("GIT_CONFIG_NOSYSTEM", "1");
   main = join(base, "main");
   worktree = join(base, "wt");
   const run = (...args: string[]) => execFileSync("git", args, { cwd: main });
@@ -68,6 +72,12 @@ it("a instalação deixa o dispatcher mesmo com core.hooksPath no caminho absolu
   expect(console.warn).not.toHaveBeenCalled();
   // O Git roda mesmo o hook do worktree, com o código dele.
   expect(() => git("hook", "run", "pre-push")).toThrow(/code 7/);
+}, 30000);
+
+it("conserta o caminho absoluto de um worktree já removido", async () => {
+  git("config", "core.hooksPath", join(base, "removido", ".vite-hooks", "_"));
+  await install();
+  expect(hooksProblem(worktree)).toBeNull();
 }, 30000);
 
 it("instalações simultâneas consertam o caminho e deixam o dispatcher em cada worktree", async () => {
@@ -110,7 +120,7 @@ it("preserva o caminho de outra ferramenta e avisa que os hooks não rodam", asy
   git("config", "core.hooksPath", foreign);
   await install();
   expect(hooksPath()).toBe(foreign);
-  expect(console.warn).toHaveBeenCalledWith(expect.stringContaining("hooks do Git"));
+  expect(console.warn).toHaveBeenCalledWith(expect.stringContaining(foreign));
 }, 30000);
 
 it("acusa o dispatcher ausente, o caminho vazio e o de outro checkout", async () => {
