@@ -268,7 +268,11 @@ nenhum caminho altere o nome sem as cópias.
      serviria a quem recadastrasse o mesmo e-mail;
    - apaga o e-mail dos convites já encerrados ao endereço, que ficam com
      estado, papel e datas na organização; a lista de convites mostra
-     `Conta excluída`;
+     `Conta excluída`. Qualquer um pode convidar um endereço, então os
+     convites não têm limite de quantidade: a transação reescreve um lote, e o
+     que sobra fica fora de uso na hora, por uma linha em `accountErasures`,
+     e perde o e-mail em lotes seguintes (#1267). Só valem os convites criados
+     antes da exclusão; um posterior é de quem recadastrou o endereço;
    - grava `name` como `Conta excluída` e `email` vazio em cada membership
      do `authUserId`. Papel, datas, estado e o próprio `authUserId` ficam:
      são o histórico da organização, e a auditoria aponta para eles por id;
@@ -278,7 +282,11 @@ nenhum caminho altere o nome sem as cópias.
      `authUserId`.
 3. **Registrar.** A exclusão escreve no log uma linha `account.deleted`, com
    `authUserId`, data e contagens, sem nome nem e-mail. O operador a copia
-   para o registro restrito: é a decisão que um restore reaplica.
+   para o registro restrito: é a decisão que um restore reaplica. Com
+   `invitationsPending: true`, as contagens de convites são só do primeiro
+   lote, e a linha `account.invitations-erased` marca o fim. Se ela não vier,
+   `retentionRecovery:inspect` mostra a fase `accountErasures` com `missing`,
+   e `recover` a retoma.
 4. **O que fica.** Os `memberships` anonimizados e o `actorUserId` de
    `organizationAudit` ficam com a organização até o encerramento dela;
    `accessRecords` seguem os 184 dias. Um token Convex já emitido vale até

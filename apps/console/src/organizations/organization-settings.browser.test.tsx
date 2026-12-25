@@ -112,6 +112,23 @@ it("sem login recente, promover e convidar um gestor pedem a senha da conta (#10
   await expect.element(password).toBeVisible();
 });
 
+it("o limite diário do destinatário aparece no campo do e-mail, sem anunciar envio (#1267)", async () => {
+  const convex = server();
+  convex.handle(api.invitations.send, () =>
+    Promise.reject(new ConvexError({ code: "INVITATION_DAILY_LIMIT" })),
+  );
+  await using screen = await render(membersPage, { convex });
+  const email = screen.getByLabelText("E-mail da pessoa");
+  await email.fill("caio@exemplo.invalid");
+  await screen.getByRole("button", { name: "Enviar convite" }).click();
+  await expect
+    .element(email)
+    .toHaveAccessibleDescription(/Este e-mail atingiu o limite diário de convites/);
+  await expect.element(email).toHaveFocus();
+  await expect.element(email).toHaveValue("caio@exemplo.invalid");
+  expect(screen.container.textContent).not.toContain("Convite enviado");
+});
+
 it("a recusa não anuncia sucesso e mantém o foco no botão", async () => {
   const convex = server();
   convex.handle(api.organizations.changeRole, () => Promise.reject(new Error("rede")));

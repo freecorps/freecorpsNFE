@@ -1,5 +1,7 @@
 import { beforeEach, afterEach, expect, it, vi } from "vite-plus/test";
 import { api, components, internal } from "./_generated/api";
+import type { Doc } from "./_generated/dataModel";
+import { sha256Hex } from "./lib/sha256";
 import {
   loginAgain,
   platformTest,
@@ -487,4 +489,148 @@ it("reapplies a deletion over a restored snapshot and stops at a sole owner", as
     state: "active",
     email: owner.email,
   });
+});
+
+const tokenOf = (status: string, i: number) => sha256Hex(`${status}-${i}`);
+/** Rows straight in the table: the daily budget no longer lets this many be sent. */
+async function invited(
+  t: T,
+  org: Awaited<ReturnType<typeof organization>>,
+  email: string,
+  status: Doc<"invitations">["status"],
+  count: number,
+) {
+  await t.run(async (ctx) => {
+    const issuer = (await ctx.db
+      .query("memberships")
+      .withIndex("by_organizationId_and_authUserId", (q) =>
+        q.eq("organizationId", org.organizationId).eq("authUserId", org.owner.userId),
+      )
+      .unique())!;
+    for (let i = 0; i < count; i++)
+      await ctx.db.insert("invitations", {
+        organizationId: org.organizationId,
+        email,
+        role: "viewer",
+        tokenHash: await sha256Hex(await tokenOf(status, i)),
+        status,
+        expiresAt: Date.now() + 72 * 3_600_000,
+        issuerMembershipId: issuer._id,
+        issuerVersion: issuer.version,
+        createdAt: Date.now(),
+        updatedAt: Date.now(),
+      });
+  });
+}
+const addressed = (t: T, email: string) =>
+  t.run(async (ctx) =>
+    (await ctx.db.query("invitations").collect()).filter((row) => row.email === email),
+  );
+
+const erasures = (t: T) => t.run((ctx) => ctx.db.query("accountErasures").collect());
+/** Two batches and a half, half of them open, under a write limit one transaction cannot meet. */
+async function crowded() {
+  vi.useFakeTimers({ now: Date.UTC(2026, 5, 15, 15) });
+  const t = platformTest({}, { documentsWritten: 400 });
+  const person = await actor(t);
+  const org = await organization(await actor(t));
+  for (const status of ["pending", "revoked"] as const)
+    await invited(t, org, person.email, status, 125);
+  return { t, person, org };
+}
+
+it("deletes an account with more invitations than one transaction rewrites, in resumable batches", async () => {
+  const { t, person, org } = await crowded();
+  const { email } = person;
+  await person.client.mutation(api.account.remove, { confirmation: email });
+
+  // Interrupted after the first batch: the account is gone whole, not half deleted.
+  expect(await findUser(t, person.userId)).toBeNull();
+  for (const model of ["session", "account"] as const)
+    expect((await rows(t, model, "userId", person.userId)).page).toEqual([]);
+  await expect(person.client.mutation(api.account.rename, { name: "Volta" })).rejects.toThrow(
+    "UNAUTHENTICATED",
+  );
+  expect(await addressed(t, email)).toHaveLength(150);
+
+  // Whoever registers the address again gets none of the invitations still to be rewritten.
+  const heir = (await signedIn(t, { email })).client;
+  const left = (await addressed(t, email)).filter((row) => row.status === "pending");
+  expect(left).toHaveLength(25);
+  const token = await tokenOf("pending", 124);
+  expect(left.at(-1)!.tokenHash).toBe(await sha256Hex(token));
+  for (const call of [api.invitations.preview, api.invitations.accept])
+    await expect(heir.action(call, { token })).rejects.toThrow("INVITATION_UNAVAILABLE");
+  // The organization already reads them as revoked and without the address.
+  const list = await org.owner.client.query(api.invitations.list, {
+    organizationId: org.organizationId,
+    paginationOpts: { numItems: 50, cursor: null },
+    contextKey,
+  });
+  expect(new Set(list.page.map((row) => `${row.status}:${row.email}`))).toEqual(
+    new Set(["revoked:"]),
+  );
+  // One sent after the deletion is of the new account and survives the remaining batches.
+  const other = await organization(await actor(t));
+  const fresh = await other.owner.client.action(api.invitations.send, {
+    organizationId: other.organizationId,
+    email,
+    role: "viewer",
+  });
+  expect(fresh.delivered).toBe(true);
+
+  // A repeated batch only advances, and one after the end changes nothing.
+  const [erasure] = await erasures(t);
+  const batch = () =>
+    t.mutation(internal.account.eraseInvitationsBatch, { erasureId: erasure!._id });
+  await batch();
+  expect(await addressed(t, email)).toHaveLength(51);
+  await t.finishAllScheduledFunctions(vi.runAllTimers);
+  expect((await addressed(t, email)).map((row) => row._id)).toEqual([fresh.invitationId]);
+  expect(await erasures(t)).toEqual([]);
+  const settled = await t.run((ctx) => ctx.db.query("invitations").collect());
+  await batch();
+  expect(await t.run((ctx) => ctx.db.query("invitations").collect())).toEqual(settled);
+
+  // Each open invitation was revoked once, by the holder; the closed ones only lost the address.
+  const audits = await t.run((ctx) =>
+    ctx.db
+      .query("organizationAudit")
+      .withIndex("by_organizationId", (q) => q.eq("organizationId", org.organizationId))
+      .collect(),
+  );
+  const revoked = audits.filter((row) => row.action === "invitation.revoked");
+  expect(revoked).toHaveLength(125);
+  expect(new Set(revoked.map((row) => row.target)).size).toBe(125);
+  expect(new Set(revoked.map((row) => row.actorUserId))).toEqual(new Set([person.userId]));
+  const kept = settled.filter((row) => row.organizationId === org.organizationId);
+  expect(kept).toHaveLength(250);
+  expect(kept.every((row) => row.status === "revoked" && row.email === "")).toBe(true);
+  expect((await heir.query(api.access.session, {}))?.name).toBe("Pessoa sintética");
+});
+
+it("replaces an invitation still awaiting erasure and finishes after losing its job", async () => {
+  const { t, person, org } = await crowded();
+  await person.client.mutation(api.account.remove, { confirmation: person.email });
+  // The leftover does not hold the organization back from inviting the address again.
+  const again = await org.owner.client.action(api.invitations.send, {
+    organizationId: org.organizationId,
+    email: person.email,
+    role: "viewer",
+  });
+  expect(again.delivered).toBe(true);
+
+  // A restored snapshot brings the row back without its job.
+  await t.run(async (ctx) => {
+    for (const row of await ctx.db.query("accountErasures").collect())
+      await ctx.scheduler.cancel(row.jobId!);
+  });
+  const phase = { phase: 4, cursor: null };
+  const inspect = () => t.query(internal.retentionRecovery.inspect, phase);
+  expect(await inspect()).toMatchObject({ phase: "accountErasures", checked: 1, missing: 1 });
+  await t.mutation(internal.retentionRecovery.recover, phase);
+  expect(await inspect()).toMatchObject({ checked: 1, missing: 0 });
+  await t.finishAllScheduledFunctions(vi.runAllTimers);
+  expect(await erasures(t)).toEqual([]);
+  expect((await addressed(t, person.email)).map((row) => row._id)).toEqual([again.invitationId]);
 });

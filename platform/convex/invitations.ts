@@ -15,6 +15,8 @@ import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { requirePlatformEnvironment } from "./environment";
 import { accountSenderName, createAccountMailProvider } from "./lib/accountMail";
+import { awaitingErasure } from "./lib/organizationInvitations";
+import { limitInvitationMail } from "./lib/authRequest";
 import {
   audit,
   boundedPagination,
@@ -60,6 +62,13 @@ const acceptedValue = v.object({
     v.object({ companyId: v.id("companies"), reason: v.literal("company-unavailable") }),
   ),
 });
+/**
+ * Whether an open invitation may still be accepted: the issuer is unchanged and the address is not
+ * of a deleted account whose invitations are still being erased (#1267).
+ */
+async function stands(ctx: QueryCtx, invitation: Doc<"invitations">) {
+  return (await issuerActive(ctx, invitation)) && !(await awaitingErasure(ctx, invitation));
+}
 async function issuerActive(ctx: QueryCtx, invitation: Doc<"invitations">) {
   const issuer = await ctx.db.get("memberships", invitation.issuerMembershipId);
   return (
@@ -114,7 +123,7 @@ async function companyIntent(
 /**
  * Grants the still valid companies of an accepted invitation to the new membership, on the
  * issuer's authority: the caller has just checked, in this transaction, that the issuer is still
- * the same owner or admin (`issuerActive`). An active grant at the current epoch stays as it is.
+ * the same owner or admin (`stands`). An active grant at the current epoch stays as it is.
  */
 async function applyCompanyIntent(
   ctx: MutationCtx,
@@ -165,7 +174,7 @@ async function eligible(ctx: QueryCtx, tokenHash: string, asOf: number) {
     invitation.status !== "pending" ||
     invitation.expiresAt <= asOf ||
     invitation.email !== normalizeEmail(user.email) ||
-    !(await issuerActive(ctx, invitation))
+    !(await stands(ctx, invitation))
   )
     return deny("INVITATION_UNAVAILABLE");
   const organization = await ctx.db.get("organizations", invitation.organizationId);
@@ -209,8 +218,7 @@ export const reserve = internalMutation({
           status === "sending"
             ? Math.min(invitation.expiresAt, invitation.createdAt + 60_000)
             : invitation.expiresAt;
-        if (expiresAt > Date.now() && (await issuerActive(ctx, invitation)))
-          deny("INVITATION_PENDING");
+        if (expiresAt > Date.now() && (await stands(ctx, invitation))) deny("INVITATION_PENDING");
         await ctx.db.patch("invitations", invitation._id, {
           status: "revoked",
           updatedAt: Date.now(),
@@ -223,6 +231,9 @@ export const reserve = internalMutation({
         });
       }
     }
+    // Last, so an invitation this organization still has pending answers first. The code goes alone:
+    // when the day was spent, and by whom, belongs to other organizations.
+    if (!(await limitInvitationMail(ctx, email)).ok) deny("INVITATION_DAILY_LIMIT");
     const now = Date.now();
     const id = await ctx.db.insert("invitations", {
       organizationId,
@@ -255,7 +266,7 @@ export const finishDelivery = internalMutation({
     if (!invitation || invitation.status !== "sending") return false;
     const issuer = await ctx.db.get("memberships", invitation.issuerMembershipId);
     if (!issuer) return false;
-    const active = await issuerActive(ctx, invitation);
+    const active = await stands(ctx, invitation);
     const status = active ? (delivered ? "pending" : "delivery-failed") : "revoked";
     await ctx.db.patch("invitations", invitationId, { status, updatedAt: Date.now() });
     await audit(ctx, {
@@ -357,21 +368,24 @@ export const list = query({
       .order("desc")
       .paginate(boundedPagination(paginationOpts));
     const page = await Promise.all(
-      result.page.map(async (i) => ({
-        id: i._id,
-        email: i.email,
-        role: i.role,
-        status:
-          (i.status === "pending" || i.status === "sending") && !(await issuerActive(ctx, i))
-            ? ("revoked" as const)
-            : i.status,
-        expiresAt: i.expiresAt,
-        companyAccess: companyAccessOf(i.role),
-        companies: (await intendedCompanies(ctx, i)).map(({ companyId, company }) => ({
-          companyId,
-          name: company?.name ?? null,
-        })),
-      })),
+      result.page.map(async (i) => {
+        // The address of a deleted account is already gone for the organization.
+        const erased = await awaitingErasure(ctx, i);
+        const open = i.status === "pending" || i.status === "sending";
+        return {
+          id: i._id,
+          email: erased ? "" : i.email,
+          role: i.role,
+          status:
+            open && (erased || !(await issuerActive(ctx, i))) ? ("revoked" as const) : i.status,
+          expiresAt: i.expiresAt,
+          companyAccess: companyAccessOf(i.role),
+          companies: (await intendedCompanies(ctx, i)).map(({ companyId, company }) => ({
+            companyId,
+            name: company?.name ?? null,
+          })),
+        };
+      }),
     );
     return { ...result, page };
   },

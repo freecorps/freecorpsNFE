@@ -118,7 +118,9 @@ conta e faixa de IP, para que um endereço sozinho esgote só a própria cota e 
 dono entre de outra rede, e um teto por conta somando todos os IPs; conta
 existente ou não recebem o mesmo 429. Cadastro, reenvio, recuperação e troca de
 e-mail têm um limite por destinatário, somando IPs e rotas, aplicado antes de
-consultar conta ou allowlist. As chaves do limitador usam hash, sem IP nem
+consultar conta ou allowlist. O convite tem um teto diário próprio por
+destinatário, somando as organizações
+([Ciclo do convite](../plataforma/ORGANIZATIONS.md#ciclo-do-convite)). As chaves do limitador usam hash, sem IP nem
 e-mail em texto aberto. JWKS fica fora de qualquer limite, porque é o próprio
 backend que o busca para validar os JWTs (#272).
 

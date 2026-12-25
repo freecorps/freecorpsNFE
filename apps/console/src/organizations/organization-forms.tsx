@@ -24,6 +24,8 @@ export function failure(error: unknown) {
       "Já existe um convite pendente para este e-mail. Revogue-o antes de enviar outro.",
     INVITATION_UNAVAILABLE:
       "Convite indisponível. Ele pode ter expirado, ter sido revogado ou pertencer a outro e-mail.",
+    INVITATION_DAILY_LIMIT:
+      "Este e-mail atingiu o limite diário de convites, e nenhum foi enviado agora. Tente de novo em até 24 horas.",
     SELF_INVITATION: "Você já participa desta organização. Convide outra pessoa.",
     INVALID_INVITATION_COMPANIES:
       "Confira as empresas: proprietários e administradores já acessam todas, e um convite leva até 20 empresas.",

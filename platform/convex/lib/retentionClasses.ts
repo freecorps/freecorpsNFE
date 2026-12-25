@@ -182,6 +182,8 @@ export const retentionClass = {
   registryRestrictions: "control",
   accessRetention: "control",
   emailChanges: "control",
+  // #1267: leaves with the last batch of a deleted account's invitations.
+  accountErasures: "control",
   termsOfUseNoticeRuns: "control",
   importMaintenance: "control",
   operationRecovery: "control",

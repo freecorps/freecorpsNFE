@@ -457,3 +457,86 @@ it("asks for a recent login only to make someone a manager", async () => {
   await change(again, viewer.member, "admin", 2);
   await change(again, second.member, "owner", 2);
 });
+
+it("bounds the invitations one address receives a day, across organizations and revocations", async () => {
+  // Midday UTC; every step stays inside the same UTC day.
+  vi.useFakeTimers({ toFake: ["Date"], now: Date.UTC(2026, 5, 15, 12) });
+  const t = platformTest(),
+    first = await organization(t),
+    second = await organization(t),
+    third = await organization(t),
+    recipient = await actor(t);
+  const [local, domain] = recipient.email.split("@");
+  // The spellings the project treats as one address.
+  const spellings = [
+    recipient.email,
+    ` ${recipient.email.toUpperCase()} `,
+    `${local}@${domain!.toUpperCase()}`,
+  ];
+  const send = (org: typeof first, email: string) =>
+    org.owner.client.action(api.invitations.send, {
+      organizationId: org.organizationId,
+      email,
+      role: "viewer",
+    });
+  const received = async () =>
+    t.run((ctx) =>
+      ctx.db
+        .query("invitations")
+        .collect()
+        .then((rows) => rows.filter((row) => row.email === recipient.email).length),
+    );
+  // Send, revoke and send again, a minute apart, alternating organization and spelling.
+  for (let i = 0; i < 10; i++) {
+    vi.setSystemTime(Date.now() + 60_000);
+    const org = [first, second][i % 2]!;
+    const { invitationId, delivered } = await send(org, spellings[i % 3]!);
+    expect(delivered).toBe(true);
+    await org.owner.client.mutation(api.invitations.revoke, {
+      organizationId: org.organizationId,
+      invitationId,
+    });
+  }
+  vi.setSystemTime(Date.now() + 60_000);
+  for (const org of [first, second, third])
+    for (const email of spellings) {
+      const refusal: unknown = await send(org, email).catch((error: unknown) => error);
+      // The code alone: no count, date or organization of whoever spent the day.
+      expect(refusal).toMatchObject({ data: { code: "INVITATION_DAILY_LIMIT" } });
+      expect(Object.keys((refusal as { data: object }).data)).toEqual(["code"]);
+    }
+  expect(await received()).toBe(10);
+  // Another address keeps its own budget, with no effect from this one's.
+  expect((await send(third, (await actor(t)).email)).delivered).toBe(true);
+  // The next UTC day opens it again.
+  vi.setSystemTime(new Date("2026-06-16T00:00:00Z"));
+  first.owner.client = await loginAgain(t, first.owner.userId);
+  expect((await send(first, recipient.email)).delivered).toBe(true);
+  // What this organization already has pending answers first, day spent or not.
+  await expect(send(first, recipient.email)).rejects.toThrow("INVITATION_PENDING");
+});
+
+it("holds the daily invitation budget under concurrent sends from several organizations", async () => {
+  vi.useFakeTimers({ toFake: ["Date"], now: Date.UTC(2026, 5, 15, 12) });
+  const t = platformTest(),
+    recipient = await actor(t);
+  const orgs = [];
+  for (let i = 0; i < 13; i++) orgs.push(await organization(t));
+  const outcomes = [];
+  // Three at a time: the minute budget of the address.
+  for (let i = 0; i < orgs.length; i += 3) {
+    vi.setSystemTime(Date.now() + 60_000);
+    outcomes.push(
+      ...(await Promise.allSettled(
+        orgs.slice(i, i + 3).map((org) =>
+          org.owner.client.action(api.invitations.send, {
+            organizationId: org.organizationId,
+            email: recipient.email,
+            role: "viewer",
+          }),
+        ),
+      )),
+    );
+  }
+  expect(outcomes.filter((outcome) => outcome.status === "fulfilled")).toHaveLength(10);
+});
