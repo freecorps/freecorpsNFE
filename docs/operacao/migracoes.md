@@ -141,7 +141,10 @@ menos. É mudança de deploy, e o merge na `main` a publica. Antes de remover:
 3. Leitor de um índice que é prefixo de outro pode passar para o maior só
    quando lê um conjunto (`take`, `collect`, drenagem) sem depender da ordem
    dos empates; paginação com cursor guardado ou lista mostrada em ordem de
-   criação ficam no índice atual, porque o cursor e a ordem mudam.
+   criação ficam no índice atual, porque o cursor e a ordem mudam. Trocar o
+   índice de um cursor guardado só é seguro se o leitor reconhecer o cursor
+   antigo e puder recomeçar da primeira página sem repetir efeito, como a
+   varredura da camada fria (`sweepCursor` em `coldTier.ts`).
 
 Voltar atrás é publicar o índice de novo: o Convex o reconstrói antes de
 ativar o deploy, e uma tabela grande pode precisar de `staged: true`.

@@ -116,22 +116,28 @@ confirmado). A nota emitida pela plataforma nunca esfria e fica fora do
 intervalo lido (prova: `platform/convex/coldTier.test.ts` › "goes over no
 emitted note: the received one behind a page of them moves in the first").
 
-A varredura seguinte começa um dia depois do fim da anterior. O atraso máximo
-esperado, do fim da janela quente até a nota ser reclamada, é então a duração
-da varredura mais um dia:
+A varredura seguinte começa um dia depois do fim da anterior. O atraso, do fim
+da janela quente até a nota ser reclamada, depende da janela. Na de 12 meses,
+conferida a cada página, é no máximo a duração da varredura mais um dia. Na de
+3 meses, chega a duas durações mais um dia: a data-limite é a do início da
+varredura, então a nota que completa 3 meses logo depois espera a varredura
+seguinte e, por ser das mais novas, sai no fim dela.
 
-| Notas recebidas no intervalo | Duração da varredura | Atraso máximo |
-| ---------------------------- | -------------------- | ------------- |
-| 1 mil                        | cerca de 1 hora      | 1 dia         |
-| 25 mil                       | 1,1 dia              | 2,1 dias      |
-| 100 mil                      | 4,3 dias             | 5,3 dias      |
-| 500 mil                      | 21,7 dias            | 22,7 dias     |
+| Notas recebidas no intervalo | Duração da varredura | Atraso máximo, 12 meses | Atraso máximo, 3 meses |
+| ---------------------------- | -------------------- | ----------------------- | ---------------------- |
+| 1 mil                        | cerca de 1 hora      | 1 dia                   | 1,1 dia                |
+| 25 mil                       | 1,1 dia              | 2,1 dias                | 3,2 dias               |
+| 100 mil                      | 4,3 dias             | 5,3 dias                | 9,7 dias               |
+| 500 mil                      | 21,7 dias            | 22,7 dias               | 44,4 dias              |
+
+Os números saem do ritmo configurado, não de medição em produção.
 
 O atraso adia só a economia de armazenamento: até passar, o original e o
 conteúdo continuam guardados no Convex. Para medir a duração real, compare
 `startedAt` com `updatedAt` de uma varredura `done` na
-[consulta](#varredura-parada); `counts` diz quantas notas ficaram quentes e por
-quê. Se o atraso incomodar, o ajuste é o ritmo (`STEP_DOCUMENTS` e
+[consulta](#varredura-parada). `counts` diz quantas notas ficaram quentes pela
+janela, por retenção legal ou por run da ADR 0009; a que foi reclamada e
+devolvida conta como `claimed`, com o motivo no log. Se o atraso incomodar, o ajuste é o ritmo (`STEP_DOCUMENTS` e
 `STEP_SPACING_MS` em `coldTier.ts`), que não exige migração.
 
 ## Varredura parada
