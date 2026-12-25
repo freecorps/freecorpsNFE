@@ -623,6 +623,11 @@ export const saveCustomer = internalMutation({
     return args.customerId;
   },
 });
+/**
+ * Records the session Stripe created and answers whether it may still be paid. The Checkout may
+ * have closed while Stripe answered (abandoned, or its term rescinded), when it had no session to
+ * expire yet: the session then expires at Stripe, and its address must not be handed out (#1186).
+ */
 export const saveCheckout = internalMutation({
   args: {
     checkoutId: v.id("billingCheckouts"),
@@ -630,10 +635,19 @@ export const saveCheckout = internalMutation({
     url: v.string(),
     expiresAt: v.number(),
   },
-  returns: v.null(),
+  returns: v.boolean(),
   handler: async (ctx, args) => {
     const row = await ctx.db.get("billingCheckouts", args.checkoutId);
-    if (!row || row.state !== "creating") return null;
+    if (!row) return false;
+    // A concurrent attempt with the same key recorded this same session first.
+    if (row.state === "open") return true;
+    if (row.state !== "creating") {
+      await ctx.scheduler.runAfter(0, internal.billing.expireCheckout, {
+        organizationId: row.organizationId,
+        sessionId: args.sessionId,
+      });
+      return false;
+    }
     await ctx.db.patch("billingCheckouts", row._id, {
       state: "open",
       sessionId: args.sessionId,
@@ -641,7 +655,7 @@ export const saveCheckout = internalMutation({
       expiresAt: args.expiresAt,
       updatedAt: Date.now(),
     });
-    return null;
+    return true;
   },
 });
 export const dropCheckout = internalMutation({
@@ -798,13 +812,14 @@ export const checkout = action({
       const url = typeof session.url === "string" ? session.url : null;
       if (typeof session.id !== "string" || !url?.startsWith("https://"))
         throw new StripeApiError(0, "MALFORMED");
-      await ctx.runMutation(internal.billing.saveCheckout, {
+      const payable: boolean = await ctx.runMutation(internal.billing.saveCheckout, {
         checkoutId: prepared.checkoutId,
         sessionId: session.id,
         url,
         expiresAt:
           typeof session.expires_at === "number" ? session.expires_at * 1000 : prepared.expiresAt,
       });
+      if (!payable) return deny("PLAN_REQUEST_UNAVAILABLE");
       return { url };
     } catch (error) {
       // A definitive refusal frees the slot; a timeout keeps it for a retry with the same key.
@@ -2175,8 +2190,9 @@ export const retryAnnualStop = internalMutation({
 });
 
 /**
- * Expires at Stripe the upgrade Checkout a rescission closed (`plans:rescindTerm`), as
- * `abandonCheckout` does, so nobody pays it afterwards. A session already complete or expired is
+ * Expires at Stripe the upgrade Checkout a rescission closed (`plans:rescindTerm`), or the one
+ * closed while Stripe created it (`saveCheckout`), as `abandonCheckout` does, so nobody pays it
+ * afterwards. A session already complete or expired is
  * read back by the reconciliation; a payment that still got through raises nothing, because the
  * term is no longer in force, and waits as a blocked invoice for a person.
  */
