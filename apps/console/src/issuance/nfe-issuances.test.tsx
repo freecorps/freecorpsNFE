@@ -324,7 +324,9 @@ it("número inicial travado explica que não muda mais", async () => {
     series: "1",
     start: 500,
   });
-  expect(screen.getByRole("alert").textContent).toContain("o número inicial não muda mais");
+  expect(screen.getByRole("alert").textContent).toContain(
+    "na série 1; o número inicial não muda mais",
+  );
 });
 
 /** One series of the numbering, free unless `over` says otherwise. */

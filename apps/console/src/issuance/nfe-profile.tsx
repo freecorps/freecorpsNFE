@@ -38,13 +38,13 @@ const profileMessages: Record<string, string> = {
   NFE_PROFILE_CHANGED:
     "O perfil NF-e mudou enquanto você editava. Cancele para ver a versão atual, ou salve de novo para substituí-la pelos dados do formulário.",
 };
-const startMessages: Record<string, string> = {
+/** The refusal names the series: by the time it arrives, the form may show another one. */
+const startMessages = (series: string): Record<string, string> => ({
   ...commonRefusals,
-  NFE_START_LOCKED:
-    "A plataforma já reservou um número nesta série; o número inicial não muda mais.",
+  NFE_START_LOCKED: `A plataforma já reservou um número na série ${series}; o número inicial não muda mais.`,
   NFE_PROFILE_REQUIRED: "Salve o perfil NF-e antes de definir a numeração.",
   NFE_PROFILE_INVALID: nfeFieldMessages.start,
-};
+});
 /** The field a refusal of the server names, or "" when it names none. */
 export function refusedField(error: unknown): string {
   const data: unknown = error instanceof ConvexError ? error.data : null;
@@ -571,7 +571,7 @@ export function NfeNumbering({
       } catch (error) {
         const text = messageForError(
           error,
-          startMessages,
+          startMessages(target.series),
           "Não foi possível salvar. Confira sua conexão e tente novamente.",
           REFUSED_FALLBACK,
         );
