@@ -590,6 +590,14 @@ export const prepareCheckout = internalMutation({
       grantCents = offer.monthlyCents;
     }
     await allocateOffer(ctx, args.organizationId, args.tier, offer, { checkOnly: true });
+    // A creation past its limit no longer holds the slot, but Stripe may still answer it. Taking
+    // the slot closes it, so `saveCheckout` expires that session instead of opening it (#1202).
+    for await (const stale of ctx.db
+      .query("billingCheckouts")
+      .withIndex("by_organizationId_and_state", (q) =>
+        q.eq("organizationId", args.organizationId).eq("state", "creating"),
+      ))
+      await ctx.db.patch("billingCheckouts", stale._id, { state: "expired", updatedAt: now });
     const id = await ctx.db.insert("billingCheckouts", {
       organizationId: args.organizationId,
       key: args.key,
@@ -625,8 +633,9 @@ export const saveCustomer = internalMutation({
 });
 /**
  * Records the session Stripe created and answers whether it may still be paid. The Checkout may
- * have closed while Stripe answered (abandoned, or its term rescinded), when it had no session to
- * expire yet: the session then expires at Stripe, and its address must not be handed out (#1186).
+ * have closed while Stripe answered (abandoned, its term rescinded, refused in another attempt, or
+ * its slot taken past `CREATING_TTL`), when it had no session to expire yet: the session then
+ * expires at Stripe, and its address must not be handed out (#1186).
  */
 export const saveCheckout = internalMutation({
   args: {
@@ -663,12 +672,16 @@ export const saveCheckout = internalMutation({
     return true;
   },
 });
+/**
+ * Frees the slot of a refused attempt. An `open` row stays: another attempt with the same key
+ * already handed out its session, which can still be paid (#1202).
+ */
 export const dropCheckout = internalMutation({
   args: { checkoutId: v.id("billingCheckouts") },
   returns: v.null(),
   handler: async (ctx, args) => {
     const row = await ctx.db.get("billingCheckouts", args.checkoutId);
-    if (row && (row.state === "creating" || row.state === "open"))
+    if (row?.state === "creating")
       await ctx.db.patch("billingCheckouts", row._id, { state: "expired", updatedAt: Date.now() });
     return null;
   },
