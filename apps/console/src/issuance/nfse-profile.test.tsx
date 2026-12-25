@@ -381,6 +381,7 @@ describe("número inicial da DPS (#1284)", () => {
     expect(current).not.toContain("próximo número");
     expect(former).toContain("Série esgotada");
     expect(former).not.toContain("escolha outra série");
+    expect(former).toContain("não está em uso");
   });
 });
 
