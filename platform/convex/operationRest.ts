@@ -10,20 +10,22 @@ import { operationSummary } from "./lib/operationValues";
 import { currentRow } from "./lib/coldArchiveCurrent";
 
 /**
- * The operation a key reaches, or the public refusal: same organization and project, a current
- * grant of its company, the key's environment and the scope of the operation's task.
+ * The operation a key reaches, or the public refusal: the header is the key's environment, then
+ * same organization and project, a current grant of its company, the key's environment and the
+ * scope of the operation's task.
  */
 async function reachable(
   ctx: QueryCtx,
   args: { keyHash: string; environment: string; id: string },
 ) {
-  const { organizationId } = await authenticateKey(ctx, args.keyHash);
+  const { organizationId, environment } = await authenticateKey(ctx, args.keyHash);
+  // Before the lookup: a wrong header would otherwise hear about the ID or the scope (#1329).
+  if (args.environment !== environment) return deny("ENVIRONMENT_DENIED");
   // An ID of before a rehydration resolves through the key organization's map (ADR 0009, §6).
   const op = await currentRow(ctx, organizationId, "operations", args.id);
   if (!op) return deny("NOT_FOUND");
-  const key = await keyAccess(ctx, args.keyHash, op);
-  if (args.environment !== op.environment) deny("ENVIRONMENT_DENIED");
-  return { op, key };
+  // Refuses an operation of the other environment too.
+  return { op, key: await keyAccess(ctx, args.keyHash, op) };
 }
 const target = { keyHash: v.string(), environment: v.string(), id: v.string() };
 /**

@@ -495,8 +495,9 @@ situação legível com o código e o controle de pausa/retomada
 ([OBSERVABILITY.md](OBSERVABILITY.md#investigação-por-link-e-leitura-da-trilha-no-console)).
 
 REST exige `Authorization: Bearer ...` e `X-Environment` igual ao ambiente
-da chave e da operação; outro valor responde `ENVIRONMENT_DENIED`. Em
-`production` no site, só as operações que as liberações fiscais da empresa
+da chave e da operação; outro valor responde `ENVIRONMENT_DENIED`, antes de
+procurar a operação ou conferir o escopo. Em `production` no site, só as
+operações que as liberações fiscais da empresa
 atendem, como a captura ([CAPTURE.md](CAPTURE.md#liberação-fiscal-no-site)) e a
 emissão ([ISSUANCE.md](ISSUANCE.md#liberação-da-emissão-real)).
 Retorna `{ data, requestId }`, X-Request-Id gerado pelo servidor e Cache-Control
