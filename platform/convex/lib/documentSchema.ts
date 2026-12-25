@@ -16,7 +16,8 @@ export const documentTables = {
     counts: v.record(v.string(), v.number()),
     startedAt: v.number(),
     updatedAt: v.number(),
-    // The next sweep, scheduled a day after this one ended; a manual `start` cancels it.
+    // The one run of the chain ahead: the next step or, once done, the next sweep, a day later.
+    // Neither pending nor running, the chain stopped (`coldTier.watch`). A `start` cancels it.
     next: v.optional(v.id("_scheduled_functions")),
     // The one round of the bucket's collection ahead (`coldTier.scheduleCollection`). `safety`: it
     // only covers the death of the round in progress.

@@ -33,7 +33,9 @@ Actions. Nenhuma conta ou serviço novo. O cliente vê o mesmo monitor na
   (`deploy/selfhost/worker.ts`), com a parte que falhou: `api`, `auth`,
   `errors` ou `asset`. O cliente recebe `500` com `{"code":"WORKER_ERROR"}`.
 - **Convex.** Uma exceção da REST que não é `ConvexError`
-  (`lib/externalHttp.ts`), com o nome da rota do contrato.
+  (`lib/externalHttp.ts`), com o nome da rota do contrato, e a varredura da
+  camada fria que parou e foi reiniciada, como `ColdTierSweepStopped`
+  ([o que fazer](camada-fria.md#varredura-parada)).
 
 Não são relatados: recusa do domínio (`ConvexError`, como `NOT_FOUND` ou
 `ACCESS_DENIED`), queda de rede ou da conexão com o Convex, chunk que não

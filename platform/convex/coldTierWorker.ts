@@ -4,10 +4,10 @@ import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { decodeDocumentContent } from "./lib/documentContent";
 import { DOCUMENT_CONTENT_MIME } from "./lib/documentValues";
-import { coldObjects } from "./lib/coldObjects";
+import { coldObjects, coldTierEnabled } from "./lib/coldObjects";
 import { sha256Hex } from "./lib/sha256";
 import { encodeOriginal, ORIGINAL_OBJECT_MIME } from "./lib/documentOriginalRead";
-import { COLD_SLICE, coldTierEnabled } from "./coldTier";
+import { COLD_SLICE } from "./coldTier";
 
 type Bucket = ReturnType<typeof coldObjects>;
 type Plan = {

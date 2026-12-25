@@ -73,7 +73,8 @@ npx convex run coldTier:start
 A resposta é `started`, `running` (já há uma varredura em curso) ou `disabled`
 (gate desligado ou bucket sem configuração). Cada varredura que termina agenda
 a seguinte para um dia depois. Rodar `start` à mão cancela a próxima varredura
-agendada, e assim só existe uma cadeia.
+agendada, e assim só existe uma cadeia. Uma cadeia que para sozinha é
+[reiniciada pelo vigia](#varredura-parada).
 
 Para cada nota elegível, uma action registra a intenção de cada objeto, grava,
 relê do bucket, compara os bytes e só então aponta a linha para o objeto. O
@@ -99,15 +100,62 @@ Com notas só `cold`, ela é arquivada como qualquer outra: o pacote referencia
 os objetos frios pelo hash
 ([arquivo econômico](arquivo-economico.md#documentos-frios-no-pacote)).
 
-O estado da varredura fica em `coldTierSweeps`, com contagens por motivo. Uma
-nota reclamada que não está pronta é devolvida pela action, que registra o
-motivo no log da função.
+O estado da varredura fica em `coldTierSweeps`, com contagens por motivo
+([consulta](#varredura-parada)). Uma nota reclamada que não está pronta é
+devolvida pela action, que registra o motivo no log da função.
+
+## Varredura parada
+
+Cada passo agenda o seguinte, então um passo que falha de vez encerra a cadeia.
+Para ver a última varredura, com a chave de deploy:
+
+```sh
+cd platform
+bunx convex run operatorSummary:coldTier
+```
+
+A resposta traz só estado, datas e contagens. A idade é a hora atual menos
+`updatedAt`, o fim do último passo: a query não lê o relógio. `chain` diz se há
+execução à vista:
+
+| `chain`         | O que quer dizer                                                             |
+| --------------- | ---------------------------------------------------------------------------- |
+| `off`           | Gate desligado ou bucket sem configuração                                    |
+| `never_started` | Gate ligado, sem a primeira varredura; rode `coldTier:start`                 |
+| `scheduled`     | O próximo passo ou a próxima varredura está agendado                         |
+| `stopped`       | Gate ligado e nada agendado: a cadeia parou, e o vigia ainda não a reiniciou |
+
+O vigia (`coldTier.watch`) roda dentro da
+[varredura de recuperação das operações](../plataforma/OPERATIONS.md#varredura-e-alertas-de-operação),
+a cada 5 minutos, sem cron. Ele reinicia a cadeia parada quando a varredura
+seguinte já deveria ter começado: um dia depois do início da varredura que
+parou no meio, ou do fim da que terminou. Antes disso, só a consulta mostra a
+parada. Uma execução atrasada, ainda na fila do Convex, não conta como parada
+(prova: `platform/convex/coldTier.test.ts` › "leaves alone a sweep never
+started, one just started and one whose next run is late").
+
+Reiniciar é seguro porque a varredura recomeça da primeira página com outra
+geração: o passo atrasado da anterior não faz nada, e a nota já reclamada é
+pulada (prova: `platform/convex/coldTier.test.ts` › "keeps a single chain when
+it starts one again, and a late step of the old one does nothing"). Um passo que
+falha sempre é tentado uma vez por dia, não em laço, e cada reinício manda à
+Freecorps o e-mail de
+[erro inesperado](monitoramento.md#erro-inesperado) `ColdTierSweepStopped em
+coldTier:watch` (prova: `platform/convex/coldTier.test.ts` › "starts again once a
+day a sweep whose step fails for good, telling the operator, until it passes").
+Ao recebê-lo, procure no log do Convex a falha de `coldTier:step` ou
+`coldTier:start` anterior à linha `chain_rearmed`; se o e-mail se repete a cada
+dia, o passo falha sempre e precisa de correção.
 
 ## Desligar
 
 Remova `FNFE_COLD_TIER` ou troque o valor por outro diferente de `enabled`.
 Os passos e as actions já agendados conferem o gate e não fazem nada, e a
-cadeia de varreduras termina. As notas que já estão frias continuam sendo
+cadeia de varreduras termina; o vigia não a reinicia com o gate desligado
+(prova: `platform/convex/coldTier.test.ts` › "with the gate off, starts nothing
+and lets the recovery sweep end; on again, the watch starts it"). Ao religar,
+rode `coldTier:start`: sem isso, o vigia a reinicia passado o prazo acima, com o
+mesmo e-mail, mas só se a varredura de recuperação estiver rodando. As notas que já estão frias continuam sendo
 lidas do bucket enquanto as quatro variáveis do bucket existirem. **Não remova
 as credenciais do bucket com notas frias**: elas ficariam indisponíveis.
 

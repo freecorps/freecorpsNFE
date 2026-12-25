@@ -15,7 +15,7 @@ import { closureOf } from "./organizationClosure";
  * It is a scheduler chain, never a cron: `FNFE_CRONS` stays `off` and does not control it, as it
  * does not control the watchdog nor the capture supervision. Scheduling any operation arms it when no run is pending, each run
  * schedules the next one even when its batch fails, and it stops by itself once no operation has
- * a recovery date. A deployment without live operations has nothing scheduled.
+ * a recovery date and no other chain needs its inspection (`operations.sweep`).
  */
 
 /** Interval between two sweeps while some operation has a recovery date. */

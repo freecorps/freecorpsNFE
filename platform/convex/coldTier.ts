@@ -10,11 +10,14 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { archiveStatus } from "./lib/coldArchiveCore";
 import { patchFiscal, releaseStoredFile } from "./lib/capacityCore";
 import { moveOriginalCold } from "./lib/originalStore";
+import { chainStopped } from "./lib/chainGuard";
 import { cancelPending } from "./lib/monitorChain";
+import { armRecoverySweep } from "./lib/operationRecovery";
+import { recordPlatformError } from "./lib/platformErrorReport";
 import { storageHolders } from "./lib/storageHolders";
 import { storedRef } from "./lib/documentContentPlan";
 import { deploymentSwitches } from "./environment";
-import { coldConfig, contentObjectKey, originalObjectKey } from "./lib/coldObjects";
+import { coldTierEnabled, contentObjectKey, originalObjectKey } from "./lib/coldObjects";
 import { fiscalGuardUntil } from "./lib/retentionClasses";
 
 /**
@@ -28,14 +31,11 @@ import { fiscalGuardUntil } from "./lib/retentionClasses";
  * originals go with it (decision 8, `noteOriginals`), as the gzip of the raw XML, read through
  * `lib/documentOriginalRead.ts`.
  *
- * Gate: `FNFE_COLD_TIER=enabled` and the bucket configured. Off, nothing runs: `start` and every
- * scheduled step read the gate first and stop. The ADR 0009 package references cold objects by
- * hash; an organization with a note still moving takes no archive run (`coldArchive.eligible`),
- * and the sweep skips one with a run: the passage and a run never meet.
+ * Gate (`coldTierEnabled`): `FNFE_COLD_TIER=enabled` and the bucket configured. Off, nothing runs:
+ * `start` and every scheduled step read the gate first and stop. The ADR 0009 package references
+ * cold objects by hash; an organization with a note still moving takes no archive run
+ * (`coldArchive.eligible`), and the sweep skips one with a run: the passage and a run never meet.
  */
-export function coldTierEnabled() {
-  return deploymentSwitches().coldTier && coldConfig() !== null;
-}
 
 /** A claim older than this is taken again: the action that held it is gone. */
 export const CLAIM_TTL = 6 * 60 * 60 * 1000;
@@ -147,35 +147,81 @@ export async function hasMovingNotes(
 export const start = internalMutation({
   args: {},
   returns: v.union(v.literal("disabled"), v.literal("running"), v.literal("started")),
-  handler: async (ctx) => {
-    if (!coldTierEnabled()) return "disabled";
-    const now = Date.now();
-    const sweep = await ctx.db.query("coldTierSweeps").first();
-    if (sweep?.state === "running" && sweep.updatedAt > now - CLAIM_TTL) return "running";
-    // One chain only: a manual start replaces the next sweep already scheduled. In a scheduled
-    // start `next` is this very run, which must not cancel itself (#1191): a mutation sees its own
-    // job as `inProgress`, though the Convex docs give that state to actions alone.
-    await cancelPending(ctx, sweep?.next);
-    const generation = (sweep?.generation ?? 0) + 1;
-    const fields = {
-      ...(sweep?.collection ? { collection: sweep.collection } : {}),
+  handler: (ctx) => startSweep(ctx),
+});
+async function startSweep(ctx: MutationCtx) {
+  if (!coldTierEnabled()) return "disabled";
+  const now = Date.now();
+  const sweep = await ctx.db.query("coldTierSweeps").first();
+  if (sweep?.state === "running" && sweep.updatedAt > now - CLAIM_TTL) return "running";
+  // One chain only: a start replaces the run already scheduled, and the new generation turns away
+  // any step of the old one. In a scheduled start `next` is this very run, which must not cancel
+  // itself (#1191): a mutation sees its own job as `inProgress`, though the Convex docs give that
+  // state to actions alone.
+  await cancelPending(ctx, sweep?.next);
+  const generation = (sweep?.generation ?? 0) + 1;
+  const fields = {
+    ...(sweep?.collection ? { collection: sweep.collection } : {}),
+    generation,
+    state: "running" as const,
+    phase: 0,
+    cursor: null,
+    counts: {},
+    startedAt: now,
+    updatedAt: now,
+    next: await ctx.scheduler.runAfter(0, internal.coldTier.step, {
       generation,
-      state: "running" as const,
       phase: 0,
       cursor: null,
-      counts: {},
-      startedAt: now,
-      updatedAt: now,
-    };
-    if (sweep) await ctx.db.replace("coldTierSweeps", sweep._id, fields);
-    else await ctx.db.insert("coldTierSweeps", fields);
-    await ctx.scheduler.runAfter(0, internal.coldTier.step, { generation, phase: 0, cursor: null });
-    // With a safety round pending, a round is in progress and schedules the next (`collected`).
-    if (!(sweep?.collection?.safety && (await collectionPending(ctx, sweep)))) {
-      const at = await nextCollectionAt(ctx, now);
-      if (at !== null) await scheduleCollection(ctx, Math.max(now, at));
-    }
-    return "started";
+    }),
+  };
+  if (sweep) await ctx.db.replace("coldTierSweeps", sweep._id, fields);
+  else await ctx.db.insert("coldTierSweeps", fields);
+  // With a safety round pending, a round is in progress and schedules the next (`collected`).
+  if (!(sweep?.collection?.safety && (await collectionPending(ctx, sweep)))) {
+    const at = await nextCollectionAt(ctx, now);
+    if (at !== null) await scheduleCollection(ctx, Math.max(now, at));
+  }
+  // The recovery sweep watches this chain (`watch`) for as long as the gate is on.
+  await armRecoverySweep(ctx);
+  return "started";
+}
+
+/**
+ * The recovery sweep's look at this chain (#1261, `chainInspection.ts`): one with no run coming, a
+ * step or the next sweep that failed for good, starts again from the first page. A new sweep, not
+ * the failed step again: the notes already claimed are skipped, and a step that fails every time
+ * would fail there too. It waits until a day after the sweep that stopped began, when the next one
+ * would be due, so such a step is tried once a day, like any sweep, and never in a loop. The
+ * operator is told each time (`platformErrors`), since a restart alone would hide that step.
+ * With the gate off, or before the operator's first `start`, it does nothing.
+ */
+export const watch = internalMutation({
+  args: {},
+  returns: v.boolean(),
+  handler: async (ctx) => {
+    if (!coldTierEnabled()) return false;
+    const sweep = await ctx.db.query("coldTierSweeps").first();
+    if (!sweep) return false;
+    const due = (sweep.state === "running" ? sweep.startedAt : sweep.updatedAt) + SWEEP_INTERVAL_MS;
+    if (!(await chainStopped(ctx, due, sweep.next))) return false;
+    // `running`: a long sweep whose last step is recent. A later inspection starts it.
+    if ((await startSweep(ctx)) !== "started") return false;
+    console.warn(
+      JSON.stringify({
+        type: "chain_rearmed",
+        chain: "cold_tier",
+        target: sweep._id,
+        state: sweep.state,
+        phase: sweep.phase,
+      }),
+    );
+    await recordPlatformError(
+      ctx,
+      { source: "convex", kind: "ColdTierSweepStopped", where: "coldTier:watch" },
+      "server",
+    );
+    return true;
   },
 });
 
@@ -206,7 +252,9 @@ export const step = internalMutation({
     const page = await ctx.db
       .query("fiscalDocuments")
       .withIndex("by_coldState_and_createdAt", (q) =>
-        q.eq("coldState", state).lt("createdAt", monthsBefore(now, 3)),
+        // Fixed for the whole sweep: Convex refuses a cursor (`InvalidCursor`) once the bounds of
+        // its query change, so a bound that moves with the clock would fail the second page.
+        q.eq("coldState", state).lt("createdAt", monthsBefore(sweep.startedAt, 3)),
       )
       .paginate({ cursor: args.cursor, numItems: STEP_DOCUMENTS });
     const verdicts = new Map<Id<"organizations">, { block: string | null; cutoff: number }>();
@@ -254,18 +302,18 @@ export const step = internalMutation({
       cursor: next?.cursor ?? null,
       updatedAt: now,
       ...(next
-        ? {}
+        ? {
+            next: await ctx.scheduler.runAfter(
+              Math.max(STEP_SPACING_MS, moves * MOVE_SPACING_MS),
+              internal.coldTier.step,
+              { generation: args.generation, ...next },
+            ),
+          }
         : {
             state: "done" as const,
             next: await ctx.scheduler.runAfter(SWEEP_INTERVAL_MS, internal.coldTier.start, {}),
           }),
     });
-    if (next)
-      await ctx.scheduler.runAfter(
-        Math.max(STEP_SPACING_MS, moves * MOVE_SPACING_MS),
-        internal.coldTier.step,
-        { generation: args.generation, ...next },
-      );
     return null;
   },
 });

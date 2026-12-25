@@ -7,6 +7,8 @@ import { certificateHead } from "./lib/certificateAccess";
 import { planFor } from "./lib/usageCore";
 import { certificateState } from "./lib/certificateValues";
 import { companyKind } from "./lib/companyValues";
+import { runAlive } from "./lib/chainGuard";
+import { coldTierEnabled } from "./lib/coldObjects";
 import { captureFiscalHalted } from "./lib/fiscalCaptureRelease";
 import { nfseCaptureFiscalHalted } from "./lib/nfseCaptureRelease";
 import { issuanceRelease, issuanceReleaseState } from "./lib/issuanceRelease";
@@ -226,6 +228,62 @@ export const deployment = internalQuery({
       nfseCaptureFiscal: nfseHalted ? ("halted" as const) : nfseCaptureFiscal,
       manifestFiscal: halted && manifestFiscal === "enabled" ? ("halted" as const) : manifestFiscal,
       sha: buildSha,
+    };
+  },
+});
+
+/**
+ * The cold tier's sweep (#1261), for `bunx convex run operatorSummary:coldTier`: the gate, whether
+ * the chain has a run coming and where its last sweep is, with dates and counts only. A chain
+ * `stopped` has the gate on and nothing scheduled: a step or a start failed for good, and
+ * `coldTier.watch` starts it again. As in `stopped`, ages are now minus the date.
+ */
+export const coldTier = internalQuery({
+  args: {},
+  returns: v.object({
+    /** The gate is on and the bucket configured. */
+    enabled: v.boolean(),
+    chain: v.union(
+      v.literal("off"),
+      v.literal("never_started"),
+      v.literal("scheduled"),
+      v.literal("stopped"),
+    ),
+    lastSweep: v.union(
+      v.null(),
+      v.object({
+        state: v.union(v.literal("running"), v.literal("done")),
+        generation: v.number(),
+        phase: v.number(),
+        startedAt: v.number(),
+        /** The last step that ended. */
+        updatedAt: v.number(),
+        /** The notes of this sweep by outcome (`claimed`, `hotWindow`, `archive`, `legalHold`). */
+        counts: v.record(v.string(), v.number()),
+      }),
+    ),
+  }),
+  handler: async (ctx) => {
+    const enabled = coldTierEnabled();
+    const sweep = await ctx.db.query("coldTierSweeps").first();
+    const alive = await runAlive(ctx, sweep?.next);
+    return {
+      enabled,
+      chain: !enabled
+        ? ("off" as const)
+        : !sweep
+          ? ("never_started" as const)
+          : alive
+            ? ("scheduled" as const)
+            : ("stopped" as const),
+      lastSweep: sweep && {
+        state: sweep.state,
+        generation: sweep.generation,
+        phase: sweep.phase,
+        startedAt: sweep.startedAt,
+        updatedAt: sweep.updatedAt,
+        counts: sweep.counts,
+      },
     };
   },
 });
