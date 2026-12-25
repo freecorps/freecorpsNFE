@@ -10,6 +10,7 @@ export const codes: Record<string, string> = {
   CAPTURE_DOCUMENT_RESUMED: "Processamento do documento recebido retomado",
   TRANSPORT_UNCERTAIN: "Resultado do envio incerto; será reconciliado",
   DELIVERY_UNCERTAIN: "Entrega incerta; será reconciliada",
+  NOT_SENT: "Envio interrompido antes de sair",
   SOURCE_RESULT_UNCERTAIN: "Resultado da fonte incerto; será reconciliado",
   REGISTRY_RESULT_UNKNOWN: "Resultado da consulta cadastral incerto",
   RECONCILIATION_REQUIRED: "Pausada: precisa de reconciliação",

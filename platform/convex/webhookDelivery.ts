@@ -1,6 +1,11 @@
 import { recordAudit } from "./lib/operationalAudit";
 import { v } from "convex/values";
-import { internalMutation, internalQuery, type MutationCtx } from "./_generated/server";
+import {
+  internalMutation,
+  internalQuery,
+  type MutationCtx,
+  type QueryCtx,
+} from "./_generated/server";
 import { internal } from "./_generated/api";
 import { requirePlatformEnvironment } from "./environment";
 import type { Doc } from "./_generated/dataModel";
@@ -86,6 +91,15 @@ export const dispatch = internalMutation({
     return null;
   },
 });
+/** Why the delivery may not go out now, checked at the claim and when the worker stops before sending. */
+async function pauseCode(
+  ctx: QueryCtx,
+  e: Doc<"webhookEndpoints"> | null,
+  event: Doc<"outboxEvents"> | null,
+) {
+  if (!e || !event || !(await endpointAllowed(ctx, e, event))) return "ACCESS_REVOKED";
+  return requirePlatformEnvironment().webhookMode !== "https" ? "DELIVERY_DISABLED" : undefined;
+}
 export const claim = internalMutation({
   args: deliveryArgs,
   returns: v.union(
@@ -110,12 +124,7 @@ export const claim = internalMutation({
     if (!d.poolState && (await deferIfFull(ctx, d))) return null;
     const e = await ctx.db.get("webhookEndpoints", d.endpointId),
       event = await ctx.db.get("outboxEvents", d.eventId);
-    const code =
-      !e || !event || !(await endpointAllowed(ctx, e, event))
-        ? "ACCESS_REVOKED"
-        : requirePlatformEnvironment().webhookMode !== "https"
-          ? "DELIVERY_DISABLED"
-          : undefined;
+    const code = await pauseCode(ctx, e, event);
     if (code) {
       await releaseWebhookSlot(ctx, d);
       await ctx.db.patch("webhookDeliveries", d._id, { state: "paused", code });
@@ -295,6 +304,50 @@ export const outcome = internalMutation({
       await ctx.db.patch("webhookDeliveries", d._id, { ...fields, state: "failed", leaseUntil: 0 });
     } else await retry(ctx, d, fields, args.retryAt);
     return true;
+  },
+});
+/**
+ * The worker that claimed this generation stopped before the request (`canSend`). It is the only
+ * one that could send it, so nothing reached the receiver: neither a recovery nor an uncertain
+ * result (#1262). A generation `recover` already took stays uncertain.
+ */
+export const notSent = internalMutation({
+  args: deliveryArgs,
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const d = await ctx.db.get("webhookDeliveries", args.deliveryId);
+    if (!d || d.generation !== args.generation || d.state !== "running") return null;
+    const attempt = { code: "NOT_SENT" };
+    const paused = await pauseCode(
+      ctx,
+      await ctx.db.get("webhookEndpoints", d.endpointId),
+      await ctx.db.get("outboxEvents", d.eventId),
+    );
+    // A lease that expired before sending keeps its attempt spent and waits the backoff: given
+    // back, a worker that is always slow would repeat it forever.
+    if (!paused && d.leaseUntil <= Date.now()) {
+      await retry(ctx, d, attempt);
+      return null;
+    }
+    await finishAttempt(ctx, d, attempt);
+    const generation = d.generation + 1;
+    // `nextAttemptAt` stays: the delivery keeps its turn in the destination's queue.
+    await ctx.db.patch("webhookDeliveries", d._id, {
+      state: paused ? "paused" : "retry_wait",
+      code: paused ?? attempt.code,
+      httpStatus: undefined,
+      response: undefined,
+      durationMs: undefined,
+      generation,
+      cycleAttempts: d.cycleAttempts - 1,
+      leaseUntil: 0,
+    });
+    if (!paused)
+      await ctx.scheduler.runAfter(0, internal.webhookDelivery.dispatch, {
+        deliveryId: d._id,
+        generation,
+      });
+    return null;
   },
 });
 export const recover = internalMutation({

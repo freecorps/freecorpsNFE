@@ -321,7 +321,8 @@ em diante:
 
 - nenhuma entrega pendente sai: a reivindicação pausa a entrega com
   `ACCESS_REVOKED` antes da rede, e a conferência imediatamente antes do envio
-  recusa a tentativa já em andamento, cuja versão do destino ficou para trás;
+  recusa a tentativa já em andamento, cuja versão do destino ficou para trás, e a
+  pausa com o mesmo código;
 - eventos novos não criam entrega para ele;
 - a listagem não o mostra, e a leitura, a edição, a rotação e o teste
   respondem `NOT_FOUND`;
@@ -377,6 +378,7 @@ segredos ou dados pessoais devolvidos por terceiros.
 | DNS/IP recusado ou assinatura indisponível | Falha visível, sem retry automático              |
 | Envio desativado ou concessão revogada     | Pausa visível antes da rede                      |
 | Lease vencida ou resposta perdida          | Nova tentativa do mesmo evento, com geração nova |
+| Envio interrompido antes da requisição     | Pausa ou nova tentativa, sem incerteza           |
 
 O backoff dobra a cada tentativa, com jitter e teto, e um ciclo dura cerca de
 um dia, o que cobre um deploy longo ou uma queda de horas sem reenvio manual
@@ -390,6 +392,17 @@ recuperação pergunta ao Workpool pelo trabalho, e enquanto ele está pendente
 ou rodando apenas confere de novo depois, sem limite de vezes (#802). Só o
 trabalho que terminou sem reivindicar a entrega conta como perdido e volta a
 ser agendado.
+
+Só o worker que reivindicou a geração pode enviá-la. Quando a conferência
+imediatamente antes do envio recusa, ele mesmo registra a tentativa como
+`NOT_SENT`: nada chegou ao receptor, então não há incerteza nem recuperação a
+contar (#1262). Se o destino não pode mais receber, a entrega pausa com o código
+da reivindicação; se ele só mudou (qualquer edição avança a versão), ela volta à
+fila na hora, sem gastar a tentativa do ciclo. A lease vencida antes do envio
+também é `NOT_SENT`, mas gasta a tentativa e espera o backoff, para um worker
+sempre lento não repetir sem fim. Falha durante a requisição, inclusive timeout,
+nunca é `NOT_SENT` (prova: `platform/convex/webhooks.test.ts` › "destino editado:
+diz que não saiu, libera a vaga, não gasta tentativa e sai uma vez em seguida").
 
 O Workpool tem poucas vagas no deployment, e cada destino cadastrado tem um
 teto próprio de entregas com reserva, contando as que ainda aguardam no

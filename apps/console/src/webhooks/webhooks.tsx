@@ -115,6 +115,10 @@ const deliveryCodes: Record<string, [attempt: string, cause: string]> = {
     "Resultado incerto",
     "Não há confirmação de que o destino recebeu a entrega. Seu sistema deve ignorar o evento repetido pelo id do evento.",
   ],
+  NOT_SENT: [
+    "Não saiu",
+    "O envio foi interrompido antes de sair, então o destino não recebeu esta tentativa.",
+  ],
   ATTEMPTS_EXHAUSTED: [
     "Tentativas esgotadas",
     "As tentativas automáticas acabaram. Confira o destino e reenvie a entrega.",
