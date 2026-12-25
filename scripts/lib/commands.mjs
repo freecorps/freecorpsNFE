@@ -119,7 +119,7 @@ export const commands = {
   "check:changed": [
     "repositório",
     "local",
-    "Antes do push: formatação, lint, typecheck afetado, orçamento do console e testes alcançados desde origin/main (--base, --dry-run)",
+    "Antes do push: formatação, lint, typecheck afetado, orçamento do console, testes alcançados e hooks do Git desde origin/main (--base, --dry-run)",
   ],
   "budget:update": [
     "plataforma",

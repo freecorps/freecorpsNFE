@@ -19,6 +19,7 @@ import {
 } from "../lib/check-changed.mjs";
 import { affectedWorkspaces } from "../lib/ci-changes.mjs";
 import { repoRoot } from "../lib/repo-root.mjs";
+import { hooksProblem } from "../lib/worktree/hooks.mjs";
 
 let options;
 try {
@@ -138,6 +139,7 @@ console.log(
 if (options.dryRun) {
   for (const file of change.files) console.log(`  arquivo ${file}`);
   for (const step of plan) console.log(`  ${step.name}: ${step.command.join(" ")}`);
+  console.log("  hooks do Git: core.hooksPath e dispatcher deste checkout");
   process.exit(0);
 }
 
@@ -177,6 +179,12 @@ function runStepAsync(step) {
 }
 
 const results = [];
+// Sem o dispatcher, o Git pula o pre-commit e o pre-push sem avisar (#1325).
+const missingHooks = hooksProblem(root);
+if (missingHooks) {
+  console.error(`\n▶ hooks do Git\n${missingHooks}`);
+  results.push({ name: "hooks do Git", passed: false, seconds: 0 });
+}
 for (let index = 0; index < plan.length; index++) {
   const step = plan[index];
   // Projetos de typecheck são independentes entre si e cabem lado a lado.

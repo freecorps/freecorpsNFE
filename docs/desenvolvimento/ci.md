@@ -843,8 +843,19 @@ valor.
 
 O script `prepare` (`vp config --no-agent`) instala o dispatcher do Vite+ em
 `.vite-hooks/_` a cada `vp install` e aponta `core.hooksPath` para ele. A
-configuração é do repositório e vale para todos os worktrees; um worktree sem
-`.vite-hooks/_` envia sem varrer. `vp hooks status` mostra o estado.
+configuração é do repositório e vale para todos os worktrees, então o valor
+precisa ser o relativo, `.vite-hooks/_`. Se alguma ferramenta o troca pelo
+caminho absoluto de um checkout, o `prepare` e o `vp hooks enable` dos outros
+worktrees dizem "already set, skipping", não instalam nada e saem com 0.
+`bun run worktree install` e o setup devolvem o valor relativo antes de
+instalar, sem regravar o `.git/config` quando ele já está certo, e avisam se os
+hooks ainda não vão rodar.
+
+Um worktree sem `.vite-hooks/_` faria commit e push sem conferência nem aviso
+do Git; por isso `check:changed` reprova na etapa "hooks do Git". Quem os
+desligou com `VP_GIT_HOOKS=0` ou `vp hooks disable` não é reprovado.
+`vp hooks status` mostra o estado; antes de a instalação do worktree terminar,
+ele diz `missing`.
 
 Limites:
 
@@ -933,7 +944,8 @@ pede: formatação e lint dos arquivos alterados (um aviso novo reprova),
 `ci:packages`, typecheck dos projetos que contêm um arquivo alterado,
 fronteiras quando muda um pacote, manifest ou `bun.lock`, o orçamento do
 console quando a mudança alcança o build dele e os testes alcançados pelo grafo
-de imports. As etapas rodam mesmo quando uma anterior falha. `--dry-run` mostra
+de imports. Também reprova o checkout em que os [hooks do Git](#hook-pre-push)
+não rodam. As etapas rodam mesmo quando uma anterior falha. `--dry-run` mostra
 arquivos, projetos e comandos sem executar.
 
 O projeto de typecheck entra pelo programa real de cada `tsconfig`, não só pelo

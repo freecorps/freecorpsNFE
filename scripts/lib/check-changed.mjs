@@ -14,7 +14,8 @@ Confere só o que mudou desde a base (padrão origin/main), inclusive o que não
 foi commitado: formatação e lint dos arquivos alterados, typecheck dos
 projetos que contêm algum deles, fronteiras dos pacotes quando um pacote muda,
 o orçamento de budget.json quando a mudança alcança o console e os testes que
-o grafo de imports alcança. Não substitui bun run ci:local.
+o grafo de imports alcança. Reprova também o checkout em que o Git não roda os
+hooks. Não substitui bun run ci:local.
 
   --base <ref>  Compara com o merge-base entre <ref> e HEAD.
   --dry-run     Mostra arquivos, projetos e comandos sem executar.
