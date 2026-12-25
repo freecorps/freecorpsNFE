@@ -97,6 +97,8 @@ export const documentTables = {
     ),
     /** The NF-e issuance `artifactId` was listed in: the download proves it is still its XML. */
     nfeIssuanceId: v.optional(v.id("nfeIssuances")),
+    /** The same for the console's voiding list: the voiding `artifactId` belongs to (#1255). */
+    nfeVoidingId: v.optional(v.id("nfeVoidings")),
     /** The DANFE of the NF-e of `artifactId` instead of its bytes (`documentDanfe.ts`). */
     danfe: v.optional(v.literal(true)),
     membershipId: v.id("memberships"),

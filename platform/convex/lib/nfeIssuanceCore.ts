@@ -487,6 +487,33 @@ export async function nfeIssuanceArtifact(
   };
 }
 
+/**
+ * One preserved XML of a voiding, by an id the console's list shows (`nfeVoidingView`). Only the
+ * console asks: the range may cover numbers of several projects, and after a released hold or a
+ * rejection no issuance points to the voiding any more. The caller already proved access to the
+ * company; the voiding is a selector and proves its scope here.
+ */
+export async function nfeVoidingArtifact(
+  ctx: QueryCtx,
+  scope: Pick<CompanyIssuanceScope, "organizationId" | "companyId" | "environment">,
+  voidingId: string,
+  artifactId: string,
+) {
+  const voiding = await currentRow(ctx, scope.organizationId, "nfeVoidings", voidingId);
+  const row = await currentRow(ctx, scope.organizationId, "nfeIssuanceArtifacts", artifactId);
+  if (
+    !voiding ||
+    voiding.organizationId !== scope.organizationId ||
+    voiding.companyId !== scope.companyId ||
+    voiding.environment !== scope.environment ||
+    !row ||
+    row.organizationId !== scope.organizationId ||
+    row.voidingId !== voiding._id
+  )
+    return deny("NOT_FOUND");
+  return { voiding, artifact: row };
+}
+
 /** The console list's row (`nfeIssuanceListView`): the fields of `nfeIssuanceView` its table shows. */
 export async function nfeIssuanceListRow(
   ctx: QueryCtx,

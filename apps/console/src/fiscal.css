@@ -907,6 +907,18 @@
     grid-template-columns: minmax(0, 1fr) auto;
     align-items: start;
   }
+  /* Os arquivos de uma linha de lista: sem régua, que separa as linhas. */
+  .fiscal-artifacts {
+    display: grid;
+    gap: var(--space-3);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .fiscal-artifacts > li {
+    display: grid;
+    gap: var(--space-3);
+  }
   .fiscal-artifact__text {
     display: grid;
     gap: 2px;

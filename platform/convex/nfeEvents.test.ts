@@ -121,6 +121,7 @@ async function cancelled(
   const accepted = await cancelAsKey(f, issuanceId, key, justification);
   return settle(f, issuanceId, accepted.issuance.cancellations[0]!.operationId);
 }
+const firstPage = { cursor: null, limit: 20 };
 const panelTicket = (f: NfeFixture, issuanceId: string, artifactId: string) =>
   f.owner.mutation(api.nfeIssuanceConsole.artifactTicket, {
     organizationId: f.where.organizationId,
@@ -128,6 +129,17 @@ const panelTicket = (f: NfeFixture, issuanceId: string, artifactId: string) =>
     issuanceId,
     artifactId,
   });
+const requestDownload = (f: NfeFixture, token: string) =>
+  f.t.fetch("/v1/document-download", {
+    headers: { Origin: "http://localhost:5199", "X-Download-Token": token },
+  });
+/** Redeems a ticket at the download route; the SHA-256 of what came. */
+async function redeem(f: NfeFixture, token: string) {
+  const response = await requestDownload(f, token);
+  expect(response.status).toBe(200);
+  const bytes = new Uint8Array(await response.arrayBuffer());
+  return createHash("sha256").update(bytes).digest("hex");
+}
 /** Each XML the panel's detail lists, downloaded by ticket, against the preserved SHA-256. */
 async function downloadsAll(
   f: NfeFixture,
@@ -135,12 +147,7 @@ async function downloadsAll(
 ) {
   for (const artifact of view.artifacts) {
     const { token } = await panelTicket(f, view.id, artifact.id);
-    const response = await f.t.fetch("/v1/document-download", {
-      headers: { Origin: "http://localhost:5199", "X-Download-Token": token },
-    });
-    expect(response.status).toBe(200);
-    const bytes = new Uint8Array(await response.arrayBuffer());
-    expect(createHash("sha256").update(bytes).digest("hex")).toBe(artifact.sha256);
+    expect(await redeem(f, token)).toBe(artifact.sha256);
   }
 }
 async function webhookTypes(f: NfeFixture) {
@@ -445,7 +452,9 @@ describe("inutilização no sandbox simulado", () => {
       justification: "Faixa rejeitada pelo autorizador",
       target: range,
     });
-    const [listed] = await f.owner.query(api.nfeIssuanceConsole.voidings, mine);
+    const {
+      page: [listed],
+    } = await f.owner.query(api.nfeIssuanceConsole.voidings, { ...mine, ...firstPage });
     expect(listed).toMatchObject({
       id: accepted.voidingId,
       first: 1,
@@ -453,7 +462,9 @@ describe("inutilização no sandbox simulado", () => {
       state: "processing",
     });
     await drive(f.t, listed!.operationId as Id<"operations">, 8);
-    const [registered] = await f.owner.query(api.nfeIssuanceConsole.voidings, mine);
+    const {
+      page: [registered],
+    } = await f.owner.query(api.nfeIssuanceConsole.voidings, { ...mine, ...firstPage });
     expect(registered).toMatchObject({ state: "registered", protocol: { status: "102" } });
     expect(registered!.artifacts.map((a) => a.kind).sort()).toEqual(["void-proc", "void-request"]);
     // A faixa cobre outro projeto: a emissão da chave não lista nem baixa os XML dela.
@@ -484,6 +495,15 @@ describe("inutilização no sandbox simulado", () => {
     for (const artifact of registered!.artifacts)
       for (const issuanceId of [byKey.id, byConsole.issuance.id])
         expect(await code(panelTicket(f, issuanceId, artifact.id))).toBe("NOT_FOUND");
+    // Pela inutilização, o painel baixa cada um (#1255).
+    for (const artifact of registered!.artifacts) {
+      const { token } = await f.owner.mutation(api.nfeIssuanceConsole.voidingTicket, {
+        ...mine,
+        voidingId: registered!.id,
+        artifactId: artifact.id,
+      });
+      expect(await redeem(f, token)).toBe(artifact.sha256);
+    }
     // Cada projeto recebe só o aviso da própria emissão.
     const voided = (await webhookTypes(f)).filter((type) => type.startsWith("nfe_issuance.voided"));
     expect(voided.sort()).toEqual(
@@ -577,10 +597,14 @@ describe("permissões e isolamento", () => {
         }),
       ),
     ).toBe("NFE_VOIDING_NUMBER_UNKNOWN");
-    expect(await other.owner.query(api.nfeIssuanceConsole.voidings, theirs)).toEqual([]);
+    expect(
+      await other.owner.query(api.nfeIssuanceConsole.voidings, { ...theirs, ...firstPage }),
+    ).toEqual({ page: [], nextCursor: null });
     // Um operador sem a concessão da empresa não lê nada dela.
     const operator = await person(t, f.where.organizationId, "operator");
-    expect(await code(operator.query(api.nfeIssuanceConsole.voidings, mine))).toBe("NOT_FOUND");
+    expect(
+      await code(operator.query(api.nfeIssuanceConsole.voidings, { ...mine, ...firstPage })),
+    ).toBe("NOT_FOUND");
     // Produção recusa antes de olhar a emissão.
     expect(
       await code(
@@ -607,7 +631,7 @@ describe("permissões e isolamento", () => {
     const member = (role: "owner" | "admin" | "operator" | "viewer" | "developer") =>
       person(t, mine.organizationId, role, { companyId: mine.companyId });
     const read = (client: Awaited<ReturnType<typeof member>>, scope: typeof mine) =>
-      client.query(api.nfeIssuanceConsole.voidings, scope);
+      client.query(api.nfeIssuanceConsole.voidings, { ...scope, ...firstPage });
     // O desenvolvedor com a concessão recebe a recusa da lista de emissões.
     const developer = await member("developer");
     const page = { ...mine, cursor: null, limit: 10 };
@@ -615,7 +639,7 @@ describe("permissões e isolamento", () => {
     expect(await code(read(developer, mine))).toBe("SCOPE_DENIED");
     for (const role of ["owner", "admin", "operator", "viewer"] as const) {
       const reader = await member(role);
-      expect((await read(reader, mine)).map((row) => row.id)).toEqual([voiding.id]);
+      expect((await read(reader, mine)).page.map((row) => row.id)).toEqual([voiding.id]);
       // Nem outra organização, nem a empresa dela pela própria.
       expect(await code(read(reader, theirs))).toBe("ACCESS_DENIED");
       expect(await code(read(reader, { ...mine, companyId: theirs.companyId }))).toBe("NOT_FOUND");
@@ -623,7 +647,88 @@ describe("permissões e isolamento", () => {
     // Sem a concessão da empresa, o papel de leitura não basta.
     const viewer = await person(t, mine.organizationId, "viewer");
     expect(await code(read(viewer, mine))).toBe("NOT_FOUND");
-    expect(await code(t.query(api.nfeIssuanceConsole.voidings, mine))).toBe("UNAUTHENTICATED");
+    expect(await code(t.query(api.nfeIssuanceConsole.voidings, { ...mine, ...firstPage }))).toBe(
+      "UNAUTHENTICATED",
+    );
+  });
+
+  it("o XML da inutilização baixa para quem lê a lista, só da própria inutilização e empresa (#1255)", async () => {
+    const t = platformTest();
+    const f = await nfeFixture(t);
+    const mine = { organizationId: f.where.organizationId, companyId: f.where.companyId };
+    const voided = async (g: NfeFixture, key: string) => {
+      const refused = await rejected(g, key);
+      const { voiding } = await voidAsKey(g, refused.id, `v-${key}`);
+      await drive(g.t, voiding.operationId as Id<"operations">, 8);
+      const { page } = await g.owner.query(api.nfeIssuanceConsole.voidings, {
+        organizationId: g.where.organizationId,
+        companyId: g.where.companyId,
+        ...firstPage,
+      });
+      return page[0]!;
+    };
+    const first = await voided(f, "x1");
+    const second = await voided(f, "x2");
+    const other = await nfeFixture(t);
+    const theirs = { organizationId: other.where.organizationId, companyId: other.where.companyId };
+    const foreign = await voided(other, "x3");
+    type Client = Pick<NfeFixture["owner"], "mutation">;
+    const ticket = (client: Client, scope: typeof mine, voidingId: string, artifactId: string) =>
+      client.mutation(api.nfeIssuanceConsole.voidingTicket, { ...scope, voidingId, artifactId });
+    const xml = first.artifacts[0]!;
+    const member = (role: "admin" | "operator" | "viewer" | "developer") =>
+      person(t, mine.organizationId, role, { companyId: mine.companyId });
+    for (const role of ["admin", "operator", "viewer"] as const) {
+      const { token } = await ticket(await member(role), mine, first.id, xml.id);
+      expect(await redeem(f, token), role).toBe(xml.sha256);
+    }
+    expect(await code(ticket(await member("developer"), mine, first.id, xml.id))).toBe(
+      "SCOPE_DENIED",
+    );
+    expect(await code(ticket(t, mine, first.id, xml.id))).toBe("UNAUTHENTICATED");
+    const stray = await person(t, mine.organizationId, "viewer");
+    expect(await code(ticket(stray, mine, first.id, xml.id))).toBe("NOT_FOUND");
+    // O XML de outra inutilização, e os ids de outra organização, pelos dois lados.
+    expect(await code(ticket(f.owner, mine, second.id, xml.id))).toBe("NOT_FOUND");
+    expect(await code(ticket(f.owner, mine, foreign.id, foreign.artifacts[0]!.id))).toBe(
+      "NOT_FOUND",
+    );
+    expect(await code(ticket(other.owner, theirs, first.id, xml.id))).toBe("NOT_FOUND");
+    expect(await code(ticket(other.owner, mine, first.id, xml.id))).toBe("ACCESS_DENIED");
+    // O acesso é conferido de novo na entrega: a concessão retirada invalida o ticket.
+    const viewer = await member("viewer");
+    const { token } = await ticket(viewer, mine, first.id, xml.id);
+    await t.run(async (ctx) => {
+      const [download] = await ctx.db.query("documentDownloads").order("desc").take(1);
+      for (const grant of await ctx.db.query("companyGrants").collect())
+        if (grant.membershipId === download!.membershipId)
+          await ctx.db.delete("companyGrants", grant._id);
+    });
+    expect((await requestDownload(f, token)).status).toBe(404);
+  });
+
+  it("a página da lista recusa limite fora de 1 a 50 e cursor de outra empresa", async () => {
+    const t = platformTest();
+    const f = await nfeFixture(t);
+    const other = await nfeFixture(t);
+    for (const [g, key] of [
+      [f, "p1"],
+      [f, "p2"],
+      [other, "p3"],
+    ] as const)
+      await voidAsKey(g, (await rejected(g, key)).id, `v-${key}`);
+    const read = (g: NfeFixture, cursor: string | null, limit: number) =>
+      g.owner.query(api.nfeIssuanceConsole.voidings, {
+        organizationId: g.where.organizationId,
+        companyId: g.where.companyId,
+        cursor,
+        limit,
+      });
+    for (const limit of [0, 51, 1.5])
+      expect(await code(read(f, null, limit))).toBe("INVALID_PAGINATION");
+    const { nextCursor } = await read(f, null, 1);
+    expect((await read(f, nextCursor, 1)).page.map((row) => row.first)).toEqual([1]);
+    expect(await code(read(other, nextCursor, 1))).toBe("INVALID_CURSOR");
   });
 
   it("o membro cancela a emissão de um projeto; o aviso vai ao projeto dela", async () => {

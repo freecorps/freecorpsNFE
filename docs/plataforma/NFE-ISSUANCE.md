@@ -277,10 +277,12 @@ pedido cujo transporte o deployment não serve mais à empresa é recusado
   cobrir emissões de vários projetos da empresa. Por isso a emissão lista e
   baixa os XML da inutilização só quando todos os números dela são do mesmo
   projeto; numa faixa entre projetos, cada emissão mostra só o estado e o
-  protocolo, no painel e na API. A faixa, a justificativa e os hashes dos XML
-  ficam na lista de inutilizações do painel, que ainda não baixa XML; os XML
-  de uma faixa entre projetos, portanto, não têm download. Cada projeto recebe
-  o webhook da sua emissão.
+  protocolo, no painel e na API. A faixa, a justificativa e os XML ficam na
+  lista de inutilizações do painel, com ticket próprio (`voidingTicket`): é o
+  único download da faixa entre projetos e do pedido rejeitado ou encerrado,
+  que nenhuma emissão aponta mais. A lista é paginada até a mais antiga,
+  porque só a linha dela encerra uma inutilização retida (#1255). Cada projeto
+  recebe o webhook da sua emissão.
 - **Reenvio da inutilização.** O `inutNFe` não tem consulta. O reenvio leva os
   mesmos bytes, e 563 com a faixa e o protocolo da primeira homologação
   conclui sem segundo efeito (`duplicate`). 241 e 256 (faixa já usada ou com

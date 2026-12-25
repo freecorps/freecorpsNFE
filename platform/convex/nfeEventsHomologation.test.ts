@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { eventReplyXml, voidingReplyXml } from "@freecorps/fiscal-nfe/issuance";
 import { api, internal } from "./_generated/api";
+import { sha256Hex } from "./lib/sha256";
 import type { Id } from "./_generated/dataModel";
 import { person, usePlatformEnvironment } from "../../tests/helpers/platform";
 import { nfeFixture } from "../../tests/helpers/nfeIssuance";
@@ -450,7 +451,9 @@ describe("inutilização na homologação da SEFAZ", () => {
     await drive(f.t, accepted.voiding.operationId as Id<"operations">, 6);
     const view = await nfeView(f, refused.id);
     expect(view.state).toBe("voided");
-    const voidings = await f.owner.query(api.nfeIssuanceConsole.voidings, {
+    const { page: voidings } = await f.owner.query(api.nfeIssuanceConsole.voidings, {
+      cursor: null,
+      limit: 20,
       organizationId: f.where.organizationId,
       companyId: f.where.companyId,
     });
@@ -551,6 +554,9 @@ describe("encerramento da retenção por decisão (#919)", () => {
     organizationId: f.where.organizationId,
     companyId: f.where.companyId,
   });
+  const voidingPage = (f: NfeFixture, cursor: string | null = null, limit = 20) =>
+    f.owner.query(api.nfeIssuanceConsole.voidings, { ...panel(f), cursor, limit });
+  const voidingsOf = async (f: NfeFixture) => (await voidingPage(f)).page;
   const rowsOf = (f: NfeFixture) =>
     f.t.run(async (ctx) => ({
       audit: (await ctx.db.query("operationalAudit").collect()).filter((r) =>
@@ -574,7 +580,7 @@ describe("encerramento da retenção por decisão (#919)", () => {
     // Retido e ainda reconciliando: o painel mostra o motivo, mas não encerra.
     const reconciling = await drive(f.t, operationId, 1);
     expect(reconciling.state).toBe("reconciling");
-    const [held] = await f.owner.query(api.nfeIssuanceConsole.voidings, panel(f));
+    const [held] = await voidingsOf(f);
     expect(held!.decision).toMatchObject({
       hold: { code: "NFE_VOIDING_CONFLICT", rejections: [{ code: "241", message: "Motivo 241" }] },
       release: null,
@@ -609,7 +615,7 @@ describe("encerramento da retenção por decisão (#919)", () => {
     });
     expect(await release(f.owner, panel(f), { voidingId })).toEqual({ reused: true });
 
-    const [closed] = await f.owner.query(api.nfeIssuanceConsole.voidings, panel(f));
+    const [closed] = await voidingsOf(f);
     expect(closed).toMatchObject({ state: "rejected", code: "NFE_HOLD_RELEASED" });
     expect(closed!.decision.release).toMatchObject({
       evidence: EVIDENCE,
@@ -635,6 +641,68 @@ describe("encerramento da retenção por decisão (#919)", () => {
     expect((await nfeView(f, refused.id)).voiding).toBeNull();
     const again = await voidAsKey(f, refused.id, "void-2");
     expect(again.reused).toBe(false);
+  });
+
+  it("retida com mais de 50 pedidos mais novos: a lista chega nela, encerra, e o XML baixa antes e depois (#1255)", async () => {
+    const f = await homologationFixture();
+    authority({
+      authorize: rejectedAuthorization,
+      voiding: (sent) => retInut(sent.body, "241"),
+    });
+    const refused = await issued(f, "antiga");
+    const { voiding } = await voidAsKey(f, refused.id, "void");
+    const paused = await drive(f.t, voiding.operationId as Id<"operations">, 20);
+    expect(paused.state).toBe("paused");
+    // 59 mais novas: com a retida, três páginas cheias de 20.
+    await f.t.run(async (ctx) => {
+      const {
+        _id,
+        _creationTime,
+        hold: _hold,
+        ...row
+      } = (await ctx.db.get("nfeVoidings", voiding.id))!;
+      for (let n = 1; n <= 59; n++)
+        await ctx.db.insert("nfeVoidings", {
+          ...row,
+          first: 100 + n,
+          last: 100 + n,
+          state: "registered",
+          createdAt: row.createdAt + n,
+        });
+    });
+    const seen = [];
+    let cursor: string | null = null;
+    do {
+      const batch: Awaited<ReturnType<typeof voidingPage>> = await voidingPage(f, cursor);
+      expect(batch.page.length).toBeLessThanOrEqual(20);
+      seen.push(...batch.page);
+      cursor = batch.nextCursor;
+    } while (cursor);
+    // Cada uma uma vez, da mais nova à mais antiga, que é a retida.
+    expect(seen.map((row) => row.first)).toEqual([
+      ...Array.from({ length: 59 }, (_, index) => 159 - index),
+      voiding.first,
+    ]);
+    const held = seen.at(-1)!;
+    expect(held.decision).toMatchObject({ hold: { code: "NFE_VOIDING_CONFLICT" }, current: true });
+    const [xml] = held.artifacts;
+    const download = async () => {
+      const { token } = await f.owner.mutation(api.nfeIssuanceConsole.voidingTicket, {
+        ...panel(f),
+        voidingId: held.id,
+        artifactId: xml!.id,
+      });
+      const response = await f.t.fetch("/v1/document-download", {
+        headers: { Origin: "http://localhost:5199", "X-Download-Token": token },
+      });
+      expect(response.status).toBe(200);
+      return sha256Hex(await response.text());
+    };
+    expect(await download()).toBe(xml!.sha256);
+    expect(await release(f.owner, panel(f), { voidingId: held.id })).toEqual({ reused: false });
+    // Encerrada, nenhuma emissão aponta mais para ela: o XML só baixa por aqui.
+    expect((await nfeView(f, refused.id)).voiding).toBeNull();
+    expect(await download()).toBe(xml!.sha256);
   });
 
   it("cancelamento de outro digest: encerrado, a NF-e segue autorizada e aceita um novo pedido", async () => {
@@ -692,7 +760,7 @@ describe("encerramento da retenção por decisão (#919)", () => {
     const accepted = await voidAsKey(f, refused.id, "void");
     const paused = await drive(f.t, accepted.voiding.operationId as Id<"operations">, 20);
     expect(paused.state).toBe("paused");
-    const [held] = await f.owner.query(api.nfeIssuanceConsole.voidings, panel(f));
+    const [held] = await voidingsOf(f);
     expect(held!.decision).toMatchObject({
       hold: { code: "NFE_VOIDING_CONFLICT" },
       paused: true,
@@ -714,7 +782,7 @@ describe("encerramento da retenção por decisão (#919)", () => {
     const refused = await issued(f, "reenvio");
     const accepted = await voidAsKey(f, refused.id, "void");
     await drive(f.t, accepted.voiding.operationId as Id<"operations">, 2);
-    const [held] = await f.owner.query(api.nfeIssuanceConsole.voidings, panel(f));
+    const [held] = await voidingsOf(f);
     expect(held!.decision.hold).toMatchObject({
       code: "NFE_VOIDING_REJECTED_AFTER_RESEND",
       rejections: [{ code: "252", message: "Motivo 252" }],
