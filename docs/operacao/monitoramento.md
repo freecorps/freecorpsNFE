@@ -36,7 +36,8 @@ Actions. Nenhuma conta ou serviço novo. O cliente vê o mesmo monitor na
   (`lib/externalHttp.ts`), com o nome da rota do contrato, e a varredura da
   camada fria que parou e foi reiniciada (`ColdTierSweepStopped`) ou que não
   roda por configuração inválida do bucket (`ColdTierMisconfigured`,
-  [o que fazer](camada-fria.md#varredura-parada)).
+  [o que fazer](camada-fria.md#varredura-parada)), e o
+  [pagamento retido de organização encerrada](#pagamento-retido-de-organização-encerrada).
 
 Não são relatados: recusa do domínio (`ConvexError`, como `NOT_FOUND` ou
 `ACCESS_DENIED`), queda de rede ou da conexão com o Convex, chunk que não
@@ -106,6 +107,17 @@ depois da última ocorrência.
    outro e-mail, e o mesmo defeito num chunk que a publicação mudou é uma
    linha nova, com novo aviso: o quadro do bundle faz parte da identidade do
    erro.
+
+### Pagamento retido de organização encerrada
+
+`ClosedOrganizationHeldPayment` não é defeito: o owner encerrou a organização
+com um pagamento à espera de uma pessoa, ou um ficou assim depois do
+encerramento (#1312). Rode `operatorSummary:heldPayments`, faça o acerto e
+marque com `billing:resolveReview`
+([como](../plataforma/BILLING.md#pagamento-retido-e-encerramento)). Cada
+conjunto de pagamentos retidos é um aviso próprio, mesmo no mesmo dia. O e-mail
+que não sai pelo teto da hora ou por falta de endereço não se repete; a lista
+continua mostrando o pagamento.
 
 ## Site fora do ar
 

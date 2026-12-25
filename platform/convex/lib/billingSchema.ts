@@ -196,6 +196,8 @@ export const billingTables = {
     createdAt: v.number(),
   })
     .index("by_invoiceId", ["invoiceId"])
+    // The payments nobody settled, of any organization (`operatorSummary:heldPayments`, #1312).
+    .index("by_state_and_resolvedBy_and_code", ["state", "resolvedBy", "code"])
     .index("by_organizationId", ["organizationId"]),
   /** Authenticated Stripe events, deduplicated by id. `review` waits for a person (refund, dispute). */
   billingEvents: defineTable({

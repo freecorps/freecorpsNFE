@@ -169,6 +169,10 @@ export const close = mutation({
       requestedBy: `member:${membership._id}`,
       actor: user._id,
     });
+    // In its own transaction: a payment held for a person never refuses or delays the owner.
+    await ctx.scheduler.runAfter(0, internal.billing.reportHeldAfterClosure, {
+      organizationId: organization._id,
+    });
     return { exportUntil, purgeBy };
   },
 });

@@ -4,6 +4,9 @@ import { buildSha } from "./buildInfo";
 import { requirePlatformEnvironment } from "./environment";
 import { freecorpsTarget } from "./issuanceFiscal";
 import { certificateHead } from "./lib/certificateAccess";
+import { allHeldPayments } from "./lib/billingCore";
+import { closureState } from "./lib/closureSchema";
+import { closureOf } from "./lib/organizationClosure";
 import { planFor } from "./lib/usageCore";
 import { certificateState } from "./lib/certificateValues";
 import { companyKind } from "./lib/companyValues";
@@ -755,6 +758,58 @@ export const billingOrganization = internalQuery({
           createdAt: event.createdAt,
           updatedAt: event.updatedAt,
         })),
+    };
+  },
+});
+
+/** How many payments `heldPayments` returns; at most this many of each of its two kinds are read. */
+const HELD_CAP = 100;
+
+/**
+ * The payments that wait for a person in every organization, oldest first (#1312), for
+ * `bunx convex run operatorSummary:heldPayments`: also of a closed or purged organization, which
+ * `billingOrganization` no longer finds. `grantId` is what `billing:resolveReview` takes, and
+ * `invoiceId`, the only Stripe id here, the one to refund: two charges may have the same amount
+ * and day. No name, e-mail, CNPJ, Customer or payment URL. `capped`: there are more, which show
+ * up as these are settled.
+ */
+export const heldPayments = internalQuery({
+  args: {},
+  returns: v.object({
+    payments: v.array(
+      v.object({
+        grantId: v.id("billingGrants"),
+        organizationId: v.id("organizations"),
+        invoiceId: v.string(),
+        code: v.union(v.string(), v.null()),
+        amountCents: v.number(),
+        createdAt: v.number(),
+        /** Null while the organization is open. */
+        closure: v.union(v.null(), v.object({ state: closureState, requestedAt: v.number() })),
+      }),
+    ),
+    capped: v.boolean(),
+  }),
+  handler: async (ctx) => {
+    const held = (await allHeldPayments(ctx, HELD_CAP + 1)).sort(
+      (a, b) => a.createdAt - b.createdAt,
+    );
+    return {
+      payments: await Promise.all(
+        held.slice(0, HELD_CAP).map(async (grant) => {
+          const closure = await closureOf(ctx, grant.organizationId);
+          return {
+            grantId: grant._id,
+            organizationId: grant.organizationId,
+            invoiceId: grant.invoiceId,
+            code: grant.code ?? null,
+            amountCents: grant.amountCents,
+            createdAt: grant.createdAt,
+            closure: closure && { state: closure.state, requestedAt: closure.requestedAt },
+          };
+        }),
+      ),
+      capped: held.length > HELD_CAP,
     };
   },
 });

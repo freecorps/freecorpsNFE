@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
+import type { WithoutSystemFields } from "convex/server";
 import { internal } from "./_generated/api";
+import type { Doc } from "./_generated/dataModel";
 import { usePlatformEnvironment } from "../../tests/helpers/platform";
 import {
   BILLING_ENVIRONMENT,
@@ -9,6 +11,7 @@ import {
   startCard,
   startInvoice,
   useStripeKeys,
+  type Fixture,
 } from "../../tests/helpers/billing";
 
 /**
@@ -90,5 +93,66 @@ describe("operatorSummary.billingOrganization", () => {
     await expect(
       f.t.query(internal.operatorSummary.billingOrganization, { slug: "nao-existe" }),
     ).rejects.toThrow("BILLING_SUMMARY_NOT_FOUND");
+  });
+});
+
+describe("operatorSummary.heldPayments", () => {
+  const list = (f: Fixture) => f.t.query(internal.operatorSummary.heldPayments, {});
+  const insert = (
+    f: Fixture,
+    invoiceId: string,
+    grant: Partial<WithoutSystemFields<Doc<"billingGrants">>>,
+  ) =>
+    f.t.run((ctx) =>
+      ctx.db.insert("billingGrants", {
+        organizationId: f.organizationId,
+        invoiceId,
+        tier: null,
+        period: null,
+        amountCents: 100,
+        state: "blocked",
+        createdAt: 1,
+        ...grant,
+      }),
+    );
+
+  it("lista só o que espera uma pessoa, de todas as organizações, da mais antiga à mais nova", async () => {
+    const f = await fixture();
+    const other = await f.org("Outra organização sintética");
+    const newer = await insert(f, "in_newer", { code: "AMOUNT_MISMATCH", createdAt: 30 });
+    const older = await insert(f, "in_older", {
+      organizationId: other,
+      state: "applied",
+      code: "RENEWAL_BELOW_UPGRADE",
+      createdAt: 10,
+    });
+    const middle = await insert(f, "in_middle", { createdAt: 20 });
+    await insert(f, "in_resolved", { resolvedBy: "synthetic-operator" });
+    await insert(f, "in_applied", { state: "applied" });
+    await insert(f, "in_skipped", { state: "skipped", code: "SUPERSEDED" });
+    const result = await list(f);
+    expect(result).toEqual({
+      payments: [
+        {
+          grantId: older,
+          organizationId: other,
+          invoiceId: "in_older",
+          code: "RENEWAL_BELOW_UPGRADE",
+          amountCents: 100,
+          createdAt: 10,
+          closure: null,
+        },
+        expect.objectContaining({ grantId: middle, code: null }),
+        expect.objectContaining({ grantId: newer, code: "AMOUNT_MISMATCH" }),
+      ],
+      capped: false,
+    });
+  });
+
+  it("para no limite de leitura e diz que há mais", async () => {
+    const f = await fixture();
+    for (let i = 0; i < 101; i++) await insert(f, `in_${i}`, { createdAt: i });
+    const { payments, capped } = await list(f);
+    expect({ read: payments.length, capped }).toEqual({ read: 100, capped: true });
   });
 });

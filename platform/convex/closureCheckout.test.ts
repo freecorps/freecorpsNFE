@@ -413,20 +413,68 @@ describe("Encerramento pela Freecorps com pagamento retido para uma pessoa (#129
     expect((await read(f)).closures).toBe(0);
   });
 
-  it("o pedido do owner não espera, e a cobrança fica guardada para uma pessoa resolver", async () => {
-    const { f, grantId } = await held();
+  const closeAsOwner = async (f: Fixture) => {
     const { slug } = (await f.t.run((ctx) => ctx.db.get("organizations", f.organizationId)))!;
     await f.owner.mutation(api.organizationClosure.close, {
       organizationId: f.organizationId,
       confirmation: slug,
     });
+  };
+  /** The payments of closed organizations the operator was told of (#1312). */
+  const alerts = (f: Fixture) =>
+    f.t.run(async (ctx) =>
+      (await ctx.db.query("platformErrors").collect()).filter(
+        (row) => row.kind === "ClosedOrganizationHeldPayment",
+      ),
+    );
+  const listed = (f: Fixture) => f.t.query(internal.operatorSummary.heldPayments, {});
+
+  it("o pedido do owner não espera, avisa o operador, e a cobrança fica na lista depois do expurgo", async () => {
+    const { f, grantId } = await held();
+    await closeAsOwner(f);
+    expect((await read(f)).closures).toBe(1);
+    await pass(f, 60_000);
+    const [alert, ...others] = await alerts(f);
+    expect(others).toEqual([]);
+    expect(alert).toMatchObject({ channel: "server", count: 1 });
+    // Kept outside the organization's purge: nothing in it says whose payment it is.
+    expect(JSON.stringify(alert)).not.toContain(f.organizationId);
+    expect(JSON.stringify(alert)).not.toContain(grantId);
     await pass(f, 40 * DAY);
-    const after = await f.t.run(async (ctx) => ({
-      closure: (await ctx.db.query("organizationClosures").first())?.state,
-      grant: await ctx.db.get("billingGrants", grantId),
-    }));
-    expect(after).toMatchObject({ closure: "purged", grant: { state: "blocked" } });
+    expect(await f.t.run((ctx) => ctx.db.query("organizations").first())).toBeNull();
+    expect(await listed(f)).toMatchObject({
+      payments: [{ grantId, organizationId: f.organizationId, closure: { state: "purged" } }],
+      capped: false,
+    });
     await f.t.mutation(internal.billing.resolveReview, { grantId, actor: "synthetic-operator" });
+    expect(await listed(f)).toEqual({ payments: [], capped: false });
+  });
+
+  it("sem pagamento retido, ou com ele resolvido, o pedido do owner não avisa ninguém", async () => {
+    const { f, grantId } = await held();
+    await f.t.mutation(internal.billing.resolveReview, { grantId, actor: "synthetic-operator" });
+    await closeAsOwner(f);
+    await pass(f, 60_000);
+    expect(await alerts(f)).toEqual([]);
+  });
+
+  it("pagamento que só fica retido depois do encerramento também avisa, mesmo no mesmo dia", async () => {
+    const { f, grantId } = await held();
+    await closeAsOwner(f);
+    await pass(f, 60_000);
+    expect(await alerts(f)).toHaveLength(1);
+    const { customerId } = (await f.t.run((ctx) => ctx.db.query("billingAccounts").first()))!;
+    const { id } = f.fake.subscribe(customerId, "intermediate");
+    f.fake.invoice(startInvoice(customerId, id, f.organizationId, 14900));
+    for (let i = 0; i < 2; i++) {
+      await sync(f);
+      await pass(f, 2 * 60_000);
+    }
+    expect((await alerts(f)).map((row) => row.count)).toEqual([1, 1]);
+    const { payments } = await listed(f);
+    expect(payments).toHaveLength(2);
+    expect(payments[0]).toMatchObject({ grantId });
+    expect(payments[1]).toMatchObject({ code: "ORGANIZATION_CLOSED", amountCents: 14900 });
   });
 });
 

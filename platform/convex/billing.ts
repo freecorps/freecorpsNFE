@@ -37,6 +37,7 @@ import {
 } from "./lib/planTerms";
 import { assertPlanChangeable } from "./lib/coldArchiveCore";
 import { closureOf } from "./lib/organizationClosure";
+import { recordPlatformError } from "./lib/platformErrorReport";
 import { planFor } from "./lib/usageCore";
 import { nextMark, planEnded } from "./lib/usageValues";
 import { periodKey, quotaPeriod } from "./lib/quotaPeriod";
@@ -73,6 +74,7 @@ import {
   RESUME_TTL,
   UPGRADE_SWITCH_MARGIN,
   invoiceWeighed,
+  heldPayments,
   needsPerson,
   accountOf,
   applyInvoice,
@@ -2164,6 +2166,35 @@ export const resolveReview = internalMutation({
       if (!grant || !needsPerson(grant)) deny("NOT_FOUND");
       await ctx.db.patch("billingGrants", grant._id, { resolvedBy: args.actor });
     }
+    return null;
+  },
+});
+
+/**
+ * Tells the operator that a closed organization has a payment waiting for a person (#1312): the
+ * owner closed it with one (`organizationClosure.close`), or one became so later
+ * (`applyInvoice`). The alert names nobody; `operatorSummary:heldPayments` lists the payments,
+ * also after the purge. A different set of payments is another alert.
+ */
+export const reportHeldAfterClosure = internalMutation({
+  args: scope,
+  returns: v.null(),
+  handler: async (ctx, { organizationId }) => {
+    const grantIds = (await heldPayments(ctx, organizationId)).map((grant) => grant._id);
+    if (!grantIds.length) return null;
+    console.warn(
+      JSON.stringify({ type: "organization.closed-with-held-payment", organizationId, grantIds }),
+    );
+    await recordPlatformError(
+      ctx,
+      {
+        source: "convex",
+        kind: "ClosedOrganizationHeldPayment",
+        where: "billing:reportHeldAfterClosure",
+      },
+      "server",
+      grantIds.join(),
+    );
     return null;
   },
 });

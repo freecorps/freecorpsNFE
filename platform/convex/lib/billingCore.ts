@@ -4,6 +4,7 @@ import { internal } from "../_generated/api";
 import { PLATFORM_PLANS, isCatalogTier } from "./planCatalog";
 import { activateCatalogPlan, allocateOffer, startTerm, upgradeTerm } from "./planCore";
 import { denialCode } from "./organizationAccess";
+import { closureOf } from "./organizationClosure";
 import {
   annualTermBlocks,
   chainAnchor,
@@ -56,6 +57,19 @@ export async function heldPayments(ctx: QueryCtx, organizationId: Id<"organizati
     .withIndex("by_organizationId", (q) => q.eq("organizationId", organizationId)))
     if (needsPerson(grant) && grant.resolvedBy === undefined) held.push(grant);
   return held;
+}
+/** The same payments across every organization (#1312), at most `limit` of each kind. */
+export async function allHeldPayments(ctx: QueryCtx, limit: number) {
+  const unsettled = (state: Doc<"billingGrants">["state"]) =>
+    ctx.db
+      .query("billingGrants")
+      .withIndex("by_state_and_resolvedBy_and_code", (q) =>
+        state === "blocked"
+          ? q.eq("state", state).eq("resolvedBy", undefined)
+          : q.eq("state", state).eq("resolvedBy", undefined).eq("code", "RENEWAL_BELOW_UPGRADE"),
+      )
+      .take(limit);
+  return [...(await unsettled("blocked")), ...(await unsettled("applied"))];
 }
 /** A Checkout Session whose creation never answered is abandoned after this, never reused. */
 export const CREATING_TTL = 10 * 60 * 1000;
@@ -363,6 +377,9 @@ export async function applyInvoice(
         grantId,
         attempt: 0,
       });
+    // Nobody opens the billing of a closed organization: the operator is told (#1312).
+    if (needsPerson({ state, code }) && (await closureOf(ctx, organizationId)))
+      await ctx.scheduler.runAfter(0, internal.billing.reportHeldAfterClosure, { organizationId });
     return grantId;
   };
   if (decision.kind === "none") return void (await record("skipped", decision.code));
