@@ -182,9 +182,12 @@ describe("carregamento e erro", () => {
     fireEvent.click(retry());
     await waitFor(() => expect(screen.getByText("Texto carregado.")).toBeTruthy());
     expect(screen.queryByRole("alert")).toBeNull();
-    // The body holds the text too: the focus has to be on the text's own region.
-    expect(document.activeElement).not.toBe(document.body);
-    expect(document.activeElement!.querySelector(".capture-terms")).not.toBeNull();
+    // The body holds the text too: the focus has to be on the text's own region. An effect
+    // moves it after the text is on the page, and `waitFor` may answer between the two.
+    await waitFor(() => {
+      expect(document.activeElement).not.toBe(document.body);
+      expect(document.activeElement!.querySelector(".capture-terms")).not.toBeNull();
+    });
   });
 
   it("uma busca que não termina vira erro pelo limite de tempo", async () => {
