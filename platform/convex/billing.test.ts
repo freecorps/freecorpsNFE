@@ -3,7 +3,7 @@ import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { person, usePlatformEnvironment } from "../../tests/helpers/platform";
 import { activateCatalogPlan } from "./lib/planCore";
-import { conferenceOf } from "./lib/billingCore";
+import { CREATING_TTL, conferenceOf } from "./lib/billingCore";
 import {
   OCT,
   NOV,
@@ -900,6 +900,73 @@ describe("ciclo da assinatura", () => {
     held.release();
     expect((await slow).url).toBe(url);
     await f.t.finishAllScheduledFunctions(vi.runAllTimers);
+    expect([...f.fake.state.sessions.values()]).toMatchObject([{ status: "open", url }]);
+  });
+
+  it("recusa definitiva de outra tentativa não libera a vaga da sessão já entregue (#1202)", async () => {
+    const f = await fixture();
+    const next = {
+      organizationId: f.organizationId,
+      tier: "large" as const,
+      key: "card-after-refusal",
+    };
+    // One attempt reads a catalog that does not verify, and only learns it after the other,
+    // with the same key, has handed out its session.
+    const prices = f.fake.state.prices;
+    f.fake.state.prices = [];
+    const held = holdNextAnswer("/v1/prices");
+    const refused = code(startCard(f));
+    await held.reading;
+    f.fake.state.prices = prices;
+    const { url } = await startCard(f);
+    held.release();
+    expect(await refused).toBe("BILLING_UNAVAILABLE");
+    expect(await code(f.owner.action(api.billing.checkout, next))).toBe("CHECKOUT_PENDING");
+    expect([...f.fake.state.sessions.values()]).toMatchObject([{ status: "open", url }]);
+    expect((await startCard(f)).url).toBe(url);
+    // Abandoning reaches that session at Stripe, and only then the slot is free.
+    await f.owner.action(api.billing.abandonCheckout, { organizationId: f.organizationId });
+    expect(await code(f.owner.action(api.billing.checkout, next))).toBe("OK");
+    expect([...f.fake.state.sessions.values()].map((session) => session.status)).toEqual([
+      "expired",
+      "open",
+    ]);
+  });
+
+  it("recusa definitiva sem sessão aberta libera a vaga para outro Checkout", async () => {
+    const f = await fixture();
+    const prices = f.fake.state.prices;
+    f.fake.state.prices = [];
+    expect(await code(startCard(f))).toBe("BILLING_UNAVAILABLE");
+    f.fake.state.prices = prices;
+    expect(await code(startCard(f, "large"))).toBe("OK");
+  });
+
+  it("resposta do Stripe depois do limite da criação não abre uma segunda sessão pagável (#1202)", async () => {
+    const f = await fixture();
+    const held = holdNextAnswer("/v1/checkout/sessions");
+    const late = refusal(startCard(f));
+    await held.reading;
+    vi.setSystemTime((await serverNow(f)) + CREATING_TTL);
+    const { url } = await startCard(f, "large");
+    held.release();
+    expect(await late).toEqual({ code: "PLAN_REQUEST_UNAVAILABLE" });
+    await f.t.finishAllScheduledFunctions(vi.runAllTimers);
+    expect([...f.fake.state.sessions.values()]).toMatchObject([
+      { status: "expired" },
+      { status: "open", url },
+    ]);
+  });
+
+  it("resposta do Stripe depois do limite, sem outro Checkout, volta a ocupar a vaga", async () => {
+    const f = await fixture();
+    const held = holdNextAnswer("/v1/checkout/sessions");
+    const late = startCard(f);
+    await held.reading;
+    vi.setSystemTime((await serverNow(f)) + CREATING_TTL);
+    held.release();
+    const { url } = await late;
+    expect(await code(startCard(f, "large"))).toBe("CHECKOUT_PENDING");
     expect([...f.fake.state.sessions.values()]).toMatchObject([{ status: "open", url }]);
   });
 

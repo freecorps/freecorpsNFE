@@ -478,6 +478,14 @@ faturas e sessões abertas do Customer pela API (versão fixada
   cria é expirado, e a URL dele não é entregue"). Isso importa porque nada barra
   o pagamento de duas sessões: a segunda contratação mensal costuma ser
   aplicada também, e o sinal é `SUBSCRIPTION_DUPLICATE` na conta.
+- **Vaga do Checkout:** só se libera sem sessão pagável por trás. A recusa
+  definitiva de uma tentativa não fecha a sessão que outra, com a mesma chave,
+  já entregou (prova: `platform/convex/billing.test.ts` › "recusa definitiva de
+  outra tentativa não libera a vaga da sessão já entregue (#1202)"). Passado o
+  limite da criação, o Checkout que toma a vaga fecha o anterior, e a resposta
+  atrasada do Stripe cai no caso acima (prova: `platform/convex/billing.test.ts`
+  › "resposta do Stripe depois do limite da criação não abre uma segunda sessão
+  pagável (#1202)").
 - **Conferência que falha:** é repetida para a organização por
   reagendamento, porque os crons ficam desligados no perfil hospedado, até uma
   dar certo. Uma conferência bem-sucedida marca os eventos `failed` da
