@@ -375,11 +375,13 @@ describe("distribuição pública estática", () => {
     // text (#1265): the build stops.
     const renamed = mkdtempSync(join(tmpdir(), "console-"));
     try {
-      writeFileSync(
-        join(renamed, "console.html"),
+      for (const html of [
         shell.replace("main-AbCd1234.css", "panel-AbCd1234.css"),
-      );
-      expect(() => publicSitePlugin("").writeBundle({ dir: renamed })).toThrow(/robots\.txt/);
+        shell.replace('rel="preload" as="style"', 'as="style" rel="preload"'),
+      ]) {
+        writeFileSync(join(renamed, "console.html"), html);
+        expect(() => publicSitePlugin("").writeBundle({ dir: renamed })).toThrow(/robots\.txt/);
+      }
     } finally {
       rmSync(renamed, { recursive: true, force: true });
     }

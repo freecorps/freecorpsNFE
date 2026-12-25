@@ -212,16 +212,21 @@ export function legalPageHtml(consoleHtml: string, page: LegalPage, origin: stri
   // The same title the router gives the tab (documentTitle in src/lib/screen.tsx): it does not
   // change when the panel loads.
   const head = `<title>${escapeHtml(`${page.title} · ${siteName}`)}</title><meta name="description" content="${escapeHtml(page.description)}">`;
+  const sheets: string[] = [];
   const html = consoleHtml
     .replace(consoleTitle, () => head)
     .replace(consoleLoading, () => `<div id="root">${legalPageMarkup(page, text)}</div>`)
     .replace(
       /<link rel="preload" as="style"( crossorigin)? href="(\/assets\/[^"]+\.css)">/g,
       (_, crossorigin: string | undefined, href: string) => {
-        if (!legalStylesheet.href.test(href))
-          throw new Error(`Página legal com folha que o robots.txt não libera: ${href}`);
+        sheets.push(href);
         return `<link rel="stylesheet"${crossorigin ?? ""} href="${href}">`;
       },
+    );
+  // Another name, or a preload written another way, would leave crawlers the raw text.
+  if (sheets.length === 0 || !sheets.every((href) => legalStylesheet.href.test(href)))
+    throw new Error(
+      `Página legal sem a folha do painel que o robots.txt libera: ${sheets.join(", ") || "nenhuma"}`,
     );
   return page.indexable ? pageMetadata(html, origin, page.path) : html;
 }
