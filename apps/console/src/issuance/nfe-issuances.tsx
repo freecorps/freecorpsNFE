@@ -471,11 +471,13 @@ function NfeIssuanceList({
       {heldNotice(
         held,
         ["cancelamento retido", "cancelamentos retidos"],
-        "A NF-e continua autorizada aqui e não aceita outro pedido de cancelamento",
+        "A NF-e não aceita outro pedido de cancelamento",
         (only) => {
           // The hold ends in the invoice's detail.
           if (only) return open(only);
           setState(HELD);
+          // From a later page, which the decisions may have emptied, too.
+          setCursor(firstPage);
           document.getElementById(FILTER)?.focus();
         },
       )}
@@ -504,9 +506,11 @@ function NfeIssuanceList({
           <EmptyState
             icon={state ? "search" : "receipt"}
             title={
-              state
-                ? `Nenhuma emissão ${filterLabels[state].toLocaleLowerCase("pt-BR")}`
-                : "Nenhuma NF-e emitida por esta empresa"
+              cursor.previous.length
+                ? "Nenhuma emissão nesta página"
+                : state
+                  ? `Nenhuma emissão ${filterLabels[state].toLocaleLowerCase("pt-BR")}`
+                  : "Nenhuma NF-e emitida por esta empresa"
             }
             description={
               state

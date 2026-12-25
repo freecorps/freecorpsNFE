@@ -561,15 +561,24 @@ it("cancelamento retido fora da primeira página: o aviso leva às notas e some 
   await expect.element(page.getByText(/^Há /)).not.toBeInTheDocument();
 });
 
-it("mais cancelamentos retidos que uma página: o aviso não finge a contagem", async () => {
+it("mais cancelamentos retidos que uma página: o aviso não finge a contagem e volta à primeira", async () => {
   const convex = new FakeConvex();
   const element = companyScreen(convex);
   answerHeldCancellations(convex, [1], "h2");
+  convex.answer(
+    api.nfeIssuanceConsole.list,
+    { page: [], nextCursor: null },
+    { state: "cancellation_held", cursor: "h2" },
+  );
   await using _screen = await render(element, { convex, path: "/?company=company" });
   await expect.element(page.getByText("Há 1 ou mais cancelamentos retidos")).toBeVisible();
-  await expect
-    .element(page.getByRole("button", { name: "Ver cancelamentos retidos" }))
-    .toBeVisible();
+  const show = page.getByRole("button", { name: "Ver cancelamentos retidos" });
+  await show.click();
+  // As decisões podem esvaziar a página aberta: o aviso não aponta para uma lista vazia.
+  await page.getByRole("button", { name: "Próxima página" }).click();
+  await expect.element(page.getByText("Nenhuma emissão nesta página")).toBeVisible();
+  await show.click();
+  await expect.element(page.getByRole("button", { name: "NF-e série 1 nº 1" })).toBeVisible();
 });
 
 it("faixa pedida com as retidas à mostra: aceita depois de abrir uma emissão, a emissão segue aberta", async () => {
