@@ -460,7 +460,7 @@ it("asks for a recent login only to make someone a manager", async () => {
 
 it("bounds the invitations one address receives a day, across organizations and revocations", async () => {
   // Midday UTC; every step stays inside the same UTC day.
-  vi.useFakeTimers({ toFake: ["Date"], now: Date.UTC(2026, 5, 15, 12) });
+  vi.useFakeTimers({ now: Date.UTC(2026, 5, 15, 12) });
   const t = platformTest(),
     first = await organization(t),
     second = await organization(t),
@@ -524,7 +524,7 @@ it("bounds the invitations one address receives a day, across organizations and 
 });
 
 it("holds the daily invitation budget under concurrent sends from several organizations", async () => {
-  vi.useFakeTimers({ toFake: ["Date"], now: Date.UTC(2026, 5, 15, 12) });
+  vi.useFakeTimers({ now: Date.UTC(2026, 5, 15, 12) });
   const t = platformTest(),
     recipient = await actor(t);
   const orgs = [];
@@ -545,5 +545,12 @@ it("holds the daily invitation budget under concurrent sends from several organi
       )),
     );
   }
-  expect(outcomes.filter((outcome) => outcome.status === "fulfilled")).toHaveLength(10);
+  const sent = outcomes.filter((outcome) => outcome.status === "fulfilled");
+  expect(sent.map((outcome) => outcome.value.delivered)).toEqual(Array(10).fill(true));
+  const refused = outcomes.filter((outcome) => outcome.status === "rejected");
+  expect(refused.map((outcome) => outcome.reason.data)).toEqual(
+    Array(3).fill({ code: "INVITATION_DAILY_LIMIT" }),
+  );
+  const rows = await t.run((ctx) => ctx.db.query("invitations").collect());
+  expect(rows).toHaveLength(10);
 });

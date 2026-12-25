@@ -534,7 +534,8 @@ async function crowded() {
   const t = platformTest({}, { documentsWritten: 400 });
   const person = await actor(t);
   const org = await organization(await actor(t));
-  for (const status of ["pending", "revoked"] as const)
+  // The open ones last: the newest are the first page of the organization's list.
+  for (const status of ["revoked", "pending"] as const)
     await invited(t, org, person.email, status, 125);
   return { t, person, org };
 }
@@ -567,6 +568,9 @@ it("deletes an account with more invitations than one transaction rewrites, in r
     paginationOpts: { numItems: 50, cursor: null },
     contextKey,
   });
+  expect(list.page.map((row) => row.id)).toEqual(
+    expect.arrayContaining(left.map((row) => row._id)),
+  );
   expect(new Set(list.page.map((row) => `${row.status}:${row.email}`))).toEqual(
     new Set(["revoked:"]),
   );
@@ -726,3 +730,35 @@ it.each<[string, (setup: Interrupted) => Promise<unknown>]>([
     ).toEqual([person.userId]);
   },
 );
+
+it("keeps two deletions of the same address apart when their batches overlap", async () => {
+  vi.useFakeTimers({ now: Date.UTC(2026, 5, 15, 15) });
+  const t = platformTest({}, { documentsWritten: 400 });
+  const org = await organization(await actor(t));
+  const email = `repetida-${crypto.randomUUID()}@development.invalid`;
+  const owners = new Map<Id<"invitations">, string>();
+  for (let i = 0; i < 2; i++) {
+    const holder = await signedIn(t, { email });
+    const before = new Set((await addressed(t, email)).map((row) => row._id));
+    await invited(t, org, email, "pending", 105);
+    for (const row of await addressed(t, email))
+      if (!before.has(row._id)) owners.set(row._id, holder.user._id);
+    await holder.client.mutation(api.account.remove, { confirmation: email });
+  }
+  const [first, second] = await erasures(t);
+  expect(second!.after).toBe(first!.until);
+  // The later deletion finishes first and leaves the earlier one its own.
+  await t.mutation(internal.account.eraseInvitationsBatch, { erasureId: second!._id });
+  expect(await addressed(t, email)).toHaveLength(5);
+  await t.mutation(internal.account.eraseInvitationsBatch, { erasureId: first!._id });
+  expect(await addressed(t, email)).toEqual([]);
+  expect(await erasures(t)).toEqual([]);
+  const audits = await t.run((ctx) => ctx.db.query("organizationAudit").collect());
+  expect(
+    new Map(
+      audits
+        .filter((row) => row.action === "invitation.revoked")
+        .map((row) => [row.target, row.actorUserId]),
+    ),
+  ).toEqual(owners);
+});
