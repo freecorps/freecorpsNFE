@@ -1,0 +1,1 @@
+- Ativar ou desativar a verificação em duas etapas não mostra mais "Sua sessão não é mais válida" enquanto a sessão é trocada (#1195).
