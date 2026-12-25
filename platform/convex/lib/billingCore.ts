@@ -124,7 +124,8 @@ export const readableSession = (row: Doc<"billingCheckouts">, livemode: boolean)
 export async function overdueCheckouts(
   ctx: QueryCtx,
   organizationId: Id<"organizations">,
-  livemode: boolean,
+  /** Null: the sessions of either mode, even those this mode cannot read. */
+  livemode: boolean | null,
   now: number,
 ) {
   const rows = await ctx.db
@@ -133,7 +134,11 @@ export async function overdueCheckouts(
       q.eq("organizationId", organizationId).eq("state", "open"),
     )
     .take(10);
-  return rows.filter((row) => row.expiresAt <= now && readableSession(row, livemode));
+  return rows.filter(
+    (row) =>
+      row.expiresAt <= now &&
+      (livemode === null ? !!row.sessionId : readableSession(row, livemode)),
+  );
 }
 
 /**

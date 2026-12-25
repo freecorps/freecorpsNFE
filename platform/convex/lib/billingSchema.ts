@@ -135,6 +135,17 @@ export const billingTables = {
      */
     expiry: v.optional(v.union(v.literal("pending"), v.literal("failed"))),
     /**
+     * A closure by Freecorps waiting for Stripe to say whether this session, past its expiry, was
+     * paid (`awaitUnreadCheckout`, #1269): since when, which starts the limit, and the last
+     * conference, asked past it. `readable`: the key of then could read this session.
+     */
+    closureWait: v.optional(
+      v.object({
+        since: v.number(),
+        last: v.optional(v.object({ at: v.number(), readable: v.boolean() })),
+      }),
+    ),
+    /**
      * Legacy, written before slice 2b of ADR 0012: the subscription a completed annual start
      * anchored on the next 1st created, and its admission (`annualAdmission`).
      */

@@ -18,7 +18,8 @@ import { requirePlatformEnvironment } from "./environment";
 import { FREECORPS_OPERATOR, operatorAndReason } from "./lib/issuanceGate";
 import { planFor } from "./lib/usageCore";
 import { planEnded } from "./lib/usageValues";
-import { cardBilling } from "./lib/billingCore";
+import { cardBilling, overdueCheckouts, readableSession } from "./lib/billingCore";
+import { billingConfig } from "./lib/billingStripe";
 import { activeTerm } from "./lib/planTerms";
 import { archiveStatus } from "./lib/coldArchiveCore";
 import { UNGUARDED_CLOSURE_FROM } from "./lib/unguardedClosure";
@@ -168,6 +169,7 @@ export const close = mutation({
  * A plan the organization is still paying for: a plan not yet ended whose tier is not `free`
  * (paid, `custom` or without tier, from the older assisted assignment), an annual term not yet
  * ended, or a renewing card subscription or open Checkout. Freecorps never closes it on its own.
+ * A Checkout past its expiry is not here: `awaitUnreadCheckout` asks Stripe about it.
  */
 export async function paidPlanInForce(ctx: MutationCtx, organizationId: Id<"organizations">) {
   const plan = await planFor(ctx, organizationId);
@@ -176,6 +178,67 @@ export async function paidPlanInForce(ctx: MutationCtx, organizationId: Id<"orga
     (await activeTerm(ctx, organizationId, Date.now())) ||
     (await cardBilling(ctx, organizationId, Date.now()))
   );
+}
+
+/**
+ * How long a closure by Freecorps waits for Stripe to say whether an expired Checkout was paid,
+ * from the first time it waited. The closure has no way back, so it outlasts an outage and the
+ * days Stripe repeats an event; it still ends, or a session never read would hold it forever.
+ */
+export const UNREAD_CHECKOUT_LIMIT = 14 * 24 * 60 * 60 * 1000;
+/**
+ * The time alone does not prove anybody asked Stripe: billing may have been off, or the operator
+ * may only come back weeks later. Past the limit one last conference is asked, with a day to be
+ * answered and retried. Asked while the key could not read the session, it is asked again once it
+ * can.
+ */
+const LAST_CONFERENCE_WAIT = 24 * 60 * 60 * 1000;
+/** What a closure by Freecorps answers while it waits: nothing was closed; ask again later. */
+export const CHECKOUT_UNCONFIRMED = "CHECKOUT_UNCONFIRMED";
+
+/**
+ * Whether the closure must wait for an expired Checkout nobody read at Stripe: it may have been
+ * paid (#1269). Waiting also schedules the conference, which grants the plan or closes the row, so
+ * the caller must commit (return, not throw) and check again later. Called last, once nothing
+ * else refuses the closure and in its transaction: a conference that records something meanwhile
+ * writes the rows read here.
+ */
+export async function awaitUnreadCheckout(ctx: MutationCtx, organizationId: Id<"organizations">) {
+  const now = Date.now();
+  // Only a test session under a live key is known to hold no money; a real one under a test key,
+  // off or misconfigured billing cannot be read, and waits up to the limit.
+  let livemode: boolean | null = null;
+  try {
+    livemode = billingConfig(requirePlatformEnvironment().installation)?.livemode ?? null;
+  } catch {
+    // Misconfigured: the conference fails with its code and is tried again until it is fixed.
+  }
+  const unread = await overdueCheckouts(ctx, organizationId, livemode || null, now);
+  if (!unread.length) return false;
+  const waits = unread.map((row) => {
+    const { since, last } = row.closureWait ?? { since: now };
+    if (now < since + UNREAD_CHECKOUT_LIMIT) return { row, wait: { since }, over: false };
+    const readable = livemode !== null && readableSession(row, livemode);
+    if (!last || (readable && !last.readable))
+      return { row, wait: { since, last: { at: now, readable } }, over: false };
+    return { row, wait: { since, last }, over: now >= last.at + LAST_CONFERENCE_WAIT };
+  });
+  const waiting = waits.some(({ over }) => !over);
+  console.warn(
+    JSON.stringify({
+      // `unread`: the limit passed with no answer, and the closure goes ahead.
+      type: waiting
+        ? "organization.closure-checkout-waiting"
+        : "organization.closure-checkout-unread",
+      organizationId,
+      checkoutIds: unread.map((row) => row._id),
+    }),
+  );
+  if (!waiting) return false;
+  for (const { row, wait } of waits)
+    await ctx.db.patch("billingCheckouts", row._id, { closureWait: wait });
+  await ctx.scheduler.runAfter(0, internal.billing.sync, { organizationId });
+  return true;
 }
 
 // Companies and probe runs the operator check reads at most; above it the closure is refused.
@@ -294,11 +357,15 @@ async function operatorClosureRefusal(ctx: MutationCtx, organizationId: Id<"orga
  * The closure started by Freecorps for an organization nobody can log into (synthetic load-test leftovers,
  * test organizations). Same closure, windows, revocation and purge as `close`. It refuses the
  * organizations `operatorClosureRefusal` names, and only those: it is a safety net against
- * closing the wrong id, not proof that an organization has no customer behind it.
+ * closing the wrong id, not proof that an organization has no customer behind it. With an expired
+ * Checkout not read yet it answers `waiting` and closes nothing: the operator repeats it.
  */
 export const closeByOperator = internalMutation({
   args: { organizationId: v.id("organizations"), actor: v.string(), reason: v.string() },
-  returns: v.object({ exportUntil: v.number(), purgeBy: v.number() }),
+  returns: v.union(
+    v.object({ exportUntil: v.number(), purgeBy: v.number() }),
+    v.object({ waiting: v.literal(CHECKOUT_UNCONFIRMED) }),
+  ),
   handler: async (ctx, args) => {
     requirePlatformEnvironment();
     // A GitHub login: the closure row keeps no names or e-mails.
@@ -308,6 +375,8 @@ export const closeByOperator = internalMutation({
     if (await closureOf(ctx, organization._id)) return deny("ORGANIZATION_CLOSED");
     const refusal = await operatorClosureRefusal(ctx, organization._id);
     if (refusal) return deny(refusal);
+    if (await awaitUnreadCheckout(ctx, organization._id))
+      return { waiting: CHECKOUT_UNCONFIRMED } as const;
     // The customer's audit shows Freecorps, not the login (as in the issuance gate).
     const closure = await requestClosure(ctx, {
       organizationId: organization._id,

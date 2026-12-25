@@ -9,7 +9,7 @@ import {
   type QueryCtx,
 } from "./_generated/server";
 import { sendNoticeMail, STUCK_LIST } from "./archiveNotice";
-import { paidPlanInForce, requestClosure } from "./organizationClosure";
+import { awaitUnreadCheckout, paidPlanInForce, requestClosure } from "./organizationClosure";
 import { brasiliaDate } from "./termsOfUseNotice";
 import { archiveNoticeMailState } from "./lib/coldArchiveSchema";
 import { recovered } from "./lib/delinquencyCore";
@@ -180,7 +180,8 @@ async function openFor(
  * The step of an open delinquency: ends it when it no longer holds; otherwise sends each e-mail
  * once its time came and, from `closeAt`, closes the organization. A card subscription Stripe may
  * still charge, a Checkout still open or a late payment not yet settled postpones the closure by a
- * day: Freecorps never closes on its own a plan still being paid for, or one it holds money for.
+ * day, and so does an expired Checkout Stripe has not answered for, up to `UNREAD_CHECKOUT_LIMIT`:
+ * Freecorps never closes on its own a plan still being paid for, or one it holds money for.
  */
 export const check = internalMutation({
   args: { delinquencyId: v.id("delinquencies"), generation: v.number() },
@@ -211,7 +212,9 @@ export const check = internalMutation({
       ? "card-billing"
       : (await heldPayment(ctx, row))
         ? "held-payment"
-        : null;
+        : (await awaitUnreadCheckout(ctx, row.organizationId))
+          ? "unread-checkout"
+          : null;
     if (waiting) {
       console.warn(
         JSON.stringify({

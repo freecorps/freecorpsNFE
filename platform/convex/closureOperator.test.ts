@@ -73,8 +73,10 @@ it("o operador encerra pelo mesmo fluxo uma organização sem dado fiscal de pro
   await f.t.run((ctx) => planInForce(ctx, f, "free"));
   const requestedAt = tick();
   const closed = await close({ organizationId });
-  expect(closed.exportUntil - requestedAt).toBe(30 * DAY);
-  expect(closed.purgeBy - closed.exportUntil).toBe(7 * DAY);
+  expect(closed).toEqual({
+    exportUntil: requestedAt + 30 * DAY,
+    purgeBy: requestedAt + 37 * DAY,
+  });
   expect(await closureOf(f)).toMatchObject({
     state: "closing",
     requestedBy: "operator:operacao-sintetica",
@@ -344,7 +346,7 @@ it("o operador encerra organização sem empresa e com plano pago já encerrado"
   });
   const requestedAt = tick();
   const closed = await closeAsOperator(f, organizationId);
-  expect(closed.exportUntil - requestedAt).toBe(30 * DAY);
+  expect(closed).toMatchObject({ exportUntil: requestedAt + 30 * DAY });
   await settleNow(f);
   const closures = await f.t.run((ctx) => ctx.db.query("organizationClosures").collect());
   expect(closures).toEqual([
