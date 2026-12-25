@@ -907,7 +907,7 @@ it("abrir o painel em paralelo roda no mÃ¡ximo uma mutation de registro por usuÃ
     ]);
     expect(responses.map((r) => r.status)).toEqual([200, 200]);
   };
-  const ledger = transactionLedger();
+  const ledger = transactionLedger(t);
   try {
     // Same IP and hour as the sign-in: already recorded, three reloads write nothing.
     for (let i = 0; i < 3; i++) await open("203.0.113.7");

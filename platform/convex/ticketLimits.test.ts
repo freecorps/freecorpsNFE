@@ -139,7 +139,7 @@ it("chave inexistente conta por endereço e, esgotado o limite, nem é procurada
   const admitted = (code: number) => code !== 401 && code !== 429;
   for (let i = 0; i < KEY_MISSES_PER_MINUTE; i++)
     expect(await status("203.0.113.7", unknown)).toBe(401);
-  const ledger = transactionLedger();
+  const ledger = transactionLedger(f.t);
   try {
     const refused = await call("203.0.113.7", unknown);
     expect(refused.status).toBe(429);

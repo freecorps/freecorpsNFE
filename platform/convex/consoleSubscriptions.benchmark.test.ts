@@ -176,7 +176,7 @@ it("Operações não reexecuta entre avaliações com métricas estáveis (#571)
   });
   expect(monitorIds).toHaveLength(MONITORS);
   const overviewArgs = { organizationId: scope.organizationId, contextKey: "rerun" };
-  const ledger = transactionLedger();
+  const ledger = transactionLedger(t);
   const evaluations: LedgerTransaction[][] = [];
   let reader: LedgerTransaction | undefined;
   try {
@@ -250,7 +250,7 @@ it("Captura lê só as linhas das consultas que mostra (#571)", async () => {
   const viewer = await person(f.t, f.scope.organizationId, "viewer", {
     companyId: f.scope.companyId,
   });
-  const ledger = transactionLedger();
+  const ledger = transactionLedger(f.t);
   let history;
   let transactions: LedgerTransaction[];
   try {
@@ -324,7 +324,7 @@ it("o resumo da Captura lê linhas com teto, com poucos ou muitos resumos (#618)
     const viewer = await person(f.t, scope.organizationId, "viewer", {
       companyId: scope.companyId,
     });
-    const ledger = transactionLedger();
+    const ledger = transactionLedger(f.t);
     let answer, transactions: LedgerTransaction[];
     try {
       answer = await viewer.query(api.documents.summaryCount, scope);

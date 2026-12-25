@@ -312,7 +312,7 @@ async function concurrentImports(policy: boolean) {
   const random = seedRandom(579);
   const before = await totals(f.t);
   const failed = await failedJobs(f.t);
-  const ledger = transactionLedger();
+  const ledger = transactionLedger(f.t);
   try {
     const batches = await Promise.all(files.map((bytes, i) => f.reserve(bytes, `import-${i}`)));
     const uploads = await Promise.all(batches.map((b, i) => f.upload(b, files[i])));
@@ -358,7 +358,7 @@ async function concurrentExports(policy: boolean) {
   await settle(f.t);
   const failed = await failedJobs(f.t);
   const random = seedRandom(579);
-  const ledger = transactionLedger();
+  const ledger = transactionLedger(f.t);
   try {
     const jobs = await Promise.all(
       // `exports.create` admits at most 2 running exports per organization.
@@ -407,7 +407,7 @@ async function concurrentCapture(policy: boolean, account: "ready" | "notReady" 
   });
   const failed = await failedJobs(f.t);
   const random = seedRandom(579);
-  const ledger = transactionLedger();
+  const ledger = transactionLedger(f.t);
   try {
     await persist(f, token, bytes);
     await f.t.mutation(internal.operations.checkpoint, token);
@@ -486,7 +486,7 @@ it("one note of 990 items: the transactions that write them and what each reads 
     reads.push((await ctx.meta.getTransactionMetrics()).bytesRead.used);
     return saved;
   });
-  const ledger = transactionLedger();
+  const ledger = transactionLedger(f.t);
   try {
     await f.t.action(internal.operationWorker.run, { operationId: op.operationId, generation: 1 });
     await settle(f.t);

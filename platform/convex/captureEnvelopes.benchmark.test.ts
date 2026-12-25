@@ -57,7 +57,7 @@ it(`the worker persists a batch of ${ENVELOPES} envelopes in few transactions`, 
     })),
   });
   await raw(f, token, bytes);
-  const ledger = transactionLedger();
+  const ledger = transactionLedger(f.t);
   try {
     const outcome = await f.t.action(internal.captureWorker.execute, { ...token, request: "{}" });
     const transactions = await ledger.finish(f.t);

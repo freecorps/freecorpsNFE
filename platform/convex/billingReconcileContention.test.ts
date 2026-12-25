@@ -87,7 +87,7 @@ it("conciliações concorrentes de organizações diferentes renovam sem escreve
     f.fake.invoice(cycleInvoice(customer, String(sub.id), NOV_10));
     ((sub.items as { data: Json[] }).data[0] as Json).current_period_end = s(DEC_10);
   }
-  const ledger = transactionLedger();
+  const ledger = transactionLedger(f.t);
   try {
     await Promise.all(paying.map(({ organizationId }) => sync(f, organizationId)));
     // Replayed by Stripe or by the next conference: nothing new, nowhere.

@@ -94,7 +94,7 @@ async function reads(
   run: () => Promise<unknown>,
   name: string,
 ) {
-  const ledger = transactionLedger();
+  const ledger = transactionLedger(s.t);
   let transactions;
   try {
     await run();

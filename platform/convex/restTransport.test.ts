@@ -249,7 +249,7 @@ it("uma leitura autenticada escreve só o rate limit e a telemetria, e a consult
   });
   const path = `/v1/operations/${operationId}`;
   const signed = await throughWorker(path);
-  const ledger = transactionLedger();
+  const ledger = transactionLedger(f.t);
   let transactions;
   try {
     const result = await f.call(path, { headers: signed });

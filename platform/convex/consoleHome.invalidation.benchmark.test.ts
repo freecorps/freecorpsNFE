@@ -185,7 +185,7 @@ it("counts the runs of the Início's queries during an import of five files", as
     Buffer.concat([Buffer.from(xml), Buffer.from("\n".repeat(n))]),
   );
   const sha256 = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
-  const ledger = transactionLedger();
+  const ledger = transactionLedger(f.t);
   try {
     await look();
     const reserved = await f.request("/v1/imports", "POST", {
@@ -249,7 +249,7 @@ it("reads a company's capture release once per query, whatever its state", async
     const f = await fixture();
     await withRelease(f, release);
     const owner = await person(f.t, f.scope.organizationId, "owner");
-    const ledger = transactionLedger();
+    const ledger = transactionLedger(f.t);
     try {
       await owner.query(api.consoleHome.summary, homeArgs(f.scope.organizationId));
       await owner.query(api.consoleHome.alerts, homeArgs(f.scope.organizationId));

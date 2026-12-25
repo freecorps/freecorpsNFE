@@ -1063,7 +1063,7 @@ describe("captura em Produção no Início", () => {
       at: deadline,
     };
     // The situation, with the running operation, is read only past the deadline (#1015).
-    const ledger = transactionLedger();
+    const ledger = transactionLedger(s.t);
     expect(await at(deadline - 1)).toEqual([]);
     const situationRead = () => ledger.transactions.some((tx) => touches(tx, "captureFiscalHalts"));
     await ledger.flush();
