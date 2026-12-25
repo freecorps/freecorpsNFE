@@ -179,6 +179,24 @@ describe("Encerramento por inadimplência com Checkout vencido sem leitura (#126
     expect(await read(f)).toMatchObject({ closures: 0, delinquency: "recovered" });
   });
 
+  it("chave que só passa a ler a sessão depois do limite: o Stripe é lido antes de encerrar", async () => {
+    const { f } = await overdue(unpaid);
+    const session = (sessionId: string) =>
+      f.t.run(async (ctx) => {
+        const row = (await ctx.db.query("billingCheckouts").first())!;
+        await ctx.db.patch("billingCheckouts", row._id, { sessionId });
+        return row.sessionId!;
+      });
+    // The mode of the session stands in for the one of the key, never live in a local profile.
+    const own = await session("cs_live_other");
+    await delinquent(f);
+    await pass(f, UNREAD_CHECKOUT_LIMIT + DAY / 2);
+    await session(own);
+    // The next check would close it: it asks again instead, and that conference reads the session.
+    await pass(f, DAY);
+    expect(await read(f)).toEqual({ closures: 0, delinquency: "open", checkouts: ["expired"] });
+  });
+
   it("sessão real sob uma chave de teste, que não a lê, segura o encerramento até o limite", async () => {
     const { f } = await overdue(unpaid);
     await f.t.run(async (ctx) => {

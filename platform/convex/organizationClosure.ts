@@ -18,7 +18,7 @@ import { requirePlatformEnvironment } from "./environment";
 import { FREECORPS_OPERATOR, operatorAndReason } from "./lib/issuanceGate";
 import { planFor } from "./lib/usageCore";
 import { planEnded } from "./lib/usageValues";
-import { cardBilling, overdueCheckouts } from "./lib/billingCore";
+import { cardBilling, overdueCheckouts, readableSession } from "./lib/billingCore";
 import { billingConfig } from "./lib/billingStripe";
 import { activeTerm } from "./lib/planTerms";
 import { archiveStatus } from "./lib/coldArchiveCore";
@@ -189,7 +189,8 @@ export const UNREAD_CHECKOUT_LIMIT = 14 * 24 * 60 * 60 * 1000;
 /**
  * The time alone does not prove anybody asked Stripe: billing may have been off, or the operator
  * may only come back weeks later. Past the limit one last conference is asked, with a day to be
- * answered and retried. Asked while billing could not read Stripe, it is asked again once it can.
+ * answered and retried. Asked while the key could not read the session, it is asked again once it
+ * can.
  */
 const LAST_CONFERENCE_WAIT = 24 * 60 * 60 * 1000;
 /** What a closure by Freecorps answers while it waits: nothing was closed; ask again later. */
@@ -206,22 +207,20 @@ export async function awaitUnreadCheckout(ctx: MutationCtx, organizationId: Id<"
   const now = Date.now();
   // Only a test session under a live key is known to hold no money; a real one under a test key,
   // off or misconfigured billing cannot be read, and waits up to the limit.
-  let live = false;
-  let configured = false;
+  let livemode: boolean | null = null;
   try {
-    const config = billingConfig(requirePlatformEnvironment().installation);
-    live = config?.livemode === true;
-    configured = config !== null;
+    livemode = billingConfig(requirePlatformEnvironment().installation)?.livemode ?? null;
   } catch {
     // Misconfigured: the conference fails with its code and is tried again until it is fixed.
   }
-  const unread = await overdueCheckouts(ctx, organizationId, live || null, now);
+  const unread = await overdueCheckouts(ctx, organizationId, livemode || null, now);
   if (!unread.length) return false;
   const waits = unread.map((row) => {
     const { since, last } = row.closureWait ?? { since: now };
     if (now < since + UNREAD_CHECKOUT_LIMIT) return { row, wait: { since }, over: false };
-    if (!last || (configured && !last.configured))
-      return { row, wait: { since, last: { at: now, configured } }, over: false };
+    const readable = livemode !== null && readableSession(row, livemode);
+    if (!last || (readable && !last.readable))
+      return { row, wait: { since, last: { at: now, readable } }, over: false };
     return { row, wait: { since, last }, over: now >= last.at + LAST_CONFERENCE_WAIT };
   });
   const waiting = waits.some(({ over }) => !over);

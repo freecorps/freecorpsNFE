@@ -579,10 +579,10 @@ não paga, a sessão fecha e a verificação seguinte encerra. Um pagamento aind
 processamento segura a sessão até um dia depois de ela vencer. Sem resposta do
 Stripe, o encerramento espera 14 dias, contados da primeira espera
 (`UNREAD_CHECKOUT_LIMIT`), e mais um dia por uma última conferência, porque o
-prazo pode ter corrido com a cobrança desligada (religada depois do limite, ela
-ganha uma nova última conferência). O operador que repete depois dos 14 dias
-recebe `waiting` mais uma vez e encerra no dia seguinte. Só então o encerramento
-acontece sem resposta, com
+prazo pode ter corrido com a cobrança desligada. Se a chave só passa a ler a
+sessão depois do limite, há uma nova última conferência. O operador que repete
+depois dos 14 dias recebe `waiting` mais uma vez e encerra no dia seguinte. Só
+então o encerramento acontece sem resposta, com
 `organization.closure-checkout-unread` no log. A sessão real sob uma chave de
 teste, que não a lê, também espera até o limite; a de teste sob a chave real,
 não. Enquanto espera, o log traz
