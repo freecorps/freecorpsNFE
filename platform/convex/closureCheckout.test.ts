@@ -140,17 +140,32 @@ describe("Encerramento por inadimplência com Checkout vencido sem leitura (#126
     expect(await read(f)).toMatchObject({ closures: 0, delinquency: "recovered" });
   });
 
-  it("com a cobrança desligada até o limite, ainda há uma última conferência antes de encerrar", async () => {
-    const { f } = await overdue(pay);
+  it.each([
+    ["antes", -DAY / 2],
+    ["depois", DAY / 2],
+  ])(
+    "cobrança desligada e religada pouco %s do limite: o Stripe é lido antes de encerrar",
+    async (_, shift) => {
+      const { f } = await overdue(pay);
+      vi.stubEnv("STRIPE_BILLING_SECRET_KEY", "");
+      vi.stubEnv("STRIPE_BILLING_WEBHOOK_SECRET", "");
+      await delinquent(f);
+      await pass(f, UNREAD_CHECKOUT_LIMIT + shift);
+      expect(await read(f)).toEqual({ closures: 0, delinquency: "open", checkouts: ["open"] });
+      vi.stubEnv("STRIPE_BILLING_SECRET_KEY", SECRET_KEY);
+      vi.stubEnv("STRIPE_BILLING_WEBHOOK_SECRET", WEBHOOK_SECRET);
+      await pass(f, 2 * DAY);
+      expect(await read(f)).toMatchObject({ closures: 0, delinquency: "recovered" });
+    },
+  );
+
+  it("com a cobrança desligada de vez, a espera também acaba", async () => {
+    const { f } = await overdue(unpaid);
     vi.stubEnv("STRIPE_BILLING_SECRET_KEY", "");
     vi.stubEnv("STRIPE_BILLING_WEBHOOK_SECRET", "");
     await delinquent(f);
-    await pass(f, UNREAD_CHECKOUT_LIMIT - DAY / 2);
-    expect(await read(f)).toEqual({ closures: 0, delinquency: "open", checkouts: ["open"] });
-    vi.stubEnv("STRIPE_BILLING_SECRET_KEY", SECRET_KEY);
-    vi.stubEnv("STRIPE_BILLING_WEBHOOK_SECRET", WEBHOOK_SECRET);
-    await pass(f, 2 * DAY);
-    expect(await read(f)).toMatchObject({ closures: 0, delinquency: "recovered" });
+    await pass(f, UNREAD_CHECKOUT_LIMIT + 2 * DAY);
+    expect((await read(f)).closures).toBe(1);
   });
 
   it("com a cobrança mal configurada, espera e lê o pagamento quando ela é corrigida", async () => {
@@ -216,6 +231,16 @@ describe("Encerramento pela Freecorps com Checkout vencido sem leitura (#1269)",
     await pass(f, DAY - 60_000);
     expect(await operator(f)).toEqual(waiting);
     await pass(f, 60_000);
+    expect(await operator(f)).toMatchObject({ exportUntil: expect.any(Number) });
+  });
+
+  it("repetido só uma vez por semana, closeByOperator também chega ao limite", async () => {
+    const { f, path } = await overdue(unpaid);
+    f.fake.state.failPaths = [path];
+    for (let week = 0; week < 3; week++) {
+      expect(await operator(f)).toEqual(waiting);
+      await pass(f, 7 * DAY);
+    }
     expect(await operator(f)).toMatchObject({ exportUntil: expect.any(Number) });
   });
 

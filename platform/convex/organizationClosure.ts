@@ -189,10 +189,9 @@ export const UNREAD_CHECKOUT_LIMIT = 14 * 24 * 60 * 60 * 1000;
 /**
  * The time alone does not prove anybody asked Stripe: billing may have been off, or the operator
  * may only come back weeks later. Past the limit one last conference is asked, with a day to be
- * answered and retried. One asked longer ago than `LAST_CONFERENCE_VALID` is asked again.
+ * answered and retried. Asked while billing could not read Stripe, it is asked again once it can.
  */
 const LAST_CONFERENCE_WAIT = 24 * 60 * 60 * 1000;
-const LAST_CONFERENCE_VALID = 3 * LAST_CONFERENCE_WAIT;
 /** What a closure by Freecorps answers while it waits: nothing was closed; ask again later. */
 export const CHECKOUT_UNCONFIRMED = "CHECKOUT_UNCONFIRMED";
 
@@ -208,22 +207,22 @@ export async function awaitUnreadCheckout(ctx: MutationCtx, organizationId: Id<"
   // Only a test session under a live key is known to hold no money; a real one under a test key,
   // off or misconfigured billing cannot be read, and waits up to the limit.
   let live = false;
+  let configured = false;
   try {
-    live = billingConfig(requirePlatformEnvironment().installation)?.livemode === true;
+    const config = billingConfig(requirePlatformEnvironment().installation);
+    live = config?.livemode === true;
+    configured = config !== null;
   } catch {
     // Misconfigured: the conference fails with its code and is tried again until it is fixed.
   }
   const unread = await overdueCheckouts(ctx, organizationId, live || null, now);
   if (!unread.length) return false;
   const waits = unread.map((row) => {
-    const { since, lastAskedAt } = row.closureWait ?? { since: now };
+    const { since, last } = row.closureWait ?? { since: now };
     if (now < since + UNREAD_CHECKOUT_LIMIT) return { row, wait: { since }, over: false };
-    const asked = lastAskedAt !== undefined && now < lastAskedAt + LAST_CONFERENCE_VALID;
-    return {
-      row,
-      wait: { since, lastAskedAt: asked ? lastAskedAt : now },
-      over: asked && now >= lastAskedAt + LAST_CONFERENCE_WAIT,
-    };
+    if (!last || (configured && !last.configured))
+      return { row, wait: { since, last: { at: now, configured } }, over: false };
+    return { row, wait: { since, last }, over: now >= last.at + LAST_CONFERENCE_WAIT };
   });
   const waiting = waits.some(({ over }) => !over);
   console.warn(
