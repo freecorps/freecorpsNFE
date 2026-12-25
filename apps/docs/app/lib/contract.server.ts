@@ -73,7 +73,7 @@ const errorMeaning: { [K in Code]: [(typeof External.publicErrorStatus)[K], stri
   SCOPE_DENIED: [403, "A chave ou a concessão da empresa não inclui o escopo da operação."],
   ENVIRONMENT_DENIED: [
     403,
-    "O ambiente do header não é o ambiente da chave, ou o header X-Environment faltou ou é desconhecido (`reason` diz qual).",
+    "O header X-Environment não é o ambiente da chave, faltou ou é desconhecido (nos dois últimos, `reason` diz qual). Também vem com o header certo: quando o ambiente não atende nenhuma empresa da chave, quando não oferece a operação para a empresa ou quando o ID é de um recurso do outro ambiente. Conforme a rota e a empresa, esses casos respondem outro código, como NOT_FOUND.",
   ],
   NOT_FOUND: [404, "Recurso inexistente ou fora do alcance desta chave. Não revela qual dos dois."],
   INVALID_REQUEST: [
