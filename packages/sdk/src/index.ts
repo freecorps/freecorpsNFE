@@ -173,12 +173,14 @@ const genericType = "application/octet-stream";
  * Refuses a 200 whose `Content-Type` the download does not document: the page of an intermediary
  * would be archived as the fiscal file (#1259). Without the header, HTTP reads generic bytes.
  */
-function requireType(response: Response, types: readonly string[]) {
+async function requireType(response: Response, types: readonly string[]) {
   const type = (response.headers.get("Content-Type") || genericType)
     .split(";")[0]!
     .trim()
     .toLowerCase();
   if (type === genericType || types.includes(type)) return;
+  // An unread body would hold the connection.
+  await response.body?.cancel().catch(() => undefined);
   throw new FreecorpsError(
     response.status,
     "INVALID_RESPONSE",
@@ -680,7 +682,7 @@ export class FreecorpsClient {
             "INVALID_RESPONSE",
             response.headers.get("X-Request-Id"),
           );
-        if (types) requireType(response, types);
+        if (types) await requireType(response, types);
         return new Uint8Array(await response.arrayBuffer());
       },
       signal,

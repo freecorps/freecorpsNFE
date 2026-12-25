@@ -629,10 +629,11 @@ e a repetição curta só gastaria as chamadas da chave. O erro continua com
 Edição, exclusão e rotação de webhook, upload, confirmação
 e controles de operação não são repetidos automaticamente. Os downloads binários
 (`downloadOriginal`, `downloadDanfe`, `downloadIssuanceArtifact` e
-`downloadNfeIssuanceArtifact`) fazem uma tentativa; o chamador pode repetir essa leitura quando o
-erro traz `retryable`. Desde a 0.4.0 (#1259), isso vale também para o 429, 502, 503 ou 504 que um
-gateway responde sem JSON: `INVALID_RESPONSE` com `retryable: true` e `retryAfterMs`, como nas
-chamadas JSON. Após perda de resposta
+`downloadNfeIssuanceArtifact`) fazem uma tentativa; o chamador pode repetir essa
+leitura, também depois de `TIMEOUT` ou de conexão cortada. Desde a 0.4.0 (#1259),
+o 429, 502, 503 ou 504 que um gateway responde sem JSON a um download, inclusive
+às partes de `downloadExport`, sai como nas chamadas JSON: `INVALID_RESPONSE` com
+`retryable: true` e `retryAfterMs`. Após perda de resposta
 no upload, consulte a importação antes de obter outro ticket. Timeouts não apagam
 nem desfazem o que o servidor já aceitou.
 
@@ -665,9 +666,10 @@ Quem trata erros da 0.3.0 precisa conferir estes pontos:
   resposta sem `Content-Type` continua aceita. Um `fetch` simulado que responde
   `new Response("<xml/>")` declara `text/plain`: passe o tipo no teste. As partes
   de `downloadExport` seguem conferidas por tamanho e SHA-256.
-- **Id só de pontos.** `"."` e `".."` mudavam a rota chamada, e a resposta era um 404. Um parâmetro de path formado só por pontos é recusado antes do envio,
-  com `INVALID_REQUEST`, `reason` `INVALID_FORMAT` e o nome em `field` (#1259). A
-  regra é do SDK; o schema de `id` no contrato não mudou.
+- **Id só de pontos.** `"."` e `".."` mudavam a rota chamada, e a API respondia
+  `NOT_FOUND`. Um parâmetro de path formado só por pontos é recusado antes do
+  envio, com `INVALID_REQUEST`, `reason` `INVALID_FORMAT` e o nome em `field`
+  (#1259). A regra é do SDK; o schema de `id` no contrato não mudou.
 
 ### Leitura tolerante a campo novo
 

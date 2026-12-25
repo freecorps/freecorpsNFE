@@ -1408,6 +1408,17 @@ describe.each(downloads)("$name (#1259)", ({ path, read }) => {
     expect(send).not.toHaveBeenCalled();
   });
 });
+it("solta a conexão do download recusado pelo tipo (#1259)", async () => {
+  const cancel = vi.fn();
+  const sdk = client(
+    async () =>
+      new Response(new ReadableStream({ cancel }), { headers: { "Content-Type": "text/html" } }),
+  );
+  await expect(sdk.downloadOriginal({ artifactId: "a", companyId: "c" })).rejects.toMatchObject({
+    code: "INVALID_RESPONSE",
+  });
+  expect(cancel).toHaveBeenCalledTimes(1);
+});
 it("cancelar durante a leitura do erro de um download continua ABORTED (#1259)", async () => {
   const controller = new AbortController();
   const sdk = client(async () => {
