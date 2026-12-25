@@ -133,6 +133,8 @@ const planMessages: Record<string, string> = {
   BILLING_UNAVAILABLE:
     "O Stripe não respondeu. Nada foi cobrado por esta tentativa; tente novamente em instantes.",
   CHECKOUT_PENDING: "Já existe um pagamento por cartão em andamento.",
+  CHECKOUT_UNCONFIRMED:
+    "O pagamento por cartão anterior venceu, e o Stripe ainda não confirmou se ele foi pago. Nada foi cobrado por esta tentativa; tente novamente mais tarde.",
   SUBSCRIPTION_REQUIRED:
     "A assinatura anual por cartão deste plano não está mais ativa. Confira a cobrança.",
   PERIOD_CLOSING:

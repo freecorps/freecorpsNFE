@@ -99,6 +99,8 @@ export function failure(error: unknown) {
     PLANS_DISABLED: "A contratação de planos está indisponível no momento.",
     PLAN_UNAVAILABLE: "Esta mudança de plano está indisponível. Confira a situação atual.",
     CHECKOUT_PENDING: "Já existe um pagamento por cartão em andamento.",
+    CHECKOUT_UNCONFIRMED:
+      "O pagamento por cartão anterior venceu, e o Stripe ainda não confirmou se ele foi pago. Nada foi cobrado por esta tentativa; tente novamente mais tarde.",
     // The upgrade closes 45 minutes before the month of the plan turns, with the date it
     // reopens, and the annual one also in the last 72 hours of the annual plan.
     PERIOD_CLOSING:

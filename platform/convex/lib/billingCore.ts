@@ -46,6 +46,11 @@ export const needsPerson = (grant: Pick<Doc<"billingGrants">, "state" | "code">)
   (grant.state === "applied" && grant.code === "RENEWAL_BELOW_UPGRADE");
 /** A Checkout Session whose creation never answered is abandoned after this, never reused. */
 export const CREATING_TTL = 10 * 60 * 1000;
+/**
+ * A complete session whose invoice was never weighed holds the slot at most this long past its
+ * expiry: Stripe gives up an unpaid first invoice within 23 h (`incomplete_expired`).
+ */
+export const PROCESSING_TTL = 24 * 60 * 60 * 1000;
 
 export const accountOf = (ctx: QueryCtx, organizationId: Id<"organizations">, livemode: boolean) =>
   ctx.db
@@ -97,6 +102,32 @@ export async function openCheckout(
     if (live) return live;
   }
   return null;
+}
+
+/**
+ * The sessions a conference in this mode can read. Stripe answers 404 for one of the other mode,
+ * which must neither pass for a session that no longer exists nor hold the slot here.
+ */
+export const readableSession = (row: Doc<"billingCheckouts">, livemode: boolean) =>
+  !!row.sessionId && !row.sessionId.startsWith(livemode ? "cs_test_" : "cs_live_");
+
+/**
+ * The Checkouts past their expiry that no conference has closed: Stripe has not said yet whether
+ * they were paid, so the clock alone does not free the slot (#1231).
+ */
+export async function overdueCheckouts(
+  ctx: QueryCtx,
+  organizationId: Id<"organizations">,
+  livemode: boolean,
+  now: number,
+) {
+  const rows = await ctx.db
+    .query("billingCheckouts")
+    .withIndex("by_organizationId_and_state", (q) =>
+      q.eq("organizationId", organizationId).eq("state", "open"),
+    )
+    .take(10);
+  return rows.filter((row) => row.expiresAt <= now && readableSession(row, livemode));
 }
 
 /** When `openCheckout` stops returning `row`: its expiry, or the end of its creation. */

@@ -106,6 +106,20 @@ it("mostra o plano, o preço e leva ao Stripe, que volta à etapa", async () => 
   expect(assign).toHaveBeenCalledWith("https://checkout.stripe.com/c/pay/cs_1");
 });
 
+it("sem saber se o Checkout vencido foi pago, a tela diz o que houve e deixa tentar de novo (#1231)", async () => {
+  state.results["billing:checkout"] = () =>
+    Promise.reject(new ConvexError({ code: "CHECKOUT_UNCONFIRMED" }));
+  show({ data: overview() });
+  await act(async () => {
+    fireEvent.click(pay());
+  });
+  expect(document.activeElement!.textContent).toContain("ainda não confirmou se ele foi pago");
+  await act(async () => {
+    fireEvent.click(pay());
+  });
+  expect(state.calls).toHaveLength(2);
+});
+
 it("o anual pede o ciclo, e uma falha do Stripe repete a mesma chave", async () => {
   state.results["billing:checkout"] = () =>
     Promise.reject(new ConvexError({ code: "BILLING_UNAVAILABLE" }));
