@@ -81,7 +81,7 @@ const options = { baseUrl: "https://example.invalid", apiKey: "synthetic", envir
     requests++;
     await new Promise(resolve => setTimeout(resolve, 10));
     assert.equal(init.signal.aborted, false, "Largest supported timeout must not overflow");
-    return String(url).includes("document-artifacts") ? new Response("<synthetic/>") :
+    return String(url).includes("document-artifacts") ? new Response("<synthetic/>", { headers: { "Content-Type": "application/octet-stream" } }) :
       Response.json({ data: { id: "import", createdAt: 1, files: [] }, requestId: "timeout-proof" });
   }
 };

@@ -628,7 +628,11 @@ e a repetição curta só gastaria as chamadas da chave. O erro continua com
 `retryable`, porque o mesmo pedido pode ser aceito mais tarde.
 Edição, exclusão e rotação de webhook, upload, confirmação
 e controles de operação não são repetidos automaticamente. Os downloads binários
-`downloadOriginal` e `downloadDanfe` fazem uma tentativa; o chamador pode repetir essa leitura. Após perda de resposta
+(`downloadOriginal`, `downloadDanfe`, `downloadIssuanceArtifact` e
+`downloadNfeIssuanceArtifact`) fazem uma tentativa; o chamador pode repetir essa leitura quando o
+erro traz `retryable`. Desde a 0.4.0 (#1259), isso vale também para o 429, 502, 503 ou 504 que um
+gateway responde sem JSON: `INVALID_RESPONSE` com `retryable: true` e `retryAfterMs`, como nas
+chamadas JSON. Após perda de resposta
 no upload, consulte a importação antes de obter outro ticket. Timeouts não apagam
 nem desfazem o que o servidor já aceitou.
 
@@ -641,7 +645,7 @@ A classificação é a mesma função que a borda REST usa (`issueCause`, em
 `packages/contracts/src/errors.ts`). O valor recusado, que pode ser segredo ou
 dado fiscal, não aparece no erro.
 
-Quem trata erros da 0.3.0 precisa conferir três pontos:
+Quem trata erros da 0.3.0 precisa conferir estes pontos:
 
 - **Chave de idempotência.** O código local `IDEMPOTENCY_KEY_REQUIRED`, que valia
   para a chave ausente e para a malformada, deixou de existir. O `code` é
@@ -655,6 +659,15 @@ Quem trata erros da 0.3.0 precisa conferir três pontos:
 - **429 sem `Retry-After`.** Não é mais repetido, com qualquer `maxRetries`
   (#1146). Espere o minuto seguinte ou, com duas exportações em andamento, o fim
   de uma delas, e chame de novo.
+- **Download com outro tipo.** Um 200 cujo `Content-Type` não é o documentado nem
+  `application/octet-stream`, como a página HTML de um proxy, falha com
+  `INVALID_RESPONSE` em vez de devolver os bytes como arquivo fiscal (#1259). A
+  resposta sem `Content-Type` continua aceita. Um `fetch` simulado que responde
+  `new Response("<xml/>")` declara `text/plain`: passe o tipo no teste. As partes
+  de `downloadExport` seguem conferidas por tamanho e SHA-256.
+- **Id só de pontos.** `"."` e `".."` mudavam a rota chamada, e a resposta era um 404. Um parâmetro de path formado só por pontos é recusado antes do envio,
+  com `INVALID_REQUEST`, `reason` `INVALID_FORMAT` e o nome em `field` (#1259). A
+  regra é do SDK; o schema de `id` no contrato não mudou.
 
 ### Leitura tolerante a campo novo
 

@@ -74,8 +74,9 @@ no prazo falha na hora com a recusa recebida, como `RATE_LIMITED` com
 por ação ou de duas exportações em andamento, falha na primeira tentativa. Um erro JSON com
 `retryable=false` impede retry automático. O erro exposto só anuncia `retryable`
 quando a operação permite repetição segura. Upload, confirmação, controles de operação, edição,
-exclusão e rotação de webhook não têm retry automático. `downloadOriginal` faz uma tentativa
-de leitura binária. Inspecione o recurso após timeout.
+exclusão e rotação de webhook não têm retry automático. Os downloads binários fazem uma tentativa.
+A partir da 0.4.0, eles recusam com `INVALID_RESPONSE` o 200 de outro `Content-Type`, como a página
+HTML de um proxy, e o erro de gateway sem JSON traz `retryable` pelo status. Inspecione o recurso após timeout.
 
 A partir da 0.4.0, `stripeIssuanceKey` monta a chave da primeira
 emissão usada pela conexão Stripe do mesmo projeto, empresa e ambiente.

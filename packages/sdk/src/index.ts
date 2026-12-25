@@ -153,6 +153,44 @@ function requireIds(input: Record<string, unknown>) {
   for (const [field, value] of Object.entries(input))
     if (!value) throw refused("REQUIRED", field, `Campo obrigatório ausente: ${field}.`);
 }
+/**
+ * The route's path with its values. `URL` resolves a `.` or `..` segment, which no encoding
+ * protects, and the request would reach another route: a value of only dots is refused (#1259).
+ */
+function routePath(template: string, values: Record<string, unknown>) {
+  return template.replace(/\{(\w+)\}/g, (_, field: string) => {
+    const value = String(values[field]);
+    if (/^\.+$/.test(value))
+      throw refused("INVALID_FORMAT", field, `${causes.INVALID_FORMAT}: ${field}.`);
+    return encodeURIComponent(value);
+  });
+}
+
+/** The statuses of a refusal that may pass by itself, whoever answered it. */
+const transientStatus = (status: number) => [429, 502, 503, 504].includes(status);
+const genericType = "application/octet-stream";
+/**
+ * Refuses a 200 whose `Content-Type` the download does not document: the page of an intermediary
+ * would be archived as the fiscal file (#1259). Without the header, HTTP reads generic bytes.
+ */
+function requireType(response: Response, types: readonly string[]) {
+  const type = (response.headers.get("Content-Type") || genericType)
+    .split(";")[0]!
+    .trim()
+    .toLowerCase();
+  if (type === genericType || types.includes(type)) return;
+  throw new FreecorpsError(
+    response.status,
+    "INVALID_RESPONSE",
+    response.headers.get("X-Request-Id"),
+    false,
+    null,
+    [],
+    null,
+    null,
+    `Content-Type ${type}, o contrato documenta ${types.join(" ou ") || genericType}`,
+  );
+}
 
 const knownReasons: ReadonlySet<unknown> = new Set(publicErrorReasons);
 /**
@@ -173,7 +211,7 @@ function parseError(data: unknown) {
 }
 /**
  * The error of an API refusal: the parsed body when it follows the contract, `INVALID_RESPONSE`
- * with the header's reference otherwise.
+ * with the header's reference otherwise, repeatable by its status: a gateway answers in HTML.
  */
 function refusal(response: Response, data: unknown, retryable?: boolean) {
   const failure = parseError(data);
@@ -182,7 +220,7 @@ function refusal(response: Response, data: unknown, retryable?: boolean) {
       response.status,
       "INVALID_RESPONSE",
       response.headers.get("X-Request-Id"),
-      retryable ?? false,
+      retryable ?? transientStatus(response.status),
       null,
       [],
       null,
@@ -344,9 +382,7 @@ export class FreecorpsClient {
             `idempotencyKey fora do formato da rota: ${route.idempotencyPattern}`,
           );
     const url = new URL(
-      route.path.replace(/\{(\w+)\}/g, (_, key: string) =>
-        encodeURIComponent(String((parsed.data.path as Record<string, unknown>)[key])),
-      ),
+      routePath(route.path, parsed.data.path as Record<string, unknown>),
       this.origin,
     );
     for (const [key, value] of Object.entries(parsed.data.query))
@@ -425,7 +461,7 @@ export class FreecorpsClient {
       const failure = parseError(data);
       const retryable =
         repeatable &&
-        [429, 502, 503, 504].includes(response.status) &&
+        transientStatus(response.status) &&
         (!failure.success || failure.data.error.retryable);
       const refusedBy = refusal(response, data, retryable);
       // Without `Retry-After`, a 429 is an action limit of the whole minute or two exports still
@@ -438,7 +474,7 @@ export class FreecorpsClient {
   private async transfer<T>(
     url: URL,
     init: RequestInit,
-    consume: (response: Response) => Promise<T>,
+    consume: (response: Response, signal: AbortSignal) => Promise<T>,
     callerSignal?: AbortSignal,
   ): Promise<T> {
     const timeout = AbortSignal.timeout(this.settings.timeoutMs ?? 30_000);
@@ -446,7 +482,7 @@ export class FreecorpsClient {
     let response: Response | undefined;
     try {
       response = await this.fetchWithoutRedirect(url, { ...init, signal });
-      return await consume(response);
+      return await consume(response, signal);
     } catch (error) {
       if (error instanceof FreecorpsError) throw error;
       throw new FreecorpsError(
@@ -508,12 +544,7 @@ export class FreecorpsClient {
     signal?: AbortSignal,
   ): Promise<Uint8Array> {
     requireIds({ artifactId: input.artifactId, companyId: input.companyId });
-    const url = new URL(
-      `/v1/document-artifacts/${encodeURIComponent(input.artifactId)}/original`,
-      this.origin,
-    );
-    url.searchParams.set("companyId", input.companyId);
-    return this.binary(url, signal);
+    return this.companyFile("/v1/document-artifacts/{artifactId}/original", input, signal);
   }
   /**
    * DANFE PDF of an NF-e 55 document, generated from its preserved XML and cancellation events.
@@ -525,9 +556,7 @@ export class FreecorpsClient {
     signal?: AbortSignal,
   ): Promise<Uint8Array> {
     requireIds({ documentId: input.documentId, companyId: input.companyId });
-    const url = new URL(`/v1/documents/${encodeURIComponent(input.documentId)}/danfe`, this.origin);
-    url.searchParams.set("companyId", input.companyId);
-    return this.binary(url, signal);
+    return this.companyFile("/v1/documents/{documentId}/danfe", input, signal, ["application/pdf"]);
   }
   /**
    * Preserved artifact of an issuance (DPS, NFS-e, cancellation XML or the DANFSe PDF), by the artifact id
@@ -543,12 +572,7 @@ export class FreecorpsClient {
       artifactId: input.artifactId,
       companyId: input.companyId,
     });
-    const url = new URL(
-      `/v1/issuances/${encodeURIComponent(input.issuanceId)}/artifacts/${encodeURIComponent(input.artifactId)}`,
-      this.origin,
-    );
-    url.searchParams.set("companyId", input.companyId);
-    return this.binary(url, signal);
+    return this.companyFile("/v1/issuances/{issuanceId}/artifacts/{artifactId}", input, signal);
   }
   /**
    * Preserved XML of an NF-e issuance (the signed NFe or the `nfeProc` with the protocol), by the
@@ -564,12 +588,7 @@ export class FreecorpsClient {
       artifactId: input.artifactId,
       companyId: input.companyId,
     });
-    const url = new URL(
-      `/v1/nfe-issuances/${encodeURIComponent(input.issuanceId)}/artifacts/${encodeURIComponent(input.artifactId)}`,
-      this.origin,
-    );
-    url.searchParams.set("companyId", input.companyId);
-    return this.binary(url, signal);
+    return this.companyFile("/v1/nfe-issuances/{issuanceId}/artifacts/{artifactId}", input, signal);
   }
   /**
    * Every item of a paginated list, following `nextCursor` page by page until the last one. The
@@ -622,20 +641,38 @@ export class FreecorpsClient {
   importXml(input: ImportXmlInput, options: ImportXmlOptions): Promise<ImportXmlResult> {
     return importXml(this, input, options);
   }
-  private async binary(
-    url: URL,
+  /** A file read with the API key; `types` are the documented ones besides the generic. */
+  private companyFile(
+    template: string,
+    input: { companyId: string },
     signal?: AbortSignal,
-    headers: Record<string, string> = {
+    types: readonly string[] = [],
+  ): Promise<Uint8Array> {
+    const url = new URL(routePath(template, { ...input }), this.origin);
+    url.searchParams.set("companyId", input.companyId);
+    const headers = {
       Authorization: `Bearer ${this.settings.apiKey}`,
       "X-Environment": this.settings.environment,
-    },
+    };
+    return this.binary(url, signal, headers, types);
+  }
+  /** Without `types`, the caller checks the bytes itself, as an export part does by its hash. */
+  private async binary(
+    url: URL,
+    signal: AbortSignal | undefined,
+    headers: Record<string, string>,
+    types?: readonly string[],
   ): Promise<Uint8Array> {
     return this.transfer(
       url,
       { headers },
-      async (response) => {
+      async (response, reading) => {
         if (!response.ok) {
-          throw refusal(response, await response.json());
+          const data: unknown = await response.json().catch((error: unknown) => {
+            if (reading.aborted) throw error;
+            // The body of a gateway, as in `call`: the status classifies the failure.
+          });
+          throw refusal(response, data);
         }
         if (response.status !== 200)
           throw new FreecorpsError(
@@ -643,6 +680,7 @@ export class FreecorpsClient {
             "INVALID_RESPONSE",
             response.headers.get("X-Request-Id"),
           );
+        if (types) requireType(response, types);
         return new Uint8Array(await response.arrayBuffer());
       },
       signal,

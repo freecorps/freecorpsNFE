@@ -1248,7 +1248,9 @@ it("reads, lists, cancels and downloads issuance XML through the typed client", 
     .mockResolvedValueOnce(
       Response.json({ data: { reused: true, issuance: issuanceView }, requestId }, { status: 202 }),
     )
-    .mockResolvedValueOnce(new Response("<NFSe/>"));
+    .mockResolvedValueOnce(
+      new Response("<NFSe/>", { headers: { "Content-Type": "application/octet-stream" } }),
+    );
   const sdk = client(send);
   await sdk.call("getIssuance", {
     path: { issuanceId: "issuance" },
@@ -1286,4 +1288,166 @@ it("reads, lists, cancels and downloads issuance XML through the typed client", 
   await expect(
     sdk.downloadIssuanceArtifact({ issuanceId: "", artifactId: "a", companyId: "c" }),
   ).rejects.toMatchObject({ code: "INVALID_REQUEST", reason: "REQUIRED", field: "issuanceId" });
+});
+/** The four binary reads of the client, each with the types its route documents. */
+const downloads = [
+  {
+    name: "downloadOriginal",
+    path: "/v1/document-artifacts/{artifactId}/original",
+    read: (sdk: FreecorpsClient, id = "id") =>
+      sdk.downloadOriginal({ artifactId: id, companyId: "company" }),
+  },
+  {
+    name: "downloadDanfe",
+    path: "/v1/documents/{documentId}/danfe",
+    read: (sdk: FreecorpsClient, id = "id") =>
+      sdk.downloadDanfe({ documentId: id, companyId: "company" }),
+  },
+  {
+    name: "downloadIssuanceArtifact",
+    path: "/v1/issuances/{issuanceId}/artifacts/{artifactId}",
+    read: (sdk: FreecorpsClient, id = "id") =>
+      sdk.downloadIssuanceArtifact({ issuanceId: "issuance", artifactId: id, companyId: "c" }),
+  },
+  {
+    name: "downloadNfeIssuanceArtifact",
+    path: "/v1/nfe-issuances/{issuanceId}/artifacts/{artifactId}",
+    read: (sdk: FreecorpsClient, id = "id") =>
+      sdk.downloadNfeIssuanceArtifact({ issuanceId: "issuance", artifactId: id, companyId: "c" }),
+  },
+] as const;
+describe.each(downloads)("$name (#1259)", ({ path, read }) => {
+  const file = new TextEncoder().encode("arquivo");
+  const typed = (type: string | null) =>
+    vi
+      .fn<typeof fetch>()
+      .mockImplementation(
+        async () => new Response(file, { headers: type ? { "Content-Type": type } : {} }),
+      );
+
+  it("recusa o 200 de um tipo que a rota não documenta", async () => {
+    for (const type of ["text/html; charset=utf-8", "application/json", "text/plain"]) {
+      const send = typed(type);
+      await expect(read(client(send))).rejects.toMatchObject({
+        code: "INVALID_RESPONSE",
+        status: 200,
+        retryable: false,
+        detail: expect.stringContaining(type.split(";")[0]!),
+      });
+      expect(send).toHaveBeenCalledTimes(1);
+    }
+  });
+
+  it("aceita o tipo documentado, o genérico e a resposta sem tipo", async () => {
+    const paths = openApi().paths as unknown as Record<
+      string,
+      { get: { responses: { 200: { content: object } } } }
+    >;
+    const documented = Object.keys(paths[path]!.get.responses[200].content);
+    expect(documented).toHaveLength(1);
+    for (const type of [
+      ...documented,
+      `${documented[0]!.toUpperCase()} ; charset=binary`,
+      "application/octet-stream",
+      null,
+    ])
+      expect(await read(client(typed(type)))).toEqual(file);
+  });
+
+  it("classifica pelo status o erro sem corpo JSON, sem repetir", async () => {
+    for (const [status, retryable] of [
+      [429, true],
+      [502, true],
+      [503, true],
+      [504, true],
+      [403, false],
+      [500, false],
+    ] as const)
+      for (const body of ["<html>Bad Gateway</html>", null]) {
+        const send = vi.fn<typeof fetch>().mockImplementation(
+          async () =>
+            new Response(body, {
+              status,
+              headers: { "Retry-After": "7", "X-Request-Id": requestId },
+            }),
+        );
+        await expect(read(client(send))).rejects.toMatchObject({
+          code: "INVALID_RESPONSE",
+          status,
+          retryable,
+          retryAfterMs: 7_000,
+          requestId,
+        });
+        expect(send).toHaveBeenCalledTimes(1);
+      }
+  });
+
+  it("mantém o que a API diz no corpo do erro", async () => {
+    for (const retryable of [true, false]) {
+      const send = vi
+        .fn<typeof fetch>()
+        .mockResolvedValue(
+          Response.json(
+            { error: { code: "UNAVAILABLE", message: "Indisponível", retryable }, requestId },
+            { status: 503 },
+          ),
+        );
+      await expect(read(client(send))).rejects.toMatchObject({ code: "UNAVAILABLE", retryable });
+    }
+  });
+
+  it("recusa antes da rede o id formado só por pontos", async () => {
+    const send = typed("application/octet-stream");
+    for (const id of [".", "..", "..."])
+      await expect(read(client(send), id)).rejects.toMatchObject({
+        code: "INVALID_REQUEST",
+        status: 0,
+        reason: "INVALID_FORMAT",
+        field: /\{(\w+)\}(?!.*\{)/.exec(path)![1],
+      });
+    expect(send).not.toHaveBeenCalled();
+  });
+});
+it("cancelar durante a leitura do erro de um download continua ABORTED (#1259)", async () => {
+  const controller = new AbortController();
+  const sdk = client(async () => {
+    controller.abort();
+    return new Response(
+      new ReadableStream({
+        start: (stream) => stream.error(new DOMException("Aborted", "AbortError")),
+      }),
+      { status: 502 },
+    );
+  });
+  await expect(
+    sdk.downloadOriginal({ artifactId: "a", companyId: "c" }, controller.signal),
+  ).rejects.toMatchObject({ code: "ABORTED", status: 502, retryable: false });
+});
+it("nenhuma rota troca de caminho por um id de pontos (#1259)", async () => {
+  const send = vi.fn<typeof fetch>().mockImplementation(async () => Response.json({}));
+  const sdk = client(send);
+  for (const id of [".", "..", "..."]) {
+    await expect(
+      sdk.call("documentItems", {
+        path: { documentId: id },
+        query: { companyId: "company", versionId: "version" },
+        body: {},
+      }),
+    ).rejects.toMatchObject({
+      code: "INVALID_REQUEST",
+      status: 0,
+      reason: "INVALID_FORMAT",
+      field: "documentId",
+    });
+    await expect(sdk.webhooks.deleteEndpoint(id, { expectedVersion: 1 })).rejects.toMatchObject({
+      reason: "INVALID_FORMAT",
+      field: "endpointId",
+    });
+  }
+  expect(send).not.toHaveBeenCalled();
+  // Um ponto dentro do id não muda a rota.
+  await expect(
+    sdk.call("getImport", { path: { importId: "a..b" }, query: {}, body: {} }),
+  ).rejects.toMatchObject({ code: "INVALID_RESPONSE" });
+  expect((send.mock.calls[0]![0] as URL).pathname).toBe("/v1/imports/a..b");
 });
