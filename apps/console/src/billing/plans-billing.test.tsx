@@ -450,7 +450,8 @@ const cancelled = (patch: Partial<BillingOverview> = {}): BillingOverview => {
     ...patch,
   };
 };
-const annualCheckout: BillingOverview["checkout"] = {
+const annualCheckout: NonNullable<BillingOverview["checkout"]> = {
+  id: "checkout-one" as NonNullable<BillingOverview["checkout"]>["id"],
   kind: "start",
   tier: "intermediate",
   cycle: "annual",
@@ -503,4 +504,42 @@ it("com mais de uma assinatura que renova, manda falar com o suporte em vez de d
   const notice = screen.getByText(/Há mais de uma assinatura ativa no Stripe/);
   expect(notice.textContent).toContain("Fale com o suporte");
   expect(notice.textContent).not.toContain("sinalizada");
+});
+
+async function giveUp() {
+  state.data = cancelled({ checkout: annualCheckout });
+  show();
+  fireEvent.click(screen.getByRole("button", { name: "Desistir" }));
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Confirmar" }));
+  });
+}
+it.each([
+  ["expired", /Pagamento por cartão abandonado\. Nada foi cobrado por ele\./],
+  ["unopened", /abandonado antes de o link ficar pronto/],
+  ["paid", /o pagamento já tinha sido concluído no Stripe/],
+  ["processing", /o pagamento já estava em processamento no Stripe/],
+  ["closed", /encerrado sem a cobrança ser confirmada/],
+])(
+  "ao desistir, %s diz o que aconteceu, e só a sessão expirada diz que nada foi cobrado (#1232)",
+  async (outcome, text) => {
+    state.results["billing:abandonCheckout"] = () => Promise.resolve({ outcome });
+    await giveUp();
+    expect(state.calls).toEqual([
+      {
+        name: "billing:abandonCheckout",
+        args: { organizationId: "org-one", checkoutId: "checkout-one" },
+      },
+    ]);
+    expect(screen.getByRole("status").textContent).toMatch(text);
+    expect(/Nada foi cobrado/.test(document.body.textContent)).toBe(outcome === "expired");
+  },
+);
+
+it("sem confirmação do Stripe, a desistência não diz que nada foi cobrado (#1232)", async () => {
+  state.results["billing:abandonCheckout"] = () =>
+    Promise.reject(new ConvexError({ code: "CHECKOUT_ABANDON_UNCONFIRMED" }));
+  await giveUp();
+  expect(screen.getByText(/O Stripe não confirmou a desistência/)).toBeTruthy();
+  expect(document.body.textContent).not.toContain("Nada foi cobrado");
 });

@@ -65,6 +65,20 @@ const reviewName = (item: { source: string; code: string }) =>
   (item.source === "grant" ? grantStops[item.code] : undefined) ??
   reviewNames[item.code] ??
   "Pagamento em análise";
+/** What giving up a Checkout did: only an expired session proves that nothing was charged (#1232). */
+const abandonOutcomes: Record<
+  FunctionReturnType<typeof api.billing.abandonCheckout>["outcome"],
+  string
+> = {
+  expired: "Pagamento por cartão abandonado. Nada foi cobrado por ele.",
+  unopened:
+    "Pagamento por cartão abandonado antes de o link ficar pronto. Ele não pode mais ser usado.",
+  paid: "Não foi possível desistir: o pagamento já tinha sido concluído no Stripe. Confira abaixo a situação da cobrança.",
+  processing:
+    "Não foi possível desistir: o pagamento já estava em processamento no Stripe. O plano só muda quando a cobrança for confirmada. Use “Conferir pagamento” para ver a situação.",
+  closed:
+    "Este pagamento foi encerrado sem a cobrança ser confirmada. Confira a situação em “Cartão e faturas”.",
+};
 const ended = ["canceled", "incomplete_expired"];
 
 /**
@@ -102,6 +116,8 @@ export function failure(error: unknown) {
       "Já existe um pagamento por cartão em andamento. Conclua-o no Stripe ou use “Desistir”, em Cobrança, antes de tentar de novo.",
     CHECKOUT_UNCONFIRMED:
       "O pagamento por cartão anterior venceu, e o Stripe ainda não confirmou se ele foi pago. Nada foi cobrado por esta tentativa; tente novamente mais tarde.",
+    CHECKOUT_ABANDON_UNCONFIRMED:
+      "O Stripe não confirmou a desistência. O link ainda pode valer, ou o pagamento já pode ter sido feito. Tente desistir de novo em instantes.",
     // The upgrade closes 45 minutes before the month of the plan turns, with the date it
     // reopens, and the annual one also in the last 72 hours of the annual plan.
     PERIOD_CLOSING:
@@ -181,7 +197,7 @@ function BillingQuery({ org, request }: { org: Organization; request?: CardReque
 type Pending =
   | { kind: "checkout"; tier: PaidTier; cycle: "monthly" | "annual" }
   | { kind: "renewal"; change: PaidTier | "cancel" | "resume" }
-  | { kind: "abandon" };
+  | { kind: "abandon"; checkoutId: NonNullable<BillingOverview["checkout"]>["id"] };
 /** A plan row's request to subscribe by card: a new object per click. */
 export type CardRequest = { tier: PaidTier; cycle: "monthly" | "annual" };
 
@@ -418,11 +434,13 @@ export function Billing({
   }
   async function confirm() {
     if (!pending) return "";
-    if (pending.kind === "abandon")
-      return action.run(() => abandon({ organizationId: org.id }), {
+    if (pending.kind === "abandon") {
+      const { checkoutId } = pending;
+      return action.run(() => abandon({ organizationId: org.id, checkoutId }), {
         quiet: true,
-        done: () => setMessage("Pagamento por cartão abandonado. Nada foi cobrado por ele."),
+        done: ({ outcome }) => setMessage(abandonOutcomes[outcome]),
       });
+    }
     if (pending.kind === "renewal") {
       const change = pending.change;
       return action.run(() => changeRenewal({ organizationId: org.id, change }), {
@@ -567,7 +585,10 @@ export function Billing({
                     Continuar no Stripe
                   </a>
                 ) : null}
-                <Button disabled={action.busy} onClick={() => setPending({ kind: "abandon" })}>
+                <Button
+                  disabled={action.busy}
+                  onClick={() => setPending({ kind: "abandon", checkoutId: data.checkout!.id })}
+                >
                   Desistir
                 </Button>
               </>
