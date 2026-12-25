@@ -124,7 +124,7 @@ export const readableSession = (row: Doc<"billingCheckouts">, livemode: boolean)
 export async function overdueCheckouts(
   ctx: QueryCtx,
   organizationId: Id<"organizations">,
-  /** Null when the mode is unknown (billing off or misconfigured): sessions of either count. */
+  /** Null: the sessions of either mode, even those this mode cannot read. */
   livemode: boolean | null,
   now: number,
 ) {

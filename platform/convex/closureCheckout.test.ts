@@ -7,6 +7,8 @@ import { DAY } from "./lib/operationalAudit";
 import { usePlatformEnvironment } from "../../tests/helpers/platform";
 import {
   BILLING_ENVIRONMENT,
+  SECRET_KEY,
+  WEBHOOK_SECRET,
   beforeStripeCall,
   fixture,
   startCard,
@@ -116,7 +118,7 @@ describe("Encerramento por inadimplência com Checkout vencido sem leitura (#126
     // The session is long past its expiry when the 70 days end: the wait still starts then.
     vi.advanceTimersByTime(3 * UNREAD_CHECKOUT_LIMIT);
     await delinquent(f);
-    await pass(f, UNREAD_CHECKOUT_LIMIT - 60_000);
+    await pass(f, UNREAD_CHECKOUT_LIMIT + DAY - 60_000);
     expect((await read(f)).closures).toBe(0);
     await pass(f, DAY);
     expect((await read(f)).closures).toBe(1);
@@ -138,14 +140,40 @@ describe("Encerramento por inadimplência com Checkout vencido sem leitura (#126
     expect(await read(f)).toMatchObject({ closures: 0, delinquency: "recovered" });
   });
 
-  it("a sessão do outro modo do Stripe, que esta conferência não lê, não segura o encerramento", async () => {
+  it("com a cobrança desligada até o limite, ainda há uma última conferência antes de encerrar", async () => {
+    const { f } = await overdue(pay);
+    vi.stubEnv("STRIPE_BILLING_SECRET_KEY", "");
+    vi.stubEnv("STRIPE_BILLING_WEBHOOK_SECRET", "");
+    await delinquent(f);
+    await pass(f, UNREAD_CHECKOUT_LIMIT - DAY / 2);
+    expect(await read(f)).toEqual({ closures: 0, delinquency: "open", checkouts: ["open"] });
+    vi.stubEnv("STRIPE_BILLING_SECRET_KEY", SECRET_KEY);
+    vi.stubEnv("STRIPE_BILLING_WEBHOOK_SECRET", WEBHOOK_SECRET);
+    await pass(f, 2 * DAY);
+    expect(await read(f)).toMatchObject({ closures: 0, delinquency: "recovered" });
+  });
+
+  it("com a cobrança mal configurada, espera e lê o pagamento quando ela é corrigida", async () => {
+    const { f } = await overdue(pay);
+    vi.stubEnv("STRIPE_BILLING_SECRET_KEY", "invalid");
+    await delinquent(f);
+    await pass(f, 2 * DAY);
+    expect(await read(f)).toEqual({ closures: 0, delinquency: "open", checkouts: ["open"] });
+    vi.stubEnv("STRIPE_BILLING_SECRET_KEY", SECRET_KEY);
+    await pass(f, 2 * DAY);
+    expect(await read(f)).toMatchObject({ closures: 0, delinquency: "recovered" });
+  });
+
+  it("sessão real sob uma chave de teste, que não a lê, segura o encerramento até o limite", async () => {
     const { f } = await overdue(unpaid);
     await f.t.run(async (ctx) => {
       const row = (await ctx.db.query("billingCheckouts").first())!;
       await ctx.db.patch("billingCheckouts", row._id, { sessionId: "cs_live_other" });
     });
     await delinquent(f);
-    await pass(f, 60_000);
+    await pass(f, UNREAD_CHECKOUT_LIMIT);
+    expect((await read(f)).closures).toBe(0);
+    await pass(f, 2 * DAY);
     expect((await read(f)).closures).toBe(1);
   });
 });
@@ -182,8 +210,31 @@ describe("Encerramento pela Freecorps com Checkout vencido sem leitura (#1269)",
     expect(await operator(f)).toEqual(waiting);
     await pass(f, UNREAD_CHECKOUT_LIMIT - DAY);
     expect(await operator(f)).toEqual(waiting);
+    // Past the limit, one last conference, with a day to answer.
     await pass(f, DAY);
+    expect(await operator(f)).toEqual(waiting);
+    await pass(f, DAY - 60_000);
+    expect(await operator(f)).toEqual(waiting);
+    await pass(f, 60_000);
     expect(await operator(f)).toMatchObject({ exportUntil: expect.any(Number) });
+  });
+
+  it("repetido muito depois do limite, closeByOperator ainda confere antes de encerrar", async () => {
+    const { f } = await overdue(pay);
+    vi.stubEnv("STRIPE_BILLING_SECRET_KEY", "");
+    vi.stubEnv("STRIPE_BILLING_WEBHOOK_SECRET", "");
+    expect(await operator(f)).toEqual(waiting);
+    await conferred(f);
+    vi.setSystemTime(Date.now() + 2 * UNREAD_CHECKOUT_LIMIT);
+    expect(await operator(f)).toEqual(waiting);
+    await conferred(f);
+    vi.setSystemTime(Date.now() + 2 * UNREAD_CHECKOUT_LIMIT);
+    vi.stubEnv("STRIPE_BILLING_SECRET_KEY", SECRET_KEY);
+    vi.stubEnv("STRIPE_BILLING_WEBHOOK_SECRET", WEBHOOK_SECRET);
+    expect(await operator(f)).toEqual(waiting);
+    await conferred(f);
+    expect((await read(f)).checkouts).toEqual(["complete"]);
+    expect((await read(f)).closures).toBe(0);
   });
 
   it.each([

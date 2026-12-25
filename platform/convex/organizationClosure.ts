@@ -186,6 +186,13 @@ export async function paidPlanInForce(ctx: MutationCtx, organizationId: Id<"orga
  * days Stripe repeats an event; it still ends, or a session never read would hold it forever.
  */
 export const UNREAD_CHECKOUT_LIMIT = 14 * 24 * 60 * 60 * 1000;
+/**
+ * The time alone does not prove anybody asked Stripe: billing may have been off, or the operator
+ * may only come back weeks later. Past the limit one last conference is asked, with a day to be
+ * answered and retried. One asked longer ago than `LAST_CONFERENCE_VALID` is asked again.
+ */
+const LAST_CONFERENCE_WAIT = 24 * 60 * 60 * 1000;
+const LAST_CONFERENCE_VALID = 3 * LAST_CONFERENCE_WAIT;
 /** What a closure by Freecorps answers while it waits: nothing was closed; ask again later. */
 export const CHECKOUT_UNCONFIRMED = "CHECKOUT_UNCONFIRMED";
 
@@ -198,15 +205,27 @@ export const CHECKOUT_UNCONFIRMED = "CHECKOUT_UNCONFIRMED";
  */
 export async function awaitUnreadCheckout(ctx: MutationCtx, organizationId: Id<"organizations">) {
   const now = Date.now();
-  let livemode: boolean | null = null;
+  // Only a test session under a live key is known to hold no money; a real one under a test key,
+  // off or misconfigured billing cannot be read, and waits up to the limit.
+  let live = false;
   try {
-    livemode = billingConfig(requirePlatformEnvironment().installation)?.livemode ?? null;
+    live = billingConfig(requirePlatformEnvironment().installation)?.livemode === true;
   } catch {
     // Misconfigured: the conference fails with its code and is tried again until it is fixed.
   }
-  const unread = await overdueCheckouts(ctx, organizationId, livemode, now);
+  const unread = await overdueCheckouts(ctx, organizationId, live || null, now);
   if (!unread.length) return false;
-  const waiting = unread.some((row) => now < (row.closureWaitingAt ?? now) + UNREAD_CHECKOUT_LIMIT);
+  const waits = unread.map((row) => {
+    const { since, lastAskedAt } = row.closureWait ?? { since: now };
+    if (now < since + UNREAD_CHECKOUT_LIMIT) return { row, wait: { since }, over: false };
+    const asked = lastAskedAt !== undefined && now < lastAskedAt + LAST_CONFERENCE_VALID;
+    return {
+      row,
+      wait: { since, lastAskedAt: asked ? lastAskedAt : now },
+      over: asked && now >= lastAskedAt + LAST_CONFERENCE_WAIT,
+    };
+  });
+  const waiting = waits.some(({ over }) => !over);
   console.warn(
     JSON.stringify({
       // `unread`: the limit passed with no answer, and the closure goes ahead.
@@ -218,9 +237,8 @@ export async function awaitUnreadCheckout(ctx: MutationCtx, organizationId: Id<"
     }),
   );
   if (!waiting) return false;
-  for (const row of unread)
-    if (row.closureWaitingAt === undefined)
-      await ctx.db.patch("billingCheckouts", row._id, { closureWaitingAt: now });
+  for (const { row, wait } of waits)
+    await ctx.db.patch("billingCheckouts", row._id, { closureWait: wait });
   await ctx.scheduler.runAfter(0, internal.billing.sync, { organizationId });
   return true;
 }

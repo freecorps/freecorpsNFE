@@ -570,15 +570,19 @@ faturas e sessões abertas do Customer pela API (versão fixada
 
 ### Checkout vencido e encerramento
 
-O encerramento apaga os documentos e não tem volta, então a Freecorps não
-encerra uma organização enquanto o Stripe não disser se um Checkout vencido foi
-pago ou não (#1269). Quem encontra essa sessão (`delinquency:check`,
+O encerramento apaga os documentos e não tem volta, então, antes de encerrar uma
+organização, a Freecorps espera o Stripe dizer se um Checkout vencido foi pago
+(#1269). Quem encontra essa sessão (`delinquency:check`,
 `closeByOperator` ou `sandboxClosure:close`) não encerra e agenda a
-conferência: paga, o plano entra em vigor; não paga, a sessão fecha e a
-verificação seguinte encerra. Com o Stripe fora do ar, a conferência se repete e
-o encerramento espera até 14 dias, contados da primeira espera
-(`UNREAD_CHECKOUT_LIMIT`); depois disso ele acontece, com
-`organization.closure-checkout-unread` no log. Enquanto espera, o log traz
+conferência: paga, a fatura concede o plano ou fica bloqueada para uma pessoa;
+não paga, a sessão fecha e a verificação seguinte encerra. Um pagamento ainda em
+processamento segura a sessão até um dia depois de ela vencer. Sem resposta do
+Stripe, o encerramento espera 14 dias, contados da primeira espera
+(`UNREAD_CHECKOUT_LIMIT`), e mais um dia por uma última conferência, porque o
+prazo pode ter corrido com a cobrança desligada; depois disso ele acontece, com
+`organization.closure-checkout-unread` no log. A sessão real sob uma chave de
+teste, que não a lê, também espera até o limite; a de teste sob a chave real,
+não. Enquanto espera, o log traz
 `organization.closure-checkout-waiting`: se ele se repetir, confira a sessão no
 Stripe e a causa da falha antes do limite (prova:
 `platform/convex/closureCheckout.test.ts` › "sem resposta nenhuma do Stripe, a

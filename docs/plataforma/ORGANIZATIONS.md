@@ -281,7 +281,8 @@ a que só tem Sandbox segue a [seção dela](#organização-só-com-sandbox).
 - **Encerramento.** Passado `closeAt`, o operador chama
   `sandboxClosure:close`, que confere de novo, na mesma transação, o plano, a
   Produção, o encerramento e a atividade desde o aviso. Se algo mudou, o aviso
-  termina `cancelled`. Senão, abre o encerramento com `requestedBy`
+  termina `cancelled`. Com um [Checkout vencido sem leitura](BILLING.md#checkout-vencido-e-encerramento),
+  responde `waiting`, e o operador repete. Senão, abre o encerramento com `requestedBy`
   `freecorps:free-inactive` e `withoutGuard`: o expurgo começa na hora e os
   documentos fiscais saem logo depois, pelo
   [encerramento sem guarda](RETENTION.md#encerramento-sem-guarda-adr-0014).
@@ -366,7 +367,8 @@ plano aguardando pagamento ou assinatura de cartão renovando não recebe aviso.
   `sandboxClosure:close`, que confere de novo, na mesma transação, que a
   organização só tem Sandbox, não tem plano pago em vigor nem encerramento e
   não teve atividade desde o aviso. Se algo mudou, o aviso termina
-  `cancelled` e nada é encerrado. Senão, abre o mesmo encerramento do owner
+  `cancelled` e nada é encerrado. Com um [Checkout vencido sem leitura](BILLING.md#checkout-vencido-e-encerramento),
+  responde `waiting`, e o operador repete. Senão, abre o mesmo encerramento do owner
   (`requestedBy` `freecorps:sandbox-inactive`, `organization.closure-requested`
   com o ator `operator:freecorps`), com os 30 dias de exportação e o
   [expurgo antecipado do Sandbox](RETENTION.md#organização-sem-produção-decidido-em-27102026).
