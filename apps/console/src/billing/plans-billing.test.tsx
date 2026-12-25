@@ -450,7 +450,8 @@ const cancelled = (patch: Partial<BillingOverview> = {}): BillingOverview => {
     ...patch,
   };
 };
-const annualCheckout: BillingOverview["checkout"] = {
+const annualCheckout: NonNullable<BillingOverview["checkout"]> = {
+  id: "checkout-one" as NonNullable<BillingOverview["checkout"]>["id"],
   kind: "start",
   tier: "intermediate",
   cycle: "annual",
@@ -518,12 +519,18 @@ it.each([
   ["unopened", /abandonado antes de o link ficar pronto/],
   ["paid", /o pagamento já tinha sido concluído no Stripe/],
   ["processing", /o pagamento já estava em processamento no Stripe/],
-  ["closed", /O Stripe encerrou este pagamento sem confirmar a cobrança/],
+  ["closed", /encerrado sem a cobrança ser confirmada/],
 ])(
   "ao desistir, %s diz o que aconteceu, e só a sessão expirada diz que nada foi cobrado (#1232)",
   async (outcome, text) => {
     state.results["billing:abandonCheckout"] = () => Promise.resolve({ outcome });
     await giveUp();
+    expect(state.calls).toEqual([
+      {
+        name: "billing:abandonCheckout",
+        args: { organizationId: "org-one", checkoutId: "checkout-one" },
+      },
+    ]);
     expect(screen.getByRole("status").textContent).toMatch(text);
     expect(/Nada foi cobrado/.test(document.body.textContent)).toBe(outcome === "expired");
   },

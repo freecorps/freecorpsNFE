@@ -1760,8 +1760,12 @@ describe("sessão vencida que o Stripe ainda não disse se foi paga (#1231)", ()
 });
 
 describe("o que desistir de um Checkout fez (#1232)", () => {
-  const abandon = (f: Fixture) =>
-    f.owner.action(api.billing.abandonCheckout, { organizationId: f.organizationId });
+  /** Gives up the Checkout on the page: the first one, unless said otherwise. */
+  const abandon = async (f: Fixture, checkoutId?: Id<"billingCheckouts">) =>
+    f.owner.action(api.billing.abandonCheckout, {
+      organizationId: f.organizationId,
+      checkoutId: checkoutId ?? (await row(f))._id,
+    });
   const session = (f: Fixture) => [...f.fake.state.sessions.values()][0]!;
   const row = async (f: Fixture) =>
     (await f.t.run((ctx) => ctx.db.query("billingCheckouts").first()))!;
@@ -1868,8 +1872,9 @@ describe("o que desistir de um Checkout fez (#1232)", () => {
     expect(await starting).toEqual({ code: "PLAN_REQUEST_UNAVAILABLE" });
   });
 
-  it("sem resposta do Stripe em qualquer chamada, a desistência fica sem confirmação", async () => {
-    for (const paid of [false, true])
+  it("sem resposta do Stripe em qualquer chamada, só diz o que ele confirmou", async () => {
+    for (const paid of [false, true]) {
+      const answers = new Set<string>();
       for (let n = 1; ; n++) {
         const f = await fixture();
         const { customer } = await startCard(f);
@@ -1877,15 +1882,55 @@ describe("o que desistir de um Checkout fez (#1232)", () => {
         const { fired } = beforeStripeCall(n, () => {
           f.fake.state.failNext = 1;
         });
-        const answer = await code(abandon(f));
+        const answer = await abandon(f).then(
+          (result) => result.outcome,
+          (error: { data: { code: string } }) => error.data.code,
+        );
         if (!fired()) {
           expect(n).toBeGreaterThan(5);
           break;
         }
-        expect(answer, `chamada ${n}`).toBe("CHECKOUT_ABANDON_UNCONFIRMED");
+        answers.add(answer);
+        // An expiry Stripe confirmed frees the slot, whatever the conference did.
+        if (answer === "expired") expect((await f.billing()).checkout).toBeNull();
         // Asked again, the answer is the real one.
-        expect(await abandon(f)).toEqual({ outcome: paid ? "paid" : "expired" });
+        expect(await abandon(f), `chamada ${n}`).toEqual({ outcome: paid ? "paid" : "expired" });
       }
+      expect([...answers]).toEqual(
+        paid
+          ? ["CHECKOUT_ABANDON_UNCONFIRMED", "processing"]
+          : ["CHECKOUT_ABANDON_UNCONFIRMED", "expired"],
+      );
+    }
+  });
+
+  it("pago o Checkout da tela, desistir dele não responde por outro nem o expira", async () => {
+    const f = await fixture();
+    const { customer } = await startCard(f);
+    pay(f, customer);
+    await f.t.action(internal.billing.sync, { organizationId: f.organizationId });
+    const shown = (await row(f))._id;
+    // Meanwhile, in another tab, an upgrade opened.
+    expect(await code(startCard(f, "large"))).toBe("OK");
+    expect(await abandon(f, shown)).toEqual({ outcome: "paid" });
+    expect((await f.billing()).checkout).toMatchObject({ tier: "large", kind: "upgrade" });
+    expect([...f.fake.state.sessions.values()].at(-1)).toMatchObject({ status: "open" });
+  });
+
+  it("o Checkout de outra organização não é alcançado pelo id", async () => {
+    const f = await fixture();
+    await startCard(f);
+    const shown = (await row(f))._id;
+    const other = await f.org("Outra organização sintética");
+    const stranger = await person(f.t, other, "owner");
+    const sent = f.fake.state.calls.length;
+    expect(
+      await code(
+        stranger.action(api.billing.abandonCheckout, { organizationId: other, checkoutId: shown }),
+      ),
+    ).toBe("NOT_FOUND");
+    expect(f.fake.state.calls).toHaveLength(sent);
+    expect(await row(f)).toMatchObject({ state: "open" });
   });
 
   it("recusada pelo Stripe e ainda aberta, a desistência fica sem confirmação", async () => {

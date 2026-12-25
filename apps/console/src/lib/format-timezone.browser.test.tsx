@@ -7,6 +7,7 @@ import { cdp } from "vite-plus/test/browser";
 // Só os tipos: o provider Playwright dá `send` à sessão CDP do `cdp()`.
 import type {} from "vite-plus/test/browser-playwright";
 import { api } from "../../../../platform/convex/_generated/api";
+import type { Id } from "../../../../platform/convex/_generated/dataModel";
 import type { Organization } from "../organizations/organizations";
 import { FakeConvex, render } from "../../test/render";
 
@@ -113,6 +114,7 @@ it("a cobrança mostra a conferência com o Stripe e a validade do link no horá
           syncError: null,
         },
         checkout: {
+          id: "checkout-one" as Id<"billingCheckouts">,
           kind: "start",
           cycle: "monthly",
           tier: "intermediate",

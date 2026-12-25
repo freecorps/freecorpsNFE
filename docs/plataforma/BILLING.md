@@ -526,9 +526,10 @@ faturas e sessões abertas do Customer pela API (versão fixada
   quanto à vencida. Por isso `billing:abandonCheckout` confere o Stripe e diz o
   que houve, e a tela só afirma que nada foi cobrado com a sessão expirada
   (#1232; prova: `platform/convex/billing.test.ts` › "paga em qualquer momento
-  da desistência, nunca diz que expirou nem repete o plano"). Sem confirmação
-  do Stripe, a resposta é `CHECKOUT_ABANDON_UNCONFIRMED`, e desistir de novo lê
-  a situação outra vez.
+  da desistência, nunca diz que expirou nem repete o plano"). A tela envia o id
+  do Checkout que mostrou, para a resposta não falar de outro aberto depois.
+  Sem confirmação do Stripe, a resposta é `CHECKOUT_ABANDON_UNCONFIRMED`, e
+  desistir de novo lê a situação outra vez.
 - **Expiração que o Stripe não responde:** a linha local já está fechada, então
   a conferência não relê a sessão, e o link do upgrade pode ter sido entregue
   antes da rescisão. Por isso `billing:expireCheckout` repete, e o encerramento

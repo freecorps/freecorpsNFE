@@ -73,11 +73,11 @@ const abandonOutcomes: Record<
   expired: "Pagamento por cartão abandonado. Nada foi cobrado por ele.",
   unopened:
     "Pagamento por cartão abandonado antes de o link ficar pronto. Ele não pode mais ser usado.",
-  paid: "Não foi possível desistir: o pagamento já tinha sido concluído no Stripe. Confira abaixo o plano e o período.",
+  paid: "Não foi possível desistir: o pagamento já tinha sido concluído no Stripe. Confira abaixo a situação da cobrança.",
   processing:
     "Não foi possível desistir: o pagamento já estava em processamento no Stripe. O plano só muda quando a cobrança for confirmada. Use “Conferir pagamento” para ver a situação.",
   closed:
-    "O Stripe encerrou este pagamento sem confirmar a cobrança. Confira a situação em “Cartão e faturas”.",
+    "Este pagamento foi encerrado sem a cobrança ser confirmada. Confira a situação em “Cartão e faturas”.",
 };
 const ended = ["canceled", "incomplete_expired"];
 
@@ -197,7 +197,7 @@ function BillingQuery({ org, request }: { org: Organization; request?: CardReque
 type Pending =
   | { kind: "checkout"; tier: PaidTier; cycle: "monthly" | "annual" }
   | { kind: "renewal"; change: PaidTier | "cancel" | "resume" }
-  | { kind: "abandon" };
+  | { kind: "abandon"; checkoutId: NonNullable<BillingOverview["checkout"]>["id"] };
 /** A plan row's request to subscribe by card: a new object per click. */
 export type CardRequest = { tier: PaidTier; cycle: "monthly" | "annual" };
 
@@ -434,11 +434,13 @@ export function Billing({
   }
   async function confirm() {
     if (!pending) return "";
-    if (pending.kind === "abandon")
-      return action.run(() => abandon({ organizationId: org.id }), {
+    if (pending.kind === "abandon") {
+      const { checkoutId } = pending;
+      return action.run(() => abandon({ organizationId: org.id, checkoutId }), {
         quiet: true,
         done: ({ outcome }) => setMessage(abandonOutcomes[outcome]),
       });
+    }
     if (pending.kind === "renewal") {
       const change = pending.change;
       return action.run(() => changeRenewal({ organizationId: org.id, change }), {
@@ -583,7 +585,10 @@ export function Billing({
                     Continuar no Stripe
                   </a>
                 ) : null}
-                <Button disabled={action.busy} onClick={() => setPending({ kind: "abandon" })}>
+                <Button
+                  disabled={action.busy}
+                  onClick={() => setPending({ kind: "abandon", checkoutId: data.checkout!.id })}
+                >
                   Desistir
                 </Button>
               </>
