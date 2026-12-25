@@ -212,8 +212,11 @@ beforeEach(() => {
 afterEach(() => cleanup());
 
 describe("shell do console", () => {
-  // The palette and the help are lazy chunks (#566): imported once, before `findBy` waits for them.
-  beforeAll(() => Promise.all([import("./shell-palette"), import("./shortcuts-help")]));
+  // The palette, the help (#566) and the bell's items are lazy chunks: imported once, before
+  // `findBy` waits for them.
+  beforeAll(() =>
+    Promise.all([import("./shell-palette"), import("./shortcuts-help"), import("./bell-items")]),
+  );
 
   it("o sino mostra o último dia do prazo dos novos termos, como a aba Captura (#1188)", async () => {
     state.alerts = {
