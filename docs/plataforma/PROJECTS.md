@@ -141,8 +141,9 @@ armazenamento do navegador. Em Produção do site, `servedScopes` oferece, dos
 escopos que o papel concede, os das capturas (`releasedProductionScopes`, de
 `packages/contracts`, a mesma lista que o servidor usa em `releasedPurposes`) e
 os de emitir e cancelar NFS-e, da emissão real. Essa oferta não depende de qual
-liberação a empresa escolhida tem: quem decide é `environmentServed`, em cada
-chamada.
+liberação a empresa escolhida tem: o servidor confere a empresa em cada chamada
+(`environmentServed` e, para emitir e cancelar, também a
+[liberação da emissão](ISSUANCE.md#liberação-da-emissão-real)).
 
 Retomar não duplica nem amplia em silêncio. O passo atual sai do servidor
 (`projects.get`, `projects.companies`, `projects.grantCandidates` e

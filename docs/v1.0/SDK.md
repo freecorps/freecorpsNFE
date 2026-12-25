@@ -592,7 +592,7 @@ a emissão real. Como `55` acompanha `documents.read`, aparece em `models` mesmo
 quando só a emissão foi liberada; `nfse` aparece com a emissão real ou a captura
 de NFS-e (ADR 0018). Importação, referências e consulta de CNPJ ficam no
 sandbox. `connections.*` não diz qual das duas capturas a abriu; a rota da outra
-responde `ENVIRONMENT_DENIED`. Quando a liberação de uma captura é retirada, ou
+responde `NOT_FOUND`. Quando a liberação de uma captura é retirada, ou
 a captura é cortada no deployment, restam dela `companies.read`,
 `documents.read` e `connections.read`, para ler e exportar o que já foi
 capturado. Quando a emissão é retirada ou cortada, as capacidades dela continuam

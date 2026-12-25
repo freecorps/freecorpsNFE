@@ -491,8 +491,9 @@ situação legível com o código e o controle de pausa/retomada
 
 REST exige `Authorization: Bearer ...` e `X-Environment` igual ao ambiente
 da chave e da operação; outro valor responde `ENVIRONMENT_DENIED`. Em
-`production` no site, só as operações que a liberação fiscal da empresa
-atende, como a captura ([CAPTURE.md](CAPTURE.md#liberação-fiscal-no-site)).
+`production` no site, só as operações que as liberações fiscais da empresa
+atendem, como a captura ([CAPTURE.md](CAPTURE.md#liberação-fiscal-no-site)) e a
+emissão ([ISSUANCE.md](ISSUANCE.md#liberação-da-emissão-real)).
 Retorna `{ data, requestId }`, X-Request-Id gerado pelo servidor e Cache-Control
 no-store. O DTO contém id, state, generation, attempts, nextAttemptAt,
 code, result e uncertain. Result só aparece após succeeded e deve ser um
