@@ -496,6 +496,10 @@ it("issues a tested SHA only after the whole graph, never in documentation or af
   }
   // The approval needs every test area.
   const gate = workflow.jobs.validate!.steps;
+  // Depth 1 hides the merge parents and makes the gate demand receipts the graph skipped.
+  const checkout = (job: Step[]) => job.find((step) => step.uses?.startsWith("actions/checkout@"));
+  expect(checkout(gate)?.with?.["fetch-depth"]).toBe(2);
+  expect(checkout(steps)?.with?.["fetch-depth"]).toBe(0);
   for (const name of [
     "Approve the checked revision",
     "Require successful checks for the same commit",
