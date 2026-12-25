@@ -125,12 +125,12 @@ export const obj = (value: unknown): Json | undefined =>
 const str = (value: unknown) => (typeof value === "string" && value ? value : undefined);
 const int = (value: unknown) =>
   typeof value === "number" && Number.isSafeInteger(value) ? value : undefined;
-const list = (value: unknown) => {
+export const list = (value: unknown) => {
   const data = obj(value)?.data;
   return Array.isArray(data) ? data.map(obj).filter((item): item is Json => !!item) : [];
 };
 /** Id of an expandable field: the string itself or the expanded object's id. */
-const ref = (value: unknown) => str(value) ?? str(obj(value)?.id);
+export const ref = (value: unknown) => str(value) ?? str(obj(value)?.id);
 
 /** Cancellation and resumption must pass the console's annual-term guards. */
 export function readPortalSession(body: Json, customerId: string, livemode: boolean): string {

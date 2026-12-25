@@ -824,15 +824,17 @@ describe("Checkout anual por cartão (ADR 0012, fatia 2b)", () => {
     expect(f.fake.state.calls).toEqual([]);
   });
 
-  it("a sessão concluída não concede nada sem a fatura paga, nem agenda conferência própria", async () => {
+  it("a sessão concluída não concede nada sem a fatura paga, nem agenda conferência própria, e só libera a vaga ao vencer (#1219)", async () => {
     const f = await fixture();
     await annualOn(f);
     await annualCheckout(f);
     for (const session of f.fake.state.sessions.values()) session.status = "complete";
     await sync(f);
-    expect(await f.t.run((ctx) => ctx.db.query("billingCheckouts").collect())).toMatchObject([
-      { cycle: "annual", state: "complete" },
-    ]);
+    const rows = () => f.t.run((ctx) => ctx.db.query("billingCheckouts").collect());
+    expect(await rows()).toMatchObject([{ cycle: "annual", state: "open" }]);
+    vi.setSystemTime((await rows())[0]!.expiresAt);
+    await sync(f);
+    expect(await rows()).toMatchObject([{ cycle: "annual", state: "complete" }]);
     expect(await grants(f)).toEqual([]);
     expect(await terms(f)).toEqual([]);
     expect(await allocations(f)).toEqual([]);

@@ -61,13 +61,17 @@ import {
   type BillingConfig,
   type CatalogPrices,
   type InvoiceFacts,
+  type Json,
   type Params,
+  list,
   obj,
+  ref,
 } from "./lib/billingStripe";
 import {
   CREATING_TTL,
   PERIOD_CLOSING_MARGIN,
   UPGRADE_SWITCH_MARGIN,
+  invoiceWeighed,
   needsPerson,
   accountOf,
   applyInvoice,
@@ -1156,7 +1160,7 @@ export const reconcile = internalMutation({
     ...scope,
     livemode: v.boolean(),
     customerId: v.string(),
-    /** When this conference began reading Stripe, before the subscriptions and invoices. */
+    /** When this conference began reading the subscriptions and invoices, after the sessions. */
     readAt: v.number(),
     subscription: v.union(subscriptionFacts, v.null()),
     duplicates: v.boolean(),
@@ -1166,7 +1170,14 @@ export const reconcile = internalMutation({
     annualSubscriptions: v.array(v.string()),
     /** The `billing_cycle_anchor` of each subscription of the customer, in ms (invariant 6). */
     anchors: v.array(v.object({ subscriptionId: v.string(), anchor: v.number() })),
-    sessions: v.array(v.object({ sessionId: v.string(), status: v.string() })),
+    sessions: v.array(
+      v.object({
+        sessionId: v.string(),
+        status: v.string(),
+        /** The invoice the session created, once Stripe names it. */
+        invoiceId: v.union(v.string(), v.null()),
+      }),
+    ),
   },
   returns: v.union(
     v.null(),
@@ -1205,6 +1216,15 @@ export const reconcile = internalMutation({
         .withIndex("by_sessionId", (q) => q.eq("sessionId", session.sessionId))
         .unique();
       if (row?.organizationId !== args.organizationId || row.state !== "open") continue;
+      // Stripe may call a session complete while its payment is still processing. The slot stays
+      // taken until the paid invoice of the session was weighed, by this conference or another;
+      // past its expiry the row holds no slot, and is only closed (#1219).
+      if (
+        session.status === "complete" &&
+        row.expiresAt > Date.now() &&
+        !(session.invoiceId && (await invoiceWeighed(ctx, session.invoiceId)))
+      )
+        continue;
       // A finished session frees the slot for the next one. It grants nothing: every start,
       // monthly or annual, is charged at the signing, and its paid invoice is what grants.
       await ctx.db.patch("billingCheckouts", row._id, {
@@ -1389,14 +1409,7 @@ export const weighedAny = internalQuery({
   args: { invoiceIds: v.array(v.string()) },
   returns: v.boolean(),
   handler: async (ctx, args) => {
-    for (const invoiceId of args.invoiceIds)
-      if (
-        await ctx.db
-          .query("billingGrants")
-          .withIndex("by_invoiceId", (q) => q.eq("invoiceId", invoiceId))
-          .first()
-      )
-        return true;
+    for (const invoiceId of args.invoiceIds) if (await invoiceWeighed(ctx, invoiceId)) return true;
     return false;
   },
 });
@@ -1429,49 +1442,53 @@ async function syncOnce(
     });
     if (!target) return;
     const { monthly: prices, annual: annualPrices } = await catalogPrices(cfg);
+    // The sessions come first: one read complete here ended before the reads below, which then
+    // bring the subscription it created. `readAt` comes after them, so a conference that recorded
+    // a newer read also began it after that payment (#1219).
+    const sessions = await Promise.all(
+      target.sessions.map(async (sessionId) => {
+        const session = await stripeApi(
+          cfg,
+          "GET",
+          `/v1/checkout/sessions/${encodeURIComponent(sessionId)}`,
+        );
+        return {
+          sessionId,
+          status: typeof session.status === "string" ? session.status : "",
+          invoiceId: ref(session.invoice) ?? null,
+        };
+      }),
+    );
     const readAt = Date.now();
-    const [subscriptions, invoices, sessions] = await Promise.all([
+    const [subscriptions, invoices] = await Promise.all([
       stripeApi(cfg, "GET", "/v1/subscriptions", {
         customer: target.customerId,
         status: "all",
         limit: 10,
       }),
       listInvoices(ctx, cfg, target.customerId),
-      Promise.all(
-        target.sessions.map(async (sessionId) => {
-          const session = await stripeApi(
-            cfg,
-            "GET",
-            `/v1/checkout/sessions/${encodeURIComponent(sessionId)}`,
-          );
-          return {
-            sessionId,
-            status: typeof session.status === "string" ? session.status : "",
-          };
-        }),
-      ),
     ]);
-    const { current, duplicates, annualIds, anchors } = readSubscriptions(
-      subscriptions,
-      target.customerId,
-    );
+    const listed = readSubscriptions(subscriptions, target.customerId).anchors;
     const facts = invoices.filter((invoice) => invoice.customerId === target.customerId);
     // The list holds at most 10 subscriptions, and one created while it was read (a Checkout
     // completing) may be missing: an invoice's own subscription is then read by its id, so its
-    // anchor is known. One that failed to load, or came without an anchor, leaves the invoice for
-    // the next reconciliation; one Stripe says is gone (404), or another customer's, never will
-    // anchor it, so it gets the anchor -1, which no line matches: the paid invoice goes to review
-    // (`INVOICE_UNEXPECTED`) instead of waiting forever.
+    // anchor is known and the account records it as if listed (#1219). One that failed to load, or
+    // came without an anchor, leaves the invoice for the next reconciliation; one Stripe says is
+    // gone (404), or another customer's, never will anchor it, so it gets the anchor -1, which no
+    // line matches: the paid invoice goes to review (`INVOICE_UNEXPECTED`) instead of waiting
+    // forever.
     const missing = new Set(
       facts.flatMap((invoice) =>
         invoice.subscriptionId &&
-        !anchors.some((item) => item.subscriptionId === invoice.subscriptionId)
+        !listed.some((item) => item.subscriptionId === invoice.subscriptionId)
           ? [invoice.subscriptionId]
           : [],
       ),
     );
+    const found: Json[] = [];
+    const gone: typeof listed = [];
     for (const subscriptionId of missing) {
-      let body: Record<string, unknown>;
+      let body: Json;
       try {
         body = await stripeApi(
           cfg,
@@ -1480,7 +1497,7 @@ async function syncOnce(
         );
       } catch (error) {
         if (error instanceof StripeApiError && error.status === 404) {
-          anchors.push({ subscriptionId, anchor: -1 });
+          gone.push({ subscriptionId, anchor: -1 });
           continue;
         }
         throw error;
@@ -1488,9 +1505,19 @@ async function syncOnce(
       // Another customer's subscription never anchors this one's invoice.
       const customer = typeof body.customer === "string" ? body.customer : null;
       if (customer !== null && customer !== target.customerId)
-        anchors.push({ subscriptionId, anchor: -1 });
-      else anchors.push(...readSubscriptions({ data: [body] }, target.customerId).anchors);
+        gone.push({ subscriptionId, anchor: -1 });
+      else found.push(body);
     }
+    // One listed without its anchor was read again by id: the newer read replaces it.
+    const { current, duplicates, annualIds, anchors } = readSubscriptions(
+      {
+        data: [
+          ...found,
+          ...list(subscriptions).filter((item) => !found.some((body) => body.id === item.id)),
+        ],
+      },
+      target.customerId,
+    );
     const change = await ctx.runMutation(internal.billing.reconcile, {
       organizationId,
       livemode: cfg.livemode,
@@ -1502,7 +1529,7 @@ async function syncOnce(
       prices,
       annualPrices,
       annualSubscriptions: annualIds,
-      anchors,
+      anchors: [...anchors, ...gone],
       sessions,
     });
     if (change === "stale") return change;

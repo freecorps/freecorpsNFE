@@ -2,7 +2,7 @@ import { createHmac } from "node:crypto";
 import { afterEach, beforeEach, expect, vi } from "vite-plus/test";
 import { api, internal } from "../../platform/convex/_generated/api";
 import { platformTest, person } from "./platform";
-import type { CatalogPrices } from "../../platform/convex/lib/billingStripe";
+import { obj, type CatalogPrices } from "../../platform/convex/lib/billingStripe";
 import { addMonths, termEndsAt } from "../../platform/convex/lib/annualTerms";
 import { PLATFORM_PLANS } from "../../platform/convex/lib/planCatalog";
 
@@ -105,6 +105,22 @@ export function fakeStripe() {
     unlisted: [] as string[],
   };
   const reply = (body: unknown, status = 200) => Response.json(body, { status });
+  /** The invoice a complete session created; `invoice` set by a test says otherwise. */
+  const invoiceOf = (session: Json) => {
+    if (session.status !== "complete") return null;
+    const marks = session.metadata as Json;
+    return (
+      state.invoices.findLast((invoice) => {
+        const own = invoice.metadata as Json | undefined;
+        const parent = obj(obj(invoice.parent)?.subscription_details)?.subscription;
+        return session.mode === "payment"
+          ? own?.kind === "upgrade" && own.tier === marks.tier && own.period === marks.period
+          : !!parent &&
+              parent === session.subscription &&
+              invoice.billing_reason === "subscription_create";
+      })?.id ?? null
+    );
+  };
   vi.stubGlobal("fetch", async (input: string | URL, init: RequestInit = {}) => {
     const url = new URL(String(input));
     expect(url.origin).toBe("https://api.stripe.com");
@@ -134,6 +150,8 @@ export function fakeStripe() {
       const session = state.sessions.get(id) ?? {
         id,
         status: "open",
+        mode: params.get("mode"),
+        metadata: { tier: params.get("metadata[tier]"), period: params.get("metadata[period]") },
         url: `https://checkout.stripe.com/c/pay/${id}`,
         expires_at: Number(params.get("expires_at")),
       };
@@ -154,7 +172,7 @@ export function fakeStripe() {
           return reply({ error: { type: "invalid_request_error" } }, 400);
         found.status = "expired";
       }
-      return reply(found);
+      return reply({ invoice: invoiceOf(found), ...found });
     }
     if (path === "/v1/subscriptions")
       return reply({
@@ -511,6 +529,20 @@ export function holdNextAnswer(path: string) {
     return Response.json(body);
   });
   return { reading, release };
+}
+/**
+ * Runs `event` right before the `n`-th request (1 for the first) reaches Stripe, so what Stripe
+ * answered until then does not show it and what it answers from then on does. `fired` says whether
+ * there was an `n`-th request; the ones `event` makes do not trigger it again.
+ */
+export function beforeStripeCall(n: number, event: () => void | Promise<void>) {
+  const stripe = globalThis.fetch;
+  let calls = 0;
+  vi.stubGlobal("fetch", async (input: string | URL, init?: RequestInit) => {
+    if (++calls === n) await event();
+    return stripe(input, init);
+  });
+  return { fired: () => calls >= n };
 }
 /** A conference that read the subscription list before what happens until `release`. */
 export const holdNextSubscriptionList = () => holdNextAnswer("/v1/subscriptions");

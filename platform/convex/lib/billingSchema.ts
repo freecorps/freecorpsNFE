@@ -86,7 +86,10 @@ export const billingTables = {
   billingConferences: defineTable({
     accountId: v.id("billingAccounts"),
     organizationId: v.id("organizations"),
-    /** When the last conference began reading Stripe; an older read that ends later is stale (#401). */
+    /**
+     * When the last conference began reading the subscriptions and invoices, after the Checkout
+     * sessions (#1219); an older read that ends later is stale (#401).
+     */
     readAt: v.number(),
     /** When the last conference was recorded: "Última conferência com o Stripe". */
     syncedAt: v.number(),

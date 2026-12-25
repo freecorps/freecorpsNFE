@@ -13,6 +13,7 @@ import {
   JAN_10,
   WEBHOOK_SECRET,
   SECRET_KEY,
+  YEARLY_PRICES,
   s,
   BILLING_ENVIRONMENT,
   useStripeKeys,
@@ -28,6 +29,7 @@ import {
   processEvents,
   serverNow,
   startCard,
+  beforeStripeCall,
   holdNextAnswer,
   holdNextSubscriptionList,
   type Fixture,
@@ -1433,5 +1435,152 @@ describe("conferências simultâneas (#401)", () => {
       subscription: { status: "past_due" },
       readAt: OCT + 2000,
     });
+  });
+});
+
+describe("pagamento concluído durante a conferência (#1219)", () => {
+  const checkoutState = async (f: Fixture) =>
+    (await f.t.run((ctx) => ctx.db.query("billingCheckouts").first()))!.state;
+  const second = (f: Fixture, cycle: "monthly" | "annual") =>
+    code(
+      f.owner.action(api.billing.checkout, {
+        organizationId: f.organizationId,
+        tier: "intermediate",
+        key: `second-${cycle}`,
+        cycle,
+      }),
+    );
+  const conferences: Record<string, (f: Fixture, customer: string) => Promise<unknown>> = {
+    "Conferir pagamento": (f) =>
+      f.owner.action(api.billing.refresh, { organizationId: f.organizationId }),
+    abandono: (f) =>
+      f.owner.action(api.billing.abandonCheckout, { organizationId: f.organizationId }),
+    webhook: async (f, customer) => {
+      await deliver(f, {
+        type: "checkout.session.completed",
+        data: { object: { id: "cs_1", customer } },
+      });
+      await processEvents(f);
+    },
+  };
+
+  it.each(
+    Object.keys(conferences).flatMap((name) => [
+      [name, "sozinha", false] as const,
+      [name, "ultrapassada por outra que leu antes do pagamento", true] as const,
+    ]),
+  )(
+    "%s, %s: pago antes de qualquer leitura, um segundo Checkout não é aceito",
+    async (name, _, overtaken) => {
+      for (let n = 1; ; n++) {
+        const f = await fixture();
+        await f.t.mutation(internal.plans.configureAnnual, {
+          enabled: true,
+          expectedVersion: 1,
+          evidence: "synthetic-annual-on",
+        });
+        f.fake.state.prices.push(...YEARLY_PRICES);
+        const { customer } = await startCard(f);
+        // Two pages of invoices never weighed, so the payment also lands between two pages.
+        for (let i = 0; i < 25; i++)
+          f.fake.invoice({ customer, status: "void", amount_paid: 0, amount_due: 0 });
+        let paid = false;
+        const { fired } = beforeStripeCall(n, async () => {
+          if (overtaken) {
+            vi.setSystemTime(Date.now() + 1000);
+            await f.t.action(internal.billing.sync, { organizationId: f.organizationId });
+            vi.setSystemTime(Date.now() + 1000);
+          }
+          // An expired session can no longer be paid.
+          if ([...f.fake.state.sessions.values()][0]!.status !== "open") return;
+          const sub = f.fake.subscribe(customer, "intermediate");
+          f.fake.invoice(startInvoice(customer, sub.id, f.organizationId, 14900));
+          paid = true;
+        });
+        await conferences[name]!(f, customer);
+        if (!fired()) {
+          // Prices, session, subscriptions and two pages of invoices at least.
+          expect(n).toBeGreaterThan(5);
+          return;
+        }
+        if (!paid) {
+          expect(await checkoutState(f)).toBe("expired");
+          continue;
+        }
+        const moment = `pago antes da leitura ${n}`;
+        for (const cycle of ["monthly", "annual"] as const)
+          expect(await second(f, cycle), moment).not.toBe("OK");
+        // The next conference has all of it, and the paid Checkout no longer holds the slot.
+        await f.t.action(internal.billing.sync, { organizationId: f.organizationId });
+        expect(await checkoutState(f), moment).toBe("complete");
+        expect(await f.plan(), moment).toMatchObject({ catalogTier: "intermediate", version: 1 });
+        expect(await second(f, "monthly"), moment).toBe("PLAN_UNAVAILABLE");
+        expect(await second(f, "annual"), moment).toBe("SUBSCRIPTION_RENEWING");
+      }
+    },
+  );
+
+  it("a assinatura fora da lista do Stripe é gravada pela fatura antes de a vaga ser liberada", async () => {
+    const f = await fixture();
+    await f.t.mutation(internal.plans.configureAnnual, {
+      enabled: true,
+      expectedVersion: 1,
+      evidence: "synthetic-annual-on",
+    });
+    f.fake.state.prices.push(...YEARLY_PRICES);
+    const { customer } = await startCard(f);
+    const sub = f.fake.subscribe(customer, "intermediate");
+    f.fake.state.unlisted.push(sub.id);
+    f.fake.invoice(startInvoice(customer, sub.id, f.organizationId, 14900));
+    await f.t.action(internal.billing.sync, { organizationId: f.organizationId });
+    expect(await checkoutState(f)).toBe("complete");
+    expect((await f.billing()).account?.subscription).toMatchObject({ tier: "intermediate" });
+    expect(await second(f, "annual")).toBe("SUBSCRIPTION_RENEWING");
+  });
+
+  it.each([
+    ["ainda não existe", null],
+    ["ainda não foi paga", "open"],
+  ])("sessão concluída cuja fatura %s mantém a vaga até a fatura paga", async (_, status) => {
+    const f = await fixture();
+    const { customer } = await startCard(f);
+    const sub = f.fake.subscribe(customer, "intermediate");
+    f.fake.invoice(startInvoice(customer, sub.id, f.organizationId, 14900));
+    await f.t.action(internal.billing.sync, { organizationId: f.organizationId });
+    const upgrade = (key: string) =>
+      code(
+        f.owner.action(api.billing.checkout, {
+          organizationId: f.organizationId,
+          tier: "large",
+          key,
+        }),
+      );
+    expect(await upgrade("upgrade-first")).toBe("OK");
+    const session = [...f.fake.state.sessions.values()].at(-1)!;
+    // Stripe: a complete session may still have its payment processing.
+    session.status = "complete";
+    const pay = () =>
+      f.fake.invoice({
+        customer,
+        amount_paid: 35000,
+        amount_due: 35000,
+        billing_reason: "manual",
+        metadata: {
+          organizationId: f.organizationId,
+          kind: "upgrade",
+          tier: "large",
+          period: "2026-10-10T12:00:00.000Z",
+          grantCents: "35000",
+        },
+      });
+    const invoice = status ? Object.assign(pay(), { status }) : null;
+    await f.t.action(internal.billing.sync, { organizationId: f.organizationId });
+    expect(await upgrade("upgrade-second")).toBe("CHECKOUT_PENDING");
+    if (invoice) invoice.status = "paid";
+    else pay();
+    await f.t.action(internal.billing.sync, { organizationId: f.organizationId });
+    expect(await f.plan()).toMatchObject({ catalogTier: "large", version: 2 });
+    expect((await f.billing()).checkout).toBeNull();
+    expect(await upgrade("upgrade-second")).toBe("PLAN_UNAVAILABLE");
   });
 });

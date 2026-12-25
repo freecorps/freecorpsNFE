@@ -85,8 +85,9 @@ Cada fatura mensal é conferida contra a âncora da assinatura (invariante 6 da
 ADR 0012): a linha no preço mensal precisa cobrir exatamente um mês da âncora,
 na primeira fatura e em cada renovação; fora disso, fica `blocked` com
 `INVOICE_UNEXPECTED`. A âncora vem da leitura das assinaturas do Customer, ou
-da assinatura lida pelo id quando a lista não a trouxe. Sem âncora conhecida,
-a fatura não é registrada (`ANCHOR_UNKNOWN`) e volta na conferência seguinte.
+da assinatura lida pelo id quando a lista não a trouxe, que também é gravada na
+conta. Sem âncora conhecida, a fatura não é registrada (`ANCHOR_UNKNOWN`) e
+volta na conferência seguinte.
 A linha de `usagePlans` concedida leva `periodAnchor` igual à âncora, e as
 cotas viram nos aniversários ([USAGE.md](USAGE.md#período-de-cota)).
 
@@ -458,8 +459,8 @@ faturas e sessões abertas do Customer pela API (versão fixada
 - **Repetido ou fora de ordem:** o id do evento e o id da fatura deduplicam, e
   o estado é o atual; uma fatura antiga não encurta um plano mais novo.
 - **Simultâneo:** os eventos do fim de um Checkout chegam juntos. Cada
-  conferência anota quando começou a ler o Stripe; a que começou antes da já
-  gravada ainda pesa as faturas, mas não grava assinatura nem troca de preço.
+  conferência anota quando começou a ler assinaturas e faturas; a que começou
+  antes da já gravada ainda pesa as faturas, mas não grava assinatura nem troca de preço.
   Assim uma leitura `incomplete` que termina depois não apaga a `active`
   (#401).
 - **Sem disputa pela conta:** o registro do evento só insere em
@@ -498,6 +499,17 @@ faturas e sessões abertas do Customer pela API (versão fixada
   atrasada do Stripe cai no caso acima (prova: `platform/convex/billing.test.ts`
   › "resposta do Stripe depois do limite da criação não abre uma segunda sessão
   pagável (#1202)").
+- **Pagamento concluído durante a conferência:** a sessão `complete` só libera
+  a vaga com a fatura dela já pesada, porque o Stripe pode dar a sessão por
+  concluída com o pagamento ainda em processamento. Enquanto isso um segundo
+  Checkout responde `CHECKOUT_PENDING`, no máximo até a sessão vencer. As sessões
+  são lidas antes das assinaturas e faturas, e o instante da leitura é anotado
+  depois delas: assim a vaga nunca se libera sem a assinatura gravada, nem pela
+  conferência ultrapassada por outra (prova: `platform/convex/billing.test.ts` ›
+  "sessão concluída cuja fatura %s mantém a vaga até a fatura paga"). A
+  assinatura que a lista do Stripe omite é lida pelo id da fatura e gravada do
+  mesmo jeito (prova: `platform/convex/billing.test.ts` › "a assinatura fora da
+  lista do Stripe é gravada pela fatura antes de a vaga ser liberada").
 - **Conferência que falha:** é repetida para a organização por
   reagendamento, porque os crons ficam desligados no perfil hospedado, até uma
   dar certo. Uma conferência bem-sucedida marca os eventos `failed` da
