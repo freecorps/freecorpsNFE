@@ -342,10 +342,42 @@ export function connectPlan(input: {
     current: !accessDone ? 1 : !keyDone ? 2 : 3,
   };
 }
-export type FirstCall = { quickstart: true } | { quickstart: false; message: string; href: string };
+type Guide = { href: string; label: string };
+export type FirstCall =
+  | { quickstart: true }
+  | { quickstart: false; message: string; guides: readonly Guide[] };
+const guide = (href: string, label = "Ler o guia"): Guide => ({ href, label });
+/** What a key of Produção that issues or cancels NFS-e does first; nothing for any other key. */
+function issuanceFirstCall(scopes: Scopes): FirstCall | null {
+  const issues = scopes.includes("documents:issue"),
+    cancels = scopes.includes("documents:cancel");
+  if (!issues && !cancels) return null;
+  // Reading alone does not tell a capture key: it also opens the invoices the key issued.
+  const captures = scopes.includes("connections:read") || scopes.includes("connections:write");
+  const does =
+    issues && cancels ? "a emissão e o cancelamento" : issues ? "a emissão" : "o cancelamento";
+  return {
+    quickstart: false,
+    guides: [
+      guide(
+        issues ? "/docs/emitir-nfse#producao" : "/docs/emitir-nfse#cancelar",
+        "Ler o guia da emissão",
+      ),
+      ...(captures ? [guide("/docs/captura-nfe", "Ler o guia da captura")] : []),
+    ],
+    message: [
+      `Em Produção, a chave pede ${does} de NFS-e com validade fiscal, para empresa com a emissão real ativada.`,
+      scopes.includes("documents:read") ? "Ela também lê os documentos." : "",
+      captures ? "Siga o guia da emissão; a captura tem guia próprio." : "Siga o guia da emissão.",
+    ]
+      .filter(Boolean)
+      .join(" "),
+  };
+}
 /**
  * What the key itself can do first: the console's import of the synthetic XML (only for the
- * demonstration company, in Sandbox), or what is missing and which guide to follow.
+ * demonstration company, in Sandbox), or what is missing and which guide to follow. In Produção
+ * the guide follows the scopes: which release each company has is not in the key.
  */
 export function firstCallFor(
   key: Pick<Key, "environment" | "scopes" | "companyIds">,
@@ -353,27 +385,36 @@ export function firstCallFor(
   deployment: Env,
   grantable: Scopes,
 ): FirstCall {
+  const issuance = key.environment === "production" ? issuanceFirstCall(key.scopes) : null;
   if (key.environment !== deployment)
-    return {
-      quickstart: false,
-      href: "/docs/captura-nfe",
-      message: key.scopes.includes("documents:read")
-        ? "Em Produção, a chave lê os documentos capturados; a importação fica no Sandbox. Siga o guia da captura."
-        : "A chave não tem documents:read e não lê os documentos capturados. Escolha permissões de consulta no passo 2 e gere outra chave.",
-    };
+    return (
+      issuance ?? {
+        quickstart: false,
+        guides: [guide("/docs/captura-nfe")],
+        message: key.scopes.includes("documents:read")
+          ? "Em Produção, a chave lê os documentos capturados; a importação fica no Sandbox. Siga o guia da captura."
+          : "A chave não tem documents:read e não lê os documentos capturados. Escolha permissões de consulta no passo 2 e gere outra chave.",
+      }
+    );
   const missing = quickstartScopes.filter((s) => !key.scopes.includes(s));
   if (missing.length)
-    return {
-      quickstart: false,
-      href: deployment === quickstartEnvironment ? "/docs/primeira-chamada" : "/docs/importar-xml",
-      message: missing.every((s) => grantable.includes(s))
-        ? `A primeira importação precisa de ${missing.join(" e ")}, que esta chave não tem. Escolha permissões com importação no passo 2 e gere outra chave.`
-        : `A primeira importação precisa de ${missing.join(" e ")}, que só proprietários e administradores concedem. Peça a um deles; o guia mostra o que esta chave já permite.`,
-    };
+    return (
+      issuance ?? {
+        quickstart: false,
+        guides: [
+          guide(
+            deployment === quickstartEnvironment ? "/docs/primeira-chamada" : "/docs/importar-xml",
+          ),
+        ],
+        message: missing.every((s) => grantable.includes(s))
+          ? `A primeira importação precisa de ${missing.join(" e ")}, que esta chave não tem. Escolha permissões com importação no passo 2 e gere outra chave.`
+          : `A primeira importação precisa de ${missing.join(" e ")}, que só proprietários e administradores concedem. Peça a um deles; o guia mostra o que esta chave já permite.`,
+      }
+    );
   if (deployment !== quickstartEnvironment)
     return {
       quickstart: false,
-      href: "/docs/importar-xml",
+      guides: [guide("/docs/importar-xml")],
       message:
         "A primeira chamada da aba usa o Sandbox, que esta instalação não atende. Importe um XML da sua empresa seguindo o guia de importação.",
     };
@@ -381,7 +422,7 @@ export function firstCallFor(
   if (reachable.some((g) => g.kind === "demonstration")) return { quickstart: true };
   return {
     quickstart: false,
-    href: "/docs/importar-xml",
+    guides: [guide("/docs/importar-xml")],
     message: reachable.length
       ? "O XML sintético da aba Primeira chamada só vale para a empresa de demonstração, que não está nesta chave. Importe um XML da sua empresa seguindo o guia."
       : "Nenhuma empresa da chave tem documents:import e documents:read em Sandbox. Confira Empresas e acesso.",
@@ -1116,9 +1157,13 @@ function ConnectSteps({
             <Callout
               tone="warning"
               actions={
-                <a className="ui-link" href={first.href}>
-                  Ler o guia
-                </a>
+                <>
+                  {first.guides.map((g) => (
+                    <a key={g.href} className="ui-link" href={g.href}>
+                      {g.label}
+                    </a>
+                  ))}
+                </>
               }
             >
               {first.message}
