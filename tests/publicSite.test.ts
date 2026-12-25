@@ -115,6 +115,21 @@ function docsFixture() {
 // The page Vite is transforming: the landing's index.html or the panel's console.html.
 const home = { path: "/index.html" };
 
+/** RFC 9309, for one group: the longest matching rule wins, and Allow wins a tie. */
+const robotsAllows = (robots: string, path: string) => {
+  const [best] = [...robots.matchAll(/^(Allow|Disallow): (\S+)$/gm)]
+    .map(([, kind, rule]) => ({ allow: kind === "Allow", rule: rule! }))
+    .filter(({ rule }) => {
+      const pattern = rule
+        .replace(/[.+?^{}()|[\]\\]/g, "\\$&")
+        .replaceAll("*", ".*")
+        .replace(/\$(?!$)/g, "\\$");
+      return new RegExp(`^${pattern}`).test(path);
+    })
+    .sort((a, b) => b.rule.length - a.rule.length || Number(b.allow) - Number(a.allow));
+  return best?.allow ?? true;
+};
+
 describe("distribuição pública estática", () => {
   const landingHtml = landing();
   const landingDoc = parse(landingHtml);
@@ -356,6 +371,18 @@ describe("distribuição pública estática", () => {
       rmSync(candidate.dir, { recursive: true, force: true });
       rmSync(published.dir, { recursive: true, force: true });
     }
+    // A stylesheet under a name robots.txt does not let crawlers fetch would leave them the raw
+    // text (#1265): the build stops.
+    const renamed = mkdtempSync(join(tmpdir(), "console-"));
+    try {
+      writeFileSync(
+        join(renamed, "console.html"),
+        shell.replace("main-AbCd1234.css", "panel-AbCd1234.css"),
+      );
+      expect(() => publicSitePlugin("").writeBundle({ dir: renamed })).toThrow(/robots\.txt/);
+    } finally {
+      rmSync(renamed, { recursive: true, force: true });
+    }
     // A console.html without the loading notice would publish the page without its text.
     const dir = mkdtempSync(join(tmpdir(), "console-"));
     try {
@@ -508,6 +535,19 @@ describe("distribuição pública estática", () => {
     expect(doc.body.querySelectorAll('link[rel="stylesheet"]')).toHaveLength(1);
   });
 
+  it("declara a landing só escura ao navegador, na cor de fundo dela (#1265)", () => {
+    const shell = readFileSync("apps/console/index.html", "utf8");
+    const doc = parse(publicSitePlugin("").transformIndexHtml(shell, home));
+    const metas = (name: string) =>
+      Array.from(doc.querySelectorAll(`meta[name="${name}"]`), (meta) => [
+        meta.getAttribute("content"),
+        meta.getAttribute("media"),
+      ]);
+    expect(metas("color-scheme")).toEqual([["dark", null]]);
+    expect(metas("theme-color")).toEqual([["#09100d", null]]);
+    expect(landingSheets["landing.css"]()).toContain("--night: #09100d;");
+  });
+
   it("mantém a CSP sem estilo ou script inline liberados", () => {
     const headers = readFileSync("apps/console/public/_headers", "utf8");
     const policy = /Content-Security-Policy: (.+)/.exec(headers)![1]!;
@@ -613,6 +653,24 @@ describe("distribuição pública estática", () => {
         "Allow: /assets/landing-\nAllow: /assets/geist-\nAllow: /assets/hero-field-\n",
       );
       expect(published.get("robots.txt")).not.toMatch(/Allow: \/assets\/\n|landing\.css/);
+      // The panel's stylesheet, which the legal texts are painted with, and not its scripts nor
+      // any other file or address of the panel (#1265).
+      const crawls = (path: string) => robotsAllows(published.get("robots.txt")!, path);
+      for (const path of ["/", "/termos", "/privacidade", "/assets/main-AbCd1234.css"])
+        expect(crawls(path), path).toBe(true);
+      for (const path of [
+        "/assets/main-AbCd1234.js",
+        "/assets/main-AbCd1234.css.map",
+        "/assets/console-AbCd1234.css",
+        "/assets/console-AbCd1234.js",
+        "/assets/documents-AbCd1234.css",
+        "/assets/",
+        "/console",
+        "/login",
+        "/app/acme",
+        "/termos/captura-fiscal",
+      ])
+        expect(crawls(path), path).toBe(false);
       const sitemap = published.get("sitemap.xml")!;
       // The day the guide shows becomes its <lastmod>; a page without a date goes without one.
       expect(sitemap).toContain(
