@@ -197,14 +197,14 @@ fiscal nunca vem do build e nenhuma query com escopo fiscal parte dessa dica:
 até `deployment.current` responder (`confirmed` de `useDeployment`), o seletor
 de empresa não entrega o escopo e as telas que dependem dele esperam.
 
-No deployment do site, que guarda também a captura fiscal e a emissão real
-(ADR 0007, §1; ADR 0013), o seletor de ambiente da lateral
+No deployment do site, que guarda também as capturas fiscais e a emissão real
+(ADR 0007, §1; ADR 0013; ADR 0018), o seletor de ambiente da lateral
 (`product-environment.tsx`) vale para o console inteiro: cada tela mostra e
 opera só o ambiente escolhido, e o servidor confere o ambiente contra a empresa
 em toda função. Produção aparece para uma organização com alguma empresa que já
-teve a captura fiscal liberada ou a emissão real ativada
+teve a captura de NF-e, a captura de NFS-e ou a emissão real liberada
 (`deployment.environments`) e, antes disso, só para Proprietário e
-Administrador enquanto o deployment oferece uma das duas, porque elas se
+Administrador enquanto o deployment oferece uma das três, porque elas se
 liberam dentro de Produção; sem nada disso, o seletor não aparece e tudo é
 Sandbox. Nenhum formulário escolhe o ambiente por conta própria: o outro
 ambiente exige trocar na lateral. A escolha vale por organização, na aba do

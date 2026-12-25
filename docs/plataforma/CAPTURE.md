@@ -598,12 +598,14 @@ versão e o SHA-256) e mantém a versão da liberação, como o intervalo.
 **Ambiente nos outros caminhos.** A nota exporta no ambiente dela, e a
 exportação da organização oferece Produção quando alguma empresa está
 liberada ou já esteve; em Produção, o pacote reúne só as empresas que o
-ambiente atende. Uma chave nova de produção só inclui empresas liberadas, e
-o servidor recusa com `ENVIRONMENT_DENIED` uma chave de Produção para empresa
-não liberada; a concessão pode marcar Produção, mas sem liberação nenhuma
-chamada passa. Em Produção, a chave alcança documentos, captura e webhooks;
-importação e emissão ficam de fora, e `GET /v1/capabilities` devolve só o que
-a Produção atende ([SDK.md](../v1.0/SDK.md)).
+ambiente atende. Chave nova de produção, e Produção acrescentada a uma
+concessão, exigem uma liberação da empresa em vigor, desta captura, da de NFS-e
+ou da emissão real; sem nenhuma, o servidor recusa com `ENVIRONMENT_DENIED`
+([PROJECTS.md](PROJECTS.md#projetos-no-painel)). A liberação desta captura abre
+para a chave documentos, captura e webhooks; emitir e cancelar NFS-e dependem
+da [liberação da emissão](ISSUANCE.md#liberação-da-emissão-real), e a
+importação fica de fora. `GET /v1/capabilities` devolve só o que a Produção
+atende ([SDK.md](../v1.0/SDK.md)).
 
 **Emergência e desbloqueio (Freecorps).** Operações do workflow
 `capture-fiscal.yml`, sem aprovação, para quem está em `authorizedActors` de
