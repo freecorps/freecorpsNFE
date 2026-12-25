@@ -1,0 +1,1 @@
+- Pagar o Checkout pouco antes de ele vencer, com o aviso do Stripe atrasado, não deixa mais abrir um segundo pagamento: a tentativa seguinte confere o Stripe antes. Se ele não responde ou ainda não confirmou o pagamento anterior, a tela diz isso e a pessoa pode tentar de novo (#1231).
