@@ -446,6 +446,7 @@ it("monitor parado pela retirada não atribui a parada a uma só captura (#1197)
   render(<Operations org={org} contextKey="ctx" />);
   expect(screen.getByText("Monitor parado: captura retirada")).toBeTruthy();
   expect(screen.getByText(/sem captura liberada em Produção, de NF-e ou de NFS-e/)).toBeTruthy();
+  expect(screen.getByText(/uma das duas ou a emissão real liberada/)).toBeTruthy();
 });
 
 describe("monitor de empresa arquivada (#1040)", () => {
