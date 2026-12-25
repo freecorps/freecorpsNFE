@@ -133,6 +133,11 @@ export function AccountForm({ mode }: { mode: Mode }) {
   // the work, like the login. Only before the form is sent: the signup's own login navigates.
   const beforeSignup = mode === "signup" && !done;
   const signedIn = beforeSignup && isAuthenticated;
+  // Better Auth asks for the session again when the person comes back to this tab. With the server
+  // out, this browser still keeps its session and `isLoading` turns true anew: only the first check
+  // takes the place of the form, or what was typed would go with it (#1214, as #1196 in the login).
+  const [checked, setChecked] = useState(!isLoading);
+  if (!isLoading && !checked) setChecked(true);
   useEffect(() => {
     // safeRedirect only lets through internal addresses of the console, built by it.
     if (signedIn) void navigate({ href: afterLoginHref(redirect), replace: true });
@@ -243,13 +248,13 @@ export function AccountForm({ mode }: { mode: Mode }) {
   // (#645): a short skeleton in its place made the whole card jump when they arrived. Where the
   // server turns out to refuse registration the card still changes, once, to the notice. The
   // skeleton stays for who is leaving to the console: already signed in, or probably so while
-  // the session check runs (`browserSessionHint`).
+  // the first session check runs (`browserSessionHint`).
   const waiting = capabilities === undefined || (beforeSignup && isLoading);
   // What promises a sent e-mail keeps its place, unseen, until the server says it sends one:
   // without `registration` the card below takes the form's place.
   const reserve =
     capabilities === undefined ? { className: "ui-reserve", "aria-hidden": true } : {};
-  if (signedIn || (beforeSignup && isLoading && browserSessionHint()))
+  if (signedIn || (beforeSignup && isLoading && !checked && browserSessionHint()))
     return (
       <AuthLayout>
         <section className="auth-card" aria-label="Opções de acesso">
