@@ -365,7 +365,7 @@ describe("número inicial da DPS (#1284)", () => {
 
     state.profile = { ...saved, version: 4, dpsSeries: "2" };
     form.update(sequence("sandbox", "2"), sequence("production", "2"));
-    expect(screen.getByText(/A série 1 da produção saiu da numeração/)).toBeTruthy();
+    expect(screen.getByText(/A série 1 da produção saiu do perfil de emissão/)).toBeTruthy();
     expect(form.series().value).toBe("");
     expect(form.number().value).toBe("");
   });
@@ -381,6 +381,84 @@ describe("número inicial da DPS (#1284)", () => {
     expect(current).not.toContain("próximo número");
     expect(former).toContain("Série esgotada");
     expect(former).not.toContain("escolha outra série");
+    expect(former).toContain("não está em uso");
+  });
+});
+
+describe("série da DPS fora do perfil (#1292)", () => {
+  const options = (select: HTMLSelectElement) =>
+    [...select.options].map((option) => option.textContent);
+  /** What the list says of a series in an environment. */
+  const row = (title: string) =>
+    screen
+      .getAllByRole("listitem")
+      .map((item) => item.textContent!)
+      .find((text) => text.startsWith(title))!;
+  const both = (series: string) => [sequence("sandbox", series), sequence("production", series)];
+  const started = sequence("sandbox", "1", { start: 500, next: 500, startSetAt: 1 });
+
+  it("não aparece no seletor nem como livre, e a lista diz que não está em uso", () => {
+    const form = numbering(started, sequence("sandbox", "2"), sequence("production", "2"));
+    state.profile = { ...saved, version: 3, dpsSeries: "2" };
+    form.update(started, ...both("2"));
+    expect(options(form.series()).filter((text) => text !== "Escolha")).toEqual([
+      "Série 2 · Sandbox",
+      "Série 2 · Produção",
+    ]);
+    expect(row("Série 1 · Sandbox")).toContain("Começa em 500");
+    expect(row("Série 1 · Sandbox")).toContain("não está em uso");
+    expect(row("Série 1 · Sandbox")).not.toMatch(/livre|Pode mudar/);
+    expect(row("Série 2 · Sandbox")).toContain("Número inicial livre");
+    // Nothing of the profile is locked: the form has no locked series to explain.
+    expect(screen.queryByText(/o número inicial delas já travou/)).toBeNull();
+  });
+
+  it("que já emitiu mantém a numeração na lista, sem aparecer em uso", () => {
+    const issued = sequence("sandbox", "1", { next: 8, locked: true });
+    const form = numbering(issued);
+    state.profile = { ...saved, version: 3, dpsSeries: "2" };
+    const locked = both("2").map((item) => ({ ...item, next: 2, locked: true }));
+    form.update(issued, sequence("production", "1"), ...locked);
+    expect(row("Série 1 · Sandbox")).toContain("próximo número 8");
+    expect(row("Série 1 · Sandbox")).toContain("não está em uso");
+    expect(row("Série 1 · Sandbox")).not.toContain("Numeração em uso");
+    expect(row("Série 2 · Sandbox")).toContain("Numeração em uso");
+    // The free series 1 of the production is out of the profile: there is no number to set.
+    expect(screen.queryByLabelText("Série e ambiente")).toBeNull();
+    expect(screen.getByText(/Todas as séries do perfil já têm número reservado/)).toBeTruthy();
+  });
+
+  it("troca com o formulário aberto descarta o número; de volta ao perfil, ela é oferecida", async () => {
+    const form = numbering(started, sequence("production", "1"));
+    fireEvent.change(form.number(), { target: { value: "700" } });
+    state.profile = { ...saved, version: 3, dpsSeries: "2" };
+    form.update(started, ...both("2"));
+    expect(screen.getByText(/A série 1 do sandbox saiu do perfil de emissão/)).toBeTruthy();
+    expect(form.series().value).toBe("");
+    expect(form.number().value).toBe("");
+    await submit("Definir número inicial");
+    expect(state.mutate).not.toHaveBeenCalled();
+
+    state.profile = { ...saved, version: 4 };
+    form.update(started, sequence("production", "1"));
+    expect(row("Série 1 · Sandbox")).toContain("Número inicial livre");
+    fireEvent.change(form.series(), { target: { value: "sandbox:1" } });
+    expect(screen.queryByText(/saiu do perfil de emissão/)).toBeNull();
+    fireEvent.change(form.number(), { target: { value: "700" } });
+    state.mutate.mockResolvedValueOnce({ series: "1", start: 700, changed: true });
+    await submit("Definir número inicial");
+    expect(state.mutate).toHaveBeenCalledExactlyOnceWith(
+      "nfseProfiles:setDpsStart",
+      expect.objectContaining({ environment: "sandbox", series: "1", start: 700 }),
+    );
+  });
+
+  it("a série de Campinas do perfil continua oferecida", () => {
+    const form = numbering(sequence("sandbox", "1"), sequence("sandbox", "10001"));
+    state.profile = { ...saved, version: 3, campinasDpsSeries: "10001" };
+    form.update(sequence("sandbox", "1"), sequence("sandbox", "10001"));
+    expect(options(form.series())).toContain("Série 10001 · Sandbox");
+    expect(row("Série 10001 · Sandbox")).toContain("Número inicial livre");
   });
 });
 

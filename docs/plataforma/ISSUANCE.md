@@ -498,7 +498,11 @@ de qualquer reenvio.
   digitado pertence à série e ao ambiente que estavam na tela: trocar a escolha
   limpa o campo e, se eles deixam de estar livres durante a edição, o
   formulário pede nova escolha, porque o servidor aceitaria o número em outra
-  série livre, inclusive da produção (#1284).
+  série livre, inclusive da produção (#1284). A série que saiu do perfil fica
+  na lista como fora de uso, com a numeração guardada, e só volta ao
+  formulário se voltar ao perfil: `setDpsStart` recusa as demais com
+  `INVALID_DPS_SERIES`. A NF-e difere: `nfeIssuanceConsole.setStart` aceita
+  série fora do perfil.
 - **Snapshot.** Na aceitação, o pedido normalizado, o perfil vigente, a rota,
   a decisão sobre o [grupo IBSCBS](#grupo-ibscbs), a leitura dos parâmetros
   municipais usada, o transporte, `dhEmi`, `dCompet`, número e `dpsId` são

@@ -1,0 +1,1 @@
+- Numeração da DPS no painel: a série que saiu do perfil de emissão aparece como "Fora do perfil", com a numeração guardada, e não é mais oferecida para definir o número inicial, que o servidor recusava (#1292).
