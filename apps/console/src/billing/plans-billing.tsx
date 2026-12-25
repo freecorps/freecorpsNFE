@@ -435,7 +435,7 @@ export function Billing({
                 : "Renovação cancelada. O período pago continua até o fim."
               : change === "resume"
                 ? "Renovação retomada."
-                : `Mudança da renovação para ${tierNames[change]} pedida ao Stripe. O mês pago não muda.`,
+                : `Mudança da renovação para ${tierNames[change]} registrada. O mês pago não muda.`,
           ),
       });
     }

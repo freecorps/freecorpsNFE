@@ -134,7 +134,7 @@ it("desfaz a troca para um plano menor agendada na renovação, sem cobrança", 
     { name: "billing:changeRenewal", args: { organizationId: "org-one", change: "large" } },
   ]);
   expect(
-    screen.getByText("Mudança da renovação para Grande pedida ao Stripe. O mês pago não muda."),
+    screen.getByText("Mudança da renovação para Grande registrada. O mês pago não muda."),
   ).toBeTruthy();
 });
 

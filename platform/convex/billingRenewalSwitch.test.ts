@@ -40,10 +40,12 @@ describe("Troca de plano na renovação que o Stripe não confirmou (#1250)", ()
         await ctx.scheduler.cancel(job._id);
     });
     const path = `/v1/subscriptions/${sub.id}`;
+    const item = sub.items.data[0] as Json;
     return {
       f,
       path,
-      price: () => (sub.items.data[0] as Json).price,
+      item,
+      price: () => item.price,
       switches: () => f.fake.sent(path).length,
     };
   }
@@ -82,17 +84,31 @@ describe("Troca de plano na renovação que o Stripe não confirmou (#1250)", ()
     const { f, path, price, switches } = await large();
     f.fake.state.failPaths = [path];
     expect(await renewAs(f, "intermediate")).toBe("BILLING_UNAVAILABLE");
-    await pass(f, RESUME_TTL + 1000);
+    await pass(f, 61_000);
     expect(switches()).toBe(2);
     expect(price()).toBe("price_large");
     f.fake.state.failPaths = [];
-    await pass(f, 61_000);
+    await pass(f, RESUME_TTL);
     expect(price()).toBe("price_int");
     expect((await account(f))?.subscription?.tier).toBe("intermediate");
-    // Confirmed, nothing asks Stripe again.
+    // Confirmed: a try still scheduled only reads, and then nothing asks Stripe again.
+    await pass(f, 3600_000);
+    expect(switches()).toBe(3);
     const calls = f.fake.state.calls.length;
     await pass(f, 24 * 3600_000);
     expect(f.fake.state.calls).toHaveLength(calls);
+  });
+
+  it("gravada a troca, a conferência agendada a envia mesmo se a ação parar antes do Stripe", async () => {
+    const { f, price } = await large();
+    await f.owner.mutation(internal.billing.prepareRenewal, {
+      organizationId: f.organizationId,
+      change: "intermediate",
+      livemode: false,
+    });
+    expect(price()).toBe("price_large");
+    await pass(f, RESUME_TTL + 1000);
+    expect(price()).toBe("price_int");
   });
 
   it("a troca que o Stripe aplicou sem responder é lida, e não pedida outra vez", async () => {
@@ -123,6 +139,49 @@ describe("Troca de plano na renovação que o Stripe não confirmou (#1250)", ()
     expect(switches()).toBe(1);
     expect(price()).toBe("price_large");
     expect((await account(f))?.renewalTier).toBe("large");
+  });
+
+  it("a troca desfeita que o Stripe só aplica depois é corrigida pela conferência agendada", async () => {
+    const { f, path, price, item } = await large();
+    f.fake.state.failPaths = [path];
+    expect(await renewAs(f, "intermediate")).toBe("BILLING_UNAVAILABLE");
+    f.fake.state.failPaths = [];
+    expect(await renewAs(f, "large")).toBe("OK");
+    // Now the first request, which only timed out, lands.
+    item.price = "price_int";
+    await pass(f, RESUME_TTL + 1000);
+    expect(price()).toBe("price_large");
+    expect((await account(f))?.subscription?.tier).toBe("large");
+  });
+
+  it("Conferir pagamento que ultrapassa a conferência agendada e falha também se repete", async () => {
+    const { f, path, price } = await large();
+    f.fake.state.failPaths = [path];
+    expect(await renewAs(f, "intermediate")).toBe("BILLING_UNAVAILABLE");
+    // Only what the refresh leaves behind may finish the switch.
+    await f.t.run(async (ctx) => {
+      for (const job of await ctx.db.system.query("_scheduled_functions").collect())
+        await ctx.scheduler.cancel(job._id);
+      const row = (await ctx.db.query("billingAccounts").first())!;
+      await ctx.db.patch("billingAccounts", row._id, { syncRetry: undefined });
+    });
+    expect(
+      await code(f.owner.action(api.billing.refresh, { organizationId: f.organizationId })),
+    ).toBe("BILLING_UNAVAILABLE");
+    f.fake.state.failPaths = [];
+    await pass(f, 61_000);
+    expect(price()).toBe("price_int");
+  });
+
+  it("sem o preço do Essencial no Stripe, a troca não dá certo em silêncio: espera o preço voltar", async () => {
+    const { f, price } = await large();
+    const prices = f.fake.state.prices;
+    f.fake.state.prices = prices.filter((row) => row.id !== "price_essential");
+    expect(await renewAs(f, "essential")).toBe("BILLING_UNAVAILABLE");
+    expect(price()).toBe("price_large");
+    f.fake.state.prices = prices;
+    await pass(f, 61_000);
+    expect(price()).toBe("price_essential");
   });
 
   it.each(["o pedido repetido", "a próxima conferência"])(
