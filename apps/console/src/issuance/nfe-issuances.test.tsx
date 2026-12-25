@@ -1165,6 +1165,81 @@ it("o detalhe diz que o pedido está retido e leva até onde ele se resolve", ()
   expect(showHeld).toHaveBeenCalledOnce();
 });
 
+it("o cancelamento retido não diz que aguarda o registro; em andamento e encerrado seguem iguais (#1301)", () => {
+  const request = {
+    id: "cancel-1",
+    sequence: 1,
+    state: "processing",
+    code: null,
+    justification: "Cancelamento de teste do sandbox",
+    protocol: null,
+    recoveredByConsult: false,
+    rejections: [],
+    createdAt: issuance.createdAt,
+  };
+  const hold = { code: "NFE_EVENT_MISMATCH", rejections: [], at: issuance.createdAt };
+  const decision = { cancellationId: "cancel-1", hold, release: null, paused: true, current: true };
+  const show = (role: Organization["role"], cancellation: object, decisions: unknown[]) => {
+    cleanup();
+    state.queries["nfeIssuanceConsole:detail"] = {
+      ...authorized,
+      cancellations: [{ ...request, ...cancellation }],
+      cancellationDecisions: decisions,
+    };
+    render(
+      <NfeIssuanceDetail
+        org={withRole(role)}
+        scope={scope}
+        issuanceId="nfe-1"
+        showHeld={showHeld}
+      />,
+    );
+  };
+  // Quem não decide também lê que o pedido está retido e quem decide.
+  for (const role of ["owner", "operator", "viewer"] as const) {
+    show(role, {}, [decision]);
+    expect(screen.getByText("Retido")).toBeTruthy();
+    expect(screen.getByText(/só um proprietário ou administrador encerra a retenção/)).toBeTruthy();
+    expect(screen.queryByText("Em andamento")).toBeNull();
+    expect(screen.queryByText(/aguarda o registro do evento/)).toBeNull();
+    expect(!!screen.queryByRole("button", { name: "Encerrar a retenção" })).toBe(role === "owner");
+    expect(screen.queryByRole("button", { name: "Cancelar esta NF-e" })).toBeNull();
+  }
+
+  // Reconciliando, ou com a última tentativa fora da retenção, segue retido.
+  for (const [when, orientation] of [
+    [{ paused: false }, /A operação ainda tenta reconciliar/],
+    [{ current: false }, /A última tentativa não terminou nesta retenção/],
+  ] as const) {
+    show("owner", {}, [{ ...decision, ...when }]);
+    expect(screen.getByText("Retido")).toBeTruthy();
+    expect(screen.getByText(orientation)).toBeTruthy();
+    expect(screen.queryByText(/aguarda o registro do evento/)).toBeNull();
+  }
+
+  // Sem retenção; e com a decisão já sem ela, quando o protocolo chegou e falta concluir.
+  for (const decisions of [[], [{ ...decision, hold: null, current: false }]]) {
+    show("owner", {}, decisions);
+    expect(screen.getByText("Em andamento")).toBeTruthy();
+    expect(screen.getByText(/aguarda o registro do evento/)).toBeTruthy();
+    expect(screen.queryByText("Retido")).toBeNull();
+  }
+
+  // Encerrada, a decisão ainda traz a retenção que a motivou.
+  const release = {
+    decidedBy: "Pessoa Fictícia",
+    evidence: "Consulta no portal: nenhum evento desta chave",
+    heldCode: "NFE_EVENT_MISMATCH",
+    at: issuance.createdAt,
+  };
+  show("owner", { state: "rejected", code: "NFE_HOLD_RELEASED" }, [
+    { ...decision, release, paused: false, current: false },
+  ]);
+  expect(screen.getByText("Encerrado por decisão")).toBeTruthy();
+  expect(screen.queryByText("Retido")).toBeNull();
+  expect(screen.queryByText(/O pedido está retido/)).toBeNull();
+});
+
 it("a emissão da homologação oferece o cancelamento e diz quem registrou", () => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(Date.parse("2026-12-10T11:00:00-03:00"));
