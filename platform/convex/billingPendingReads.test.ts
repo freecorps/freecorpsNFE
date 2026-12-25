@@ -8,6 +8,7 @@ import {
   NOV_10,
   OCT,
   fixture,
+  holdNextAnswer,
   refusal,
   startCard,
   startInvoice,
@@ -194,6 +195,34 @@ describe("eventos em falha depois de uma conferência (#1252)", () => {
     await sync(f);
     await continuations(f);
     expect(await failed(f)).toEqual([...live, "evt_other"]);
+  });
+
+  // Stripe is read after the prices: what failed until then is covered, even by a conference that
+  // overtook the one scheduled for it, which then settles nothing.
+  it.each([
+    ["antes de ler as assinaturas, é quitada", "/v1/prices", []],
+    [
+      "depois de começar a lê-las, fica com outra conferência agendada",
+      "/v1/subscriptions",
+      ["evt_during"],
+    ],
+  ] as const)("a falha durante a conferência, %s", async (_, path, left) => {
+    const f = await conferred();
+    const eventId = await event(f, "evt_during", { state: "received", attempts: 7 });
+    const held = holdNextAnswer(path);
+    const running = sync(f);
+    await held.reading;
+    vi.setSystemTime(Date.now() + 1000);
+    await f.t.mutation(internal.billing.finishEvent, { eventId, error: "STRIPE_0_TRANSPORT" });
+    expect(await failed(f)).toEqual(["evt_during"]);
+    held.release();
+    await running;
+    expect(await failed(f)).toEqual(left);
+    if (left.length) {
+      vi.advanceTimersByTime(60_000);
+      await f.t.finishInProgressScheduledFunctions();
+      expect(await failed(f)).toEqual([]);
+    }
   });
 
   it("a falha posterior à conferência fica, e repetir um lote não refaz nada", async () => {

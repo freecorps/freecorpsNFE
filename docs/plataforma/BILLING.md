@@ -583,9 +583,10 @@ faturas e sessões abertas do Customer pela API (versão fixada
   dar certo. Uma conferência bem-sucedida marca os eventos `failed` da
   organização como `processed`, porque fez o que eles fariam: ler o Stripe de
   novo. Ela quita todos, em lotes, mas só os do próprio modo do Stripe que
-  falharam até ela começar: a falha posterior espera a conferência seguinte
-  (#1252; prova: `platform/convex/billingPendingReads.test.ts` › "a falha
-  posterior à conferência fica, e repetir um lote não refaz nada").
+  falharam até ela começar a ler as assinaturas: a falha posterior espera a
+  conferência seguinte (#1252; prova:
+  `platform/convex/billingPendingReads.test.ts` › "a falha posterior à
+  conferência fica, e repetir um lote não refaz nada").
 - **Entrega perdida:** uma conferência é agendada duas horas depois do fim de
   cada período pago, e "Conferir pagamento" no console lê o Stripe a qualquer
   momento.

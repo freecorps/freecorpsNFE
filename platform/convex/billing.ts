@@ -1668,12 +1668,12 @@ async function syncOrganization(
   organizationId: Id<"organizations">,
   cfg: BillingConfig,
 ) {
-  const startedAt = Date.now();
-  if ((await syncOnce(ctx, organizationId, cfg)) === "stale") return;
+  const readAt = await syncOnce(ctx, organizationId, cfg);
+  if (readAt === "stale") return;
   await ctx.runMutation(internal.billing.syncSucceeded, {
     organizationId,
     livemode: cfg.livemode,
-    startedAt,
+    readAt,
   });
 }
 /**
@@ -1696,17 +1696,19 @@ async function syncAsked(
     throw error;
   }
 }
+/** Answers when the last read of the subscriptions and invoices began, or that it was overtaken. */
 async function syncOnce(
   ctx: Pick<ActionCtx, "runQuery" | "runMutation">,
   organizationId: Id<"organizations">,
   cfg: BillingConfig,
-) {
+): Promise<number | "stale"> {
+  let readAt = Date.now();
   for (let round = 0; round < 2; round++) {
     const target = await ctx.runQuery(internal.billing.syncTarget, {
       organizationId,
       livemode: cfg.livemode,
     });
-    if (!target) return;
+    if (!target) return readAt;
     const { monthly: prices, annual: annualPrices } = await catalogPrices(cfg);
     // The sessions come first: one read complete here ended before the reads below, which then
     // bring the subscription it created. `readAt` comes after them, so a conference that recorded
@@ -1732,7 +1734,7 @@ async function syncOnce(
         };
       }),
     );
-    const readAt = Date.now();
+    readAt = Date.now();
     const [subscriptions, { invoices, older, deleted }] = await Promise.all([
       stripeApi(cfg, "GET", "/v1/subscriptions", {
         customer: target.customerId,
@@ -1832,7 +1834,7 @@ async function syncOnce(
       });
     if (change === "stale") return change;
     if (change === "unpriced") throw new StripeApiError(0, "PRICE_MISMATCH");
-    if (!change && !replaced.length) return;
+    if (!change && !replaced.length) return readAt;
     // Without proration: the period already paid keeps its plan, the next one bills the new
     // price. Both cycles say so explicitly: same interval, same anchor, so the renewal stays on
     // the anniversary of the signing (ADR 0012).
@@ -1850,6 +1852,7 @@ async function syncOnce(
         change.key,
       );
   }
+  return readAt;
 }
 /** Whether a term bought by a card subscription is in force or scheduled at `asOf`. */
 export const cardTermInForce = internalQuery({
@@ -1948,8 +1951,9 @@ const settlement = { ...scope, livemode: v.boolean(), until: v.number() };
 /**
  * Settles the organization's `failed` events of one mode as processed, because they were for
  * reading Stripe again. A refund or dispute is still flagged for review, unless the operator
- * already settled it. Only those that failed up to `until`, the start of the conference: a later
- * failure keeps its own (`finishEvent` schedules it). A settled event leaves the range read, so
+ * already settled it. Only those that failed up to `until`, when the conference began reading: for
+ * a later failure `finishEvent` has another one scheduled, and if that one is overtaken (`stale`),
+ * the one that overtook it read after the failure too. A settled event leaves the range read, so
  * each batch goes on from the last without a cursor, and a repeated one finds nothing (#1252).
  */
 async function settleFailed(ctx: MutationCtx, args: ObjectType<typeof settlement>) {
@@ -1983,7 +1987,7 @@ export const settleFailedEvents = internalMutation({
 });
 /** A whole conference succeeded: the retries stop, and the failed events it covers are settled. */
 export const syncSucceeded = internalMutation({
-  args: { ...scope, livemode: v.boolean(), startedAt: v.number() },
+  args: { ...scope, livemode: v.boolean(), readAt: v.number() },
   returns: v.null(),
   handler: async (ctx, args) => {
     // Every account of the organization: a retry recorded without the mode (configuration
@@ -1997,7 +2001,7 @@ export const syncSucceeded = internalMutation({
     for (const account of accounts)
       if (account.syncRetry)
         await ctx.db.patch("billingAccounts", account._id, { syncRetry: undefined });
-    const { startedAt: until, ...rest } = args;
+    const { readAt: until, ...rest } = args;
     await settleFailed(ctx, { ...rest, until });
     return null;
   },

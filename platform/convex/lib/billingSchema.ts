@@ -244,7 +244,7 @@ export const billingTables = {
     .index("by_customerId_and_createdAt", ["customerId", "createdAt"])
     .index("by_organizationId_and_review", ["organizationId", "review"])
     .index("by_organizationId_and_state", ["organizationId", "state"])
-    // The failed ones a conference settles (`billing:syncSucceeded`): its mode, up to its start.
+    // The failed ones a conference settles (`billing:syncSucceeded`): its mode, up to its read.
     .index("by_organizationId_and_livemode_and_state_and_updatedAt", [
       "organizationId",
       "livemode",
