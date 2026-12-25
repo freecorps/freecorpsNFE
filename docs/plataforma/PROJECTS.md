@@ -104,9 +104,9 @@ a API recusa as chamadas (#1189). `projects.grantCompany` recusa com `ENVIRONMEN
 concessão que `environmentOffered` não oferece para a empresa (#493). O
 ambiente que a concessão ativa já tem continua: depois de desativada a
 captura, a concessão salva com Produção segue editável e removível, mas
-Produção retirada dela, ou de uma concessão removida, só volta com a captura
-liberada. Na chave nova, Produção fica desativada enquanto nenhuma empresa
-concedida a oferece.
+Produção retirada dela, ou de uma concessão removida, só volta com uma das
+três liberações em vigor. Na chave nova, Produção fica desativada enquanto
+nenhuma empresa concedida a oferece.
 
 A aba de webhooks não decide Produção por `offeredEnvironments`, que diz só o
 que uma concessão nova pode nomear: depois de retirada a emissão, os destinos
@@ -137,9 +137,13 @@ juntar nada no servidor: chama `projects.create`, `projects.grantCompany` e
 `projects.grantCandidates`, uma consulta só de leitura e paginada, com o mesmo
 acesso ao projeto que `projects.companies`. Depois de criado o projeto, só o
 `projectId` vai para o endereço; nenhum segredo ou escolha fica na URL ou no
-armazenamento do navegador. Em Produção do site, os escopos oferecidos são a
-lista `releasedProductionScopes`, de `packages/contracts`, a mesma que o
-servidor usa em `releasedPurposes`.
+armazenamento do navegador. Em Produção do site, `servedScopes` oferece, dos
+escopos que o papel concede, os das capturas (`releasedProductionScopes`, de
+`packages/contracts`, a mesma lista que o servidor usa em `releasedPurposes`) e
+os de emitir e cancelar NFS-e, da emissão real. Essa oferta não depende de qual
+liberação a empresa escolhida tem: o servidor confere a empresa em cada chamada
+(`environmentServed` e, para emitir e cancelar, também a
+[liberação da emissão](ISSUANCE.md#liberação-da-emissão-real)).
 
 Retomar não duplica nem amplia em silêncio. O passo atual sai do servidor
 (`projects.get`, `projects.companies`, `projects.grantCandidates` e
@@ -171,8 +175,9 @@ mesmos comandos e a mesma tabela de erros e executa o verificador de
 As rotas de empresas (`GET /v1/companies` e `GET /v1/companies/:id`) e as
 demais estão na [referência REST](../v1.0/API-REFERENCE.md), com OpenAPI e SDK
 em [SDK.md](../v1.0/SDK.md); as de operações, em [OPERATIONS.md](OPERATIONS.md).
-Uma chave de `production` lista só as empresas que a Produção atende, as com a
-captura fiscal liberada ou já desativada. IDs são strings opacas; consumidores
+No site, uma chave de `production` lista só as empresas que a Produção atende
+(`environmentServed`): as que têm, ou já tiveram, a captura de NF-e, a captura
+de NFS-e ou a emissão real liberada. IDs são strings opacas; consumidores
 não dependem de `_id`, `_creationTime`, schema ou docs internos do Convex.
 Cadastro declarado não significa autorização fiscal. O cursor é vinculado à
 chave e ao ambiente e nunca concede acesso por si próprio; cada página

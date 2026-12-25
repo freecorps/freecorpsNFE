@@ -581,19 +581,26 @@ valores desconhecidos como capacidades futuras, sem falhar. `environment`
 devolve o ambiente da chave. `limits` vem sempre; `importFiles` e
 `importBytes` valem só onde há `documents.import`.
 
-No site, uma chave de produção só responde enquanto alguma das suas empresas
-tem a captura de NF-e ou a de NFS-e liberada ([CAPTURE.md](../plataforma/CAPTURE.md)).
-`models` traz `55`, a NF-e capturada, e `nfse` com a captura de NFS-e ativada
-(ADR 0018), e
+No site, uma chave de produção só responde quando alguma das suas empresas tem,
+ou já teve, a captura de NF-e, a captura de NFS-e
+([CAPTURE.md](../plataforma/CAPTURE.md)) ou a emissão real
+([ISSUANCE.md](../plataforma/ISSUANCE.md#liberação-da-emissão-real)) liberada.
 `capabilities` traz só o que a Produção atende: `companies.read`,
-`documents.read`, `webhooks`, `connections.read` e `connections.write`.
-Importação, emissão, cancelamento, referências e consulta de CNPJ ficam no
-sandbox. `connections.*` não diz qual das duas capturas a abriu; a rota da outra
-responde `ENVIRONMENT_DENIED`. Retirada a liberação, ou cortada a captura no deployment, restam
+`documents.read` e `webhooks` com qualquer uma das três; `connections.read` e
+`connections.write` com uma captura; `documents.issue` e `documents.cancel` com
+a emissão real. Como `55` acompanha `documents.read`, aparece em `models` mesmo
+quando só a emissão foi liberada; `nfse` aparece com a emissão real ou a captura
+de NFS-e (ADR 0018). Importação, referências e consulta de CNPJ ficam no
+sandbox. `connections.*` não diz qual das duas capturas a abriu; a rota da
+outra, se nunca foi liberada, responde `NOT_FOUND`. Quando a liberação de uma
+captura é retirada, ou a captura é cortada no deployment, restam dela
 `companies.read`, `documents.read` e `connections.read`, para ler e exportar o
-que já foi capturado. Com várias empresas na chave, uma capacidade aparece
-quando a Produção a atende para ao menos uma delas, a mesma regra da entrada
-de cada rota; cada chamada ainda confere a empresa pedida.
+que já foi capturado. Quando a emissão é retirada ou cortada, as capacidades dela continuam
+na lista, mas emitir passa a ser recusado e cancelar segue a
+[liberação](../plataforma/ISSUANCE.md#liberação-da-emissão-real). Com várias
+empresas na chave, uma capacidade aparece quando a Produção a atende para ao
+menos uma delas, a mesma regra da entrada de cada rota; cada chamada ainda
+confere a empresa pedida.
 
 ## Identidades, números e erros
 
