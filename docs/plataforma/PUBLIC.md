@@ -152,8 +152,8 @@ Cache (#574):
   ícones e manifest) e o índice da busca (`/docs/search.json`, #1023) têm
   `no-cache`, porque são pedidos pelo nome: sem mudança, custam um 304.
 - O resto fica com o `no-store` de `/*`, inclusive o HTML do painel. As páginas
-  legais (#711) herdam a regra por saírem dele; não há decisão própria sobre o
-  cache delas, e a #1265 a manteve.
+  legais (#711) também, porque o Worker só põe `no-cache` na landing e nos
+  guias; não há decisão própria sobre o cache delas, e a #1265 manteve a regra.
 
 ### Cabeçalhos de segurança
 
