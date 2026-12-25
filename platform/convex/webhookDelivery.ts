@@ -321,7 +321,7 @@ export const notSent = internalMutation({
     const e = await ctx.db.get("webhookEndpoints", d.endpointId);
     const paused = await pauseCode(ctx, e, await ctx.db.get("outboxEvents", d.eventId));
     // Only a changed destination gives the attempt back, so each free repetition takes an edit.
-    // Otherwise the lease expired: the attempt stays spent and waits the backoff, or a worker that
+    // Otherwise (an expired lease, a refusal already undone) the attempt stays spent and waits the backoff, or a worker that
     // is always slow would repeat it forever.
     if (!paused && e?.version === args.endpointVersion) {
       await retry(ctx, d, attempt);
