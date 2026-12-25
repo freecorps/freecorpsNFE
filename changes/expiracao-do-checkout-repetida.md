@@ -1,0 +1,1 @@
+- O link de pagamento de um upgrade anual rescindido, ou de uma contratação abandonada, deixa de seguir pagável quando o Stripe não responde ao pedido de cancelamento: o pedido é repetido, e a pendência aparece em Cobrança se as tentativas acabarem (#1203).
