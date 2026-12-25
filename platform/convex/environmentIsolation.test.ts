@@ -853,8 +853,8 @@ describe("project grants and keys", () => {
               cancellation: issuance === "withdrawn",
             },
           });
-          // Every purpose, by type: a new one, or a change in what a withdrawal keeps, stops here
-          // until `closedProductionHelp` says it too.
+          // Every purpose, by type: when a new one, or a change in what a withdrawal keeps, fails
+          // here, review what `closedProductionHelp` says as well.
           const any = capture || nfseCapture || issued;
           const expected: Record<EnvironmentPurpose, boolean> = {
             "companies:read": any,
