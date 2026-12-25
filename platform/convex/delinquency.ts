@@ -9,14 +9,13 @@ import {
   type QueryCtx,
 } from "./_generated/server";
 import { sendNoticeMail, STUCK_LIST } from "./archiveNotice";
-import { awaitUnreadCheckout, paidPlanInForce, requestClosure } from "./organizationClosure";
+import { closeByFreecorps, paidPlanInForce } from "./organizationClosure";
 import { brasiliaDate } from "./termsOfUseNotice";
 import { archiveNoticeMailState } from "./lib/coldArchiveSchema";
 import { recovered } from "./lib/delinquencyCore";
-import { FREECORPS_OPERATOR } from "./lib/issuanceGate";
 import { DAY } from "./lib/operationalAudit";
 import { closureOf } from "./lib/organizationClosure";
-import { needsPerson, renews } from "./lib/billingCore";
+import { renews } from "./lib/billingCore";
 import { planFor } from "./lib/usageCore";
 import { planEnded } from "./lib/usageValues";
 
@@ -59,6 +58,12 @@ const PAID_TIERS = new Set(["essential", "intermediate", "large"]);
 const mails = ["due", "reminder"] as const;
 type Mail = (typeof mails)[number];
 const mailField = { due: "dueMail", reminder: "reminderMail" } as const;
+/** The `reason` of `organization.delinquency-closure-waiting`. */
+const waitReason = {
+  "card-billing": "card-billing",
+  HELD_PAYMENT: "held-payment",
+  CHECKOUT_UNCONFIRMED: "unread-checkout",
+} as const;
 
 /**
  * How the delinquency ended, or null while it holds: the organization closed or gone, or a plan
@@ -179,9 +184,10 @@ async function openFor(
 /**
  * The step of an open delinquency: ends it when it no longer holds; otherwise sends each e-mail
  * once its time came and, from `closeAt`, closes the organization. A card subscription Stripe may
- * still charge, a Checkout still open or a late payment not yet settled postpones the closure by a
- * day, and so does an expired Checkout Stripe has not answered for, up to `UNREAD_CHECKOUT_LIMIT`:
- * Freecorps never closes on its own a plan still being paid for, or one it holds money for.
+ * still charge, a Checkout still open or a payment a person has not settled yet postpones the
+ * closure by a day, and so does an expired Checkout Stripe has not answered for, up to
+ * `UNREAD_CHECKOUT_LIMIT`: Freecorps never closes on its own a plan still being paid for, or one
+ * it holds money for.
  */
 export const check = internalMutation({
   args: { delinquencyId: v.id("delinquencies"), generation: v.number() },
@@ -208,52 +214,37 @@ export const check = internalMutation({
       await arm(ctx, row, next);
       return null;
     }
-    const waiting = (await paidPlanInForce(ctx, row.organizationId))
-      ? "card-billing"
-      : (await heldPayment(ctx, row))
-        ? "held-payment"
-        : (await awaitUnreadCheckout(ctx, row.organizationId))
-          ? "unread-checkout"
-          : null;
-    if (waiting) {
+    // The 70 days were the export window: the closure purges now, without the D01 guard.
+    const closure = (await paidPlanInForce(ctx, row.organizationId))
+      ? { waiting: "card-billing" as const }
+      : await closeByFreecorps(ctx, {
+          organizationId: row.organizationId,
+          requestedBy: DELINQUENCY_CLOSURE_REQUESTER,
+          exportWindowRan: true,
+        });
+    if ("waiting" in closure) {
       console.warn(
         JSON.stringify({
           type: "organization.delinquency-closure-waiting",
           organizationId: row.organizationId,
           delinquencyId: row._id,
-          reason: waiting,
+          reason: waitReason[closure.waiting],
+          // The ids `billing:resolveReview` takes.
+          ...("payments" in closure
+            ? {
+                grantIds: closure.payments.map((payment) => payment.grantId),
+                resolution: closure.resolution,
+              }
+            : {}),
         }),
       );
       await arm(ctx, row, now + DAY);
       return null;
     }
-    // The 70 days were the export window: the closure purges now, without the D01 guard.
-    const closure = await requestClosure(ctx, {
-      organizationId: row.organizationId,
-      requestedBy: DELINQUENCY_CLOSURE_REQUESTER,
-      actor: FREECORPS_OPERATOR,
-      exportWindowRan: true,
-    });
     await end(ctx, row, { state: "closed", closureId: closure.closureId });
     return null;
   },
 });
-
-/**
- * A payment received since the due date that bought nothing and waits for a person (`needsPerson`:
- * `LATE_PAYMENT`, a refused admission, a duplicate), not yet settled: Freecorps holds the money,
- * so the closure waits for that person.
- */
-async function heldPayment(ctx: QueryCtx, row: Doc<"delinquencies">) {
-  const grants = await ctx.db
-    .query("billingGrants")
-    .withIndex("by_organizationId", (q) => q.eq("organizationId", row.organizationId))
-    .order("desc")
-    .take(20);
-  return grants.some(
-    (grant) => needsPerson(grant) && grant.createdAt >= row.dueAt && grant.resolvedBy === undefined,
-  );
-}
 
 const mailArg = v.union(v.literal("due"), v.literal("reminder"));
 

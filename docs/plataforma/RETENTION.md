@@ -286,7 +286,9 @@ pedido. Recusa a organização com plano pago ou pedido de plano em aberto
 (`OPERATOR_CLOSURE_LIMIT`), já encerrada ou inexistente. Se um Checkout venceu
 sem ninguém ler o Stripe, responde `{"waiting":"CHECKOUT_UNCONFIRMED"}`, não
 encerra e agenda a conferência: repita o comando alguns minutos depois
-([limite](BILLING.md#checkout-vencido-e-encerramento)). Essas checagens
+([limite](BILLING.md#checkout-vencido-e-encerramento)). Se um pagamento espera
+uma pessoa, responde `{"waiting":"HELD_PAYMENT"}` com o que resolver
+([como](BILLING.md#pagamento-retido-e-encerramento)). Essas checagens
 evitam encerrar o id errado; não provam que não há cliente por trás, e o
 operador confere a organização antes.
 

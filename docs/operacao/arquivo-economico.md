@@ -327,8 +327,11 @@ no meio tempo terminam o aviso como `cancelled`, e nada é encerrado. Com um
 Checkout vencido que ninguém leu no Stripe, devolve `state: "notice"` e
 `waiting: "CHECKOUT_UNCONFIRMED"`, sem mudar o aviso, e agenda a conferência:
 repita alguns minutos depois
-([limite](../plataforma/BILLING.md#checkout-vencido-e-encerramento)). Senão,
-abre o encerramento pelo mesmo caminho do owner (`requestClosure`), com
+([limite](../plataforma/BILLING.md#checkout-vencido-e-encerramento)). Com um
+pagamento que espera uma pessoa, devolve `waiting: "HELD_PAYMENT"` e os
+`grantId` em `payments`, também sem mudar o aviso: repetir não basta,
+[resolva cada um](../plataforma/BILLING.md#pagamento-retido-e-encerramento)
+antes. Senão, abre o mesmo encerramento do owner, com
 `requestedBy` `freecorps:sandbox-inactive` e auditoria com o ator
 `operator:freecorps`. Repetir `close` não faz nada e devolve como o aviso
 terminou. Daí em diante valem as janelas e o expurgo do encerramento, com a
@@ -371,8 +374,9 @@ os 12 meses recomeçam.
 Passado `closeAt`, `sandboxClosure:due` lista o aviso com `kind`, e
 `sandboxClosure:close` confere de novo o plano, a Produção, o encerramento e
 a atividade desde o aviso. Se algo mudou, o aviso termina `cancelled`. Se
-responder `waiting`, repita como no
-[aviso de Sandbox](#encerramento-de-organização-só-com-sandbox). Senão, abre o encerramento com `requestedBy` `freecorps:free-inactive` e
+responder `waiting`, siga o
+[aviso de Sandbox](#encerramento-de-organização-só-com-sandbox): repita, ou
+resolva antes o pagamento retido. Senão, abre o encerramento com `requestedBy` `freecorps:free-inactive` e
 `withoutGuard`: `exportUntil` é o próprio pedido, o expurgo começa na hora e
 os documentos fiscais saem logo depois, pelo
 [encerramento sem guarda](../plataforma/RETENTION.md#encerramento-sem-guarda-adr-0014).

@@ -1,10 +1,11 @@
 import { describe, expect, it, vi } from "vite-plus/test";
-import { internal } from "./_generated/api";
+import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { UNREAD_CHECKOUT_LIMIT } from "./organizationClosure";
 import { SANDBOX_IDLE_DAYS, SANDBOX_NOTICE_DAYS } from "./sandboxClosure";
 import { DAY } from "./lib/operationalAudit";
 import { usePlatformEnvironment } from "../../tests/helpers/platform";
+import { annualCardSuite } from "../../tests/helpers/billingAnnualCard";
 import {
   BILLING_ENVIRONMENT,
   SECRET_KEY,
@@ -59,6 +60,43 @@ const delinquent = (f: Fixture) =>
       updatedAt: now,
     });
     await ctx.scheduler.runAfter(0, internal.delinquency.check, { delinquencyId, generation: 1 });
+  });
+/** An idle closure notice whose term ends now, of an organization quiet since before it. */
+const dueNotice = (f: Fixture, kind?: "free_idle"): Promise<Id<"sandboxClosureNotices">> =>
+  f.t.run(async (ctx) => {
+    const now = Date.now();
+    const { organizationId } = f;
+    const idleSince = now - (SANDBOX_IDLE_DAYS + SANDBOX_NOTICE_DAYS) * DAY;
+    await ctx.db.patch("organizations", organizationId, { updatedAt: idleSince });
+    // `free_idle` is for an organization with Production.
+    if (kind)
+      await ctx.db.insert("usageTotals", {
+        organizationId,
+        environment: "production",
+        period: "2026-01",
+        metric: "imports",
+        committed: 1,
+        reserved: 0,
+        updatedAt: idleSince,
+        startedAt: idleSince,
+      });
+    return ctx.db.insert("sandboxClosureNotices", {
+      organizationId,
+      key: "synthetic-due-notice",
+      ...(kind ? { kind } : {}),
+      state: "notice",
+      version: 1,
+      noticeAt: now - SANDBOX_NOTICE_DAYS * DAY,
+      closeAt: now,
+      updatedAt: now,
+      noticeMail: { state: "skipped", recipients: 0, confirmed: 0, withheld: 0 },
+    });
+  });
+const closeAsOperator = (f: Fixture) =>
+  f.t.mutation(internal.organizationClosure.closeByOperator, {
+    organizationId: f.organizationId,
+    actor: "operacao-sintetica",
+    reason: "Sobra sintética do teste de carga",
   });
 /** Passes `ms` an hour at a time and runs what became due, including what that schedules now. */
 async function pass(f: Fixture, ms: number) {
@@ -212,12 +250,7 @@ describe("Encerramento por inadimplência com Checkout vencido sem leitura (#126
 });
 
 describe("Encerramento pela Freecorps com Checkout vencido sem leitura (#1269)", () => {
-  const operator = (f: Fixture) =>
-    f.t.mutation(internal.organizationClosure.closeByOperator, {
-      organizationId: f.organizationId,
-      actor: "operacao-sintetica",
-      reason: "Sobra sintética do teste de carga",
-    });
+  const operator = closeAsOperator;
   const waiting = { waiting: "CHECKOUT_UNCONFIRMED" };
   const conferred = (f: Fixture) => pass(f, 60_000);
 
@@ -286,27 +319,108 @@ describe("Encerramento pela Freecorps com Checkout vencido sem leitura (#1269)",
   ] as const)("organização só com Sandbox: %s, depois da conferência", async (_, act, end, n) => {
     vi.stubEnv("FNFE_COLD_ARCHIVE", "enabled");
     const { f } = await overdue(act);
-    const noticeId: Id<"sandboxClosureNotices"> = await f.t.run(async (ctx) => {
-      const now = Date.now();
-      await ctx.db.patch("organizations", f.organizationId, {
-        updatedAt: now - (SANDBOX_IDLE_DAYS + SANDBOX_NOTICE_DAYS) * DAY,
-      });
-      return ctx.db.insert("sandboxClosureNotices", {
-        organizationId: f.organizationId,
-        key: "synthetic-overdue-checkout",
-        state: "notice",
-        version: 1,
-        noticeAt: now - SANDBOX_NOTICE_DAYS * DAY,
-        closeAt: now,
-        updatedAt: now,
-        noticeMail: { state: "skipped", recipients: 0, confirmed: 0, withheld: 0 },
-      });
-    });
+    const noticeId = await dueNotice(f);
     const close = () => f.t.mutation(internal.sandboxClosure.close, { noticeId, version: 1 });
     expect(await close()).toEqual({ state: "notice", ...waiting });
     expect((await read(f)).closures).toBe(0);
     await conferred(f);
     expect(await close()).toMatchObject(end);
     expect((await read(f)).closures).toBe(n);
+  });
+});
+
+describe("Encerramento pela Freecorps com pagamento retido para uma pessoa (#1291)", () => {
+  const { annualCard, annualStart, sync } = annualCardSuite();
+  /** A year paid with the wrong amount: the money is held, and its subscription is cancelled. */
+  async function held() {
+    vi.stubEnv("FNFE_COLD_ARCHIVE", "enabled");
+    const f = await fixture();
+    const sub = await annualCard(f);
+    annualStart(f, sub.id, { amount: 148000 });
+    await sync(f);
+    await pass(f, 60_000);
+    const grant = (await f.t.run((ctx) => ctx.db.query("billingGrants").first()))!;
+    expect(grant).toMatchObject({ state: "blocked", subscriptionStop: { state: "done" } });
+    return { f, grantId: grant._id };
+  }
+  /** 20 newer invoices that need nobody, enough to push the held one out of a short list. */
+  const newerInvoices = (f: Fixture) =>
+    f.t.run(async (ctx) => {
+      for (let i = 0; i < 20; i++)
+        await ctx.db.insert("billingGrants", {
+          organizationId: f.organizationId,
+          invoiceId: `in_newer_${i}`,
+          tier: null,
+          period: null,
+          amountCents: 0,
+          state: "skipped",
+          createdAt: Date.now(),
+        });
+    });
+  const byNotice = async (f: Fixture, kind?: "free_idle") => {
+    const noticeId = await dueNotice(f, kind);
+    return () => f.t.mutation(internal.sandboxClosure.close, { noticeId, version: 1 });
+  };
+
+  it.each([
+    ["closeByOperator", async (f: Fixture) => () => closeAsOperator(f)],
+    ["aviso de Sandbox", (f: Fixture) => byNotice(f)],
+    ["aviso de Gratuito parado", (f: Fixture) => byNotice(f, "free_idle")],
+  ])("%s não encerra e diz o que resolver; resolvido, a repetição encerra", async (_, prepare) => {
+    const { f, grantId } = await held();
+    await newerInvoices(f);
+    const close = await prepare(f);
+    for (let i = 0; i < 2; i++)
+      expect(await close()).toMatchObject({
+        waiting: "HELD_PAYMENT",
+        payments: [{ grantId, code: "AMOUNT_MISMATCH", amountCents: 148000 }],
+        resolution: expect.stringContaining("billing:resolveReview"),
+      });
+    expect((await read(f)).closures).toBe(0);
+    await f.t.mutation(internal.billing.resolveReview, { grantId, actor: "synthetic-operator" });
+    expect(await close()).not.toHaveProperty("waiting");
+    expect((await read(f)).closures).toBe(1);
+  });
+
+  it("inadimplência também espera o pagamento retido antes do vencimento", async () => {
+    const { f, grantId } = await held();
+    vi.setSystemTime(Date.now() + 71 * DAY);
+    await delinquent(f);
+    await pass(f, 2 * DAY);
+    expect(await read(f)).toMatchObject({ closures: 0, delinquency: "open" });
+    await f.t.mutation(internal.billing.resolveReview, { grantId, actor: "synthetic-operator" });
+    await pass(f, DAY);
+    expect((await read(f)).closures).toBe(1);
+  });
+
+  it("Checkout vencido que a conferência mostra pago e bloqueado passa a esperar uma pessoa", async () => {
+    const { f } = await overdue((f, customer) => {
+      const { id } = f.fake.subscribe(customer, "intermediate");
+      // Less than the Checkout priced (`AMOUNT_MISMATCH`).
+      const invoice = startInvoice(customer, id, f.organizationId, 14900);
+      f.fake.invoice({ ...invoice, amount_paid: 14800 });
+      // Cancelled at Stripe afterwards: no plan is being paid for.
+      f.fake.state.subscriptions[0]!.status = "canceled";
+    });
+    expect(await closeAsOperator(f)).toEqual({ waiting: "CHECKOUT_UNCONFIRMED" });
+    await pass(f, 60_000);
+    expect(await closeAsOperator(f)).toMatchObject({ waiting: "HELD_PAYMENT" });
+    expect((await read(f)).closures).toBe(0);
+  });
+
+  it("o pedido do owner não espera, e a cobrança fica guardada para uma pessoa resolver", async () => {
+    const { f, grantId } = await held();
+    const { slug } = (await f.t.run((ctx) => ctx.db.get("organizations", f.organizationId)))!;
+    await f.owner.mutation(api.organizationClosure.close, {
+      organizationId: f.organizationId,
+      confirmation: slug,
+    });
+    await pass(f, 40 * DAY);
+    const after = await f.t.run(async (ctx) => ({
+      closure: (await ctx.db.query("organizationClosures").first())?.state,
+      grant: await ctx.db.get("billingGrants", grantId),
+    }));
+    expect(after).toMatchObject({ closure: "purged", grant: { state: "blocked" } });
+    await f.t.mutation(internal.billing.resolveReview, { grantId, actor: "synthetic-operator" });
   });
 });
