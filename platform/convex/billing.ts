@@ -1472,10 +1472,11 @@ async function syncOnce(
     const facts = invoices.filter((invoice) => invoice.customerId === target.customerId);
     // The list holds at most 10 subscriptions, and one created while it was read (a Checkout
     // completing) may be missing: an invoice's own subscription is then read by its id, so its
-    // anchor is known and the account records it as if listed (#1219). One that failed to load, or came without an anchor, leaves the invoice for
-    // the next reconciliation; one Stripe says is gone (404), or another customer's, never will
-    // anchor it, so it gets the anchor -1, which no line matches: the paid invoice goes to review
-    // (`INVOICE_UNEXPECTED`) instead of waiting forever.
+    // anchor is known and the account records it as if listed (#1219). One that failed to load, or
+    // came without an anchor, leaves the invoice for the next reconciliation; one Stripe says is
+    // gone (404), or another customer's, never will anchor it, so it gets the anchor -1, which no
+    // line matches: the paid invoice goes to review (`INVOICE_UNEXPECTED`) instead of waiting
+    // forever.
     const missing = new Set(
       facts.flatMap((invoice) =>
         invoice.subscriptionId &&
