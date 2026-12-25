@@ -370,8 +370,9 @@ export const grantCompany = mutation({
     const previous = await projectGrant(ctx, project._id, company._id);
     if ((previous?.version ?? 0) !== args.expectedVersion) deny("GRANT_CHANGED");
     // An environment new to the grant must be offered for the company now: on the hosted site,
-    // Produção only while its fiscal capture is released (ADR 0007, #493). One the active grant
-    // already names stays, so a grant saved before a withdrawal remains editable and removable.
+    // Produção only while one of its captures or its fiscal issuance is released (ADRs 0007, 0013
+    // and 0018, #493). One the active grant already names stays, so a grant saved before a
+    // withdrawal remains editable and removable.
     const kept = previous?.active ? previous.environments : [];
     for (const env of args.environments)
       if (!kept.includes(env) && !(await environmentOffered(ctx, company, env)))

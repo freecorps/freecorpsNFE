@@ -222,8 +222,9 @@ export const store = internalMutation({
         deny("GRANT_DENIED");
       // Rotating keeps an integration's reads alive; a new key would start an integration (#1040).
       if (!args.rotation) refuseArchived(company);
-      // A new production key on the hosted site needs the company's fiscal capture released;
-      // a rotation keeps what a withdrawn release still serves (reading what was captured).
+      // A new production key on the hosted site needs one of the company's releases in force: the
+      // NF-e capture, the NFS-e capture or the fiscal issuance. A rotation keeps what a withdrawn
+      // release still serves.
       if (
         args.environment === "production" &&
         baseEnvironment() === "sandbox" &&
