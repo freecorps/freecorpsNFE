@@ -609,16 +609,17 @@ pessoa: fatura `blocked`, ou `applied` com `RENEWAL_BELOW_UPGRADE`, sem
 `sandboxClosure:close` respondem `waiting: "HELD_PAYMENT"`, com o `grantId`, o
 código e o valor de cada pagamento em `payments`, e não mudam nada;
 `delinquency:check` adia um dia e traz os `grantIds` no log. Essa espera não tem
-limite, porque só uma pessoa a resolve: reembolse no painel do Stripe ou acerte
-o plano com `usage:assignPlan`, marque cada um e repita o encerramento.
+limite, porque só uma pessoa a resolve: reembolse no painel do Stripe, marque
+cada um e repita o encerramento. Se o cliente fica com um plano
+(`usage:assignPlan`), marque também e não encerre: o plano em vigor já recusa.
 
 ```sh
 bunx convex run billing:resolveReview '{"grantId":"<id>","actor":"<login>"}' --deployment <deployment>
 ```
 
-Marcar não reembolsa: faça o acerto antes. O pedido do owner não espera, e a
-fatura retida continua guardada depois do expurgo, na classe `commercial`, para
-o acerto (prova: `platform/convex/closureCheckout.test.ts` › "o pedido do owner
+Marcar não reembolsa: faça o acerto antes. O pedido do owner não espera, porque
+encerrar é decisão dele, e a fatura retida continua guardada depois do expurgo,
+na classe `commercial` (prova: `platform/convex/closureCheckout.test.ts` › "o pedido do owner
 não espera, e a cobrança fica guardada para uma pessoa resolver").
 
 ### Operador

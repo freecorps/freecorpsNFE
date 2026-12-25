@@ -245,7 +245,7 @@ async function awaitUnreadCheckout(ctx: MutationCtx, organizationId: Id<"organiz
 export const HELD_PAYMENT = "HELD_PAYMENT";
 /** The operator reads this in the answer of the command, so it is in Portuguese. */
 const HELD_PAYMENT_RESOLUTION =
-  "Há pagamento esperando uma pessoa. Reembolse no painel do Stripe ou acerte o plano com usage:assignPlan, marque cada grantId com billing:resolveReview e repita este comando.";
+  "Há pagamento esperando uma pessoa. Para encerrar, reembolse no painel do Stripe, marque cada grantId com billing:resolveReview e repita. Se o cliente fica com um plano (usage:assignPlan), marque também e não encerre.";
 
 export const heldPayment = v.object({
   grantId: v.id("billingGrants"),

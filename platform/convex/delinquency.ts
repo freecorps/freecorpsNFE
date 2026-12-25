@@ -231,7 +231,10 @@ export const check = internalMutation({
           reason: waitReason[closure.waiting],
           // The ids `billing:resolveReview` takes.
           ...("payments" in closure
-            ? { grantIds: closure.payments.map((payment) => payment.grantId) }
+            ? {
+                grantIds: closure.payments.map((payment) => payment.grantId),
+                resolution: closure.resolution,
+              }
             : {}),
         }),
       );
