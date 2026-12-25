@@ -1,0 +1,1 @@
+- A concessão de projeto deixa de dizer que a API recusa toda chamada em Produção para a empresa que retirou a captura ou a emissão real: a ajuda mostra o que continua disponível, e a empresa que nunca abriu Produção lê isso à parte (#1189).

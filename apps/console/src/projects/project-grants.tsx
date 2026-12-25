@@ -235,14 +235,50 @@ export function CompanyGrants({
   );
 }
 const list = new Intl.ListFormat("pt-BR");
-/** What a grant reaches in Produção, by the company's releases that opened it on the site. */
-function releasedProductionHelp(
-  releases: FunctionReturnType<typeof api.projects.productionReleases> | undefined,
-) {
+type Releases = FunctionReturnType<typeof api.projects.productionReleases>;
+/**
+ * What Produção still answers when no release of the company is on: nothing if it never had one,
+ * or what `environmentServed` keeps after each withdrawal (#1189).
+ */
+function closedProductionHelp(releases: Releases) {
+  const { capture, nfseCapture, issuance, cancellation } = releases.withdrawn;
+  if (!capture && !nfseCapture && !issuance)
+    return "A empresa nunca ativou uma captura (NF-e ou NFS-e) nem a emissão real. A API recusa as chamadas dela em Produção.";
+  const captures = [
+    ...(capture ? ["a captura de NF-e"] : []),
+    ...(nfseCapture ? ["a captura de NFS-e"] : []),
+  ];
+  const kept = [
+    "consulta a empresa",
+    "lê os documentos dela",
+    ...(captures.length ? [`consulta ${list.format(captures)}`] : []),
+    ...(cancellation ? ["cancela NFS-e já emitidas"] : []),
+    ...(!issuance && nfseCapture ? ["recebe os webhooks das NFS-e já capturadas"] : []),
+    issuance ? "gerencia webhooks" : "desativa ou exclui destinos de webhook",
+  ];
+  // Named, never "everything else": the server also keeps what this text does not list.
+  const refused = [
+    "importar",
+    "controlar captura",
+    "emitir NFS-e",
+    ...(issuance && !cancellation ? ["cancelar NFS-e"] : []),
+  ];
+  return [
+    "A empresa não tem agora captura nem emissão real ativa.",
+    `Se a concessão já tem Produção, o projeto continua com parte do acesso: conforme as permissões marcadas, ${list.format(kept)}.`,
+    `A API recusa ${list.format(refused)} em Produção.`,
+    "Enquanto nenhuma estiver ativa, Produção não entra em concessão nem em chave nova.",
+  ].join(" ");
+}
+/**
+ * What a grant reaches in Produção on the site, by the company's releases alone: the offered
+ * environments come from another subscription, which may still answer for the previous state.
+ */
+function productionHelp(releases: Releases | undefined) {
   const imports = "A importação continua só no Sandbox.";
-  // Still loading: a neutral text that denies no release.
+  // No company chosen, or still loading: a neutral text that denies no release.
   if (!releases)
-    return `A empresa abriu Produção por uma captura (NF-e ou NFS-e) ou pela emissão real. ${imports}`;
+    return `Produção depende de uma captura (NF-e ou NFS-e) ou da emissão real, ativada em cada empresa. ${imports}`;
   const captures = [
     { name: "a captura de NF-e", on: releases.capture },
     { name: "a captura de NFS-e", on: releases.nfseCapture },
@@ -252,8 +288,7 @@ function releasedProductionHelp(
   const active = names(all, true),
     inactive = names(all, false),
     controlled = names(captures, true);
-  // Withdrawn between the two subscriptions: Produção leaves the offer next.
-  if (!active.length) return `A empresa não tem agora liberação que abra Produção. ${imports}`;
+  if (!active.length) return closedProductionHelp(releases);
   const closed = list.format(inactive);
   return [
     `A empresa ativou ${list.format(active)}.`,
@@ -326,12 +361,11 @@ function GrantForm({
         }
       : "skip",
   ) ?? [project.deploymentEnvironment];
-  const releasedProduction =
-    project.deploymentEnvironment !== "production" && offered.includes("production");
-  // Which release opened Produção: the help says what the grant reaches there (#479).
+  // Which release opened Produção, or was withdrawn: the help says what the grant reaches there
+  // (#479, #1189).
   const releases = useQuery(
     api.projects.productionReleases,
-    companyId && releasedProduction
+    companyId && project.deploymentEnvironment !== "production"
       ? {
           organizationId: org.id,
           projectId: project.id,
@@ -402,10 +436,15 @@ function GrantForm({
         <div className="gestao-choices">
           {integrationEnvironments.map((env) => {
             const unavailable = !offered.includes(env);
+            // On the site Produção is closed by the company's releases, not by the platform.
+            const reason =
+              env === "production"
+                ? "só entra com uma captura ou a emissão real ativa"
+                : "indisponível neste ambiente da plataforma";
             return (
               <Checkbox
                 key={env}
-                label={`${environmentLabel[env]}${unavailable ? " · indisponível neste ambiente da plataforma" : ""}`}
+                label={`${environmentLabel[env]}${unavailable ? ` · ${reason}` : ""}`}
                 checked={environments.includes(env)}
                 // A saved value stays removable; a new one cannot be added where it would not work.
                 disabled={unavailable && !environments.includes(env)}
@@ -421,9 +460,9 @@ function GrantForm({
           })}
         </div>
         <p className="gestao-help">
-          {releasedProduction
-            ? releasedProductionHelp(releases)
-            : `Esta instalação atende só ${environmentLabel[project.deploymentEnvironment]}. Chamadas em outro ambiente são recusadas pela API.`}
+          {project.deploymentEnvironment === "production"
+            ? "Esta instalação atende só Produção. A API recusa as chamadas em Sandbox."
+            : productionHelp(releases)}
         </p>
       </fieldset>
       <Feedback error={error} />
