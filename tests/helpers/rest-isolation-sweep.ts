@@ -645,10 +645,11 @@ export async function sweepRestIsolation(
 }
 
 /**
- * Chama cada operação de `operations` com o `X-Environment` do ambiente que não é o da chave
- * (#1329) e devolve a que não responde 403 `ENVIRONMENT_DENIED` ou escreve além da auditoria. A
- * comparação do header vem logo depois da chave: a recusa é a mesma com ids de A, de B ou
- * inexistentes, com a empresa concedida ou não, com ou sem o escopo, e com a chave de qualquer um
+ * Chama cada operação de `operations` com um `X-Environment` que não é o ambiente da chave, seja o
+ * outro ambiente, ausente ou desconhecido (#1329), e devolve a que não responde 403
+ * `ENVIRONMENT_DENIED` ou escreve além da auditoria. A comparação do header vem logo depois da
+ * chave: a recusa inteira, com corpo e cabeçalhos, é a mesma com ids de A, de B, inexistentes ou
+ * malformados, com a empresa concedida ou não, com ou sem o escopo, e com a chave de qualquer um
  * dos ambientes. `overrides` completa caminho e corpo que precisam passar da validação de formato,
  * que vem antes.
  */
@@ -677,11 +678,14 @@ export async function sweepWrongEnvironment(
     ["chave sem empresa", ungranted, "production"],
     ["chave sem escopo", scopeless, "production"],
     ["chave de produção", production, "sandbox"],
+    ["sem header", granted, null],
+    ["header desconhecido", granted, "prod"],
   ] as const;
   const ids: [string, (table: string) => string | undefined][] = [
     ["ids de A", (table) => a.ids[table]?.[0]],
     ["ids de B", (table) => b.ids[table]?.[0]],
     ["ids inexistentes", ghost],
+    ["ids malformados", () => "INVALIDO"],
   ];
   const findings: { op: string; case: string; problem: string }[] = [];
   let calls = 0;
@@ -693,7 +697,8 @@ export async function sweepWrongEnvironment(
   for (const op of operations) {
     // O limite de requisições por minuto viria antes da recusa; o relógio é o simulado do teste.
     vi.setSystemTime(Date.now() + 60_000);
-    for (const [key, secret, environment] of keys)
+    for (const [key, secret, environment] of keys) {
+      let expected: string | undefined;
       for (const [source, idOf] of ids) {
         const by = (selector: string) => {
           const [table, form] = selector.split("#") as [string, string | undefined];
@@ -708,22 +713,31 @@ export async function sweepWrongEnvironment(
           options.overrides?.[op.name],
           document,
         );
+        const { "X-Environment": _, ...headers } = init.headers;
         const response = await t.fetch(url, {
           ...init,
           headers: {
-            ...init.headers,
-            "X-Environment": environment,
+            ...headers,
+            ...(environment === null ? {} : { "X-Environment": environment }),
             Authorization: `Bearer ${secret}`,
           },
         });
         const text = await response.text();
-        if (response.status !== 403 || !text.includes('"ENVIRONMENT_DENIED"'))
-          findings.push({
-            op: op.name,
-            case: `${key}, ${source}`,
-            problem: `${response.status} ${text.slice(0, 160)}`,
-          });
+        const report = (problem: string) =>
+          findings.push({ op: op.name, case: `${key}, ${source}`, problem });
+        if (response.status !== 403 || !text.includes('"ENVIRONMENT_DENIED"')) {
+          report(`${response.status} ${text.slice(0, 160)}`);
+          continue;
+        }
+        // O `requestId` muda a cada chamada, no corpo e no cabeçalho.
+        const answer = JSON.stringify([
+          { ...(JSON.parse(text) as object), requestId: null },
+          [...response.headers].filter(([name]) => name.toLowerCase() !== "x-request-id"),
+        ]);
+        expected ??= answer;
+        if (answer !== expected) report(`recusa diferente: ${answer} ≠ ${expected}`);
       }
+    }
     const after = await snapshot(t);
     const changed = [...after].filter(([id, doc]) => before.get(id) !== doc).map(([id]) => id);
     const removed = [...before.keys()].filter((id) => !after.has(id));

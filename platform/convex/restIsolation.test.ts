@@ -363,7 +363,10 @@ leakyRouter.route({
         // Compara o ambiente só depois de achar a empresa.
         const found = await ctx.runQuery(ref("get"), { keyHash, companyId });
         return found
-          ? Response.json({ error: { code: "ENVIRONMENT_DENIED" } }, { status: 403 })
+          ? Response.json(
+              { error: { code: "ENVIRONMENT_DENIED" } },
+              { status: 403, headers: { "X-Empresa": (found as { name: string }).name } },
+            )
           : refusal();
       }
       if (name === "header") {
@@ -464,10 +467,13 @@ const leakyOptions = {
 it("reproves a route that compares X-Environment late or writes before refusing", async () => {
   const operations = restOperations(leakyContract).filter((op) => /late|rename/.test(op.path));
   const findings = (await sweepWrongEnvironment(operations, leakyOptions)).map(line);
-  // Só o id inexistente mostra a ordem trocada, com qualquer uma das quatro chaves.
-  const late = findings.filter((found) => found.startsWith("GET /v1/leaky/late"));
-  expect(late).toHaveLength(4);
-  for (const found of late) expect(found).toMatch(/, ids inexistentes\] 404 /);
+  const late = findings.filter((found) => found.startsWith("GET /v1/leaky/late [chave com a"));
+  // O id que não existe mostra a ordem trocada; o de B, a recusa que muda conforme o id.
+  expect(late).toEqual([
+    expect.stringMatching(/, ids de B\] recusa diferente: .*inquilino-b/),
+    expect.stringMatching(/, ids inexistentes\] 404 /),
+    expect.stringMatching(/, ids malformados\] 404 /),
+  ]);
   expect(findings).toContainEqual(
     expect.stringMatching(/^POST \/v1\/leaky\/rename \[todas\] escreveu em \d+companies$/),
   );

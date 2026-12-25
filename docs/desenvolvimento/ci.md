@@ -496,8 +496,9 @@ acesso estende o domínio, não elas:
   chave com a empresa de A concedida e outra do mesmo projeto sem concessão.
   Também reprova status 5xx fora do caso válido e confere que toda rota de
   chave do roteador tem uma operação no contrato. Uma segunda varredura chama
-  as mesmas operações com o `X-Environment` do outro ambiente e reprova a que
-  responde algo diferente de `ENVIRONMENT_DENIED` ou escreve além da auditoria.
+  as mesmas operações com o `X-Environment` do outro ambiente, ausente ou
+  desconhecido e reprova a que responde algo diferente de `ENVIRONMENT_DENIED`,
+  muda a recusa conforme o id ou escreve além da auditoria.
 - `platform/convex/httpSurface.test.ts` exige de cada rota de
   `http.getRoutes()` uma classe de credencial que bata com o marcador
   `freecorps-access:` do handler, e chama cada rota sem credencial válida num
