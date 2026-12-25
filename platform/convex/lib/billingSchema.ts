@@ -117,6 +117,12 @@ export const billingTables = {
     sessionId: v.optional(v.string()),
     url: v.optional(v.string()),
     /**
+     * An `expired` row whose session Stripe has not confirmed closed, so it may still be paid:
+     * `pending` while `billing:expireCheckout` retries, `failed` once it gave up (#1203). Absent
+     * once Stripe answered.
+     */
+    expiry: v.optional(v.union(v.literal("pending"), v.literal("failed"))),
+    /**
      * Legacy, written before slice 2b of ADR 0012: the subscription a completed annual start
      * anchored on the next 1st created, and its admission (`annualAdmission`).
      */
@@ -129,6 +135,7 @@ export const billingTables = {
   })
     .index("by_organizationId_and_key", ["organizationId", "key"])
     .index("by_organizationId_and_state", ["organizationId", "state"])
+    .index("by_expiry_and_organizationId", ["expiry", "organizationId"])
     .index("by_sessionId", ["sessionId"]),
   /** Each paid invoice is weighed once: applied to the plan, skipped (covered) or blocked. */
   billingGrants: defineTable({

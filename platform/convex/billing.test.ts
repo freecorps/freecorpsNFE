@@ -892,6 +892,24 @@ describe("ciclo da assinatura", () => {
     ]);
   });
 
+  it("a expiração do Checkout abandonado durante a criação é repetida quando o Stripe não responde (#1203)", async () => {
+    const f = await fixture();
+    const held = holdNextAnswer("/v1/checkout/sessions");
+    const starting = refusal(startCard(f));
+    await held.reading;
+    await f.owner.action(api.billing.abandonCheckout, { organizationId: f.organizationId });
+    f.fake.state.failNext = 1;
+    held.release();
+    expect(await starting).toEqual({ code: "PLAN_REQUEST_UNAVAILABLE" });
+    vi.advanceTimersByTime(1);
+    await f.t.finishInProgressScheduledFunctions();
+    expect(f.fake.state.failNext).toBe(0);
+    expect([...f.fake.state.sessions.values()]).toMatchObject([{ status: "open" }]);
+    vi.advanceTimersByTime(16 * 60_000);
+    await f.t.finishInProgressScheduledFunctions();
+    expect([...f.fake.state.sessions.values()]).toMatchObject([{ status: "expired" }]);
+  });
+
   it("duas tentativas simultâneas com a mesma chave recebem o mesmo Checkout, que segue aberto", async () => {
     const f = await fixture();
     const held = holdNextAnswer("/v1/checkout/sessions");
@@ -1004,7 +1022,7 @@ describe("ciclo da assinatura", () => {
     expect((await f.billing()).account?.subscription).toBeNull();
   });
 
-  it("encerrar a organização expira o Checkout aberto e cancela a assinatura que a conta local ainda não leu", async () => {
+  it("encerrar a organização cancela a assinatura do Checkout pago que a conta local ainda não leu", async () => {
     const f = await fixture();
     const { customer } = await startCard(f);
     // Paid, but the reconciliation never ran: locally the account renews nothing.
@@ -1015,10 +1033,8 @@ describe("ciclo da assinatura", () => {
       attempt: 0,
     });
     expect(sub.status).toBe("canceled");
-    // The start Checkout, still open locally, no longer charges anyone.
-    expect([...f.fake.state.sessions.values()].map((session) => session.status)).toEqual([
-      "expired",
-    ]);
+    // The start Checkout, still open locally, was already paid: Stripe refuses to expire it.
+    expect([...f.fake.state.sessions.values()]).toMatchObject([{ status: "complete" }]);
   });
 
   const requestClose = (f: Fixture) =>

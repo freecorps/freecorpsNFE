@@ -48,6 +48,7 @@ const reviewNames: Record<string, string> = {
   ANNUAL_TERM_RESCINDED: "Cobrança de uma assinatura anual já rescindida",
   RENEWAL_BELOW_UPGRADE: "Renovação cobrada abaixo do plano da mudança paga",
   SUBSCRIPTION_STOP_FAILED: "Cancelamento da assinatura anual rescindida pendente no Stripe",
+  CHECKOUT_EXPIRY_FAILED: "Link de pagamento encerrado aqui, com o cancelamento pendente no Stripe",
   SUBSCRIPTION_REQUIRED: "Mudança de plano anual paga sem a assinatura anual do plano",
   AMOUNT_MISMATCH: "Pagamento com valor diferente do cobrado",
   PRICE_UNKNOWN: "Pagamento por um preço que não confere com o catálogo",

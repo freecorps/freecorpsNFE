@@ -627,5 +627,101 @@ describe("anual por cartão: a fatura vira termo (ADR 0010, decisão 9, e ADR 00
       expect(f.fake.sent(`/v1/checkout/sessions/${session!.id as string}/expire`)).toHaveLength(1);
       expect(session!.status).toBe("expired");
     });
+
+    /** A rescission whose first expiry of the open upgrade Checkout timed out at Stripe. */
+    async function unexpired() {
+      const { f, sub, term } = await cardTerm();
+      vi.setSystemTime(FEB);
+      await upgradeCheckout(f);
+      const session = [...f.fake.state.sessions.values()][0]!;
+      const path = `/v1/checkout/sessions/${session.id as string}/expire`;
+      f.fake.state.failPaths = [path];
+      await rescind(f, term._id);
+      await runUntil(f, await serverNow(f));
+      expect(f.fake.sent(path)).toHaveLength(1);
+      expect(session.status).toBe("open");
+      const scope = { organizationId: f.organizationId, sessionId: session.id as string };
+      return { f, sub, session, path, scope };
+    }
+    const pendingExpiries = (f: Fixture) =>
+      f.t.run(async (ctx) =>
+        (await ctx.db.system.query("_scheduled_functions").collect()).filter(
+          (job) => job.name.includes("expireCheckout") && job.state.kind === "pending",
+        ),
+      );
+    const reviewCodes = async (f: Fixture, asOf = Date.now()) =>
+      (
+        await (
+          await person(f.t, f.organizationId, "owner")
+        ).query(api.billing.overview, { organizationId: f.organizationId, asOf })
+      ).reviews.map((row) => [row.source, row.code]);
+
+    it("a expiração que o Stripe não respondeu é repetida e fecha a sessão (#1203)", async () => {
+      const { f, session, path } = await unexpired();
+      f.fake.state.failPaths = [];
+      await runUntil(f, (await serverNow(f)) + 15 * 60_000);
+      expect(session.status).toBe("expired");
+      expect(f.fake.sent(path)).toHaveLength(2);
+      expect(await pendingExpiries(f)).toEqual([]);
+    });
+
+    it.each(["complete", "expired"])(
+      "a repetição que encontra a sessão já %s termina sem outro efeito (#1203)",
+      async (status) => {
+        const { f, session, path } = await unexpired();
+        // The answer was lost after Stripe acted, or the client paid meanwhile.
+        session.status = status;
+        f.fake.state.failPaths = [];
+        await runUntil(f, (await serverNow(f)) + 15 * 60_000);
+        expect(session.status).toBe(status);
+        expect(f.fake.sent(path)).toHaveLength(2);
+        expect(await pendingExpiries(f)).toEqual([]);
+        expect(await reviewCodes(f)).toEqual([]);
+      },
+    );
+
+    it("esgotadas as repetições, a sessão fica sinalizada até o operador repetir ou ela vencer (#1203)", async () => {
+      const { f, session, scope } = await unexpired();
+      const failures = () => f.t.query(internal.billing.checkoutExpiryFailures, {});
+      expect(await failures()).toEqual([]);
+      for (let attempt = 1; attempt <= 5; attempt++)
+        await runUntil(f, (await serverNow(f)) + attempt * 15 * 60_000);
+      expect(await pendingExpiries(f)).toEqual([]);
+      expect(session.status).toBe("open");
+      const expiresAt = Number(session.expires_at) * 1000;
+      expect(await failures()).toEqual([{ ...scope, expiresAt }]);
+      expect(await reviewCodes(f)).toEqual([["checkout", "CHECKOUT_EXPIRY_FAILED"]]);
+      expect(await reviewCodes(f, expiresAt)).toEqual([]);
+      // The operator runs it again from the start: expired, and the flag goes away.
+      f.fake.state.failPaths = [];
+      await f.t.action(internal.billing.expireCheckout, { ...scope, attempt: 0 });
+      expect(session.status).toBe("expired");
+      expect(await failures()).toEqual([]);
+      expect(await reviewCodes(f)).toEqual([]);
+    });
+
+    it("uma falha que chega depois da expiração confirmada não a reabre (#1203)", async () => {
+      const { f, session, path, scope } = await unexpired();
+      f.fake.state.failPaths = [];
+      await f.t.action(internal.billing.expireCheckout, { ...scope, attempt: 0 });
+      expect(session.status).toBe("expired");
+      f.fake.state.failPaths = [path];
+      await f.t.action(internal.billing.expireCheckout, { ...scope, attempt: 5 });
+      expect(await f.t.query(internal.billing.checkoutExpiryFailures, {})).toEqual([]);
+    });
+
+    it("encerrar a organização expira a sessão cuja expiração falhou (#1203)", async () => {
+      const { f, session } = await unexpired();
+      f.fake.state.failPaths = [];
+      await f.t.action(internal.billing.stopForClosure, {
+        organizationId: f.organizationId,
+        attempt: 0,
+      });
+      expect(session.status).toBe("expired");
+      // The retry still scheduled finds it done.
+      await runUntil(f, (await serverNow(f)) + 15 * 60_000);
+      expect(await pendingExpiries(f)).toEqual([]);
+      expect(await f.t.query(internal.billing.checkoutExpiryFailures, {})).toEqual([]);
+    });
   });
 });
