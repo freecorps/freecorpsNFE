@@ -521,6 +521,14 @@ faturas e sessões abertas do Customer pela API (versão fixada
   retentativas dele (prova: `platform/convex/billing.test.ts` › "encerrar a
   organização enquanto o Stripe responde a %s expira a sessão, e a URL não é
   entregue (#1201)").
+- **Desistência de um Checkout que já andou:** o pagamento pode terminar entre
+  o clique e o pedido de expirar, e o Stripe responde 400 tanto à sessão paga
+  quanto à vencida. Por isso `billing:abandonCheckout` confere o Stripe e diz o
+  que houve, e a tela só afirma que nada foi cobrado com a sessão expirada
+  (#1232; prova: `platform/convex/billing.test.ts` › "paga em qualquer momento
+  da desistência, nunca diz que expirou nem repete o plano"). Sem confirmação
+  do Stripe, a resposta é `CHECKOUT_ABANDON_UNCONFIRMED`, e desistir de novo lê
+  a situação outra vez.
 - **Expiração que o Stripe não responde:** a linha local já está fechada, então
   a conferência não relê a sessão, e o link do upgrade pode ter sido entregue
   antes da rescisão. Por isso `billing:expireCheckout` repete, e o encerramento

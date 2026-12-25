@@ -121,13 +121,13 @@ export const authorize = internalQuery({
   },
 });
 /** Stripe refusals and timeouts reach the console as one code; the detail stays in the logs. */
-async function stripe<T>(work: () => Promise<T>): Promise<T> {
+async function stripe<T>(work: () => Promise<T>, code = "BILLING_UNAVAILABLE"): Promise<T> {
   try {
     return await work();
   } catch (error) {
     if (error instanceof StripeApiError) {
       console.error("billing.stripe", error.message);
-      return deny("BILLING_UNAVAILABLE");
+      return deny(code);
     }
     throw error;
   }
@@ -1176,9 +1176,17 @@ export const refresh = action({
   },
 });
 
+/**
+ * The Checkout the person gives up: the one that holds the slot or, when an event, the clock or
+ * another click got there first, the newest one, so the answer still says what became of it.
+ * Null when none has a session: nobody was handed a link.
+ */
 export const prepareAbandon = internalMutation({
   args: scope,
-  returns: v.union(v.null(), v.string()),
+  returns: v.union(
+    v.null(),
+    v.object({ checkoutId: v.id("billingCheckouts"), sessionId: v.string() }),
+  ),
   handler: async (ctx, args) => {
     const { user, membership } = await requireMembership(ctx, args.organizationId, {
       archived: "allowed",
@@ -1186,37 +1194,97 @@ export const prepareAbandon = internalMutation({
     requireManager(membership);
     // Each one calls Stripe; the same budget as `refresh`, per person.
     await limitOrganizationAction(ctx, "billing-abandon", user._id, 5);
-    const row = await openCheckout(ctx, args.organizationId, Date.now());
-    if (!row) return null;
-    if (!row.sessionId) {
+    let row = await openCheckout(ctx, args.organizationId, Date.now());
+    if (!row)
+      for (const state of ["creating", "open", "complete", "expired"] as const) {
+        const newest = await ctx.db
+          .query("billingCheckouts")
+          .withIndex("by_organizationId_and_state", (q) =>
+            q.eq("organizationId", args.organizationId).eq("state", state),
+          )
+          .order("desc")
+          .first();
+        if (newest && (!row || newest._creationTime > row._creationTime)) row = newest;
+      }
+    if (row?.state === "creating")
       await ctx.db.patch("billingCheckouts", row._id, { state: "expired", updatedAt: Date.now() });
-      return null;
-    }
-    return row.sessionId;
+    return row?.sessionId ? { checkoutId: row._id, sessionId: row.sessionId } : null;
   },
 });
-/** Expires a session at Stripe. One already complete or expired answers 400: nothing to expire. */
+/**
+ * Expires a session at Stripe, and says whether this call did it. One already complete or expired
+ * answers 400: nothing to expire, and only reading the session says which.
+ */
 async function expireSession(cfg: BillingConfig, sessionId: string) {
   try {
-    await stripeApi(cfg, "POST", `/v1/checkout/sessions/${encodeURIComponent(sessionId)}/expire`);
+    const session = await stripeApi(
+      cfg,
+      "POST",
+      `/v1/checkout/sessions/${encodeURIComponent(sessionId)}/expire`,
+    );
+    return session.status === "expired";
   } catch (error) {
     if (!(error instanceof StripeApiError && error.status === 400)) throw error;
+    return false;
   }
 }
-/** Expires the open Checkout at Stripe, so nobody can still pay it. */
+/** What became of a session Stripe says is complete, after a conference. */
+export const completedOutcome = internalQuery({
+  args: { checkoutId: v.id("billingCheckouts"), invoiceId: v.union(v.string(), v.null()) },
+  returns: v.union(v.literal("paid"), v.literal("processing"), v.literal("closed")),
+  handler: async (ctx, args) => {
+    if (args.invoiceId && (await invoiceWeighed(ctx, args.invoiceId))) return "paid";
+    const row = await ctx.db.get("billingCheckouts", args.checkoutId);
+    // `reconcile` closes the row without a weighed invoice only once it is voided or given up.
+    return row?.state === "complete" ? "closed" : "processing";
+  },
+});
+/**
+ * Expires the open Checkout at Stripe, so nobody can still pay it, and says what happened, which
+ * is all the console may tell (#1232): `expired`, by this call or before it, is the only answer
+ * that proves nothing was charged. `unopened`: no session had been handed out. `paid`: its invoice
+ * was already read. `processing`: complete at Stripe, invoice not paid yet. `closed`: complete,
+ * and its invoice was voided or never came. Anything Stripe did not confirm is refused with
+ * `CHECKOUT_ABANDON_UNCONFIRMED`.
+ */
 export const abandonCheckout = action({
   args: scope,
-  returns: v.null(),
-  handler: async (ctx, args): Promise<null> => {
+  returns: v.object({
+    outcome: v.union(
+      v.literal("expired"),
+      v.literal("unopened"),
+      v.literal("paid"),
+      v.literal("processing"),
+      v.literal("closed"),
+    ),
+  }),
+  handler: async (
+    ctx,
+    args,
+  ): Promise<{ outcome: "expired" | "unopened" | "paid" | "processing" | "closed" }> => {
     const cfg = await managerConfig(ctx, args.organizationId);
-    const sessionId = await ctx.runMutation(internal.billing.prepareAbandon, args);
-    if (!sessionId) return null;
-    await stripe(async () => {
-      // If it was already complete or expired, the reconciliation below reads which.
-      await expireSession(cfg, sessionId);
+    const target = await ctx.runMutation(internal.billing.prepareAbandon, args);
+    if (!target) return { outcome: "unopened" };
+    return await stripe(async () => {
+      const expired = await expireSession(cfg, target.sessionId);
       await syncAsked(ctx, args.organizationId, cfg);
-    });
-    return null;
+      if (expired) return { outcome: "expired" };
+      // Read after the conference, so a payment that landed during it is seen here.
+      const session = await stripeApi(
+        cfg,
+        "GET",
+        `/v1/checkout/sessions/${encodeURIComponent(target.sessionId)}`,
+      );
+      if (session.status === "expired") return { outcome: "expired" };
+      // Refused, and still open: it may be paid.
+      if (session.status !== "complete") return deny("CHECKOUT_ABANDON_UNCONFIRMED");
+      return {
+        outcome: await ctx.runQuery(internal.billing.completedOutcome, {
+          checkoutId: target.checkoutId,
+          invoiceId: ref(session.invoice) ?? null,
+        }),
+      };
+    }, "CHECKOUT_ABANDON_UNCONFIRMED");
   },
 });
 

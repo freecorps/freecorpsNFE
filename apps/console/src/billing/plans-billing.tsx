@@ -65,6 +65,20 @@ const reviewName = (item: { source: string; code: string }) =>
   (item.source === "grant" ? grantStops[item.code] : undefined) ??
   reviewNames[item.code] ??
   "Pagamento em análise";
+/** What giving up a Checkout did: only an expired session proves that nothing was charged (#1232). */
+const abandonOutcomes: Record<
+  FunctionReturnType<typeof api.billing.abandonCheckout>["outcome"],
+  string
+> = {
+  expired: "Pagamento por cartão abandonado. Nada foi cobrado por ele.",
+  unopened:
+    "Pagamento por cartão abandonado antes de o link ficar pronto. Ele não pode mais ser usado.",
+  paid: "Não foi possível desistir: o pagamento já tinha sido concluído no Stripe. Confira abaixo o plano e o período.",
+  processing:
+    "Não foi possível desistir: o pagamento já estava em processamento no Stripe. O plano só muda quando a cobrança for confirmada. Use “Conferir pagamento” para ver a situação.",
+  closed:
+    "O Stripe encerrou este pagamento sem confirmar a cobrança. Confira a situação em “Cartão e faturas”.",
+};
 const ended = ["canceled", "incomplete_expired"];
 
 /**
@@ -102,6 +116,8 @@ export function failure(error: unknown) {
       "Já existe um pagamento por cartão em andamento. Conclua-o no Stripe ou use “Desistir”, em Cobrança, antes de tentar de novo.",
     CHECKOUT_UNCONFIRMED:
       "O pagamento por cartão anterior venceu, e o Stripe ainda não confirmou se ele foi pago. Nada foi cobrado por esta tentativa; tente novamente mais tarde.",
+    CHECKOUT_ABANDON_UNCONFIRMED:
+      "O Stripe não confirmou a desistência. O link ainda pode valer, ou o pagamento já pode ter sido feito. Tente desistir de novo em instantes.",
     // The upgrade closes 45 minutes before the month of the plan turns, with the date it
     // reopens, and the annual one also in the last 72 hours of the annual plan.
     PERIOD_CLOSING:
@@ -421,7 +437,7 @@ export function Billing({
     if (pending.kind === "abandon")
       return action.run(() => abandon({ organizationId: org.id }), {
         quiet: true,
-        done: () => setMessage("Pagamento por cartão abandonado. Nada foi cobrado por ele."),
+        done: ({ outcome }) => setMessage(abandonOutcomes[outcome]),
       });
     if (pending.kind === "renewal") {
       const change = pending.change;
