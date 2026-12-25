@@ -807,7 +807,7 @@ const rangeOf = (row: Pick<Voiding, "series" | "first" | "last">) =>
     : `Série ${row.series} nº ${row.first} a ${row.last}`;
 
 /** Rows per page of the voidings; the server accepts up to 50. */
-export const NFE_VOIDINGS_PAGE_SIZE = 20;
+const NFE_VOIDINGS_PAGE_SIZE = 20;
 const voidingArtifactLabels: Record<Voiding["artifacts"][number]["kind"], string> = {
   "void-request": "Pedido de inutilização assinado",
   "void-proc": "ProcInutNFe (inutilização com a homologação do autorizador)",
