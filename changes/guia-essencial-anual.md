@@ -1,0 +1,1 @@
+- O guia de ajuda diz que o Essencial também pode ser contratado por ano, como o Intermediário e o Grande (#1264).

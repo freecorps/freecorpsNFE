@@ -162,9 +162,9 @@ certificados nem chaves de API.
 27/10/2026: o texto público diz "respondemos assim que possível, sem prazo
 garantido", e a página de status também não publica prazo
 ([monitoramento](monitoramento.md#meta-de-disponibilidade-e-prazo-do-suporte)).
-Enquanto o catálogo de planos estiver desligado, os pedidos de plano chegam pelo
-suporte, aberto a todas as organizações; os níveis de suporte por plano
-([BILLING.md](../plataforma/BILLING.md)) só valem com o catálogo ligado (#549).
+Com o catálogo de planos ligado ([BILLING.md](../plataforma/BILLING.md)), o plano
+se contrata no painel; o suporte, aberto a todas as organizações, recebe os
+pedidos do Personalizado.
 
 **Guarda:** as quatro caixas apagam as conversas encerradas e as de spam
 1.826 dias (cinco anos) depois da última mudança de status ou mensagem.
