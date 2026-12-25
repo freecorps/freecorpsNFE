@@ -233,10 +233,12 @@ convite em Membros troca o formulário por um aviso (a rota
 sem `registration`, o login diz que o painel não aceita novas contas nem
 recupera a senha por e-mail ([email.md](../operacao/email.md)).
 
-O sino e o Início assinam `consoleHome.alerts` com os mesmos argumentos
-(`alertsArgs`), para manter uma assinatura só para os dois (#569), e mostram os
-mesmos itens (`pending-items.tsx`). O relógio dos dois (`useHourClock`) é um
-só, arredondado à hora, porque a lateral fica montada por horas.
+O sino, o Início e, no Sandbox, a aba Captura assinam `consoleHome.alerts` com
+os mesmos argumentos (`alertsArgs`), para manter uma assinatura só (#569). O sino
+e o Início mostram os mesmos itens (`pending-items.tsx`); a aba avisa dos que são
+capturas de Produção da empresa (`ProductionPendings`, #1210). O relógio
+(`useHourClock`) é um só, arredondado à hora, porque a lateral fica montada por
+horas.
 
 O menu da organização e a paleta seguem o papel pela mesma lista
 (`organizationDestinations` em `organization-navigation.tsx`). Esconder o item
