@@ -473,10 +473,11 @@ faturas e sessões abertas do Customer pela API (versão fixada
   idempotência, então repetir depois de um timeout não cria outro objeto.
 - **Checkout fechado durante a criação:** abandonar, ou rescindir o anual, antes
   de o Stripe responder não tem sessão para expirar. Quando a resposta chega, a
-  sessão é expirada e a URL não é entregue: nada barra o pagamento de duas
-  sessões, e a segunda fatura só apareceria depois, como `DUPLICATE_PAYMENT`
-  (#1186; prova: `platform/convex/billing.test.ts` › "Checkout abandonado
-  enquanto o Stripe o cria é expirado, e a URL dele não é entregue").
+  URL não é entregue e a expiração da sessão é pedida ao Stripe (#1186; prova:
+  `platform/convex/billing.test.ts` › "Checkout abandonado enquanto o Stripe o
+  cria é expirado, e a URL dele não é entregue"). Isso importa porque nada barra
+  o pagamento de duas sessões: a segunda contratação mensal costuma ser
+  aplicada também, e o sinal é `SUBSCRIPTION_DUPLICATE` na conta.
 - **Conferência que falha:** é repetida para a organização por
   reagendamento, porque os crons ficam desligados no perfil hospedado, até uma
   dar certo. Uma conferência bem-sucedida marca os eventos `failed` da

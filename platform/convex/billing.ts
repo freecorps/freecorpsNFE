@@ -642,6 +642,11 @@ export const saveCheckout = internalMutation({
     // A concurrent attempt with the same key recorded this same session first.
     if (row.state === "open") return true;
     if (row.state !== "creating") {
+      // Kept, so a person can still find the session if Stripe does not answer the expiry.
+      await ctx.db.patch("billingCheckouts", row._id, {
+        sessionId: args.sessionId,
+        updatedAt: Date.now(),
+      });
       await ctx.scheduler.runAfter(0, internal.billing.expireCheckout, {
         organizationId: row.organizationId,
         sessionId: args.sessionId,
@@ -2192,9 +2197,9 @@ export const retryAnnualStop = internalMutation({
 /**
  * Expires at Stripe the upgrade Checkout a rescission closed (`plans:rescindTerm`), or the one
  * closed while Stripe created it (`saveCheckout`), as `abandonCheckout` does, so nobody pays it
- * afterwards. A session already complete or expired is
- * read back by the reconciliation; a payment that still got through raises nothing, because the
- * term is no longer in force, and waits as a blocked invoice for a person.
+ * afterwards. A session already complete or expired is read back by the reconciliation. Of a
+ * rescinded term, a payment that still got through raises nothing, because the term is no longer
+ * in force, and waits as a blocked invoice for a person.
  */
 export const expireCheckout = internalAction({
   args: { ...scope, sessionId: v.string() },

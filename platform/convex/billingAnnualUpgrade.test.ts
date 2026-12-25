@@ -18,6 +18,7 @@ import {
   code,
   processEvents,
   serverNow,
+  holdNextAnswer,
 } from "../../tests/helpers/billing";
 
 /** Files and exports stock a paid tier reserves at admission (`allocateOffer`). */
@@ -122,6 +123,18 @@ describe("anual por cartão: a fatura vira termo (ADR 0010, decisão 9, e ADR 00
         },
       });
     };
+
+    it("rescindir enquanto o Stripe cria o Checkout do upgrade o expira, e a URL não é entregue", async () => {
+      const { f, term } = await cardTerm();
+      const held = holdNextAnswer("/v1/checkout/sessions");
+      const upgrading = code(upgradeCheckout(f));
+      await held.reading;
+      await rescind(f, term._id);
+      held.release();
+      expect(await upgrading).toBe("PLAN_REQUEST_UNAVAILABLE");
+      await f.t.finishAllScheduledFunctions(vi.runAllTimers);
+      expect([...f.fake.state.sessions.values()]).toMatchObject([{ status: "expired" }]);
+    });
 
     it("cobra a diferença pelos meses do termo, sobe o plano desde o início do mês do termo, reserva o estoque do Grande e a renovação passa a Grande sem mudar a data", async () => {
       const { f, sub, first, term } = await cardTerm();
