@@ -27,6 +27,8 @@ export interface DanfeItem {
   description: string;
   extra: string | null;
   ncm: string;
+  /** Tag que traz o código de situação tributária do ICMS: CSOSN nos grupos do Simples. */
+  cstLabel: "CST" | "CSOSN";
   cst: string;
   cfop: string;
   unit: string;
@@ -175,13 +177,15 @@ function item(det: Node): DanfeItem {
   const gIbsCbs = one(ibsCbs, "gIBSCBS");
   const is = one(tax, "IS");
   const orig = read(icms, "orig") ?? "";
+  const csosn = read(icms, "CSOSN");
   return {
     number: det.getAttribute("nItem") ?? "",
     code: read(prod, "cProd") ?? "",
     description: read(prod, "xProd") ?? "",
     extra: read(det, "infAdProd"),
     ncm: read(prod, "NCM") ?? "",
-    cst: orig + (read(icms, "CST") ?? read(icms, "CSOSN") ?? ""),
+    cstLabel: csosn === null ? "CST" : "CSOSN",
+    cst: orig + (csosn ?? read(icms, "CST") ?? ""),
     cfop: read(prod, "CFOP") ?? "",
     unit: read(prod, "uCom") ?? "",
     quantity: amount(prod, "qCom") ?? "",

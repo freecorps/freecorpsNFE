@@ -27,6 +27,7 @@ export const setLogo = action({
     } catch (error) {
       const code = (error as { code?: unknown }).code;
       if (code === "DANFE_LOGO_TOO_LARGE") return deny("NFE_LOGO_TOO_LARGE");
+      if (code === "DANFE_LOGO_INCOMPLETE") return deny("NFE_LOGO_INCOMPLETE");
       if (code === "DANFE_LOGO_INVALID") return deny("NFE_LOGO_INVALID");
       throw error;
     }

@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { crc32, deflateSync } from "node:zlib";
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vite-plus/test";
@@ -16,6 +17,7 @@ import {
 import { code128Bars, code128Widths } from "./src/danfe/code128";
 import { breakLines } from "./src/danfe/draw";
 import { MAX_DANFE_LOGO_BYTES, MAX_DANFE_LOGO_SIDE } from "./src/danfe/logo";
+import { BASELINE_JPEG, PROGRESSIVE_JPEG, RESTART_JPEG } from "./tests/jpegFixtures";
 import { accessKey, eventXml, nfeXml, type FixtureOptions } from "./tests/danfeFixtures";
 
 const KEY = accessKey();
@@ -620,6 +622,33 @@ describe("DANFE em PDF", () => {
 });
 
 /**
+ * O MOC 7.0, Anexo II, item 3.2, nomeia os dois campos que podem dividir a coluna com o CFOP:
+ * "CST" e "CSOSN". Quem decide é a tag do item, não o CRT.
+ */
+describe("CST e CSOSN no quadro de produtos (#1257)", () => {
+  const SN102 = "<ICMSSN102><orig>0</orig><CSOSN>102</CSOSN></ICMSSN102>";
+  const SN900 = "<ICMSSN900><orig>0</orig><CSOSN>900</CSOSN></ICMSSN900>";
+  const ICMS40 = "<ICMS40><orig>0</orig><CST>40</CST></ICMS40>";
+  const MONO =
+    "<ICMS61><orig>0</orig><CST>61</CST><qBCMonoRet>2.0000</qBCMonoRet><adRemICMSRet>1.0000</adRemICMSRet><vICMSMonoRet>2.00</vICMSMonoRet></ICMS61>";
+
+  it.each([
+    { crt: "1", icms: [SN102, SN900], title: "CSOSN/CFOP", codes: ["CSOSN 0102", "CSOSN 0900"] },
+    { crt: "2", icms: [ICMS40], title: "CST / CFOP", codes: ["CST 040", "CST 040"] },
+    { crt: "3", icms: undefined, title: "CST / CFOP", codes: ["CST 000", "CST 000"] },
+    { crt: "4", icms: [SN102], title: "CSOSN/CFOP", codes: ["CSOSN 0102", "CSOSN 0102"] },
+    // A NT 2023.001, regra N12-20, deixa o Simples usar o CST do combustível monofásico.
+    { crt: "1", icms: [SN102, MONO], title: "CST / CFOP", codes: ["CSOSN 0102", "CST 061"] },
+  ] as const)("CRT $crt imprime $title com $codes", async ({ crt, icms, title, codes }) => {
+    const xml = xmlWith({ crt, icms: icms && [...icms] });
+    const { pages } = await render(`situacao-crt-${crt}-${codes[1].replace(" ", "")}`, xml);
+    const texts = pages[0]!.boxes.map((box) => box.str);
+    expect(texts.filter((text) => /^(CST|CSOSN) ?\/ ?CFOP$/.test(text))).toEqual([title]);
+    expect(texts.filter((text) => /^(CST|CSOSN) \d/.test(text))).toEqual(codes);
+  });
+});
+
+/**
  * Mede como o laço de quebra de linha cresce sem depender do relógio: conta os caracteres que ele
  * pede para medir. A medida de mentira dá 1 a cada caractere.
  */
@@ -681,7 +710,7 @@ describe("logomarca do emitente (#1129)", () => {
       height: 17,
     });
     // Quem guarda a logo recebe a mesma recusa que o DANFE daria depois.
-    for (const logo of [corrupted, png.slice(0, 33), solidImage("png", 1001, 1000), big])
+    for (const logo of [solidImage("png", 1001, 1000), big])
       await expect(checkDanfeLogo(logo)).rejects.toMatchObject({ code: await refused(logo) });
     // Um JPEG dentro de um buffer maior, como o do pool do Node.
     const jpeg = solidImage("jpeg", 33, 17);
@@ -692,6 +721,169 @@ describe("logomarca do emitente (#1129)", () => {
     await expect(renderDanfe("<x/>", { logo: corrupted })).rejects.toMatchObject({
       code: "DANFE_XML_INVALID",
     });
+  });
+});
+
+/**
+ * PNG RGB de 40 × 20 com ruído determinístico: numa imagem de cor única, o corte dos dados quase
+ * não deixa o que ler. `keep` guarda só o começo dos dados comprimidos, num bloco íntegro;
+ * `extra` entra antes dos dados, e `trailing` sobra depois das linhas.
+ */
+function noisyPng(
+  options: {
+    interlace?: 0 | 1;
+    keep?: number;
+    extra?: Array<[string, Uint8Array]>;
+    trailing?: number;
+  } = {},
+) {
+  const width = 40,
+    height = 20;
+  const chunk = (type: string, content: Uint8Array) => {
+    const body = Buffer.concat([Buffer.from(type, "latin1"), content]);
+    const out = Buffer.alloc(body.length + 8);
+    out.writeUInt32BE(content.length, 0);
+    body.copy(out, 4);
+    out.writeUInt32BE(crc32(body), body.length + 4);
+    return out;
+  };
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(width, 0);
+  header.writeUInt32BE(height, 4);
+  header.set([8, 2, 0, 0, options.interlace ?? 0], 8);
+  // Larguras e alturas das sete passadas do Adam7; sem entrelaçado, uma passada só.
+  const passes = options.interlace
+    ? [
+        [5, 3],
+        [5, 3],
+        [10, 2],
+        [10, 5],
+        [20, 5],
+        [20, 10],
+        [40, 10],
+      ]
+    : [[width, height]];
+  let seed = 1257;
+  const rows = passes.flatMap(([w, h]) =>
+    Array.from({ length: h! }, () =>
+      Buffer.from([
+        0,
+        ...Array.from({ length: w! * 3 }, () => {
+          seed = (Math.imul(seed, 1_103_515_245) + 12_345) >>> 0;
+          return (seed >>> 16) % 97;
+        }),
+      ]),
+    ),
+  );
+  const packed = deflateSync(Buffer.concat([...rows, Buffer.alloc(options.trailing ?? 0)]));
+  return new Uint8Array(
+    Buffer.concat([
+      Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+      chunk("IHDR", header),
+      ...(options.extra ?? []).map(([type, content]) => chunk(type, content)),
+      chunk("IDAT", packed.subarray(0, Math.ceil(packed.length * (options.keep ?? 1)))),
+      chunk("IEND", Buffer.alloc(0)),
+    ]),
+  );
+}
+
+describe("logomarca incompleta (#1257)", () => {
+  const check = (logo: Uint8Array) =>
+    checkDanfeLogo(logo).then(
+      () => "OK",
+      (error: { code?: string }) => error.code,
+    );
+  const join = (...parts: Array<Uint8Array | number[]>) =>
+    new Uint8Array(parts.flatMap((part) => [...part]));
+  /** Onde começa o marcador `FF code`. */
+  const markerAt = (bytes: Uint8Array, code: number) =>
+    bytes.findIndex((byte, i) => byte === 0xff && bytes[i + 1] === code);
+
+  it.each([
+    { name: "baseline", jpeg: BASELINE_JPEG, sof: 0xc0 },
+    { name: "progressivo", jpeg: PROGRESSIVE_JPEG, sof: 0xc2 },
+    { name: "com reinícios", jpeg: RESTART_JPEG, sof: 0xc0 },
+    { name: "do canvas", jpeg: solidImage("jpeg", 33, 17), sof: 0xc0 },
+  ])("JPEG $name inteiro passa, e cortado em qualquer ponto é recusado", async ({ jpeg, sof }) => {
+    expect(await check(jpeg)).toBe("OK");
+    // Depois das dimensões, o cabeçalho está íntegro: só a falta do resto denuncia o corte.
+    const header = markerAt(jpeg, sof) + 9;
+    expect(header).toBeGreaterThan(9);
+    const accepted: number[] = [];
+    for (let cut = 0; cut < jpeg.length; cut++) {
+      const code = await check(jpeg.slice(0, cut));
+      if (code !== (cut < header ? "DANFE_LOGO_INVALID" : "DANFE_LOGO_INCOMPLETE"))
+        accepted.push(cut);
+    }
+    expect(accepted).toEqual([]);
+  });
+
+  it("JPEG válido com miniatura EXIF, preenchimento e bytes depois do fim continua passando", async () => {
+    // A miniatura é outro JPEG, com SOF e EOI próprios, dentro do segmento APP1.
+    const size = BASELINE_JPEG.length + 8;
+    const app1 = [0xff, 0xe1, size >> 8, size & 0xff, 0x45, 0x78, 0x69, 0x66, 0, 0];
+    const withThumbnail = join([0xff, 0xd8], app1, BASELINE_JPEG, PROGRESSIVE_JPEG.subarray(2));
+    expect(await check(withThumbnail)).toBe("OK");
+    expect(await check(withThumbnail.slice(0, -2))).toBe("DANFE_LOGO_INCOMPLETE");
+    expect(await check(join(BASELINE_JPEG, new Uint8Array(64)))).toBe("OK");
+    expect(await check(join(BASELINE_JPEG.slice(0, -2), [0xff, 0xff, 0xff, 0xd9]))).toBe("OK");
+    // O fim da imagem logo depois do cabeçalho do scan não traz imagem nenhuma.
+    const sos = markerAt(BASELINE_JPEG, 0xda);
+    const empty = join(BASELINE_JPEG.slice(0, sos + 14), [0xff, 0xd9]);
+    expect(await check(empty)).toBe("DANFE_LOGO_INCOMPLETE");
+    // Um arquivo cortado seguido de outro inteiro.
+    expect(await check(join(BASELINE_JPEG.slice(0, -40), BASELINE_JPEG))).toBe(
+      "DANFE_LOGO_INCOMPLETE",
+    );
+  });
+
+  it("PNG cortado em qualquer ponto é recusado, sem prender o decodificador", async () => {
+    for (const interlace of [0, 1] as const) {
+      const png = noisyPng({ interlace });
+      expect(await check(png)).toBe("OK");
+      const accepted: number[] = [];
+      for (let cut = 0; cut < png.length; cut++)
+        if ((await check(png.slice(0, cut))) === "OK") accepted.push(cut);
+      expect(accepted).toEqual([]);
+    }
+  });
+
+  it("PNG montado para prender o decodificador é recusado", async () => {
+    const text = (value: string) => new TextEncoder().encode(value);
+    const half = noisyPng({ keep: 0.5 });
+    expect(await check(half)).toBe("DANFE_LOGO_INCOMPLETE");
+    expect(await check(noisyPng({ extra: [["iTXt", text("Title\0\0")]] }))).toBe(
+      "DANFE_LOGO_INCOMPLETE",
+    );
+    expect(await check(noisyPng({ extra: [["fdAT", text("quadro")]] }))).toBe("DANFE_LOGO_INVALID");
+    // Um segundo cabeçalho com outras dimensões escaparia do limite de pixels.
+    const header = [0, 0, 0x4e, 0x20, 0, 0, 0x4e, 0x20, 8, 2, 0, 0, 0];
+    expect(await check(noisyPng({ extra: [["IHDR", new Uint8Array(header)]] }))).toBe(
+      "DANFE_LOGO_INCOMPLETE",
+    );
+    // Mais dados do que as dimensões comportam.
+    expect(await check(noisyPng({ trailing: 4_000_000 }))).toBe("DANFE_LOGO_INCOMPLETE");
+    expect(
+      await check(
+        noisyPng({
+          extra: [
+            ["tEXt", text("Software\0sintetico")],
+            ["iTXt", text("Title\0\0\0pt\0Titulo\0Logomarca")],
+          ],
+        }),
+      ),
+    ).toBe("OK");
+  });
+
+  it("a logo gravada antes, mesmo cortada, não impede o DANFE", async () => {
+    for (const jpeg of [BASELINE_JPEG, PROGRESSIVE_JPEG]) {
+      const stored = jpeg.slice(0, markerAt(jpeg, 0xda) + 60);
+      expect(await check(stored)).toBe("DANFE_LOGO_INCOMPLETE");
+      const pdf = await renderDanfe(xmlWith({}), { logo: stored });
+      expect((await readPdfText(pdf)).map((page) => page.text).join(" ")).toContain(
+        "EMITENTE SINTETICO DE TESTE LTDA",
+      );
+    }
   });
 });
 

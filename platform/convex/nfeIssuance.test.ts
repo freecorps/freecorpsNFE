@@ -756,7 +756,10 @@ describe("logomarca do DANFE (#1129)", () => {
     // More pixels than the PDF can hold, and a PNG whose header is right but has no image: both
     // are refused here, before they could take down the DANFE of every issued NF-e.
     expect(await send(f.owner, solidLogo("png", 1001, 1000))).toBe("NFE_LOGO_INVALID");
-    expect(await send(f.owner, png().slice(0, 33))).toBe("NFE_LOGO_INVALID");
+    expect(await send(f.owner, png().slice(0, 33))).toBe("NFE_LOGO_INCOMPLETE");
+    // A JPEG cut after its header (#1257): the generator embeds it without decoding it.
+    const jpeg = solidLogo("jpeg", 120, 40);
+    expect(await send(f.owner, jpeg.slice(0, -20))).toBe("NFE_LOGO_INCOMPLETE");
     const big = new Uint8Array(128 * 1024 + 1);
     big.set(png());
     expect(await send(f.owner, big)).toBe("NFE_LOGO_TOO_LARGE");
@@ -794,6 +797,34 @@ describe("logomarca do DANFE (#1129)", () => {
     expect(await code(f.owner.mutation(api.nfeIssuanceConsole.removeLogo, mine))).toBe(
       "COMPANY_ARCHIVED",
     );
+  });
+
+  it("a logo cortada gravada antes da conferência não impede emitir nem baixar o DANFE (#1257)", async () => {
+    const f = await nfeFixture();
+    const mine = { organizationId: f.where.organizationId, companyId: f.where.companyId };
+    await f.owner.action(api.nfeLogoWorker.setLogo, {
+      ...mine,
+      bytes: bytesOf(solidLogo("jpeg", 120, 40)),
+    });
+    await f.t.run(async (ctx) => {
+      const row = (await ctx.db.query("nfeLogos").first())!;
+      const cut = new Uint8Array(row.bytes).slice(0, -20);
+      await ctx.db.patch("nfeLogos", row._id, {
+        bytes: bytesOf(cut),
+        size: cut.byteLength,
+        sha256: createHash("sha256").update(cut).digest("hex"),
+      });
+    });
+    const done = await settle(f, (await nfeRequest(f, "nfe-logo-cortada")).issuance.id);
+    expect(done.state).toBe("authorized");
+    const { token } = await f.owner.mutation(api.documentDownloads.danfeTicket, {
+      ...mine,
+      environment: "sandbox",
+      documentId: done.documentId!,
+    });
+    const response = await redeem(f, token);
+    expect(response.status).toBe(200);
+    expect(response.headers.get("Content-Type")).toBe("application/pdf");
   });
 
   it("o DANFE da NF-e emitida leva a logo; trocar ou retirar refaz o PDF, sem servir o antigo", async () => {

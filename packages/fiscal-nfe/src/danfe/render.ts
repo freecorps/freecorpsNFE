@@ -38,14 +38,14 @@ import {
   formatPhone,
   formatSeries,
 } from "./format.js";
-import { inspectDanfeLogo, type DanfeLogoInfo } from "./logo.js";
+import { assertCompleteDanfeLogo, inspectDanfeLogo, type DanfeLogoInfo } from "./logo.js";
 import { readNfeForDanfe, type DanfeData, type DanfeEvidence, type DanfeItem } from "./read.js";
 
 /**
  * Versão do leiaute e das regras deste gerador. Muda sempre que o mesmo XML e as mesmas
  * evidências passarem a produzir outro PDF; serve de chave de cache para quem guarda o arquivo.
  */
-export const DANFE_GENERATOR_VERSION = "5";
+export const DANFE_GENERATOR_VERSION = "6";
 
 const X = PAGE.margin;
 const TOP = PAGE.height - PAGE.margin;
@@ -107,6 +107,16 @@ const COLUMNS: Array<{ title: string; width: number; align: "left" | "right" }> 
   { title: "VALOR DOS TRIBUTOS", width: CONTENT_WIDTH - 492, align: "left" },
 ];
 
+const CST_COLUMN = 1;
+/**
+ * Título da coluna do código de situação tributária. O MOC 7.0, Anexo II, item 3.2, prevê os pares
+ * "CST" com "CFOP" e "CSOSN" com "CFOP". O segundo só vale quando todos os itens têm CSOSN; na
+ * nota mista (Simples com combustível monofásico) fica o do modelo da NT 2026.010, e o rótulo de
+ * cada item diz qual é o código. Sem espaços, porque com eles o título não cabe na coluna.
+ */
+const cstTitle = (items: DanfeItem[]) =>
+  items.every((item) => item.cstLabel === "CSOSN") ? "CSOSN/CFOP" : COLUMNS[CST_COLUMN]!.title;
+
 /** Textos das cinco primeiras colunas. */
 function plainCells(item: DanfeItem): string[][] {
   return [
@@ -117,7 +127,7 @@ function plainCells(item: DanfeItem): string[][] {
         .filter(Boolean)
         .join("  "),
     ],
-    [`CST ${item.cst}`, `CFOP ${item.cfop}`],
+    [`${item.cstLabel} ${item.cst}`, `CFOP ${item.cfop}`],
     [formatDecimal(item.quantity, { minScale: 0 }), item.unit],
     [formatDecimal(item.unitValue)],
     [formatDecimal(item.total)],
@@ -166,8 +176,10 @@ function taxSlots(item: DanfeItem): Array<[string, string, string]> {
 type Row = string[][];
 
 function itemRow(item: DanfeItem, fonts: Fonts): Row {
+  // "CSOSN 0000" passa 0,4 pt da folga da direita; sem ceder metade dela, quebraria a linha.
+  const pads = (column: number) => (column === CST_COLUMN ? 1.5 : 2) * ITEM_PAD;
   const fit = (text: string, column: number) =>
-    wrap(fonts.safe(text), fonts.regular, ITEM_SIZE, COLUMNS[column]!.width - 2 * ITEM_PAD);
+    wrap(fonts.safe(text), fonts.regular, ITEM_SIZE, COLUMNS[column]!.width - pads(column));
   const row: Row = plainCells(item).map((texts, c) => texts.flatMap((text) => fit(text, c)));
   const tax: Row = [[], [], []];
   for (const slot of taxSlots(item)) {
@@ -321,12 +333,16 @@ async function embedLogo(doc: PDFDocument, source: Uint8Array): Promise<PDFImage
 }
 
 /**
- * Confere uma logo com o mesmo decodificador de `renderDanfe`, para quem a guarda antes de usar:
- * a que passa aqui não é recusada depois, no DANFE. Lança os erros de `inspectDanfeLogo`.
+ * Confere uma logo para quem a guarda antes de usar: a que passa aqui não é recusada depois, no
+ * DANFE. Lança os erros de `inspectDanfeLogo` e `DANFE_LOGO_INCOMPLETE`, este só daqui, para o
+ * arquivo cortado ou danificado; `renderDanfe` não o lança, e a logo guardada sem esta conferência
+ * não tira o DANFE de ninguém. A conferência vem antes do decodificador, que o PNG cortado prende.
  */
 export async function checkDanfeLogo(bytes: Uint8Array): Promise<DanfeLogoInfo> {
+  const info = inspectDanfeLogo(bytes);
+  assertCompleteDanfeLogo(bytes, info);
   await embedLogo(await PDFDocument.create({ updateMetadata: false }), bytes);
-  return inspectDanfeLogo(bytes);
+  return info;
 }
 
 /**
@@ -469,7 +485,14 @@ export async function renderDanfe(
     let y = blocksBottom;
     // Sem seção depois dos itens, a tabela desce até o fim da área útil, como no formulário.
     if (plan.rows.length || sheet === 1)
-      y = drawItems(page, fonts, y, plan.rows, plan.segments.length ? null : areaBottom);
+      y = drawItems(
+        page,
+        fonts,
+        y,
+        plan.rows,
+        cstTitle(data.items),
+        plan.segments.length ? null : areaBottom,
+      );
     for (const segment of plan.segments) {
       y -= 4;
       y -= drawTitle(page, fonts, X, y, segment.flow.title);
@@ -543,6 +566,7 @@ function drawItems(
   fonts: Fonts,
   top: number,
   rows: Row[],
+  cst: string,
   bottom: number | null = null,
 ) {
   let y = top - 2;
@@ -556,8 +580,8 @@ function drawItems(
     color: SHADE,
   });
   let x = X;
-  for (const column of COLUMNS) {
-    const title = fonts.safe(column.title);
+  for (const [index, column] of COLUMNS.entries()) {
+    const title = fonts.safe(index === CST_COLUMN ? cst : column.title);
     const width = textWidth(title, fonts.bold, 5.5);
     page.drawText(title, {
       x: column.align === "right" ? x + column.width - ITEM_PAD - width : x + ITEM_PAD,
