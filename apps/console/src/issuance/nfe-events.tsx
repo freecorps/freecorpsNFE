@@ -845,40 +845,16 @@ const rangeOf = (row: Pick<Voiding, "series" | "first" | "last">) =>
     : `Série ${row.series} nº ${row.first} a ${row.last}`;
 
 /** Rows per page of the voidings; the server accepts up to 50. */
-const NFE_VOIDINGS_PAGE_SIZE = 20;
+export const NFE_VOIDINGS_PAGE_SIZE = 20;
 const voidingArtifactLabels: Record<Voiding["artifacts"][number]["kind"], string> = {
   "void-request": "Pedido de inutilização assinado",
   "void-proc": "ProcInutNFe (inutilização com a homologação do autorizador)",
 };
 
 /**
- * Warns, before the lists, that numbers of the company wait for a person's decision, however old
- * the request is (#1281). It counts one page of the held ones, the same page `NfeVoidings` shows.
- */
-export function NfeHeldVoidingsNotice({
-  scope,
-  showHeld,
-}: {
-  scope: NfeScope;
-  showHeld: () => void;
-}) {
-  const held = useQuery(api.nfeIssuanceConsole.voidings, {
-    ...scope,
-    cursor: null,
-    limit: NFE_VOIDINGS_PAGE_SIZE,
-    held: true,
-  });
-  return heldNotice(
-    held,
-    ["inutilização retida", "inutilizações retidas"],
-    "A numeração fica presa e não aceita outro pedido",
-    showHeld,
-  );
-}
-
-/**
- * The warning of a first page of held requests, with the way to them: `show` gets the id when only
- * one is held. A function, not a component: the compiler's memoization would weigh more than it.
+ * Warns, before the lists, that requests of the company wait for a person's decision, however old
+ * they are (#1281, #1307). It counts the first page of the held ones; `show` goes to them, and gets
+ * the id when only one is held. A function, not a component: the compiler's memoization would weigh more than it.
  */
 export function heldNotice(
   held: { page: Array<{ id: string }>; nextCursor: string | null } | undefined,

@@ -35,10 +35,10 @@ import { CursorPager, firstPage, type PageCursor } from "../ui/pagination";
 import { NfeArtifactDownload } from "./nfe-artifact-download";
 import {
   NfeCancellationCard,
-  NfeHeldVoidingsNotice,
   NfeVoidingCard,
   NfeVoidings,
   heldNotice,
+  NFE_VOIDINGS_PAGE_SIZE,
   rejectionLabel,
 } from "./nfe-events";
 import { NfeLogoCard, NfeNumbering, NfeProfileCard, type NfeScope } from "./nfe-profile";
@@ -340,19 +340,13 @@ export function NfeIssuanceWork({
                 </Callout>
               </div>
             ) : null}
-            {setupFirst ? (
-              setup
-            ) : (
-              // Silent: whoever may not read the held ones gets the same refusal in the lists below.
-              <ErrorBoundary resetKey={resetKey} fallback={() => null}>
-                <NfeHeldVoidingsNotice scope={scope} showHeld={showHeld} />
-              </ErrorBoundary>
-            )}
+            {setupFirst ? setup : null}
             <Boundary resetKey={resetKey}>
               <NfeIssuanceList
                 scope={scope}
                 state={state}
                 setState={filter}
+                showHeldVoidings={showHeld}
                 open={(issuance) => {
                   list.leave();
                   change({ company: scope.companyId, issuance, ...kept });
@@ -387,11 +381,13 @@ function NfeIssuanceList({
   scope,
   state,
   setState,
+  showHeldVoidings,
   open,
 }: {
   scope: NfeScope;
   state: Filter | "";
   setState: (state: Filter | "") => void;
+  showHeldVoidings: () => void;
   open: (id: string) => void;
 }) {
   // The filter lives in the URL; the page in memory, so a new filter starts at the first one. The
@@ -414,6 +410,12 @@ function NfeIssuanceList({
     cursor: null,
     limit: NFE_ISSUANCES_PAGE_SIZE,
     state: HELD,
+  });
+  const heldVoidings = useQuery(api.nfeIssuanceConsole.voidings, {
+    ...scope,
+    cursor: null,
+    limit: NFE_VOIDINGS_PAGE_SIZE,
+    held: true,
   });
   type Row = NonNullable<typeof page>["page"][number];
   const columns: Array<Column<Row>> = [
@@ -480,6 +482,12 @@ function NfeIssuanceList({
           setCursor(firstPage);
           document.getElementById(FILTER)?.focus();
         },
+      )}
+      {heldNotice(
+        heldVoidings,
+        ["inutilização retida", "inutilizações retidas"],
+        "A numeração fica presa e não aceita outro pedido",
+        showHeldVoidings,
       )}
       <Card label="Filtro de emissões NF-e">
         <form
