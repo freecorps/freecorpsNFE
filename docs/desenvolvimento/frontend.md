@@ -171,7 +171,11 @@ preço, e a etapa de contratação só abre Uso e plano quando a assinatura de
 
 Quando o transporte ainda tem um token que o servidor não reconhece
 (`access.session` nulo), a tela oferece "Sair e entrar novamente" em vez de
-mandar ao login, que devolveria a pessoa ao mesmo ponto. As duas saídas
+mandar ao login, que devolveria a pessoa ao mesmo ponto. Com a página aberta, a
+recusa espera antes um instante (`SESSION_REPLACE_MS`): ativar ou desativar as
+duas etapas troca a sessão, e o servidor avisa que a antiga acabou antes de o
+navegador receber a nova (#1195). Nessa espera a página dá lugar ao esqueleto,
+porque as consultas dela também são recusadas. As duas saídas
 recarregam a página com `location.replace`, que fecha todas as assinaturas de
 uma vez e não deixa o Voltar reabrir a página protegida.
 
@@ -410,10 +414,10 @@ as perde.
   aviso de que as alterações foram recuperadas e a opção de descartá-las.
   Salvar ou cancelar apaga o rascunho.
 - **Quando vai embora.** Sair da conta ou a sessão terminar com resposta que o
-  diga: o servidor recusar a sessão, ou o Better Auth responder sem sessão. O
-  Convex sozinho dar a conexão como não autenticada não basta: isso também
-  acontece quando a renovação do token falha sem rede, a queda que o rascunho
-  atravessa. Também vai embora ao escolher outra organização, a organização ou
+  diga: o servidor recusar a sessão sem que outra a substitua, ou o Better Auth
+  responder sem sessão. O Convex sozinho dar a conexão como não autenticada não
+  basta: isso também acontece quando a renovação do token falha sem rede, a
+  queda que o rascunho atravessa. Também vai embora ao escolher outra organização, a organização ou
   a empresa deixar de abrir e outro membership ou versão confirmado pelo
   layout (`claimDrafts`, `discardCompanyDrafts`). Cada descarte avança uma
   geração: um formulário aberto antes dele, ou já desmontado, não escreve mais,

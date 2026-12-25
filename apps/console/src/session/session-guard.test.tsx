@@ -5,7 +5,7 @@ import { act, cleanup, fireEvent, render, renderHook, screen } from "@testing-li
 import { afterAll, afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
 import { getFunctionName } from "convex/server";
 import { PagePending, Pending } from "./session-layout";
-import { ProtectedLayout } from "./protected-layout";
+import { ProtectedLayout, SESSION_REPLACE_MS } from "./protected-layout";
 import { PageSkeleton } from "../ui/layout";
 import { discardDrafts, hasDraft, useFormDraft } from "../lib/form-drafts";
 
@@ -367,4 +367,78 @@ it("a new login of the same person keeps the page mounted while the transport ch
   swapTo("s3", "bia");
   expect(screen.queryByText("página")).toBeNull();
   expect(view.container.innerHTML).not.toContain("Ana Sintética");
+});
+
+/** Ana with her page open, and the server refusing the session her transport still holds. */
+function refusedWithPageOpen() {
+  storeSession();
+  const signedInAs = (session: string) => ({
+    data: { session: { id: session }, user: { id: "ana", email: "ana@exemplo.invalid" } },
+    isPending: false,
+    error: null,
+  });
+  const account = { name: "Ana Sintética", email: "ana@exemplo.invalid", role: null };
+  state.authSession = signedInAs("s1");
+  state.session = account;
+  state.profile = { name: "Ana Sintética" };
+  const view = render(createElement(ProtectedLayout));
+  expect(screen.getByText("página")).toBeTruthy();
+  const update = () => view.rerender(createElement(ProtectedLayout));
+  state.session = null;
+  state.profile = new Error("UNAUTHENTICATED");
+  update();
+  return { account, signedInAs, update };
+}
+
+it("a session replaced under the open page waits for the new one, without the notice (#1195)", () => {
+  const scope = leaveDraft();
+  const { account, signedInAs, update } = refusedWithPageOpen();
+  const waits = () => {
+    expect(screen.queryByText("Sua sessão não é mais válida")).toBeNull();
+    // The page's own queries are refused too: it does not stay to show that as an error.
+    expect(screen.queryByText("página")).toBeNull();
+    expect(screen.getByText("Verificando sua sessão…")).toBeTruthy();
+  };
+  waits();
+  // Better Auth has the new session; the transport's last answer is still the refusal.
+  state.authSession = signedInAs("s2");
+  state.authenticated = false;
+  state.loading = true;
+  update();
+  waits();
+  state.authenticated = true;
+  state.loading = false;
+  state.session = account;
+  state.profile = { name: "Ana Sintética" };
+  update();
+  expect(screen.getByText("página")).toBeTruthy();
+  expect(hasDraft("company-registration", scope)).toBe(true);
+});
+
+it("a refused session Better Auth no longer has ends at once, without the wait (#1195)", () => {
+  const scope = leaveDraft();
+  const { update } = refusedWithPageOpen();
+  state.authSession = { data: null, isPending: false, error: null };
+  state.authenticated = false;
+  update();
+  expect(screen.getByText("Entre para continuar")).toBeTruthy();
+  expect(hasDraft("company-registration", scope)).toBe(false);
+});
+
+it("a session that ended under the open page shows the notice and the way out (#1195)", () => {
+  vi.useFakeTimers({ now: new Date("2026-06-15T15:00:00Z") });
+  try {
+    const scope = leaveDraft();
+    refusedWithPageOpen();
+    // No new session comes: the refusal stands.
+    act(() => {
+      vi.advanceTimersByTime(SESSION_REPLACE_MS);
+    });
+    expect(screen.getByText("Sua sessão não é mais válida")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Sair e entrar novamente" })).toBeTruthy();
+    expect(hasDraft("company-registration", scope)).toBe(false);
+  } finally {
+    vi.useRealTimers();
+    vi.setSystemTime(new Date("2026-06-15T15:00:00Z"));
+  }
 });

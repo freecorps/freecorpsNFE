@@ -29,6 +29,9 @@ import { leaveForm } from "../lib/leave-guard";
 import { Pending, SessionMessage } from "./session-layout";
 type Profile = FunctionReturnType<typeof api.account.profile>;
 
+/** How long a session refused under an open page waits for the one that replaces it. */
+export const SESSION_REPLACE_MS = 5_000;
+
 export function ProtectedLayout() {
   const { isAuthenticated, isLoading } = useConvexAuth();
   // A session this browser holds (only a hint): the shell's frame instead of a full-screen wait,
@@ -70,13 +73,34 @@ export function ProtectedLayout() {
   }, [pending, asking, organizationSlug]);
   // A session that ended without the menu's "Sair" takes this tab's unsaved drafts with it, like
   // the logout (form-drafts.ts), but only on an answer that says so: the server refused the
-  // session (`current === null`), or Better Auth finished asking and has none (expired, signed
+  // session and none replaced it, or Better Auth finished asking and has none (expired, signed
   // out in another tab, a 401). Convex's `isAuthenticated` alone also turns false when a token
   // refresh fails offline, the very drop the drafts survive; Better Auth keeps its data on a
   // network error. Drafts of another person never reach this one anyway (`claimDrafts`).
   const authSession = authClient.useSession();
+  const person = authSession.data?.user;
+  const [shown, setShown] = useState<{
+    person: string;
+    account: NonNullable<typeof current>;
+    profile: Profile | undefined;
+  } | null>(null);
+  // Turning the second factor on or off replaces the session: the server deletes the old one, and
+  // says so on the connection, before this browser receives the new one. The refusal of a session
+  // whose page was open counts as its end only when no other took its place meanwhile (#1195). It
+  // lasts until the new token's own answer, so also while the transport authenticates again.
+  const refused = asking && session === null;
+  const [refusalStands, setRefusalStands] = useState(false);
+  if (!refused && refusalStands) setRefusalStands(false);
+  const replacing =
+    refused && !refusalStands && shown && shown.person === person?.id ? shown : null;
+  const awaitingReplacement = !!replacing;
+  useEffect(() => {
+    if (!awaitingReplacement) return;
+    const timer = setTimeout(() => setRefusalStands(true), SESSION_REPLACE_MS);
+    return () => clearTimeout(timer);
+  }, [awaitingReplacement]);
   const ended =
-    (isAuthenticated && current === null) ||
+    (isAuthenticated && current === null && !replacing) ||
     (!authSession.isPending &&
       authSession.data === null &&
       (!authSession.error || authSession.error.status === 401));
@@ -109,13 +133,7 @@ export function ProtectedLayout() {
   // once has nowhere else to appear (#1149). Another person, or none, waits as on a first load.
   // Better Auth changes the person before the transport does: only the account the server answered
   // for this same person is kept.
-  const person = authSession.data?.user;
-  const [shown, setShown] = useState<{
-    person: string;
-    account: NonNullable<typeof current>;
-    profile: Profile | undefined;
-  } | null>(null);
-  if (!pending) {
+  if (!pending && !replacing) {
     const next =
       person && current?.email === person.email
         ? { person: person.id, account: current, profile }
@@ -127,7 +145,11 @@ export function ProtectedLayout() {
     )
       setShown(next);
   }
-  const kept = pending && !sessionUnanswered && shown && shown.person === person?.id ? shown : null;
+  // A refused session keeps no page: its queries were refused too, and would show as errors.
+  const kept =
+    pending && !refused && !sessionUnanswered && shown && shown.person === person?.id
+      ? shown
+      : null;
   const [signOutError, setSignOutError] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   if (profileAnswer instanceof Error) throw profileAnswer;
@@ -190,7 +212,7 @@ export function ProtectedLayout() {
   };
   // With a session in this browser the wait happens inside the shell's frame, without any private
   // data; it is the same AppShell that then receives the account, so nothing remounts.
-  if ((pending && !kept) || sessionUnanswered)
+  if ((pending && !kept) || replacing || sessionUnanswered)
     return hint ? (
       <AppShell account={null} {...shell}>
         <Pending sessionUnanswered={sessionUnanswered} />
