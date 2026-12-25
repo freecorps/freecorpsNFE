@@ -104,6 +104,14 @@ it("inutilizar uma faixa: cada erro no seu campo e o foco no primeiro; confirmar
   const first = screen.getByLabelText("Número inicial"),
     last = screen.getByLabelText("Número final"),
     reason = screen.getByLabelText("Justificativa");
+  // A série é a do perfil, com a mesma orientação (#1256).
+  const series = screen.getByLabelText("Série");
+  await expect.element(series).toHaveAccessibleDescription("De 0 a 889.");
+  await series.fill("");
+  await userEvent.keyboard("{Enter}");
+  await expect.element(series).toHaveFocus();
+  await expect.element(series).toHaveAccessibleDescription(/Informe uma série de 0 a 889\./);
+  await series.fill("1");
   await first.fill("9");
   await last.fill("6");
   // Enter num campo envia o formulário, como o botão.
@@ -276,20 +284,21 @@ const answerHeldCancellations = (
     { state: "cancellation_held" },
   );
 
+const savedProfile = {
+  stateRegistration: "123456789",
+  taxRegime: "3",
+  series: "1",
+  cityCode: "3550308",
+  phone: null,
+  version: 1,
+  updatedAt: NOW,
+};
 /** The company's screen on the real router, with a list of two pages. */
-function companyScreen(convex: FakeConvex) {
+function companyScreen(convex: FakeConvex, canManage = false) {
   const row = issuanceRow;
   convex.answer(api.nfeIssuanceConsole.voidings, { page: [], nextCursor: null });
   convex.answer(api.nfeIssuanceConsole.voidings, { page: [], nextCursor: null }, { held: true });
-  convex.answer(api.nfeIssuanceConsole.profile, {
-    stateRegistration: "123456789",
-    taxRegime: "3",
-    series: "1",
-    cityCode: "3550308",
-    phone: null,
-    version: 1,
-    updatedAt: NOW,
-  });
+  convex.answer(api.nfeIssuanceConsole.profile, savedProfile);
   convex.answer(api.nfeIssuanceConsole.sequences, []);
   convex.answer(api.nfeIssuanceConsole.list, { page: [row(9)], nextCursor: "p2" });
   convex.answer(
@@ -304,7 +313,7 @@ function companyScreen(convex: FakeConvex) {
     return (
       <NfeIssuanceWork
         org={{ ...org, id: "org", slug: "equipe" } as unknown as Organization}
-        company={{ name: "Empresa Fictícia", kind: "declared", canManage: false }}
+        company={{ name: "Empresa Fictícia", kind: "declared", canManage }}
         scope={scope}
         search={search}
         change={(next) => history.push(`/?${new URLSearchParams(next).toString()}`)}
@@ -606,4 +615,69 @@ it("faixa pedida com as retidas à mostra: aceita depois de abrir uma emissão, 
     .poll(() => screen.router.state.location.search)
     .toEqual({ company: "company", issuance: "nfe-9" });
   await expect.element(back).toBeVisible();
+});
+
+/** Fills and saves the profile's form; the server answers the new profile before the mutation. */
+async function saveProfile(screen: Rendered, answer: { version: number; changed: boolean }) {
+  screen.convex.handle(api.nfeIssuanceConsole.saveProfile, () => {
+    screen.convex.answer(api.nfeIssuanceConsole.profile, savedProfile);
+    return answer;
+  });
+  await screen.getByRole("button", { name: "Salvar perfil NF-e" }).click();
+}
+
+it("primeiro perfil: a confirmação aparece no mesmo lugar, e o foco vai ao título do cartão (#1256)", async () => {
+  const convex = new FakeConvex();
+  const ui = companyScreen(convex, true);
+  convex.answer(api.nfeIssuanceConsole.logo, null);
+  convex.answer(api.nfeIssuanceConsole.profile, null);
+  await using screen = await render(ui, { convex, path: "/?company=company" });
+  const title = screen.getByRole("heading", { name: "Perfil NF-e", exact: true });
+  const table = screen.getByRole("table", { name: "Emissões NF-e" });
+  const profileFirst = () =>
+    !!(title.element().compareDocumentPosition(table.element()) & Node.DOCUMENT_POSITION_FOLLOWING);
+  await expect.element(table).toBeVisible();
+  expect(profileFirst()).toBe(true);
+  // Sem perfil não há o que inutilizar.
+  await expect
+    .element(screen.getByRole("heading", { name: "Inutilizações" }))
+    .not.toBeInTheDocument();
+  await screen.getByLabelText("Inscrição estadual").fill("123456789");
+  await screen.getByLabelText("Município (código IBGE)").fill("3550308");
+  await saveProfile(screen, { version: 1, changed: true });
+  await expect.element(screen.getByRole("status")).toMatchTextContent(/Perfil NF-e salvo\./);
+  await expect.element(title).toHaveFocus();
+  expect(profileFirst()).toBe(true);
+  await expect.element(screen.getByRole("heading", { name: "Inutilizações" })).toBeVisible();
+
+  // Editar tira a confirmação anterior; salvar e desistir também devolvem o foco.
+  await screen.getByRole("button", { name: "Editar perfil" }).click();
+  await expect.element(screen.getByText("Perfil NF-e salvo.")).not.toBeInTheDocument();
+  await saveProfile(screen, { version: 1, changed: false });
+  await expect.element(screen.getByText("Nada mudou no perfil NF-e.")).toBeVisible();
+  await expect.element(title).toHaveFocus();
+  await screen.getByRole("button", { name: "Editar perfil" }).click();
+  await screen.getByRole("button", { name: "Cancelar", exact: true }).click();
+  await expect.element(title).toHaveFocus();
+  await expect.element(screen.getByText("Nada mudou no perfil NF-e.")).not.toBeInTheDocument();
+});
+
+it("primeiro perfil: quem já foi a outro controle durante o envio fica nele (#1256)", async () => {
+  const convex = new FakeConvex();
+  const ui = companyScreen(convex, true);
+  convex.answer(api.nfeIssuanceConsole.logo, null);
+  convex.answer(api.nfeIssuanceConsole.profile, null);
+  let answer: (value: unknown) => void;
+  convex.handle(
+    api.nfeIssuanceConsole.saveProfile,
+    () => new Promise((resolve) => (answer = resolve)) as unknown,
+  );
+  await using screen = await render(ui, { convex, path: "/?company=company" });
+  await screen.getByRole("button", { name: "Salvar perfil NF-e" }).click();
+  const filter = screen.getByLabelText("Situação");
+  (filter.element() as HTMLElement).focus();
+  convex.answer(api.nfeIssuanceConsole.profile, savedProfile);
+  answer!({ version: 1, changed: true });
+  await expect.element(screen.getByText("Perfil NF-e salvo.")).toBeVisible();
+  await expect.element(filter).toHaveFocus();
 });
