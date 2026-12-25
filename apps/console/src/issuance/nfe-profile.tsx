@@ -514,18 +514,22 @@ export function NfeNumbering({
   archived?: boolean;
 }) {
   const rows = useQuery(api.nfeIssuanceConsole.sequences, scope);
+  const profile = useQuery(api.nfeIssuanceConsole.profile, scope);
   const setStart = useMutation(api.nfeIssuanceConsole.setStart);
   // `selected` is fixed by the choice or by the first digit typed, so a number never follows the
-  // default to another series; `lost` is the series that left while selected (#1254).
+  // default to another series; `lost` is the series that left before the edit was saved (#1254).
   const [selected, setSelected] = useState(""),
-    [lost, setLost] = useState(""),
+    [editing, setEditing] = useState(false),
+    [lost, setLost] = useState<{ series: string; reserved: boolean } | null>(null),
     [start, setStartValue] = useState(""),
     [busy, setBusy] = useState(false),
     [seriesError, setSeriesError] = useState(""),
     [fieldError, setFieldError] = useState(""),
     [feedback, setFeedback] = useState<{ error: boolean; text: string } | null>(null);
-  if (selected && rows && !rows.some((row) => row.series === selected && !row.locked)) {
-    setLost(selected);
+  const current = rows?.find((row) => row.series === selected);
+  if (selected && rows && (!current || current.locked)) {
+    if (editing) setLost({ series: selected, reserved: !!current });
+    setEditing(false);
     setSelected("");
     setStartValue("");
     setFieldError("");
@@ -554,6 +558,9 @@ export function NfeNumbering({
       setBusy(true);
       try {
         const result = await setStart({ ...scope, series: target.series, start: Number(value) });
+        // Saved: a reservation from here on, even one that came before this answer, loses nothing.
+        setEditing(false);
+        setLost(null);
         setFeedback({
           error: false,
           text: result.changed
@@ -606,10 +613,11 @@ export function NfeNumbering({
                     : `próximo número ${row.next}`}
                   {row.startSetAt ? ` · início definido em ${formatDateTime(row.startSetAt)}` : ""}
                 </p>
-                {row.next === null && !archived ? (
+                {row.next === null && !archived && row.series === profile?.series ? (
                   <p className="ui-help">
-                    A API recusa novas emissões nesta série. Para continuar emitindo, escolha outra
-                    série no perfil NF-e.
+                    {manage
+                      ? "A API recusa novas emissões nesta série. Para continuar emitindo, escolha outra série no perfil NF-e."
+                      : "A API recusa novas emissões nesta série até que um proprietário ou administrador escolha outra no perfil NF-e."}
                   </p>
                 ) : null}
               </li>
@@ -631,9 +639,9 @@ export function NfeNumbering({
             {lost ? (
               <Callout tone="warning" role="status">
                 <p>
-                  {rows.some((row) => row.series === lost)
-                    ? `A série ${lost} teve um número reservado, e o início dela não muda mais.`
-                    : `A série ${lost} saiu da numeração, porque o perfil NF-e mudou.`}{" "}
+                  {lost.reserved
+                    ? `A série ${lost.series} teve um número reservado, e o início dela não muda mais.`
+                    : `A série ${lost.series} saiu da numeração, porque o perfil NF-e mudou.`}{" "}
                   Escolha a série e informe o número de novo.
                 </p>
               </Callout>
@@ -647,7 +655,8 @@ export function NfeNumbering({
                     disabled={busy}
                     onChange={(e) => {
                       setSelected(e.target.value);
-                      setLost("");
+                      setEditing(true);
+                      setLost(null);
                       setSeriesError("");
                       setFeedback(null);
                     }}
@@ -678,7 +687,10 @@ export function NfeNumbering({
                     value={start}
                     onChange={(e) => {
                       setStartValue(e.target.value);
-                      if (target) setSelected(target.series);
+                      if (target) {
+                        setSelected(target.series);
+                        setEditing(true);
+                      }
                     }}
                     disabled={busy}
                     maxLength={9}
