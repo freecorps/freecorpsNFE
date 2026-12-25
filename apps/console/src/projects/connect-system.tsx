@@ -347,7 +347,7 @@ export type FirstCall =
   | { quickstart: true }
   | { quickstart: false; message: string; guides: readonly Guide[] };
 const guide = (href: string, label = "Ler o guia"): Guide => ({ href, label });
-/** What a key of Produção that issues or cancels NFS-e does first; nothing for any other key. */
+/** What a key of Produção on the site that issues or cancels NFS-e does first; null for any other. */
 function issuanceFirstCall(scopes: Scopes): FirstCall | null {
   const issues = scopes.includes("documents:issue"),
     cancels = scopes.includes("documents:cancel");
@@ -366,7 +366,8 @@ function issuanceFirstCall(scopes: Scopes): FirstCall | null {
       ...(captures ? [guide("/docs/captura-nfe", "Ler o guia da captura")] : []),
     ],
     message: [
-      `Em Produção, a chave pede ${does} de NFS-e com validade fiscal, para empresa com a emissão real ativada.`,
+      // A cancellation is still accepted after the company withdraws the issuance.
+      `Em Produção, a chave pede ${does} de NFS-e com validade fiscal${issues ? ", para empresa com a emissão real ativada" : ""}.`,
       scopes.includes("documents:read") ? "Ela também lê os documentos." : "",
       captures ? "Siga o guia da emissão; a captura tem guia próprio." : "Siga o guia da emissão.",
     ]
@@ -385,10 +386,10 @@ export function firstCallFor(
   deployment: Env,
   grantable: Scopes,
 ): FirstCall {
-  const issuance = key.environment === "production" ? issuanceFirstCall(key.scopes) : null;
+  // Only the site issues for real: an installation of Produção refuses every issuance.
   if (key.environment !== deployment)
     return (
-      issuance ?? {
+      issuanceFirstCall(key.scopes) ?? {
         quickstart: false,
         guides: [guide("/docs/captura-nfe")],
         message: key.scopes.includes("documents:read")
@@ -398,19 +399,17 @@ export function firstCallFor(
     );
   const missing = quickstartScopes.filter((s) => !key.scopes.includes(s));
   if (missing.length)
-    return (
-      issuance ?? {
-        quickstart: false,
-        guides: [
-          guide(
-            deployment === quickstartEnvironment ? "/docs/primeira-chamada" : "/docs/importar-xml",
-          ),
-        ],
-        message: missing.every((s) => grantable.includes(s))
-          ? `A primeira importação precisa de ${missing.join(" e ")}, que esta chave não tem. Escolha permissões com importação no passo 2 e gere outra chave.`
-          : `A primeira importação precisa de ${missing.join(" e ")}, que só proprietários e administradores concedem. Peça a um deles; o guia mostra o que esta chave já permite.`,
-      }
-    );
+    return {
+      quickstart: false,
+      guides: [
+        guide(
+          deployment === quickstartEnvironment ? "/docs/primeira-chamada" : "/docs/importar-xml",
+        ),
+      ],
+      message: missing.every((s) => grantable.includes(s))
+        ? `A primeira importação precisa de ${missing.join(" e ")}, que esta chave não tem. Escolha permissões com importação no passo 2 e gere outra chave.`
+        : `A primeira importação precisa de ${missing.join(" e ")}, que só proprietários e administradores concedem. Peça a um deles; o guia mostra o que esta chave já permite.`,
+    };
   if (deployment !== quickstartEnvironment)
     return {
       quickstart: false,

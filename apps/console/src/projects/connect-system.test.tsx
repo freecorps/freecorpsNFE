@@ -407,7 +407,7 @@ describe("Conectar meu sistema no console", () => {
       "só cancelamento",
       ["documents:cancel"],
       ["/docs/emitir-nfse#cancelar"],
-      /a chave pede o cancelamento de NFS-e/,
+      /a chave pede o cancelamento de NFS-e com validade fiscal\. Siga/,
     ],
     [
       "só captura (NF-e ou NFS-e)",
@@ -446,7 +446,7 @@ describe("Conectar meu sistema no console", () => {
     },
   );
 
-  it("onde Produção é o ambiente da instalação, a chave só de emissão não recebe o guia da importação", () => {
+  it("na instalação de Produção, que não emite, a chave de emissão não recebe o guia da emissão", () => {
     const scopes = ["documents:issue"];
     resume({
       project: { deploymentEnvironment: "production" },
@@ -455,7 +455,7 @@ describe("Conectar meu sistema no console", () => {
       candidates: [],
     });
     const links = screen.getAllByRole("link", { name: /^Ler o guia/ });
-    expect(links.map((link) => link.getAttribute("href"))).toEqual([issuanceGuide]);
+    expect(links.map((link) => link.getAttribute("href"))).toEqual(["/docs/importar-xml"]);
   });
 });
 
