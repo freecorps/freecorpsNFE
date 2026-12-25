@@ -477,7 +477,12 @@ faturas e sessões abertas do Customer pela API (versão fixada
   `platform/convex/billing.test.ts` › "Checkout abandonado enquanto o Stripe o
   cria é expirado, e a URL dele não é entregue"). Isso importa porque nada barra
   o pagamento de duas sessões: a segunda contratação mensal costuma ser
-  aplicada também, e o sinal é `SUBSCRIPTION_DUPLICATE` na conta.
+  aplicada também, e o sinal é `SUBSCRIPTION_DUPLICATE` na conta. Se foi a
+  organização que encerrou com o Checkout em criação, a URL também não é
+  entregue, e quem expira a sessão é `billing:stopForClosure`, com as
+  retentativas dele (prova: `platform/convex/billing.test.ts` › "encerrar a
+  organização enquanto o Stripe responde a %s expira a sessão, e a URL não é
+  entregue (#1201)").
 - **Vaga do Checkout:** a recusa definitiva de uma tentativa não libera a vaga
   da sessão cuja URL outra, com a mesma chave, já entregou (prova: `platform/convex/billing.test.ts` › "recusa definitiva de
   outra tentativa não libera a vaga da sessão já entregue (#1202)"). Passado o
