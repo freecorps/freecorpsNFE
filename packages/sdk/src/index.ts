@@ -256,6 +256,33 @@ export interface CallOptions {
   idempotencyKey?: string;
   signal?: AbortSignal;
 }
+/**
+ * The route's input checked against the contract, idempotency key included, or the local refusal:
+ * what `call` decides before any request.
+ */
+function accepted<K extends RouteName>(name: K, input: RequestOf<K>, options: CallOptions) {
+  const route = routes[name];
+  const parsed = route.input.safeParse(input);
+  if (!parsed.success) throw inputRefusal(parsed.error, input);
+  const key = options.idempotencyKey;
+  // Without the key, repeating a `with-key` write would create a second resource. A key the
+  // caller did pass, even an empty one, is checked: dropping it would lose the protection.
+  const keyed = route.retry === "idempotent" || (route.retry === "with-key" && key !== undefined);
+  if (keyed && !new RegExp(route.idempotencyPattern).test(key ?? ""))
+    // An empty key is the API's missing one, but where the key is optional nothing is missing.
+    throw !key && route.retry === "idempotent"
+      ? refused(
+          "IDEMPOTENCY_KEY_REQUIRED",
+          "idempotencyKey",
+          "Informe idempotencyKey nas opções desta escrita.",
+        )
+      : refused(
+          "IDEMPOTENCY_KEY_INVALID",
+          "idempotencyKey",
+          `idempotencyKey fora do formato da rota: ${route.idempotencyPattern}`,
+        );
+  return { route, parsed, keyed };
+}
 type ResourceOperation = {
   operation: string;
   path: readonly string[];
@@ -363,26 +390,17 @@ export class FreecorpsClient {
     input: RequestOf<K>,
     options: CallOptions = {},
   ): Promise<ResponseOf<K>> {
-    const route = routes[name];
-    const parsed = route.input.safeParse(input);
-    if (!parsed.success) throw inputRefusal(parsed.error, input);
+    return this.request(name, input, options);
+  }
+  /** `call`, with no retry leaving after `until` (epoch ms): the deadline of a whole wait. */
+  private async request<K extends RouteName>(
+    name: K,
+    input: RequestOf<K>,
+    options: CallOptions,
+    until = Infinity,
+  ): Promise<ResponseOf<K>> {
+    const { route, parsed, keyed } = accepted(name, input, options);
     const key = options.idempotencyKey;
-    // Without the key, repeating a `with-key` write would create a second resource. A key the
-    // caller did pass, even an empty one, is checked: dropping it would lose the protection.
-    const keyed = route.retry === "idempotent" || (route.retry === "with-key" && key !== undefined);
-    if (keyed && !new RegExp(route.idempotencyPattern).test(key ?? ""))
-      // An empty key is the API's missing one, but where the key is optional nothing is missing.
-      throw !key && route.retry === "idempotent"
-        ? refused(
-            "IDEMPOTENCY_KEY_REQUIRED",
-            "idempotencyKey",
-            "Informe idempotencyKey nas opções desta escrita.",
-          )
-        : refused(
-            "IDEMPOTENCY_KEY_INVALID",
-            "idempotencyKey",
-            `idempotencyKey fora do formato da rota: ${route.idempotencyPattern}`,
-          );
     const url = new URL(
       routePath(route.path, parsed.data.path as Record<string, unknown>),
       this.origin,
@@ -402,6 +420,8 @@ export class FreecorpsClient {
       if (!options.signal?.aborted && delay >= expires - performance.now()) throw failure;
       // It fits in the deadline, so only the caller can cancel it.
       await sleep(delay, options.signal);
+      // The sleep may end late, before the timer that cancels at `until` runs.
+      if (until <= Date.now()) throw failure;
     };
     const headers: Record<string, string> = {
       Authorization: `Bearer ${this.settings.apiKey}`,
@@ -612,7 +632,11 @@ export class FreecorpsClient {
    * default) or `ABORTED` when `signal` is cancelled. Timing out does not stop the operation.
    */
   waitForOperation(operationId: string, options: WaitOptions = {}): Promise<FinishedOperation> {
-    return waitForOperation(this, operationId, options);
+    return waitForOperation(
+      (input, call, until) => this.request("getOperation", input, call, until),
+      operationId,
+      options,
+    );
   }
   /**
    * The parts of a finished export, one at a time and in sequence: each gets a fresh ticket just
@@ -641,7 +665,12 @@ export class FreecorpsClient {
    * bytes again or accepting a second operation.
    */
   importXml(input: ImportXmlInput, options: ImportXmlOptions): Promise<ImportXmlResult> {
-    return importXml(this, input, options);
+    return importXml(
+      this,
+      (reservation, call) => accepted("reserveImport", reservation, call),
+      input,
+      options,
+    );
   }
   /** A file read with the API key; `types` are the documented ones besides the generic. */
   private companyFile(

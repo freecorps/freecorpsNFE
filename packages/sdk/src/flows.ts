@@ -71,7 +71,8 @@ export async function* paginate<K extends PaginatedRoute>(
 ): AsyncGenerator<PageItem<K>, void, undefined> {
   const format = paginatedRoutes[name];
   const query: Record<string, unknown> = { ...input.query };
-  const seen = new Set<string>();
+  // Every cursor already asked for, the starting one included: no page is read twice.
+  const seen = new Set([query.cursor]);
   for (;;) {
     let response: unknown;
     try {
@@ -137,8 +138,15 @@ function waitSettings(options: Omit<WaitOptions, "signal">) {
   return { timeoutMs, intervalMs, maxIntervalMs };
 }
 
+/** `call` of `getOperation` whose own retries also stop at `until`, in epoch ms. */
+type OperationRead = (
+  input: RequestOf<"getOperation">,
+  options: CallOptions,
+  until: number,
+) => Promise<ResponseOf<"getOperation">>;
+
 export async function waitForOperation(
-  client: FreecorpsClient,
+  read: OperationRead,
   operationId: string,
   options: WaitOptions = {},
 ): Promise<FinishedOperation> {
@@ -166,14 +174,14 @@ export async function waitForOperation(
     const deadlineReached = new AbortController();
     const timer = setTimeout(() => deadlineReached.abort(), deadline - Date.now());
     try {
-      const { data } = await client.call(
-        "getOperation",
+      const { data } = await read(
         { path: { operationId }, query: {}, body: {} },
         {
           signal: signal
             ? AbortSignal.any([signal, deadlineReached.signal])
             : deadlineReached.signal,
         },
+        deadline,
       );
       if (finished(data)) return data;
       state = data.state;
@@ -195,6 +203,9 @@ export async function waitForOperation(
       throw expired();
     }
     await sleep(delay, signal);
+    // The sleep may end late (a suspended machine, a busy event loop): with the deadline behind,
+    // the read would leave before its timer could cancel it.
+    if (deadline <= Date.now()) throw expired();
   }
 }
 
@@ -327,27 +338,36 @@ export interface ImportXmlResult {
   operations: FinishedOperation[];
 }
 
+/** The refusal `call` would give this reservation, without sending it. */
+type ReserveCheck = (input: RequestOf<"reserveImport">, options: CallOptions) => void;
+
 export async function importXml(
   client: FreecorpsClient,
+  check: ReserveCheck,
   input: ImportXmlInput,
   options: ImportXmlOptions,
 ): Promise<ImportXmlResult> {
   const { idempotencyKey, signal, wait = true } = options;
   // Checked before the reservation: a bad option must not leave an import half done.
   const settings = wait === false ? null : waitSettings(wait === true ? {} : wait);
+  const declared = input.files.map(({ name, bytes }) => ({ name, size: bytes.byteLength }));
+  const reservation = (files: RequestOf<"reserveImport">["body"]["files"]) => ({
+    path: {},
+    query: {},
+    body: { companyId: input.companyId, files },
+  });
+  // Hashing copies every byte: a batch the contract refuses, or a cancelled one, stops before it.
+  // The hash is the only field still unknown, so a well-formed placeholder stands for it.
+  check(reservation(declared.map((file) => ({ ...file, sha256: "0".repeat(64) }))), options);
+  if (signal?.aborted) throw new FreecorpsError(0, "ABORTED", null);
   const files = await Promise.all(
-    input.files.map(async ({ name, bytes }) => ({
-      name,
-      size: bytes.byteLength,
-      sha256: await sha256(bytes),
-    })),
+    declared.map(async (file, i) => ({ ...file, sha256: await sha256(input.files[i]!.bytes) })),
   );
   // `call` repeats a lost reservation with the same key, and the API answers the first one.
-  const { data: reserved, requestId } = await client.call(
-    "reserveImport",
-    { path: {}, query: {}, body: { companyId: input.companyId, files } },
-    { idempotencyKey, signal },
-  );
+  const { data: reserved, requestId } = await client.call("reserveImport", reservation(files), {
+    idempotencyKey,
+    signal,
+  });
   if (reserved.fileIds.length !== files.length)
     throw invalid(requestId, "a reserva não tem um arquivo para cada XML");
   const { importId } = reserved;
@@ -463,7 +483,7 @@ export async function importXml(
           );
         const results = await Promise.all(
           pair.map((operationId) =>
-            waitForOperation(client, operationId, { ...settings, timeoutMs, signal: waiting }),
+            client.waitForOperation(operationId, { ...settings, timeoutMs, signal: waiting }),
           ),
         );
         operations.push(...results);

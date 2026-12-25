@@ -166,6 +166,25 @@ describe("paginate", () => {
     ).rejects.toMatchObject({ code: "INVALID_RESPONSE" });
     expect(send).toHaveBeenCalledTimes(2);
   });
+
+  it("retomada de um cursor que a API repete entrega a página uma vez só", async () => {
+    const send = api({
+      "GET /v1/exports/exp/parts": () => ok({ page: [part(1), part(2)], nextCursor: "c1" }),
+    });
+    const seen: string[] = [];
+    await expect(
+      (async () => {
+        for await (const item of client(send).paginate("exportParts", {
+          path: { exportId: "exp" },
+          query: { cursor: "c1" },
+          body: {},
+        }))
+          seen.push(item.id);
+      })(),
+    ).rejects.toMatchObject({ code: "INVALID_RESPONSE" });
+    expect(seen).toEqual(["part-1", "part-2"]);
+    expect(send).toHaveBeenCalledTimes(1);
+  });
 });
 
 const operation = (state: string, extra: Record<string, unknown> = {}) => ({
@@ -233,6 +252,33 @@ describe("waitForOperation", () => {
     // Nenhuma leitura começa no prazo: ela não teria tempo de responder.
     expect(times.map((time) => time - times[0]!)).toEqual([0, 1_000, 3_000]);
     expect(Date.now() - times[0]!).toBe(5_000);
+  });
+
+  it("não lê de novo quando o intervalo volta depois do prazo", async () => {
+    const { send, times } = operations(ok(operation("running")), ok(operation("succeeded")));
+    const pending = client(send).waitForOperation("op", { timeoutMs: 5_000 });
+    const result = expect(pending).rejects.toMatchObject({ code: "WAIT_TIMEOUT" });
+    await vi.advanceTimersByTimeAsync(500);
+    // A máquina suspensa: o relógio anda um minuto e o intervalo de 1 s ainda está por vencer.
+    vi.setSystemTime(Date.now() + 60_000);
+    await vi.runAllTimersAsync();
+    await result;
+    expect(times).toHaveLength(1);
+  });
+
+  it("a retentativa de uma leitura também não sai depois do prazo", async () => {
+    const { send, times } = operations(
+      refusal(503, "UNAVAILABLE", true),
+      ok(operation("succeeded")),
+    );
+    const pending = client(send, 2).waitForOperation("op", { timeoutMs: 5_000 });
+    const result = expect(pending).rejects.toMatchObject({ code: "WAIT_TIMEOUT" });
+    await vi.advanceTimersByTimeAsync(100);
+    // A primeira retentativa vence aos 200 ms; o relógio passa do prazo antes dela.
+    vi.setSystemTime(Date.now() + 60_000);
+    await vi.runAllTimersAsync();
+    await result;
+    expect(times).toHaveLength(1);
   });
 
   it("diz qual opção de espera foi recusada, antes de qualquer chamada", async () => {
@@ -688,6 +734,38 @@ describe("importXml", () => {
       return routes(input, init);
     });
   }
+
+  it.each([
+    {
+      caso: "com arquivos demais",
+      batch: Array.from({ length: 21 }, () => files[0]!),
+      refusal: { code: "INVALID_REQUEST", reason: "ABOVE_MAXIMUM", field: "files" },
+    },
+    {
+      caso: "com um arquivo grande demais",
+      batch: [...files, { name: "grande.xml", bytes: new Uint8Array(2 * 1024 * 1024 + 1) }],
+      refusal: { code: "INVALID_REQUEST", reason: "ABOVE_MAXIMUM", field: "files.1.size" },
+    },
+    {
+      caso: "já cancelado",
+      batch: files,
+      signal: AbortSignal.abort(),
+      refusal: { code: "ABORTED", status: 0 },
+    },
+  ])("recusa o lote $caso sem calcular SHA-256", async ({ batch, signal, refusal }) => {
+    const { send } = importApi();
+    const digest = vi.spyOn(crypto.subtle, "digest");
+    try {
+      const failure: unknown = await client(send)
+        .importXml({ companyId: "company", files: batch }, { idempotencyKey: "pedido-42", signal })
+        .catch((error: unknown) => error);
+      expect(digest).not.toHaveBeenCalled();
+      expect(failure).toMatchObject(refusal);
+      expect(send).not.toHaveBeenCalled();
+    } finally {
+      digest.mockRestore();
+    }
+  });
 
   it("exige a chave de idempotência", async () => {
     const { send } = importApi();

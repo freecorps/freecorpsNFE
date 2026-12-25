@@ -22,7 +22,8 @@ export class FreecorpsError extends Error {
   readonly retryAfterMs: number | null;
   /**
    * From `paginate`: the cursor of the page that failed (null for the first page). Passing it as
-   * `query.cursor` resumes the list at that page, after the items already delivered.
+   * `query.cursor` resumes the list at that page, after the items already delivered. Also null
+   * when the API repeats a cursor (`INVALID_RESPONSE`): that list has no point to resume from.
    */
   readonly cursor: string | null;
   constructor(
