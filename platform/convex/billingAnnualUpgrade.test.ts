@@ -769,6 +769,39 @@ describe("anual por cartão: a fatura vira termo (ADR 0010, decisão 9, e ADR 00
       expect(await closing()).toHaveLength(1);
     });
 
+    it("a sessão aberta que o Stripe não expira não impede o encerramento de cancelar a assinatura (#1228)", async () => {
+      const { f, sub } = await cardTerm();
+      vi.setSystemTime(FEB);
+      // An open upgrade Checkout the organization still holds when it closes.
+      await upgradeCheckout(f);
+      const session = [...f.fake.state.sessions.values()][0]!;
+      const path = `/v1/checkout/sessions/${session.id as string}/expire`;
+      f.fake.state.failPaths = [path];
+      sub.status = "active";
+      const closing = () =>
+        f.t.run(async (ctx) =>
+          (await ctx.db.system.query("_scheduled_functions").collect()).filter(
+            (job) => job.name.includes("stopForClosure") && job.state.kind === "pending",
+          ),
+        );
+      await f.t.action(internal.billing.stopForClosure, {
+        organizationId: f.organizationId,
+        attempt: 0,
+      });
+      // The subscription is cancelled in this attempt, although Stripe refused the expiry.
+      expect(sub.status).toBe("canceled");
+      expect(session.status).toBe("open");
+      expect(f.fake.sent(path)).toHaveLength(1);
+      // The refusal is retried by the closure itself.
+      expect(await closing()).toHaveLength(1);
+      f.fake.state.failPaths = [];
+      await f.t.action(internal.billing.stopForClosure, {
+        organizationId: f.organizationId,
+        attempt: 0,
+      });
+      expect(session.status).toBe("expired");
+    });
+
     it("uma falha que chega depois da expiração confirmada não a reabre (#1203)", async () => {
       const { f, session, path, scope } = await unexpired();
       f.fake.state.failPaths = [];

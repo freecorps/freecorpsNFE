@@ -1962,11 +1962,17 @@ export const stopForClosure = internalAction({
     });
     try {
       // An open Checkout paid after this would start a new subscription: it expires first, and
-      // one completed meanwhile left its subscription for the listing below.
-      for (const sessionId of target.sessions) await expireSession(cfg, sessionId);
-      // One that already failed before must not hold back the cancellation below: its error waits,
-      // and the retry then also cancels what a payment meanwhile started.
+      // one completed meanwhile left its subscription for the listing below. A refusal from Stripe
+      // must not hold back that cancellation either: its error waits, and the retry then also
+      // cancels what a payment meanwhile started. The same goes for an unexpired one below.
       let refused: StripeApiError | undefined;
+      for (const sessionId of target.sessions)
+        try {
+          await expireSession(cfg, sessionId);
+        } catch (error) {
+          if (!(error instanceof StripeApiError)) throw error;
+          refused = error;
+        }
       for (const sessionId of unexpired)
         try {
           await expireSession(cfg, sessionId);
