@@ -2,7 +2,7 @@ import type { AccountProfile } from "@freecorps/contracts";
 import { ConvexError, v } from "convex/values";
 import { action, internalMutation, mutation, query, type MutationCtx } from "./_generated/server";
 import { components, internal } from "./_generated/api";
-import type { Doc } from "./_generated/dataModel";
+import type { Doc, Id } from "./_generated/dataModel";
 import { eraseAdConversion } from "./adConversions";
 import { requirePlatformEnvironment } from "./environment";
 import {
@@ -12,7 +12,6 @@ import {
 } from "./lib/accountMail";
 import { limitAccountMail } from "./lib/authRequest";
 import {
-  audit,
   deny,
   limitOrganizationAction,
   normalizeEmail,
@@ -22,6 +21,12 @@ import {
   withdrawMembership,
 } from "./lib/organizationAccess";
 import { closureOf } from "./lib/organizationClosure";
+import {
+  ERASURE_BATCH,
+  erasedUntil,
+  eraseInvitations,
+  newestInvitation,
+} from "./lib/organizationInvitations";
 import { membershipRole } from "./lib/organizationValues";
 import { sha256Hex } from "./lib/sha256";
 
@@ -363,33 +368,23 @@ export const deletion = query({
  * account rows. Shared by the deletion and its reapplication after a restore (D05).
  */
 async function eraseAccount(ctx: MutationCtx, authUserId: string, emails: string[]) {
-  // Read before writing: revoking or blanking moves each row out of the index range.
-  const open: Doc<"invitations">[] = [];
-  for (const email of emails)
-    for (const status of ["pending", "sending"] as const)
-      for await (const invitation of ctx.db
-        .query("invitations")
-        .withIndex("by_email_and_status", (q) => q.eq("email", email).eq("status", status)))
-        open.push(invitation);
-  for (const invitation of open) {
-    await ctx.db.patch("invitations", invitation._id, { status: "revoked", updatedAt: Date.now() });
-    await audit(ctx, {
-      organizationId: invitation.organizationId,
-      actorUserId: authUserId,
-      action: "invitation.revoked",
-      target: invitation._id,
-    });
+  // Anyone can invite an address, so its invitations have no bound: one batch goes here, and what
+  // is left goes out of use in this same transaction and is rewritten by `eraseInvitationsBatch`.
+  let invitations = 0,
+    closedInvitations = 0,
+    invitationsPending = false;
+  for (const email of emails) {
+    const until = await newestInvitation(ctx, email);
+    if (until === null) continue;
+    const limit = ERASURE_BATCH - invitations - closedInvitations;
+    const erasure = { authUserId, email, after: await erasedUntil(ctx, email), until };
+    const erased = await eraseInvitations(ctx, erasure, limit);
+    invitations += erased.revoked;
+    closedInvitations += erased.closed;
+    if (erased.revoked + erased.closed < limit) continue;
+    invitationsPending = true;
+    await armAccountErasure(ctx, await ctx.db.insert("accountErasures", erasure));
   }
-  const invitations = open.length;
-  // Closed invitations keep status, role and dates for the organization, without the address.
-  const closed: Doc<"invitations">[] = [];
-  for (const email of emails)
-    for (const status of ["accepted", "revoked", "delivery-failed"] as const)
-      for await (const invitation of ctx.db
-        .query("invitations")
-        .withIndex("by_email_and_status", (q) => q.eq("email", email).eq("status", status)))
-        closed.push(invitation);
-  for (const invitation of closed) await ctx.db.patch("invitations", invitation._id, { email: "" });
   // Role, dates, state and `authUserId` stay: they are the organization's history.
   const memberships = await membershipsOf(ctx, authUserId);
   for (const membership of memberships)
@@ -408,12 +403,46 @@ async function eraseAccount(ctx: MutationCtx, authUserId: string, emails: string
   await ctx.runMutation(components.betterAuth.adapter.deleteOne, {
     input: { model: "user", where: [{ field: "_id", value: authUserId }] },
   });
-  return { memberships: memberships.length, invitations, closedInvitations: closed.length };
+  return {
+    memberships: memberships.length,
+    invitations,
+    closedInvitations,
+    invitationsPending,
+  };
 }
+export async function armAccountErasure(ctx: MutationCtx, erasureId: Id<"accountErasures">) {
+  const jobId = await ctx.scheduler.runAfter(0, internal.account.eraseInvitationsBatch, {
+    erasureId,
+  });
+  await ctx.db.patch("accountErasures", erasureId, { jobId });
+}
+/**
+ * One batch of the invitations a deleted account left. The next one is scheduled in the same
+ * transaction, so an interruption loses at most the batch it was on; running it again, also after
+ * the end, changes nothing else. `retentionRecovery` schedules it again when the job is lost.
+ */
+export const eraseInvitationsBatch = internalMutation({
+  args: { erasureId: v.id("accountErasures") },
+  returns: v.null(),
+  handler: async (ctx, { erasureId }) => {
+    const erasure = await ctx.db.get("accountErasures", erasureId);
+    if (!erasure) return null;
+    const { revoked, closed } = await eraseInvitations(ctx, erasure, ERASURE_BATCH);
+    if (revoked + closed === ERASURE_BATCH) {
+      await armAccountErasure(ctx, erasureId);
+      return null;
+    }
+    await ctx.db.delete("accountErasures", erasureId);
+    console.info(
+      JSON.stringify({ type: "account.invitations-erased", authUserId: erasure.authUserId }),
+    );
+    return null;
+  },
+});
 /** Copy this line to the restricted register outside the database: a restore reapplies it. */
 function logDeletion(
   authUserId: string,
-  counts: { memberships: number; invitations: number; closedInvitations: number },
+  counts: Awaited<ReturnType<typeof eraseAccount>>,
   requestedBy: "holder" | "restore",
 ) {
   console.info(

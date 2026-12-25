@@ -15,8 +15,10 @@ import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { requirePlatformEnvironment } from "./environment";
 import { accountSenderName, createAccountMailProvider } from "./lib/accountMail";
+import { limitInvitationMail } from "./lib/authRequest";
 import {
   audit,
+  awaitingErasure,
   boundedPagination,
   deny,
   findMembership,
@@ -165,7 +167,8 @@ async function eligible(ctx: QueryCtx, tokenHash: string, asOf: number) {
     invitation.status !== "pending" ||
     invitation.expiresAt <= asOf ||
     invitation.email !== normalizeEmail(user.email) ||
-    !(await issuerActive(ctx, invitation))
+    !(await issuerActive(ctx, invitation)) ||
+    (await awaitingErasure(ctx, invitation))
   )
     return deny("INVITATION_UNAVAILABLE");
   const organization = await ctx.db.get("organizations", invitation.organizationId);
@@ -202,8 +205,10 @@ export const reserve = internalMutation({
         .withIndex("by_organizationId_and_email_and_status", (q) =>
           q.eq("organizationId", organizationId).eq("email", email).eq("status", status),
         )
+        .order("desc")
         .take(2);
       for (const invitation of existing) {
+        if (await awaitingErasure(ctx, invitation)) continue;
         // A crashed sender can be replaced explicitly after the bounded delivery window.
         const expiresAt =
           status === "sending"
@@ -223,6 +228,9 @@ export const reserve = internalMutation({
         });
       }
     }
+    // Last, so an invitation this organization still has pending answers first. The code goes alone:
+    // when the day was spent, and by whom, belongs to other organizations.
+    if (!(await limitInvitationMail(ctx, email)).ok) deny("INVITATION_DAILY_LIMIT");
     const now = Date.now();
     const id = await ctx.db.insert("invitations", {
       organizationId,
@@ -253,6 +261,7 @@ export const finishDelivery = internalMutation({
   handler: async (ctx, { invitationId, delivered }) => {
     const invitation = await ctx.db.get("invitations", invitationId);
     if (!invitation || invitation.status !== "sending") return false;
+    if (await awaitingErasure(ctx, invitation)) return false;
     const issuer = await ctx.db.get("memberships", invitation.issuerMembershipId);
     if (!issuer) return false;
     const active = await issuerActive(ctx, invitation);
@@ -357,21 +366,24 @@ export const list = query({
       .order("desc")
       .paginate(boundedPagination(paginationOpts));
     const page = await Promise.all(
-      result.page.map(async (i) => ({
-        id: i._id,
-        email: i.email,
-        role: i.role,
-        status:
-          (i.status === "pending" || i.status === "sending") && !(await issuerActive(ctx, i))
-            ? ("revoked" as const)
-            : i.status,
-        expiresAt: i.expiresAt,
-        companyAccess: companyAccessOf(i.role),
-        companies: (await intendedCompanies(ctx, i)).map(({ companyId, company }) => ({
-          companyId,
-          name: company?.name ?? null,
-        })),
-      })),
+      result.page.map(async (i) => {
+        // The address of a deleted account is already gone for the organization.
+        const erased = await awaitingErasure(ctx, i);
+        const open = i.status === "pending" || i.status === "sending";
+        return {
+          id: i._id,
+          email: erased ? "" : i.email,
+          role: i.role,
+          status:
+            open && (erased || !(await issuerActive(ctx, i))) ? ("revoked" as const) : i.status,
+          expiresAt: i.expiresAt,
+          companyAccess: companyAccessOf(i.role),
+          companies: (await intendedCompanies(ctx, i)).map(({ companyId, company }) => ({
+            companyId,
+            name: company?.name ?? null,
+          })),
+        };
+      }),
     );
     return { ...result, page };
   },
@@ -386,7 +398,10 @@ export const revoke = mutation({
     const invitation = await ctx.db.get("invitations", invitationId);
     if (!invitation || invitation.organizationId !== organizationId) return deny();
     requireRoleGrant(membership, invitation.role);
-    if (invitation.status !== "pending" && invitation.status !== "sending")
+    if (
+      (invitation.status !== "pending" && invitation.status !== "sending") ||
+      (await awaitingErasure(ctx, invitation))
+    )
       deny("INVITATION_UNAVAILABLE");
     await ctx.db.patch("invitations", invitationId, { status: "revoked", updatedAt: Date.now() });
     await audit(ctx, {

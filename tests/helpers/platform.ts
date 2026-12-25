@@ -21,12 +21,16 @@ export const ISSUANCE_SCOPES = ["documents:issue", "documents:cancel"] as const;
 
 /**
  * A fresh database with the platform's components registered. `overrides` replaces modules by
- * their key in `modules` (`../../platform/convex/<file>.ts`).
+ * their key in `modules` (`../../platform/convex/<file>.ts`). `transactionLimits` enforces Convex's
+ * limits per transaction, or lower ones, so a volume test does not need thousands of rows.
  */
-export function platformTest(overrides: typeof modules = {}) {
+export function platformTest(
+  overrides: typeof modules = {},
+  transactionLimits: Parameters<typeof convexTest>[0]["transactionLimits"] = false,
+) {
   for (const key of Object.keys(overrides))
     if (!(key in modules)) throw new Error(`platformTest: no module ${key} to override`);
-  const t = convexTest(schema, { ...modules, ...overrides });
+  const t = convexTest({ schema, modules: { ...modules, ...overrides }, transactionLimits });
   register(t);
   checkDeclaredErrors(t);
   return t;

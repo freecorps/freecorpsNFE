@@ -1,6 +1,7 @@
 import { RateLimiter } from "@freecorps/convex-rate-limiter";
 import type { GenericCtx } from "@convex-dev/better-auth";
 import type { DataModel } from "../_generated/dataModel";
+import type { MutationCtx } from "../_generated/server";
 import { components, internal } from "../_generated/api";
 import {
   authProxyHeaders,
@@ -238,6 +239,29 @@ export async function prepareAuthRequest(
 /** Account mail one address may receive per UTC day, across every route and IP. */
 export const ACCOUNT_MAIL_PER_DAY = 10;
 
+/** Invitations one address may receive per UTC day, across every organization and sender. */
+export const INVITATION_MAIL_PER_DAY = 10;
+
+const perDay = (rate: number) => ({
+  kind: "fixed window" as const,
+  rate,
+  capacity: rate,
+  period: 86_400_000,
+  start: 0,
+});
+
+/**
+ * The day's budget of invitations of one address (#1267). It counts sends, so revoking or a failed
+ * delivery gives nothing back. Apart from the account mail: invitations from strangers must not
+ * keep the person from recovering the password.
+ */
+export async function limitInvitationMail(ctx: MutationCtx, email: string) {
+  return limiter.limit(ctx, "invitation-mail-day", {
+    key: await digest(email.trim().toLowerCase()),
+    config: perDay(INVITATION_MAIL_PER_DAY),
+  });
+}
+
 export async function limitAccountMail(ctx: GenericCtx<DataModel>, email: string) {
   if (!("runMutation" in ctx)) throw new Error("Account mail requires a write context");
   const key = await digest(email.trim().toLowerCase());
@@ -247,14 +271,5 @@ export async function limitAccountMail(ctx: GenericCtx<DataModel>, email: string
   });
   if (!minute.ok) return minute;
   // The minute window alone still lets one inbox receive thousands of messages a day.
-  return limiter.limit(ctx, "account-mail-day", {
-    key,
-    config: {
-      kind: "fixed window",
-      rate: ACCOUNT_MAIL_PER_DAY,
-      capacity: ACCOUNT_MAIL_PER_DAY,
-      period: 86_400_000,
-      start: 0,
-    },
-  });
+  return limiter.limit(ctx, "account-mail-day", { key, config: perDay(ACCOUNT_MAIL_PER_DAY) });
 }

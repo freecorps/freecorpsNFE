@@ -224,6 +224,20 @@ export async function audit(
   await ctx.db.insert("organizationAudit", { ...entry, createdAt: Date.now() });
 }
 /**
+ * Whether the invitation is one a deleted account left to a pending erasure (#1267). It is already
+ * revoked, by that account: whoever writes invitations leaves it to the erasure, which records it.
+ */
+export async function awaitingErasure(ctx: QueryCtx, invitation: Doc<"invitations">) {
+  if (!invitation.email) return false;
+  const erasure = await ctx.db
+    .query("accountErasures")
+    .withIndex("by_email_and_until", (q) =>
+      q.eq("email", invitation.email).gte("until", invitation._creationTime),
+    )
+    .first();
+  return erasure !== null;
+}
+/**
  * Removes an active member: the membership stays as history, its company grants lapse with the
  * epoch, and pending invitations to the same address in that organization are revoked. The
  * caller checks permission and the last owner.
@@ -249,8 +263,10 @@ export async function withdrawMembership(
       .withIndex("by_organizationId_and_email_and_status", (q) =>
         q.eq("organizationId", organization._id).eq("email", target.email).eq("status", status),
       )
+      .order("desc")
       .take(2);
     for (const invitation of invitations) {
+      if (await awaitingErasure(ctx, invitation)) continue;
       await ctx.db.patch("invitations", invitation._id, { status: "revoked", updatedAt: now });
       await audit(ctx, {
         organizationId: organization._id,

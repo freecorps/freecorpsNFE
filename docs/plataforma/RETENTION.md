@@ -327,10 +327,11 @@ Depois de um restore, antes de liberar o acesso:
    expurgar na hora uma guarda vencida.
 2. `retentionRecovery:recover` com `{"phase":0,"cursor":null}` reagenda os
    prazos de encerramento, guarda, classe `decision`, telemetria, registros
-   de acesso, conversões de anúncio, cache cadastral e exportações cujo job
-   não voltou com o snapshot. A conversão de anúncio pendente encerra sem
-   envio ao Google, com o `gclid` apagado, porque a recuperação roda antes de
-   reaplicar as exclusões de conta. A função continua sozinha até o fim.
+   de acesso, conversões de anúncio, convites de contas excluídas, cache
+   cadastral e exportações cujo job não voltou com o snapshot. A conversão de
+   anúncio pendente encerra sem envio ao Google, com o `gclid` apagado, porque
+   a recuperação roda antes de reaplicar as exclusões de conta. A função
+   continua sozinha até o fim.
 3. `retentionRecovery:inspect`, página a página, precisa terminar com
    `missing` igual a zero.
 4. Para cada decisão do registro restrito, `organizationClosure:reapply` com

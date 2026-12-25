@@ -386,7 +386,12 @@ function InvitationForm({
     } catch (error) {
       setError(
         fields.place(
-          ["INVALID_EMAIL", "INVITATION_PENDING", "SELF_INVITATION"].includes(errorCode(error))
+          [
+            "INVALID_EMAIL",
+            "INVITATION_PENDING",
+            "INVITATION_DAILY_LIMIT",
+            "SELF_INVITATION",
+          ].includes(errorCode(error))
             ? "invitation-email"
             : undefined,
           failure(error),

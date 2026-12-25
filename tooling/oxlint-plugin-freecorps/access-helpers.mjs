@@ -88,6 +88,7 @@ export const utilities = {
     "sessionUser",
     "deny",
     "denialCode",
+    "awaitingErasure",
     "findMembership",
     "requireManager",
     "requireOwner",

@@ -152,6 +152,14 @@ organização, envio e aceite de convites têm limites por identidade, emissor e
 destinatário; não há limite de organizações silenciosamente aplicado às
 listas.
 
+O destinatário tem ainda um teto por dia UTC, somando todas as organizações
+(#1267). Ele conta envios, não convites abertos: revogar ou falhar na entrega
+não devolve nada. Passado o teto, o envio recusa com `INVITATION_DAILY_LIMIT`,
+sem dizer quem gastou o dia. O teto é separado do e-mail de conta, para que
+convites de estranhos não impeçam a pessoa de recuperar a senha. O preço é que
+alguém pode gastar o dia de um endereço e adiar um convite legítimo até a
+virada.
+
 A gestão de organizações não amplia a allowlist nem habilita envio externo em
 dev. No ambiente local, `developmentMail` conserva o código por pouco tempo,
 acessível apenas pela função interna e credencial do operador;

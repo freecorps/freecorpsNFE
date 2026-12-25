@@ -542,6 +542,18 @@ export default defineSchema({
   })
     .index("by_authUserId", ["authUserId"])
     .index("by_expiresAt", ["expiresAt"]),
+  /**
+   * A deleted account whose invitations did not fit in the deletion's transaction (#1267): those
+   * to `email` created after `after` and up to `until` are out of use and lose the address in
+   * batches. The row leaves with the last batch.
+   */
+  accountErasures: defineTable({
+    authUserId: v.string(),
+    email: v.string(),
+    after: v.number(),
+    until: v.number(),
+    jobId: v.optional(v.id("_scheduled_functions")),
+  }).index("by_email_and_until", ["email", "until"]),
   validationAccess: defineTable({
     authUserId: v.string(),
     role: v.union(v.literal("operator"), v.literal("viewer")),
