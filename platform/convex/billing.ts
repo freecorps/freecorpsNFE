@@ -37,6 +37,7 @@ import {
 } from "./lib/planTerms";
 import { assertPlanChangeable } from "./lib/coldArchiveCore";
 import { closureOf } from "./lib/organizationClosure";
+import { recordPlatformError } from "./lib/platformErrorReport";
 import { planFor } from "./lib/usageCore";
 import { nextMark, planEnded } from "./lib/usageValues";
 import { periodKey, quotaPeriod } from "./lib/quotaPeriod";
@@ -73,6 +74,7 @@ import {
   RESUME_TTL,
   UPGRADE_SWITCH_MARGIN,
   invoiceWeighed,
+  heldPayments,
   needsPerson,
   accountOf,
   applyInvoice,
@@ -2164,6 +2166,51 @@ export const resolveReview = internalMutation({
       if (!grant || !needsPerson(grant)) deny("NOT_FOUND");
       await ctx.db.patch("billingGrants", grant._id, { resolvedBy: args.actor });
     }
+    return null;
+  },
+});
+
+/** Times one alert of `reportHeldAfterClosure` is recorded, within 12 hours. */
+const HELD_REPORTS = 4;
+/**
+ * Tells the operator that a closed organization has a payment waiting for a person (#1312): the
+ * owner closed it with one (`organizationClosure.close`), or one became so later
+ * (`applyInvoice`). The alert names nobody; `operatorSummary:heldPayments` lists the payments,
+ * also after the purge. A different set of payments is another alert. The channel e-mails again
+ * only when the same alert is recorded again, so it is, while one of its payments is still held
+ * (`grantIds`, the ones first told): one already sent only counts, one that failed or met a
+ * ceiling goes then.
+ */
+export const reportHeldAfterClosure = internalMutation({
+  args: {
+    ...scope,
+    attempt: v.number(),
+    grantIds: v.optional(v.array(v.id("billingGrants"))),
+  },
+  returns: v.null(),
+  handler: async (ctx, { organizationId, attempt, grantIds: told }) => {
+    const held = (await heldPayments(ctx, organizationId)).map((grant) => grant._id);
+    const grantIds = told ?? held;
+    if (!grantIds.some((id) => held.includes(id))) return null;
+    console.warn(
+      JSON.stringify({ type: "organization.closed-with-held-payment", organizationId, grantIds }),
+    );
+    await recordPlatformError(
+      ctx,
+      {
+        source: "convex",
+        kind: "ClosedOrganizationHeldPayment",
+        where: "billing:reportHeldAfterClosure",
+      },
+      "server",
+      grantIds.join(),
+    );
+    if (attempt + 1 < HELD_REPORTS)
+      await ctx.scheduler.runAfter(
+        (attempt + 1) * 2 * 60 * 60 * 1000,
+        internal.billing.reportHeldAfterClosure,
+        { organizationId, attempt: attempt + 1, grantIds },
+      );
     return null;
   },
 });

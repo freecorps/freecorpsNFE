@@ -632,10 +632,27 @@ cada um e repita o encerramento. Se o cliente fica com um plano
 bunx convex run billing:resolveReview '{"grantId":"<id>","actor":"<login>"}' --deployment <deployment>
 ```
 
-Marcar não reembolsa: faça o acerto antes. O pedido do owner não espera, porque
-encerrar é decisão dele, e a fatura retida continua guardada depois do expurgo,
-na classe `commercial` (prova: `platform/convex/closureCheckout.test.ts` › "o pedido do owner
-não espera, e a cobrança fica guardada para uma pessoa resolver").
+Marcar não reembolsa: faça o acerto antes.
+
+O pedido do owner não espera, porque encerrar é decisão dele, mas a Freecorps
+continua devendo o acerto (#1312). Se há pagamento retido no encerramento, ou se
+um fica retido depois dele, o operador recebe um e-mail pelo canal dos
+[erros inesperados](../operacao/monitoramento.md#pagamento-retido-de-organização-encerrada),
+sem dizer de quem é. A fatura fica guardada depois do expurgo, na classe
+`commercial`, até o [fim da guarda dela](RETENTION.md#encerramento-implementado-d01),
+e a lista abaixo a mostra enquanto isso (prova:
+`platform/convex/closureCheckout.test.ts` › "o pedido do owner não espera, avisa
+o operador, e a cobrança fica na lista depois do expurgo").
+
+```sh
+bunx convex run operatorSummary:heldPayments --deployment <deployment>
+```
+
+A lista traz os pagamentos sem solução de todas as organizações, abertas,
+encerradas ou expurgadas: o `grantId` para `billing:resolveReview` e o
+`invoiceId` para achar a cobrança certa no Stripe, porque duas podem ter o mesmo
+valor e a mesma data. Com `capped: true` há mais, que aparecem conforme estes
+são resolvidos. Pelo id do Stripe, a saída não vai para issue nem PR.
 
 ### Operador
 
@@ -644,6 +661,8 @@ não espera, e a cobrança fica guardada para uma pessoa resolver").
   contas, assinatura, fatura em aberto, Checkouts, faturas pesadas e eventos,
   sem ids do Stripe nem URL de pagamento. A saída pode ir para um comentário de
   issue.
+- `operatorSummary:heldPayments` lista os pagamentos que esperam uma pessoa, em
+  todas as organizações ([pagamento retido](#pagamento-retido-e-encerramento)).
 - `billing:failedEvents` lista os eventos `failed`. Os sem organização (o
   Customer não pôde ser lido) esperam uma pessoa, que confere o pagamento e
   marca o evento com `billing:resolveReview`.

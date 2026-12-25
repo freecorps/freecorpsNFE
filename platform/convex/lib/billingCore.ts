@@ -4,6 +4,7 @@ import { internal } from "../_generated/api";
 import { PLATFORM_PLANS, isCatalogTier } from "./planCatalog";
 import { activateCatalogPlan, allocateOffer, startTerm, upgradeTerm } from "./planCore";
 import { denialCode } from "./organizationAccess";
+import { closureOf } from "./organizationClosure";
 import {
   annualTermBlocks,
   chainAnchor,
@@ -56,6 +57,23 @@ export async function heldPayments(ctx: QueryCtx, organizationId: Id<"organizati
     .withIndex("by_organizationId", (q) => q.eq("organizationId", organizationId)))
     if (needsPerson(grant) && grant.resolvedBy === undefined) held.push(grant);
   return held;
+}
+/** The same payments across every organization (#1312): the oldest `limit` of each kind. */
+export async function allHeldPayments(ctx: QueryCtx, limit: number) {
+  const blocked = await ctx.db
+    .query("billingGrants")
+    .withIndex("by_state_and_resolvedBy", (q) =>
+      q.eq("state", "blocked").eq("resolvedBy", undefined),
+    )
+    .take(limit);
+  const below = await ctx.db
+    .query("billingGrants")
+    .withIndex("by_code_and_resolvedBy", (q) =>
+      q.eq("code", "RENEWAL_BELOW_UPGRADE").eq("resolvedBy", undefined),
+    )
+    .take(limit);
+  // The code belongs to applied grants; a blocked one with it is already above.
+  return [...blocked, ...below.filter((grant) => grant.state !== "blocked" && needsPerson(grant))];
 }
 /** A Checkout Session whose creation never answered is abandoned after this, never reused. */
 export const CREATING_TTL = 10 * 60 * 1000;
@@ -361,6 +379,12 @@ export async function applyInvoice(
       await ctx.scheduler.runAfter(0, internal.billing.stopBlockedAnnual, {
         organizationId,
         grantId,
+        attempt: 0,
+      });
+    // Nobody opens the billing of a closed organization: the operator is told (#1312).
+    if (needsPerson({ state, code }) && (await closureOf(ctx, organizationId)))
+      await ctx.scheduler.runAfter(0, internal.billing.reportHeldAfterClosure, {
+        organizationId,
         attempt: 0,
       });
     return grantId;

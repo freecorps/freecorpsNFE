@@ -216,7 +216,9 @@ mutation `organizationClosure.close` confere o papel e a confirmação
 (`CONFIRMATION_MISMATCH`), recusa enquanto houver plano anual em
 vigor ou agendado (`ANNUAL_TERM_ACTIVE`; o anual termina pelo suporte,
 [BILLING.md](BILLING.md#plano-anual)) e registra
-`organization.closure-requested`. Daí em diante, toda função da organização
+`organization.closure-requested`. Um
+[pagamento retido](BILLING.md#pagamento-retido-e-encerramento) não segura o
+pedido, mas avisa o operador. Daí em diante, toda função da organização
 responde `ORGANIZATION_CLOSED`, exceto o contexto e a exportação da
 organização, com o seletor de ambiente que escolhe o que exportar
 (`deployment.environments`, até o fim da janela). A casca do console não pede

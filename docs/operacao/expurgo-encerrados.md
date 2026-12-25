@@ -72,6 +72,10 @@ restore reaplica `withoutGuard` com cada decisão.
 - **Arquivo frio (`archived`).** O pacote no R2 guarda as notas fora do banco.
   Apagar as linhas quentes não o remove. Leve os casos ao mantenedor; a
   decisão segue o [arquivo econômico](arquivo-economico.md).
+- **Pagamento retido.** A cobrança é da classe `commercial` e fica
+  até o fim da guarda dela. O que ainda espera uma pessoa aparece em
+  `operatorSummary:heldPayments`, mesmo depois do expurgo
+  ([como resolver](../plataforma/BILLING.md#pagamento-retido-e-encerramento)).
 - **Retenção legal (`held`).** O encerramento fica marcado, e os documentos
   saem na verificação seguinte à liberação da retenção.
 
