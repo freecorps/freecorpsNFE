@@ -933,6 +933,25 @@ describe("ciclo da assinatura", () => {
     ]);
   });
 
+  it("recusa definitiva de outra tentativa durante a criação expira a sessão que o Stripe responde depois", async () => {
+    const f = await fixture();
+    const prices = f.fake.state.prices;
+    const held = holdNextAnswer("/v1/checkout/sessions");
+    const late = refusal(startCard(f));
+    await held.reading;
+    f.fake.state.prices = [];
+    expect(await code(startCard(f))).toBe("BILLING_UNAVAILABLE");
+    f.fake.state.prices = prices;
+    const { url } = await startCard(f, "large");
+    held.release();
+    expect(await late).toEqual({ code: "PLAN_REQUEST_UNAVAILABLE" });
+    await f.t.finishAllScheduledFunctions(vi.runAllTimers);
+    expect([...f.fake.state.sessions.values()]).toMatchObject([
+      { status: "expired" },
+      { status: "open", url },
+    ]);
+  });
+
   it("recusa definitiva sem sessão aberta libera a vaga para outro Checkout", async () => {
     const f = await fixture();
     const prices = f.fake.state.prices;
