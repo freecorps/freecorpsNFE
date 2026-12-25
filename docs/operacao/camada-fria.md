@@ -120,9 +120,9 @@ bucket recusa, pelo lock ou por indisponibilidade, ou não responde no prazo
 volta para a fila com o horário da próxima tentativa em `requestedAt`: depois do
 lock e com um atraso que cresce a cada recusa, até um dia. A coleta agenda a si
 mesma para quando a próxima exclusão vence, sem cron, com uma só rodada agendada
-por vez; se a action cai no meio, uma rodada de segurança retoma em 15 minutos. Com o gate
-desligado, ela não apaga nem se agenda; a primeira varredura depois de religar
-retoma a fila.
+por vez; se a action cai no meio, uma rodada de segurança retoma esta fila em 15
+minutos (os [órfãos](#objetos-órfãos) esperam mais). Com o gate desligado, ela não
+apaga nem se agenda; a primeira varredura depois de religar retoma a fila.
 
 ## Backup
 
