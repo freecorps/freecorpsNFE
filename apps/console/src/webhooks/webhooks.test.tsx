@@ -297,6 +297,7 @@ it("entrega em falha diz a causa em pt-BR e o que fazer, em cada código operaci
     [{ state: "failed", code: "SIGNING_UNAVAILABLE" }, "não foi assinada"],
     [{ state: "retry_wait", code: "DELIVERY_UNCERTAIN" }, "Não há confirmação"],
     [{ state: "retry_wait", code: "NOT_SENT" }, "o destino não recebeu esta tentativa"],
+    [{ state: "failed", code: "NOT_SENT" }, "acabaram; reenvie a entrega"],
     [{ state: "failed", code: "ATTEMPTS_EXHAUSTED" }, "As tentativas automáticas acabaram"],
   ];
   for (const [fields, cause] of causes) {

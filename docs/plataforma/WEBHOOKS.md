@@ -398,11 +398,14 @@ imediatamente antes do envio recusa, ele mesmo registra a tentativa como
 `NOT_SENT`: nada chegou ao receptor, então não há incerteza nem recuperação a
 contar (#1262). Se o destino não pode mais receber, a entrega pausa com o código
 da reivindicação; se ele só mudou (qualquer edição avança a versão), ela volta à
-fila na hora, sem gastar a tentativa do ciclo. A lease vencida antes do envio
-também é `NOT_SENT`, mas gasta a tentativa e espera o backoff, para um worker
-sempre lento não repetir sem fim. Falha durante a requisição, inclusive timeout,
-nunca é `NOT_SENT` (prova: `platform/convex/webhooks.test.ts` › "destino editado:
-diz que não saiu, libera a vaga, não gasta tentativa e sai uma vez em seguida").
+fila na hora, sem gastar a tentativa do ciclo (prova:
+`platform/convex/webhooks.test.ts` › "destino editado: diz que não saiu, libera a vaga, não gasta tentativa e sai uma vez em seguida").
+A lease vencida antes do envio também é `NOT_SENT`, mas gasta a tentativa e
+espera o backoff, para um worker sempre lento não repetir sem fim. Se a
+recuperação chegou antes do aviso do worker, a tentativa fica
+`DELIVERY_UNCERTAIN`: a geração já avançou e o aviso não a altera. Falha durante
+a requisição, inclusive timeout, nunca é `NOT_SENT` (prova:
+`platform/convex/webhooks.test.ts` › "falha durante a requisição continua falha de rede e gasta a tentativa, nunca NOT_SENT").
 
 O Workpool tem poucas vagas no deployment, e cada destino cadastrado tem um
 teto próprio de entregas com reserva, contando as que ainda aguardam no
@@ -446,7 +449,7 @@ se o trabalho já tiver saído da fila. Se a tentativa
 automática já começou, o reenvio retorna `OPERATION_CONFLICT`.
 Esgotadas as tentativas automáticas, a
 entrega fica `failed` com o código da última tentativa
-(`NETWORK_ERROR`, `HTTP_5xx`, `HTTP_429` ou `DELIVERY_UNCERTAIN`); um 3xx ou
+(`NETWORK_ERROR`, `HTTP_5xx`, `HTTP_429`, `DELIVERY_UNCERTAIN` ou, raro, `NOT_SENT`); um 3xx ou
 4xx (exceto 429) falha já na primeira tentativa, com `HTTP_<status>`. Cada
 evento novo do período cria a sua entrega, que falha do mesmo jeito. `paused` não é
 este caso: pausa é envio desativado, concessão revogada ou limite de uso.

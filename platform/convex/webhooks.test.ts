@@ -1588,7 +1588,7 @@ describe("a entrega reservada que não chega a sair (#1262)", () => {
     const old = { deliveryId: f.id, generation };
     vi.setSystemTime(Date.now() + 60_001);
     await f.t.mutation(internal.webhookDelivery.recover, old);
-    await f.t.mutation(internal.webhookDelivery.notSent, old);
+    await f.t.mutation(internal.webhookDelivery.notSent, { ...old, endpointVersion: 1 });
     expect(await f.inspect(f.id)).toEqual(stopped);
 
     await f.run(f.waiting);
@@ -1631,6 +1631,34 @@ describe("a entrega reservada que não chega a sair (#1262)", () => {
     expect(stopped.recoveries ?? 0).toBe(0);
     expect(stopped.nextAttemptAt).toBeGreaterThan(Date.now());
     expect(post).not.toHaveBeenCalled();
+  });
+  it("recuperação que chegou antes prevalece: o aviso do worker não muda a geração seguinte", async () => {
+    const f = await interrupted();
+    const { generation } = await f.inspect(f.id);
+    beforeSend.mockImplementationOnce(async () => {
+      vi.setSystemTime(Date.now() + 60_001);
+      await f.t.mutation(internal.webhookDelivery.recover, { deliveryId: f.id, generation });
+    });
+    await f.run(f.id);
+    expect(await f.inspect(f.id)).toMatchObject({
+      state: "retry_wait",
+      code: "DELIVERY_UNCERTAIN",
+      generation: generation + 1,
+      recoveries: 1,
+      cycleAttempts: 1,
+    });
+    expect(await f.attempts()).toMatchObject([{ code: "DELIVERY_UNCERTAIN" }]);
+    expect(post).not.toHaveBeenCalled();
+  });
+  it("falha durante a requisição continua falha de rede e gasta a tentativa, nunca NOT_SENT", async () => {
+    const f = await interrupted();
+    post.mockRejectedValueOnce(new Error("timeout"));
+    await f.run(f.id);
+    expect(await f.inspect(f.id)).toMatchObject({
+      state: "retry_wait",
+      code: "NETWORK_ERROR",
+      cycleAttempts: 1,
+    });
   });
 });
 it("answers a person of another organization as if the endpoint or delivery did not exist", async () => {

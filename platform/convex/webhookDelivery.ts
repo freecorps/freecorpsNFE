@@ -312,20 +312,18 @@ export const outcome = internalMutation({
  * result (#1262). A generation `recover` already took stays uncertain.
  */
 export const notSent = internalMutation({
-  args: deliveryArgs,
+  args: { ...deliveryArgs, endpointVersion: v.number() },
   returns: v.null(),
   handler: async (ctx, args) => {
     const d = await ctx.db.get("webhookDeliveries", args.deliveryId);
     if (!d || d.generation !== args.generation || d.state !== "running") return null;
     const attempt = { code: "NOT_SENT" };
-    const paused = await pauseCode(
-      ctx,
-      await ctx.db.get("webhookEndpoints", d.endpointId),
-      await ctx.db.get("outboxEvents", d.eventId),
-    );
-    // A lease that expired before sending keeps its attempt spent and waits the backoff: given
-    // back, a worker that is always slow would repeat it forever.
-    if (!paused && d.leaseUntil <= Date.now()) {
+    const e = await ctx.db.get("webhookEndpoints", d.endpointId);
+    const paused = await pauseCode(ctx, e, await ctx.db.get("outboxEvents", d.eventId));
+    // Only a changed destination gives the attempt back, so each free repetition takes an edit.
+    // Otherwise the lease expired: the attempt stays spent and waits the backoff, or a worker that
+    // is always slow would repeat it forever.
+    if (!paused && e?.version === args.endpointVersion) {
       await retry(ctx, d, attempt);
       return null;
     }

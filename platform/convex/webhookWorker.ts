@@ -46,7 +46,10 @@ export const run = internalAction({
           now: Date.now(),
         }))
       ) {
-        await ctx.runMutation(internal.webhookDelivery.notSent, args);
+        await ctx.runMutation(internal.webhookDelivery.notSent, {
+          ...args,
+          endpointVersion: e.version,
+        });
         return null;
       }
       const response = await postWebhook(e.url, claim.event.body, { ...headers });

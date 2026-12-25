@@ -145,6 +145,8 @@ function deliveryCause(code: string, state: Delivery["state"]) {
   if (state === "retry_wait") return `${cause} Uma nova tentativa automática está agendada.`;
   if (state === "failed" && (status === 429 || (status ?? 0) >= 500))
     return `${cause} As tentativas automáticas acabaram; reenvie quando o destino voltar.`;
+  if (state === "failed" && code === "NOT_SENT")
+    return `${cause} As tentativas automáticas acabaram; reenvie a entrega.`;
   return cause;
 }
 function attemptLabel(code: string | null) {
