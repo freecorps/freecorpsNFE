@@ -262,6 +262,7 @@ export const ARCHIVE_TEXT_UNRELATED = [
   "billingCheckouts.key",
   "billingCheckouts.sessionId",
   "billingCheckouts.subscriptionId",
+  "billingConferences.unsettledInvoices",
   "billingEvents.chargeId",
   "billingEvents.customerId",
   "billingEvents.objectId",

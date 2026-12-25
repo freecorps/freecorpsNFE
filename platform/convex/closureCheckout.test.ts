@@ -548,6 +548,34 @@ describe("Encerramento pela Freecorps com fatura que a conferência não leu (#1
     },
   );
 
+  it("fatura antiga paga atrás de 20 mais novas já pesadas também não deixa encerrar (#1318)", async () => {
+    const { f, payByLink } = await openInvoice();
+    const { customerId } = (await f.t.run((ctx) => ctx.db.query("billingAccounts").first()))!;
+    for (let i = 0; i < 25; i++) f.fake.invoice({ customer: customerId, amount_paid: 0 });
+    await sync(f);
+    payByLink();
+    vi.advanceTimersByTime(3 * 60 * 60_000);
+    expect(await closeAsOperator(f)).toEqual(waiting);
+    await minutes(f);
+    expect(await closeAsOperator(f)).toMatchObject({
+      waiting: "HELD_PAYMENT",
+      payments: [{ code: "LATE_PAYMENT", amountCents: 14900 }],
+    });
+    expect((await read(f)).closures).toBe(0);
+  });
+
+  it("conferência recente de antes de as faturas pendentes serem anotadas não basta (#1318)", async () => {
+    const { f } = await openInvoice();
+    await sync(f);
+    await f.t.run(async (ctx) => {
+      const row = (await ctx.db.query("billingConferences").first())!;
+      await ctx.db.patch("billingConferences", row._id, { unsettledInvoices: undefined });
+    });
+    expect(await closeAsOperator(f)).toEqual(waiting);
+    await minutes(f);
+    expect(await closeAsOperator(f)).toMatchObject({ exportUntil: expect.any(Number) });
+  });
+
   it("inadimplência: fatura paga pelo link sem aviso não encerra", async () => {
     const { f, payByLink } = await openInvoice();
     payByLink();

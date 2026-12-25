@@ -129,8 +129,17 @@ de três estados:
 Fatura não paga não é registrada e volta a ser lida na próxima conferência. A
 conferência lê as faturas da mais nova para a mais antiga até a página que traz
 uma fatura já pesada. Assim, uma renovação paga durante uma falha da
-conferência continua sendo lida depois de faturas mais novas; uma fatura sem
-registro abaixo de outra já pesada só é lida enquanto estiver na mesma página.
+conferência continua sendo lida depois de faturas mais novas.
+
+O Stripe aceita o pagamento de uma fatura antiga muito depois, e o aviso pode se
+perder. Por isso cada conferência anota as faturas que leu e ainda não se
+resolveram (`billingConferences.unsettledInvoices`), e as seguintes leem cada
+uma pelo id, por mais novas que haja na frente (#1318; prova:
+`platform/convex/billingUnsettledInvoices.test.ts` › "sem aviso, a conferência
+pesa todas as antigas pagas e deixa de lê-las"). A fatura só sai da lista
+pesada, anulada ou apagada no Stripe. A primeira conferência de uma conta sem
+essa lista lê o histórico uma vez, até 200 faturas. A antiga lida pelo id não
+aparece no aviso de pagamento recusado da tela, que fala do plano de agora.
 
 ## Políticas decididas em 28/10/2026
 
@@ -587,13 +596,13 @@ incobrável, com a assinatura já cancelada, conferido em modo de teste em
 25/12/2026; por isso nem a fatura em aberto gravada na conta basta.
 
 Toda organização com Customer precisa de uma conferência iniciada nas últimas 2
-horas, sem evento do Stripe chegado depois dela e ainda por processar. Sem isso,
-`delinquency:check`, `closeByOperator` e `sandboxClosure:close` não encerram e
-agendam a conferência. Paga, a fatura concede o plano ou fica bloqueada para uma
-pessoa; não paga, não segura nada: a inadimplência confere de novo em 30 minutos
-e encerra, e o operador repete alguns minutos depois, dentro das 2 horas. Um
-Checkout com o pagamento ainda em processamento segura até um dia depois de
-vencer.
+horas, que tenha anotado as faturas pendentes, sem evento do Stripe chegado
+depois dela e ainda por processar. Sem isso, `delinquency:check`,
+`closeByOperator` e `sandboxClosure:close` não encerram e agendam a conferência.
+Paga, a fatura concede o plano ou fica bloqueada para uma pessoa; não paga, não
+segura nada: a inadimplência confere de novo em 30 minutos e encerra, e o
+operador repete alguns minutos depois, dentro das 2 horas. Um Checkout com o
+pagamento ainda em processamento segura até um dia depois de vencer.
 
 Sem resposta do Stripe, o encerramento espera 14 dias, contados da primeira
 espera (`UNREAD_PAYMENT_LIMIT`), e mais um dia por uma última conferência,
@@ -612,9 +621,8 @@ resposta do Stripe, a inadimplência espera até o limite e então encerra"). O
 pedido do owner não espera: encerrar é decisão dele.
 
 O que ainda escapa: um pagamento feito depois da última conferência cujo evento
-não chegou antes do encerramento; um meio assíncrono, como boleto, se a conta do
-Stripe o aceitar na fatura, que segue em aberto enquanto processa; e a fatura
-antiga atrás de 20 mais novas, que a conferência não lê (#1318).
+não chegou antes do encerramento; e um meio assíncrono, como boleto, se a conta
+do Stripe o aceitar na fatura, que segue em aberto enquanto processa.
 
 ### Pagamento retido e encerramento
 
