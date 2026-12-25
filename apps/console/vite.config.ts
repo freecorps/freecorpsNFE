@@ -40,9 +40,10 @@ export default defineConfig({
           groups: [
             {
               name: "console-shared",
-              // The reprocessing of refused files opens only from documents, imports and captures: here,
-              // every page would download it.
-              test: /apps[\\/]console[\\/]src[\\/](?!imports[\\/]refusal-reprocess)/,
+              // The reprocessing of refused files opens only from documents, imports and captures, and
+              // the notice of the read limit only from the first two: here, every page would download
+              // them.
+              test: /apps[\\/]console[\\/]src[\\/](?!imports[\\/]refusal-reprocess|documents[\\/]read-limit)/,
               minShareCount: 2,
               // The React Compiler (#166) grows the compiled modules, and some shared ones pass
               // 8000 bytes and leave this chunk: `/app` goes from 10 to 14 requests and +20.6 KB
