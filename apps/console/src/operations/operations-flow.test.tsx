@@ -468,7 +468,7 @@ describe("monitor de empresa arquivada (#1040)", () => {
     });
     render(<Operations org={org} contextKey="ctx" />);
     expect(screen.getByText("Monitor parado: empresa arquivada")).toBeTruthy();
-    expect(screen.queryByText(/acesso revogado|captura fiscal retirada/)).toBeNull();
+    expect(screen.queryByText(/acesso revogado|captura retirada/)).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: /^Editar monitor/ }));
     const enabled = screen.getByLabelText<HTMLInputElement>(/Monitor ativo/);
     expect([enabled.checked, enabled.disabled]).toEqual([false, true]);

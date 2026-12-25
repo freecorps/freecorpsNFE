@@ -1,0 +1,1 @@
+- A auditoria, o aviso de monitor parado e a aba Webhooks do painel dizem se o texto trata da captura de NF-e ou da de NFS-e; o que vale para as duas não cita mais só "captura fiscal" (#1197).
