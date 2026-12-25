@@ -1,1 +1,2 @@
 - O guia de ajuda diz que o Essencial também pode ser contratado por ano, como o Intermediário e o Grande (#1264).
+- Os guias dizem que só o Proprietário ativa o Sandbox e que, sem plano, a emissão se resolve contratando um no painel, não pedindo à Freecorps (#1264).

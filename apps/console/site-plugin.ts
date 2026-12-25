@@ -83,8 +83,8 @@ function pageMetadata(html: string, origin: string | null, path: string) {
 }
 
 // schema.org data for the landing only: who publishes the site and what the product
-// is. No Offer: it was left out while the plan catalog was off (#429). The catalog is on
-// now (pricing.tsx), and whether to announce its prices here is still undecided (#1264).
+// is. No Offer: it was left out while the plan catalog was off (#429). The catalog is
+// on now (pricing.tsx); #1264 left announcing its prices here for a later decision.
 // A data block, not a script: the CSP's script-src does not apply to it.
 export function structuredData(origin: string) {
   const organization = `${origin}/#organizacao`;
