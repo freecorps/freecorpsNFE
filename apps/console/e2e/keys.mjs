@@ -277,7 +277,7 @@ await withLocalBrowser(root, "keys", async () => {
         postalCode: "00000000",
       },
     });
-    await page.getByRole("link", { name: "Projetos e chaves", exact: true }).click();
+    await page.getByRole("link", { name: "Projetos", exact: true }).click();
     await page.getByRole("heading", { name: "Projetos", exact: true }).waitFor();
     await capture(owner, "projects-empty-desktop");
     await page.getByLabel("Nome do projeto", { exact: true }).fill("Integração Exemplo");
