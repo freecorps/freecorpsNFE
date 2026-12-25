@@ -34,7 +34,10 @@ export const MAX_BACKOFF_MS = 21_600_000;
 /** Lost answers or expired leases (`DELIVERY_UNCERTAIN`) one delivery tolerates. */
 export const MAX_RECOVERIES = 6;
 export const MAX_RESENDS = 3;
-/** Every attempt of a delivery: its first cycle and each manual resend. */
+/**
+ * The attempts shown of a delivery: its first cycle and each manual resend. `NOT_SENT` attempts
+ * given back to the cycle may go past it, and then the oldest are left out.
+ */
 export const MAX_ATTEMPT_ROWS = MAX_ATTEMPTS * (MAX_RESENDS + 1);
 export const LEASE_MS = 60_000;
 export const MAX_RETRY_AFTER_MS = 86_400_000;

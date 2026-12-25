@@ -1,5 +1,5 @@
 import { randomBytes, createHash } from "node:crypto";
-import { beforeEach, afterEach, expect, it, vi } from "vite-plus/test";
+import { beforeEach, afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { convexTest } from "convex-test";
 import { ConvexError } from "convex/values";
 import schema from "./schema";
@@ -34,6 +34,18 @@ vi.mock("./lib/webhookNetwork", () => ({
     code = "NETWORK_ERROR";
   },
 }));
+// Runs between the worker's claim and its check before sending, the window of #1262.
+const beforeSend = vi.hoisted(() => vi.fn<() => Promise<void>>());
+vi.mock("./lib/webhookSecrets", async (original) => {
+  const secrets = await original<typeof import("./lib/webhookSecrets")>();
+  return {
+    ...secrets,
+    decryptSecret: async (...args: Parameters<typeof secrets.decryptSecret>) => {
+      await beforeSend();
+      return secrets.decryptSecret(...args);
+    },
+  };
+});
 beforeEach(() => {
   vi.useFakeTimers();
   for (const [name, value] of Object.entries({
@@ -49,6 +61,7 @@ beforeEach(() => {
     FNFE_WEBHOOK_MASTER_KEY: "ab".repeat(32),
   }))
     vi.stubEnv(name, value);
+  beforeSend.mockReset();
   post.mockReset();
   post.mockResolvedValue({ status: 204 });
 });
@@ -1504,6 +1517,149 @@ it("does not count a delivery waiting in the pool as a lost answer, only a job t
   } finally {
     status.mockRestore();
   }
+});
+describe("a entrega reservada que não chega a sair (#1262)", () => {
+  async function interrupted() {
+    const f = await fixture();
+    const { endpoint } = await f.create();
+    const deliveries = [];
+    // Two hold the destination's places; the third waits for one.
+    for (let i = 0; i < 3; i++) {
+      const d = await f.event(endpoint.id);
+      await f.t.mutation(internal.webhookDelivery.dispatch, {
+        deliveryId: d._id,
+        generation: d.generation,
+      });
+      deliveries.push(d._id);
+    }
+    const [id, , waiting] = deliveries as [
+      Id<"webhookDeliveries">,
+      Id<"webhookDeliveries">,
+      Id<"webhookDeliveries">,
+    ];
+    expect((await f.inspect(waiting)).poolState).toBe("waiting");
+    const edit = async (active: boolean) => {
+      const response = await f.rest(`/v1/webhook-endpoints/${endpoint.id}`, "PATCH", {
+        name: "Destino renomeado",
+        url: "https://receiver.example.com/webhook",
+        events: [...webhookEvents],
+        active,
+        expectedVersion: endpoint.version,
+      });
+      expect(response.status).toBe(200);
+    };
+    const attempts = () =>
+      f.t.run((ctx) =>
+        ctx.db
+          .query("webhookAttempts")
+          .withIndex("by_deliveryId", (q) => q.eq("deliveryId", id))
+          .collect(),
+      );
+    const leases = () =>
+      f.t.run(async (ctx) =>
+        (await ctx.db.query("usageLeases").collect()).filter((lease) => lease.key === id),
+      );
+    return { ...f, id, waiting, edit, attempts, leases };
+  }
+  it("destino editado: diz que não saiu, libera a vaga, não gasta tentativa e sai uma vez em seguida", async () => {
+    const f = await interrupted();
+    const { generation, nextAttemptAt } = await f.inspect(f.id);
+    beforeSend.mockImplementationOnce(() => f.edit(true));
+    await f.run(f.id);
+    expect(post).not.toHaveBeenCalled();
+    const stopped = await f.inspect(f.id);
+    expect(stopped).toMatchObject({
+      state: "retry_wait",
+      code: "NOT_SENT",
+      generation: generation + 1,
+      nextAttemptAt,
+      attempts: 1,
+      cycleAttempts: 0,
+      leaseUntil: 0,
+    });
+    expect(stopped.recoveries ?? 0).toBe(0);
+    expect(await f.attempts()).toMatchObject([
+      { number: 1, code: "NOT_SENT", finishedAt: expect.any(Number) },
+    ]);
+    expect(await f.leases()).toEqual([]);
+    expect((await f.inspect(f.waiting)).poolState).toBe("active");
+
+    // Neither the old lease's recovery nor a repeated report changes the new generation.
+    const old = { deliveryId: f.id, generation };
+    vi.setSystemTime(Date.now() + 60_001);
+    await f.t.mutation(internal.webhookDelivery.recover, old);
+    await f.t.mutation(internal.webhookDelivery.notSent, { ...old, endpointVersion: 1 });
+    expect(await f.inspect(f.id)).toEqual(stopped);
+
+    await f.run(f.waiting);
+    await f.run(f.id);
+    expect(await f.inspect(f.id)).toMatchObject({
+      state: "delivered",
+      attempts: 2,
+      cycleAttempts: 1,
+    });
+    expect(post.mock.calls.filter((call) => call[2]["x-fnfe-delivery-id"] === f.id)).toHaveLength(
+      1,
+    );
+  });
+  it("destino desligado: pausa na hora, sem resultado incerto nem outra tentativa", async () => {
+    const f = await interrupted();
+    beforeSend.mockImplementationOnce(() => f.edit(false));
+    await f.run(f.id);
+    expect(await f.inspect(f.id)).toMatchObject({
+      state: "paused",
+      code: "ACCESS_REVOKED",
+      attempts: 1,
+      cycleAttempts: 0,
+      leaseUntil: 0,
+    });
+    expect(await f.attempts()).toMatchObject([
+      { code: "NOT_SENT", finishedAt: expect.any(Number) },
+    ]);
+    expect(await f.leases()).toEqual([]);
+    expect((await f.inspect(f.waiting)).poolState).toBe("active");
+    expect(post).not.toHaveBeenCalled();
+  });
+  it("reserva vencida antes do envio: não é incerteza, mas gasta a tentativa, para ter fim", async () => {
+    const f = await interrupted();
+    beforeSend.mockImplementationOnce(async () => {
+      vi.setSystemTime(Date.now() + 60_001);
+    });
+    await f.run(f.id);
+    const stopped = await f.inspect(f.id);
+    expect(stopped).toMatchObject({ state: "retry_wait", code: "NOT_SENT", cycleAttempts: 1 });
+    expect(stopped.recoveries ?? 0).toBe(0);
+    expect(stopped.nextAttemptAt).toBeGreaterThan(Date.now());
+    expect(post).not.toHaveBeenCalled();
+  });
+  it("recuperação que chegou antes prevalece: o aviso do worker não muda a geração seguinte", async () => {
+    const f = await interrupted();
+    const { generation } = await f.inspect(f.id);
+    beforeSend.mockImplementationOnce(async () => {
+      vi.setSystemTime(Date.now() + 60_001);
+      await f.t.mutation(internal.webhookDelivery.recover, { deliveryId: f.id, generation });
+    });
+    await f.run(f.id);
+    expect(await f.inspect(f.id)).toMatchObject({
+      state: "retry_wait",
+      code: "DELIVERY_UNCERTAIN",
+      generation: generation + 1,
+      recoveries: 1,
+      cycleAttempts: 1,
+    });
+    expect(await f.attempts()).toMatchObject([{ code: "DELIVERY_UNCERTAIN" }]);
+    expect(post).not.toHaveBeenCalled();
+  });
+  it("falha durante a requisição continua falha de rede e gasta a tentativa, nunca NOT_SENT", async () => {
+    const f = await interrupted();
+    post.mockRejectedValueOnce(new Error("timeout"));
+    await f.run(f.id);
+    expect(await f.inspect(f.id)).toMatchObject({
+      state: "retry_wait",
+      code: "NETWORK_ERROR",
+      cycleAttempts: 1,
+    });
+  });
 });
 it("answers a person of another organization as if the endpoint or delivery did not exist", async () => {
   const f = await fixture();

@@ -115,6 +115,10 @@ const deliveryCodes: Record<string, [attempt: string, cause: string]> = {
     "Resultado incerto",
     "Não há confirmação de que o destino recebeu a entrega. Seu sistema deve ignorar o evento repetido pelo id do evento.",
   ],
+  NOT_SENT: [
+    "Não saiu",
+    "O envio foi interrompido antes de sair, então o destino não recebeu esta tentativa.",
+  ],
   ATTEMPTS_EXHAUSTED: [
     "Tentativas esgotadas",
     "As tentativas automáticas acabaram. Confira o destino e reenvie a entrega.",
@@ -141,6 +145,8 @@ function deliveryCause(code: string, state: Delivery["state"]) {
   if (state === "retry_wait") return `${cause} Uma nova tentativa automática está agendada.`;
   if (state === "failed" && (status === 429 || (status ?? 0) >= 500))
     return `${cause} As tentativas automáticas acabaram; reenvie quando o destino voltar.`;
+  if (state === "failed" && code === "NOT_SENT")
+    return `${cause} As tentativas automáticas acabaram; reenvie a entrega.`;
   return cause;
 }
 function attemptLabel(code: string | null) {

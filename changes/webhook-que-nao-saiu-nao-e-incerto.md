@@ -1,0 +1,1 @@
+- Uma entrega de webhook interrompida antes do envio, porque o destino foi editado, desligado ou excluído naquele instante, aparece na hora como não enviada (`NOT_SENT`) ou pausada, em vez de "Resultado incerto" um minuto depois (#1262). Com o destino ainda ativo, ela sai em seguida, sem gastar uma das tentativas automáticas.
