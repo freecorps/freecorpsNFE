@@ -208,6 +208,14 @@ const served = (
     return environmentServed(ctx, { ...company, kind }, environment, purpose);
   });
 
+// The same sentence for every refusal without a `reason`: it never blames the key (#1324).
+const denied = {
+  code: "ENVIRONMENT_DENIED",
+  message:
+    "O pedido não é aceito neste ambiente. Confira se o X-Environment é o da chave, se o recurso é deste ambiente e se a operação está disponível nele para a empresa.",
+  retryable: false,
+};
+
 describe("environmentServed", () => {
   it("serves only sandbox on a sandbox deployment while no company is released", async () => {
     const f = await fixture();
@@ -318,11 +326,13 @@ describe("REST", () => {
     ] as const) {
       const response = await call(f, path, "production");
       expect(response.status, path).toBe(status);
-      expect((await response.json()).error.code, path).toBe(code);
+      const { error } = await response.json();
+      expect(error.code, path).toBe(code);
+      if (status === 403) expect(error, path).toEqual(denied);
     }
     // The sandbox header does not borrow the key into sandbox either.
     const borrowed = await call(f, "/v1/companies", "sandbox");
-    expect((await borrowed.json()).error.code).toBe("ENVIRONMENT_DENIED");
+    expect((await borrowed.json()).error).toEqual(denied);
   });
   it("never shows a sandbox document to a released production key, nor imports there", async () => {
     const f = await fixture();
@@ -1129,7 +1139,9 @@ describe("CT-e capture (#542)", () => {
         companyId: f.scope.companyId,
         action: "activate",
       });
-      return [response.status, (await response.json()).error.code];
+      const { error } = await response.json();
+      if (response.status === 403) expect(error).toEqual(denied);
+      return [response.status, error.code];
     };
     const read = async () => {
       const path = `/v1/connections/cte?companyId=${f.scope.companyId}`;

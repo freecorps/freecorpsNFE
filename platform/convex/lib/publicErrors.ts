@@ -30,7 +30,10 @@ const fallback = "Não foi possível concluir a solicitação.";
 
 const messages: Record<string, string> = {
   INVALID_API_KEY: "Chave ausente, inválida ou expirada.",
-  ENVIRONMENT_DENIED: "A chave não permite este ambiente.",
+  // One sentence for every refusal without a `reason` (#1324): another environment's key or
+  // resource, or an operation the environment does not offer. It never says which one.
+  ENVIRONMENT_DENIED:
+    "O pedido não é aceito neste ambiente. Confira se o X-Environment é o da chave, se o recurso é deste ambiente e se a operação está disponível nele para a empresa.",
   SCOPE_DENIED: "A chave não tem permissão para esta operação.",
   INVALID_QUERY: "Parâmetros de consulta inválidos.",
   INVALID_PAGINATION: "Paginação inválida.",
