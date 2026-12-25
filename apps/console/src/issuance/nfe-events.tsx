@@ -23,7 +23,7 @@ import { Callout, Card, DescriptionList, SkeletonBlock, StatusBadge } from "../u
 import { CursorPager, firstPage, type PageCursor } from "../ui/pagination";
 import { formatBytes } from "../billing/usage-format";
 import { NfeArtifactDownload } from "./nfe-artifact-download";
-import { nfeCodeLabel } from "./nfe-codes";
+import { nfeCodeLabel, refusalReasons } from "./nfe-codes";
 import { nfeFieldMessages, refusedField, SERIES_HELP, type NfeScope } from "./nfe-profile";
 
 /**
@@ -131,6 +131,10 @@ function validJustification(text: string) {
 /** The authority's own rejection reasons follow; the internal code is not for the user. */
 export const rejectionLabel = (code: string) =>
   code === "NFE_AUTHORITY_REJECTED" ? "Recusado pelo autorizador:" : nfeCodeLabel(code);
+const reasonsOf = (rejections: Array<{ code: string | null; message: string }>) =>
+  refusalReasons(rejections)
+    .map((r) => `${r.code ?? ""} ${r.message}`.trim())
+    .join("; ");
 
 /**
  * Opening a form unmounts its button, and closing it unmounts the form: without this the focus
@@ -443,10 +447,7 @@ function HoldDecision({
       <p>{holdReasons[hold.code]}</p>
       {hold.rejections.length ? (
         <p>
-          Resposta do autorizador:{" "}
-          <span className="ui-mono">
-            {hold.rejections.map((r) => `${r.code ?? ""} ${r.message}`.trim()).join("; ")}
-          </span>
+          Resposta do autorizador: <span className="ui-mono">{reasonsOf(hold.rejections)}</span>
         </p>
       ) : null}
       <p>
@@ -634,8 +635,7 @@ export function NfeCancellationCard({
                 ) : null}
                 {item.state === "rejected" && item.code !== RELEASED ? (
                   <p className="company-row__meta">
-                    {item.code ? rejectionLabel(item.code) : null}{" "}
-                    {item.rejections.map((r) => `${r.code ?? ""} ${r.message}`.trim()).join("; ")}
+                    {item.code ? rejectionLabel(item.code) : null} {reasonsOf(item.rejections)}
                   </p>
                 ) : null}
                 {decisionOf(view, item.id) ? (
@@ -1001,8 +1001,7 @@ export function NfeVoidings({
                 ) : null}
                 {row.state === "rejected" && row.code !== RELEASED ? (
                   <p className="company-row__meta">
-                    {row.code ? rejectionLabel(row.code) : null}{" "}
-                    {row.rejections.map((r) => `${r.code ?? ""} ${r.message}`.trim()).join("; ")}
+                    {row.code ? rejectionLabel(row.code) : null} {reasonsOf(row.rejections)}
                   </p>
                 ) : null}
                 <HoldDecision

@@ -32,7 +32,7 @@ import {
 } from "../ui/layout";
 import { CursorPager, firstPage, type PageCursor } from "../ui/pagination";
 import { NfeArtifactDownload } from "./nfe-artifact-download";
-import { nfeCodeLabel } from "./nfe-codes";
+import { nfeCodeLabel, refusalReasons } from "./nfe-codes";
 import {
   NfeCancellationCard,
   NfeVoidingCard,
@@ -588,7 +588,7 @@ export function NfeIssuanceDetail({
                 {view.code ? (
                   <span className="fiscal-note">{rejectionLabel(view.code)}</span>
                 ) : null}
-                <Rejections items={view.rejections} />
+                <Rejections items={refusalReasons(view.rejections)} />
               </>
             ),
           },

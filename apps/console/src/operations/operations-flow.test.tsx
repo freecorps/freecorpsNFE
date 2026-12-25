@@ -530,9 +530,20 @@ it("a retomada que a empresa arquivada recusaria não é oferecida, e a que conc
   }
 });
 
-it("o envio de NF-e sem resposta aparece com texto, na operação e na auditoria (#1256)", () => {
+/** The trail of one NF-e operation, as the server writes it: `code` is the one before the step. */
+function nfeTrail(rows: Array<{ action: string; code?: string }>) {
   state.search = { ref: "op1" };
+  state.queries["observability:investigate"] = rows.map((row, i) => ({
+    ...base,
+    ...row,
+    _id: `n${i}`,
+    actor: "system",
+    createdAt: Date.UTC(2026, 9, 9, 12, i),
+  }));
+}
+it("o envio de NF-e sem resposta aparece com texto, na operação e na auditoria (#1256)", () => {
   const code = "NFE_SUBMIT_TIMEOUT";
+  nfeTrail([{ action: `operation.${code}` }]);
   state.queries["observability:operation"] = {
     id: "op1",
     state: "reconciling",
@@ -543,19 +554,22 @@ it("o envio de NF-e sem resposta aparece com texto, na operação e na auditoria
     generation: 1,
     resumeRefused: false,
   };
-  state.queries["observability:investigate"] = [
-    {
-      ...base,
-      _id: "n1",
-      actor: "system",
-      action: `operation.${code}`,
-      code,
-      createdAt: Date.UTC(2026, 9, 9, 12),
-    },
-  ];
   render(<Operations org={org} contextKey="ctx" />);
   expect(screen.getAllByText(/isso não prova rejeição\. Aguarde/)).toHaveLength(2);
   // The raw code stays only as a technical reference, never in place of the text.
   const raw = screen.getAllByText(new RegExp(code)).filter((el) => el.tagName !== "CODE");
   expect(raw).toEqual([]);
+});
+
+it("a auditoria não atribui a um passo o código do passo anterior da NF-e (#1256)", () => {
+  nfeTrail([
+    { action: "operation.NFE_AUTHORITY_REJECTED", code: "NFE_SUBMIT_TIMEOUT" },
+    { action: "operation.PAUSED_BY_USER", code: "NFE_AUTHORITY_UNAVAILABLE" },
+    { action: "nfe_voiding.released", code: "NFE_VOIDING_CONFLICT" },
+    { action: "nfe_issuance.rejected", code: "NFE_ISSUE_GTIN_INVALID" },
+  ]);
+  render(<Operations org={org} contextKey="ctx" />);
+  expect(screen.getByText(/O autorizador recusou o pedido/)).toBeTruthy();
+  expect(screen.getByText(/O GTIN de um item é inválido/)).toBeTruthy();
+  expect(screen.queryByText(/não prova rejeição|tenta de novo sozinha|retida/)).toBeNull();
 });

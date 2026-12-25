@@ -28,9 +28,9 @@ export const nfeCodes: Record<string, string> = {
   NFE_LEASE_SHORT:
     "Faltou tempo nesta tentativa para um envio completo, e o envio não saiu nela. Aguarde: a plataforma tenta de novo sozinha.",
   NFE_TRANSPORT_DISABLED:
-    "O autorizador deste pedido não atende mais a empresa, e nada foi enviado nesta tentativa. Fale com a Freecorps.",
+    "A empresa saiu da homologação da SEFAZ, e nada foi enviado nesta tentativa. Fale com a Freecorps.",
   NFE_RESEND_BLOCKED:
-    "O autorizador deste pedido não atende mais a empresa, e o reenvio não saiu. O envio anterior pode ter sido registrado. Fale com a Freecorps.",
+    "A empresa saiu da homologação da SEFAZ, e o reenvio não saiu. O envio anterior pode ter sido registrado. Fale com a Freecorps.",
   NFE_ISSUANCE_CHANGED: changed,
   NFE_EVENT_CHANGED: changed,
   NFE_XML_UNAVAILABLE:
@@ -47,7 +47,7 @@ export const nfeCodes: Record<string, string> = {
   NFE_CONSULT_TIMEOUT:
     "A consulta ao autorizador ficou sem resposta, e o resultado ainda não é conhecido. Aguarde: a plataforma consulta de novo.",
   NFE_CONSULT_UNCERTAIN:
-    "A consulta ao autorizador não disse se o pedido foi registrado. Aguarde a próxima consulta; se a operação pausar, confira a chave de acesso no portal do autorizador.",
+    "A resposta da consulta ao autorizador não basta para decidir este pedido. Aguarde a próxima consulta; se a operação pausar, confira a chave de acesso no portal do autorizador.",
   NFE_RECEIPT_PENDING:
     "O autorizador recebeu a NF-e e ainda não informou o resultado. Aguarde: a plataforma consulta o recibo de novo.",
   NFE_RECEIPT_TIMEOUT:
@@ -108,3 +108,20 @@ export const nfeCodes: Record<string, string> = {
 
 /** O texto do código de uma NF-e; o que não é dela tem o rótulo comum das operações. */
 export const nfeCodeLabel = (code: string) => nfeCodes[code] ?? codeLabel(code);
+
+/**
+ * The reasons that came with a refusal. An XML the platform could not build has the internal code
+ * as its message: the text of the code already says it.
+ */
+export const refusalReasons = <T extends { message: string }>(rejections: T[]) =>
+  rejections.filter(({ message }) => !nfeCodes[message]);
+
+/**
+ * The code a line of the audit explains. A step of the operation is named after its own code and
+ * carries the one from before it, and the release of a hold carries the hold it ended: neither
+ * text describes the line.
+ */
+export function auditedCode(action: string, code: string | undefined) {
+  if (action.startsWith("operation.NFE_")) return action.slice("operation.".length);
+  return code?.startsWith("NFE_") && /^operation\.|released$/.test(action) ? undefined : code;
+}
