@@ -26,6 +26,7 @@ beforeEach(() => {
     vi.stubEnv(k, v);
 });
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllEnvs();
   vi.restoreAllMocks();
 });
@@ -278,6 +279,10 @@ it("uma leitura autenticada escreve só o rate limit e a telemetria, e a consult
 });
 
 it("recusa da rota e limite de chamadas guardam o registro de acesso; só a recusa da rota audita", async () => {
+  // The key's budget refills one call a second: on the real clock, calls slowed by load never
+  // reach the refusal (#1234).
+  vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+  vi.setSystemTime(Date.UTC(2026, 11, 13, 12, 0, 10));
   const f = await fixture();
   const records = () =>
     f.t.run(async (ctx) => ({
