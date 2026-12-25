@@ -1,0 +1,1 @@
+- Em Conectar meu sistema, a chave de Produção com emissão ou cancelamento de NFS-e recebe a orientação e o guia da emissão, em vez do guia da captura de NF-e; se ela também controla a captura, a tela mostra os dois guias (#1206).

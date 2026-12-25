@@ -385,6 +385,78 @@ describe("Conectar meu sistema no console", () => {
     fireEvent.click(button("Já guardei o segredo"));
     await waitFor(() => expect(document.activeElement?.textContent).toBe("4. Primeira chamada"));
   });
+
+  const captureGuide = "/docs/captura-nfe";
+  const issuanceGuide = "/docs/emitir-nfse#producao";
+  // NF-e and NFS-e captures share the same scopes and the same guide, so one key stands for both.
+  it.each([
+    ["só emissão", ["documents:issue"], [issuanceGuide], /a chave pede a emissão de NFS-e/],
+    [
+      "emissão e consulta",
+      ["companies:read", "documents:read", "documents:issue"],
+      [issuanceGuide],
+      /a chave pede a emissão de NFS-e.*também lê os documentos/,
+    ],
+    [
+      "emissão e cancelamento",
+      ["documents:issue", "documents:cancel"],
+      [issuanceGuide],
+      /a chave pede a emissão e o cancelamento de NFS-e/,
+    ],
+    [
+      "só cancelamento",
+      ["documents:cancel"],
+      ["/docs/emitir-nfse#cancelar"],
+      /a chave pede o cancelamento de NFS-e com validade fiscal\. Siga/,
+    ],
+    [
+      "só captura (NF-e ou NFS-e)",
+      ["documents:read", "connections:read", "connections:write"],
+      [captureGuide],
+      /a chave lê os documentos capturados/,
+    ],
+    ["só consulta", ["documents:read"], [captureGuide], /a chave lê os documentos capturados/],
+    [
+      "emissão e captura",
+      ["documents:read", "documents:issue", "connections:read", "connections:write"],
+      [issuanceGuide, captureGuide],
+      /a chave pede a emissão de NFS-e.*a captura tem guia próprio/,
+    ],
+  ])(
+    "em Produção, a chave de %s leva ao guia do que ela faz (#1206)",
+    (_, scopes, guides, text) => {
+      state.environment = "production";
+      const production = { environments: ["production"], offered: ["sandbox", "production"] };
+      resume({
+        project: {
+          grantableScopes: [
+            ...allScopes,
+            "documents:cancel",
+            "connections:read",
+            "connections:write",
+          ],
+        },
+        grants: [grant("c2", scopes, production)],
+        keys: [key({ environment: "production", scopes, companyIds: ["c2"] })],
+        candidates: [],
+      });
+      const links = screen.getAllByRole("link", { name: /^Ler o guia/ });
+      expect(links.map((link) => link.getAttribute("href"))).toEqual(guides);
+      expect(links[0]!.closest(".ui-card")!.textContent).toMatch(text);
+    },
+  );
+
+  it("na instalação de Produção, que não emite, a chave de emissão não recebe o guia da emissão", () => {
+    const scopes = ["documents:issue"];
+    resume({
+      project: { deploymentEnvironment: "production" },
+      grants: [grant("c2", scopes, { environments: ["production"], offered: ["production"] })],
+      keys: [key({ environment: "production", scopes, companyIds: ["c2"] })],
+      candidates: [],
+    });
+    const links = screen.getAllByRole("link", { name: /^Ler o guia/ });
+    expect(links.map((link) => link.getAttribute("href"))).toEqual(["/docs/importar-xml"]);
+  });
 });
 
 it("conectar sistema não oferece a empresa arquivada, já concedida ou não (#1040)", () => {
