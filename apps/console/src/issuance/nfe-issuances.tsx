@@ -38,6 +38,7 @@ import {
   NfeHeldVoidingsNotice,
   NfeVoidingCard,
   NfeVoidings,
+  heldNotice,
   rejectionLabel,
 } from "./nfe-events";
 import { NfeLogoCard, NfeNumbering, NfeProfileCard, type NfeScope } from "./nfe-profile";
@@ -55,16 +56,22 @@ export type NfeIssuanceSearch = {
 type View = FunctionReturnType<typeof api.nfeIssuanceConsole.detail>;
 type State = View["state"];
 
+const FILTER = "nfe-issuance-filter-state";
 /** Rows per page of the list; the server accepts up to 50. */
 export const NFE_ISSUANCES_PAGE_SIZE = 20;
 
-export const nfeStateLabels: Record<State, string> = {
+/** The issuances whose cancellation waits for a person's decision (#1307): no state of theirs. */
+const HELD = "cancellation_held";
+type Filter = State | typeof HELD;
+/** The filters of the list, by what the URL and the server call them. */
+const filterLabels: Record<Filter, string> = {
   processing: "Processando",
   authorized: "Autorizada",
   rejected: "Rejeitada",
   denied: "Denegada",
   cancelled: "Cancelada",
   voided: "Inutilizada",
+  [HELD]: "Com cancelamento retido",
 };
 
 export { nfeIssuanceStatus };
@@ -102,9 +109,9 @@ function artifactRequest(view: View, artifact: View["artifacts"][number]) {
 }
 const nfeLabel = (row: Pick<View, "series" | "number">) =>
   `NF-e série ${row.series} nº ${row.number}`;
-/** A known state of the URL, or none: an unknown one is no filter. */
-export const stateFrom = (value: string | undefined): State | "" =>
-  value && Object.hasOwn(nfeStateLabels, value) ? (value as State) : "";
+/** A known filter of the URL, or none: an unknown one is no filter. */
+export const stateFrom = (value: string | undefined): Filter | "" =>
+  value && Object.hasOwn(filterLabels, value) ? (value as Filter) : "";
 
 /**
  * The console of the NF-e 55 issuance (ADR 0016): the company's profile, its sandbox numbering
@@ -233,10 +240,15 @@ export function NfeIssuanceWork({
   const kept = { ...(state ? { state } : {}), ...heldSearch };
   const detail = !!search.issuance;
   // The list stays mounted (hidden) under an open issuance, so its page, filter and scroll are
-  // there when the person comes back, as in the NFS-e and in Documentos. Another company or
-  // filter remounts it (`key`) and starts at the first page.
+  // there when the person comes back, as in the NFS-e and in Documentos. Another company remounts
+  // it (`key`), and another filter starts at the first page.
   const list = useListPosition(!detail);
-  const back = () => change({ company: scope.companyId, ...kept }, { resetScroll: false });
+  const filter = (next: Filter | "") =>
+    change(
+      { company: scope.companyId, ...(next ? { state: next } : {}), ...heldSearch },
+      { resetScroll: false },
+    );
+  const back = () => filter(state);
   // Closing an issuance gives the focus back to its row, or to the page's title when the row is
   // not on the page shown (#657).
   const listRef = useRef<HTMLDivElement>(null);
@@ -254,10 +266,7 @@ export function NfeIssuanceWork({
   const [heldRequest, setHeldRequest] = useState(0);
   const showHeld = () => {
     setHeldRequest((n) => n + 1);
-    change(
-      { company: scope.companyId, ...(state ? { state } : {}), voidings: "held" },
-      { resetScroll: false },
-    );
+    change({ company: scope.companyId, ...kept, voidings: "held" }, { resetScroll: false });
   };
   // Read when it is called: a request sent from the list may be accepted with an issuance already
   // open over it, which stays open.
@@ -341,15 +350,9 @@ export function NfeIssuanceWork({
             )}
             <Boundary resetKey={resetKey}>
               <NfeIssuanceList
-                key={state}
                 scope={scope}
                 state={state}
-                setState={(next) =>
-                  change(
-                    { company: scope.companyId, ...(next ? { state: next } : {}), ...heldSearch },
-                    { resetScroll: false },
-                  )
-                }
+                setState={filter}
                 open={(issuance) => {
                   list.leave();
                   change({ company: scope.companyId, issuance, ...kept });
@@ -387,17 +390,30 @@ function NfeIssuanceList({
   open,
 }: {
   scope: NfeScope;
-  state: State | "";
-  setState: (state: State | "") => void;
+  state: Filter | "";
+  setState: (state: Filter | "") => void;
   open: (id: string) => void;
 }) {
-  // The filter lives in the URL; the page in memory, so a new filter starts at the first one.
+  // The filter lives in the URL; the page in memory, so a new filter starts at the first one. The
+  // list is not remounted for that: the focus stays in the filter.
   const [cursor, setCursor] = useState<PageCursor>(firstPage);
+  const [listed, setListed] = useState(state);
+  if (listed !== state) {
+    setListed(state);
+    setCursor(firstPage);
+  }
   const page = useQuery(api.nfeIssuanceConsole.list, {
     ...scope,
     cursor: cursor.current,
     limit: NFE_ISSUANCES_PAGE_SIZE,
     ...(state ? { state } : {}),
+  });
+  // However old the invoice is, and its row says only "Autorizada" (#1307).
+  const held = useQuery(api.nfeIssuanceConsole.list, {
+    ...scope,
+    cursor: null,
+    limit: NFE_ISSUANCES_PAGE_SIZE,
+    state: HELD,
   });
   type Row = NonNullable<typeof page>["page"][number];
   const columns: Array<Column<Row>> = [
@@ -452,20 +468,27 @@ function NfeIssuanceList({
   ];
   return (
     <>
+      {heldNotice(
+        held,
+        ["cancelamento retido", "cancelamentos retidos"],
+        "A NF-e continua autorizada aqui e não aceita outro pedido de cancelamento",
+        (only) => {
+          // The hold ends in the invoice's detail.
+          if (only) return open(only);
+          setState(HELD);
+          document.getElementById(FILTER)?.focus();
+        },
+      )}
       <Card label="Filtro de emissões NF-e">
         <form
           className="fiscal-filters fiscal-filters--issuances"
           aria-label="Filtrar emissões NF-e"
           onSubmit={(event) => event.preventDefault()}
         >
-          <FormField id="nfe-issuance-filter-state" label="Situação">
-            <Select
-              id="nfe-issuance-filter-state"
-              value={state}
-              onChange={(e) => setState(stateFrom(e.target.value))}
-            >
+          <FormField id={FILTER} label="Situação">
+            <Select id={FILTER} value={state} onChange={(e) => setState(stateFrom(e.target.value))}>
               <option value="">Todas</option>
-              {Object.entries(nfeStateLabels).map(([value, label]) => (
+              {Object.entries(filterLabels).map(([value, label]) => (
                 <option key={value} value={value}>
                   {label}
                 </option>
@@ -482,7 +505,7 @@ function NfeIssuanceList({
             icon={state ? "search" : "receipt"}
             title={
               state
-                ? `Nenhuma emissão ${nfeStateLabels[state].toLocaleLowerCase("pt-BR")}`
+                ? `Nenhuma emissão ${filterLabels[state].toLocaleLowerCase("pt-BR")}`
                 : "Nenhuma NF-e emitida por esta empresa"
             }
             description={

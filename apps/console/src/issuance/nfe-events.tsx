@@ -868,27 +868,38 @@ export function NfeHeldVoidingsNotice({
     limit: NFE_VOIDINGS_PAGE_SIZE,
     held: true,
   });
+  return heldNotice(
+    held,
+    ["inutilização retida", "inutilizações retidas"],
+    "A numeração fica presa e não aceita outro pedido",
+    showHeld,
+  );
+}
+
+/**
+ * The warning of a first page of held requests, with the way to them: `show` gets the id when only
+ * one is held. A function, not a component: the compiler's memoization would weigh more than it.
+ */
+export function heldNotice(
+  held: { page: Array<{ id: string }>; nextCursor: string | null } | undefined,
+  [one, several]: [string, string],
+  waiting: string,
+  show: (only?: string) => void,
+) {
   if (!held?.page.length) return null;
-  const one = held.page.length === 1 && !held.nextCursor;
+  const { page, nextCursor } = held;
+  const only = page[1] || nextCursor ? undefined : page[0]!.id;
+  const what = only ? one : several;
   return (
     <Callout
       tone="warning"
-      title={
-        one
-          ? "Há 1 inutilização retida"
-          : // A full last page also brings a cursor: more than it is not certain.
-            `Há ${held.page.length}${held.nextCursor ? " ou mais" : ""} inutilizações retidas`
-      }
-      actions={
-        <Button onClick={showHeld}>
-          {one ? "Ver a inutilização retida" : "Ver as inutilizações retidas"}
-        </Button>
-      }
+      // A full last page also brings a cursor: more than it is not certain.
+      title={`Há ${page.length}${nextCursor ? " ou mais" : ""} ${what}`}
+      actions={<Button onClick={() => show(only)}>Ver {what}</Button>}
     >
       <p>
-        A numeração {one ? "dela" : "delas"} fica presa e não aceita outro pedido até a retenção se
-        resolver. Proprietário ou administrador encerra a retenção depois de conferir no portal do
-        autorizador.
+        {waiting} até a retenção se resolver. Proprietário ou administrador encerra a retenção
+        depois de conferir no portal do autorizador.
       </p>
     </Callout>
   );

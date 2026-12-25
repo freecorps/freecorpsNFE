@@ -29,7 +29,8 @@ vi.mock("../lib/convex-query", () => ({
     if (args === "skip") return undefined;
     const name = getFunctionName(fn);
     state.asked.push({ name, args });
-    const held = (args as { held?: boolean }).held ? ":held" : "";
+    const { held: only, state: filter } = args as { held?: boolean; state?: string };
+    const held = only || filter === "cancellation_held" ? ":held" : "";
     const answer = state.queries[`${name}${held}`];
     if (answer instanceof Error) throw answer;
     return answer;
@@ -113,6 +114,7 @@ beforeEach(() => {
       { environment: "sandbox", series: "1", start: 1, next: 1, locked: false, startSetAt: null },
     ],
     "nfeIssuanceConsole:list": { page: [listRow], nextCursor: null },
+    "nfeIssuanceConsole:list:held": { page: [], nextCursor: null },
     "nfeIssuanceConsole:voidings": { page: [], nextCursor: null },
     "nfeIssuanceConsole:voidings:held": { page: [], nextCursor: null },
   };
@@ -148,7 +150,11 @@ function work(search: NfeIssuanceSearch = { company: "company" }, canManage = tr
   return change;
 }
 const listArgs = () =>
-  state.asked.findLast((each) => each.name === "nfeIssuanceConsole:list")?.args;
+  state.asked.findLast(
+    (each) =>
+      each.name === "nfeIssuanceConsole:list" &&
+      (each.args as { state?: string }).state !== "cancellation_held",
+  )?.args;
 
 it("avisa que é só sandbox, sem validade fiscal, e que a emissão é pela API", () => {
   work();
@@ -235,6 +241,7 @@ it("o filtro de situação vai para a URL e para a consulta; um estado desconhec
     "Denegada",
     "Cancelada",
     "Inutilizada",
+    "Com cancelamento retido",
   ]);
   fireEvent.change(screen.getByLabelText("Situação"), { target: { value: "voided" } });
   expect(change).toHaveBeenLastCalledWith(

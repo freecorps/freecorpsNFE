@@ -307,7 +307,8 @@ const listArgs = v.object({
   ...scope,
   cursor: v.union(v.string(), v.null()),
   limit: v.number(),
-  state: v.optional(nfeIssuanceState),
+  /** A state, or the issuances whose cancellation waits for a person's decision (#1307). */
+  state: v.optional(v.union(nfeIssuanceState, v.literal("cancellation_held"))),
 });
 /** Issuances of the company in the sandbox, every project's, newest first. */
 export const list = query({
@@ -324,12 +325,57 @@ export async function listConsoleNfeIssuances(
   ctx: QueryCtx,
   { organizationId, companyId, cursor, limit, state }: Infer<typeof listArgs>,
 ) {
-  const { rows, nextCursor } = await nfeIssuanceRows(
-    ctx,
-    { organizationId, companyId, environment: "sandbox" },
-    { cursor, limit, ...(state ? { state } : {}) },
-  );
+  const where = { organizationId, companyId, environment: "sandbox" as const };
+  const { rows, nextCursor } =
+    state === "cancellation_held"
+      ? await heldCancellationRows(ctx, where, { cursor, limit })
+      : await nfeIssuanceRows(ctx, where, { cursor, limit, ...(state ? { state } : {}) });
   return { page: await Promise.all(rows.map((row) => nfeIssuanceListRow(ctx, row))), nextCursor };
+}
+
+/**
+ * The issuances with a held cancellation, the latest hold first, by the index of the held ones: the
+ * console warns of them however old (#1307). An issuance has at most one request in progress, so
+ * none repeats.
+ */
+async function heldCancellationRows(
+  ctx: QueryCtx,
+  where: {
+    organizationId: Id<"organizations">;
+    companyId: Id<"companies">;
+    environment: "sandbox";
+  },
+  { cursor, limit }: { cursor: string | null; limit: number },
+) {
+  // Proves that the company is the organization's: the index starts at it.
+  await nfeIssuanceAccess(ctx, where, "read");
+  if (!Number.isSafeInteger(limit) || limit < 1 || limit > 50) return deny("INVALID_PAGINATION");
+  const binding = JSON.stringify([
+    "nfe-cancellations-held",
+    where.organizationId,
+    where.companyId,
+    where.environment,
+  ]);
+  const batch = await ctx.db
+    .query("nfeCancellations")
+    .withIndex("by_companyId_environment_state_protocol_status_hold_at", (q) =>
+      q
+        .eq("companyId", where.companyId)
+        .eq("environment", where.environment)
+        .eq("state", "processing")
+        .eq("protocol.status", undefined)
+        // Without a hold the field is absent, which the index orders before any number.
+        .gte("hold.at", 0),
+    )
+    .order("desc")
+    .paginate({ cursor: decodeBoundCursor(cursor, binding), numItems: limit });
+  const rows = await Promise.all(
+    batch.page.map((row) => ctx.db.get("nfeIssuances", row.nfeIssuanceId)),
+  );
+  return {
+    rows: rows.filter((row) => row !== null),
+    nextCursor: nextBoundCursor(binding, batch),
+  };
 }
 
 /**

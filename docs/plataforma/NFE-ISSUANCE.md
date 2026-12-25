@@ -370,8 +370,12 @@ evidência que conferiram no autorizador. Decisões que o código não mostra:
   tem índice próprio, que a acha sem ler os outros pedidos. Os dois aparecem
   também para quem não decide, que precisa saber a quem pedir. O detalhe diz
   só que o pedido está retido: a faixa e o motivo ficam na lista, porque podem
-  ser de emissões de outros projetos. O cancelamento retido é de uma nota só e
-  se encerra no próprio detalhe dela (#1301).
+  ser de emissões de outros projetos.
+- **O cancelamento retido também é avisado (#1307).** Ele é de uma nota só e se
+  encerra no próprio detalhe dela (#1301), mas na lista a nota aparece como
+  "Autorizada". O aviso abre a nota, quando é uma, ou filtra a lista pelas que
+  têm cancelamento retido. Esse filtro é só do painel: a retenção não é um
+  estado da emissão e continua fora da REST.
 - **Encerrar não prova o que o fisco tem.** Num `NFE_EVENT_MISMATCH` a nota
   pode estar cancelada no autorizador por outro evento; o painel continua
   mostrando `authorized` até um cancelamento registrado aqui.

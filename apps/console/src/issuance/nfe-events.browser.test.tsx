@@ -253,19 +253,32 @@ it("a inutilização retida de uma página antiga aparece com a ação, e um ped
   await expect.element(page.getByText("Inutilização retida")).not.toBeInTheDocument();
 });
 
+const issuanceRow = (number: number, state = "rejected") => ({
+  id: `nfe-${number}`,
+  state,
+  operationState: "succeeded",
+  series: "1",
+  number,
+  issuedAt: "2026-12-10T10:00:00-03:00",
+  recipient: { cnpj: "11444777000161", name: "Destinatário Fictício" },
+  invoiceAmount: "1234.50",
+  rejections: [],
+});
+/** Answers the issuances with a held cancellation, by number. */
+const answerHeldCancellations = (
+  convex: FakeConvex,
+  numbers: number[],
+  nextCursor: string | null = null,
+) =>
+  convex.answer(
+    api.nfeIssuanceConsole.list,
+    { page: numbers.map((number) => issuanceRow(number, "authorized")), nextCursor },
+    { state: "cancellation_held" },
+  );
+
 /** The company's screen on the real router, with a list of two pages. */
 function companyScreen(convex: FakeConvex) {
-  const row = (number: number) => ({
-    id: `nfe-${number}`,
-    state: "rejected",
-    operationState: "succeeded",
-    series: "1",
-    number,
-    issuedAt: "2026-12-10T10:00:00-03:00",
-    recipient: { cnpj: "11444777000161", name: "Destinatário Fictício" },
-    invoiceAmount: "1234.50",
-    rejections: [],
-  });
+  const row = issuanceRow;
   convex.answer(api.nfeIssuanceConsole.voidings, { page: [], nextCursor: null });
   convex.answer(api.nfeIssuanceConsole.voidings, { page: [], nextCursor: null }, { held: true });
   convex.answer(api.nfeIssuanceConsole.profile, {
@@ -284,6 +297,7 @@ function companyScreen(convex: FakeConvex) {
     { page: [row(6)], nextCursor: null },
     { cursor: "p2" },
   );
+  answerHeldCancellations(convex, []);
   function Screen() {
     const search = useSearch({ strict: false }) as NfeIssuanceSearch;
     const { history } = useRouter();
@@ -426,10 +440,10 @@ it("a retida fora da primeira página é avisada no topo, o aviso leva até ela 
   answerHeld(convex, [voidingRow(2, true), voidingRow(3, true)]);
   await using _screen = await render(element, { convex, path: "/?company=company" });
   await expect.element(page.getByText("Há 2 inutilizações retidas")).toBeVisible();
-  await expect.element(page.getByText(/A numeração delas fica presa/)).toBeVisible();
+  await expect.element(page.getByText(/A numeração fica presa/)).toBeVisible();
   await expect.element(page.getByText(/^Série 1 nº 2/)).not.toBeInTheDocument();
 
-  await page.getByRole("button", { name: "Ver as inutilizações retidas" }).click();
+  await page.getByRole("button", { name: "Ver inutilizações retidas" }).click();
   const title = page.getByRole("heading", { name: "Inutilizações retidas" });
   await expect.element(title).toHaveFocus();
   await expect.element(page.getByText(/^Série 1 nº 90/)).not.toBeInTheDocument();
@@ -450,7 +464,7 @@ it("a retida fora da primeira página é avisada no topo, o aviso leva até ela 
     .toMatchTextContent(/Série 1 nº 2: a numeração/);
   await expect.element(title).toHaveFocus();
   await expect.element(page.getByText("Há 1 inutilização retida")).toBeVisible();
-  await expect.element(page.getByText(/A numeração dela fica presa/)).toBeVisible();
+  await expect.element(page.getByText(/A numeração fica presa/)).toBeVisible();
 
   answerHeld(convex, []);
   await expect.element(page.getByText(/^Há /)).not.toBeInTheDocument();
@@ -502,6 +516,60 @@ it("do detalhe, aberto direto pelo endereço, vai às retidas; reabrir e voltar 
   await expect.element(row).toHaveFocus();
   // O filtro continua no endereço.
   expect(screen.router.state.location.search).toMatchObject({ voidings: "held" });
+});
+
+it("cancelamento retido fora da primeira página: o aviso leva às notas e some quando não resta nenhum", async () => {
+  const convex = new FakeConvex();
+  const element = companyScreen(convex);
+  answerHeldCancellations(convex, [3, 2]);
+  await using screen = await render(element, { convex, path: "/?company=company" });
+  const newest = page.getByRole("button", { name: "NF-e série 1 nº 9" });
+  await expect.element(newest).toBeVisible();
+  await expect.element(page.getByText("Há 2 cancelamentos retidos")).toBeVisible();
+
+  const show = page.getByRole("button", { name: "Ver cancelamentos retidos" });
+  await show.click();
+  const filter = page.getByLabelText("Situação");
+  await expect.element(filter).toHaveFocus();
+  await expect.element(filter).toHaveValue("cancellation_held");
+  await expect.element(newest).not.toBeInTheDocument();
+  await expect.element(page.getByRole("button", { name: "NF-e série 1 nº 3" })).toBeVisible();
+  // Já à mostra, o aviso volta a levar o foco até elas.
+  await show.click();
+  await expect.element(filter).toHaveFocus();
+
+  // Sobra uma: o aviso abre a própria nota, e o filtro continua na volta.
+  answerHeldCancellations(convex, [2]);
+  await expect.element(page.getByText("Há 1 cancelamento retido")).toBeVisible();
+  convex.answer(api.nfeIssuanceConsole.detail, {
+    ...authorized,
+    id: "nfe-2",
+    number: 2,
+    artifacts: [],
+    issuedAt: "2026-12-10T10:00:00-03:00",
+    voidingHeld: false,
+  });
+  await page.getByRole("button", { name: "Ver cancelamento retido" }).click();
+  await expect
+    .element(page.getByRole("heading", { level: 1, name: "NF-e série 1 nº 2" }))
+    .toBeVisible();
+  expect(screen.router.state.location.search).toMatchObject({ state: "cancellation_held" });
+
+  answerHeldCancellations(convex, []);
+  await page.getByRole("button", { name: "Voltar à lista de emissões NF-e" }).click();
+  await expect.element(page.getByText("Nenhuma emissão com cancelamento retido")).toBeVisible();
+  await expect.element(page.getByText(/^Há /)).not.toBeInTheDocument();
+});
+
+it("mais cancelamentos retidos que uma página: o aviso não finge a contagem", async () => {
+  const convex = new FakeConvex();
+  const element = companyScreen(convex);
+  answerHeldCancellations(convex, [1], "h2");
+  await using _screen = await render(element, { convex, path: "/?company=company" });
+  await expect.element(page.getByText("Há 1 ou mais cancelamentos retidos")).toBeVisible();
+  await expect
+    .element(page.getByRole("button", { name: "Ver cancelamentos retidos" }))
+    .toBeVisible();
 });
 
 it("faixa pedida com as retidas à mostra: aceita depois de abrir uma emissão, a emissão segue aberta", async () => {
