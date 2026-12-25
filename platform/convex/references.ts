@@ -47,13 +47,18 @@ export const rest = internalQuery({
   returns: referenceResult,
   handler: async (ctx, args) => {
     const key = await authenticateKey(ctx, args.keyHash);
-    const companyId = ctx.db.normalizeId("companies", args.companyId);
+    // Before the company: `keyAccess` answers NOT_FOUND where the header's environment is not served.
+    if (key.environment !== args.environment) return deny("ENVIRONMENT_DENIED");
+    // `normalizeId` also decodes legacy ids; this route takes only the current format.
+    const companyId = /^[a-z0-9]{16,64}$/.test(args.companyId)
+      ? ctx.db.normalizeId("companies", args.companyId)
+      : null;
     if (!companyId) return deny("NOT_FOUND");
     await keyAccess(ctx, args.keyHash, {
       organizationId: key.organizationId,
       projectId: key.projectId,
       companyId,
-      environment: args.environment,
+      environment: key.environment,
       task: { scope: "references:read" },
     });
     return await readReferences(ctx, args);

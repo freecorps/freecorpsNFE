@@ -205,6 +205,68 @@ it("revalida chave, escopo, concessão, empresa e ambiente a cada página", asyn
   });
   await expect(f.read()).rejects.toThrow("NOT_FOUND");
 });
+it("compara o X-Environment com a chave antes de olhar escopo, empresa ou concessão", async () => {
+  const f = await fixture();
+  await f.publish(await f.stage(), 0);
+  const other = await f.t.mutation(internal.testing.operationProof.prepare, {
+    keyHash: "other",
+    suffix: crypto.randomUUID(),
+  });
+  // Outra empresa da mesma organização, que o projeto não recebeu.
+  const ungranted = await f.t.run(async (ctx) => {
+    const { _id, _creationTime, ...company } = (await ctx.db.get("companies", f.scope.companyId))!;
+    return ctx.db.insert("companies", { ...company, name: "Empresa sem concessão" });
+  });
+  const unreachable = [ungranted, other.companyId, "x".repeat(32), "INVALIDO"];
+  const call = async (environment: string | null, companyId: string, path = "ncm") => {
+    const response = await f.t.fetch(`/v1/references/${path}?companyId=${companyId}`, {
+      headers: {
+        Authorization: `Bearer ${f.secret}`,
+        ...(environment === null ? {} : { "X-Environment": environment }),
+      },
+    });
+    const { error } = (await response.json()) as { error?: { code: string; reason?: string } };
+    return [response.status, error];
+  };
+  const denied = [
+    403,
+    {
+      code: "ENVIRONMENT_DENIED",
+      message: "A chave não permite este ambiente.",
+      retryable: false,
+    },
+  ];
+  const own = f.scope.companyId;
+  for (const path of ["ncm", "ncm/99000000", "cst-ibs-cbs/000/classifications"])
+    expect(await call("production", own, path), path).toEqual(denied);
+  // A mesma recusa para empresa sem concessão, de outra organização e id que não existe.
+  for (const companyId of unreachable)
+    expect(await call("production", companyId), companyId).toEqual(denied);
+  for (const [header, reason] of [
+    [null, "ENVIRONMENT_REQUIRED"],
+    ["prod", "ENVIRONMENT_UNKNOWN"],
+  ] as const)
+    expect(await call(header, own)).toMatchObject([403, { code: "ENVIRONMENT_DENIED", reason }]);
+  // Com o header certo, cada recusa continua a sua.
+  expect((await call("sandbox", own))[0]).toBe(200);
+  for (const companyId of unreachable)
+    expect(await call("sandbox", companyId)).toMatchObject([404, { code: "NOT_FOUND" }]);
+  const patchKey = (value: {
+    environment?: "sandbox" | "production";
+    scopes?: ["companies:read"];
+    revokedAt?: number;
+  }) => f.t.run((ctx) => ctx.db.patch("apiKeys", f.scope.keyId, value));
+  await patchKey({ environment: "production" });
+  for (const companyId of [own, ungranted, other.companyId])
+    expect(await call("sandbox", companyId), companyId).toEqual(denied);
+  await patchKey({ environment: "sandbox" });
+  await patchKey({ scopes: ["companies:read"] });
+  expect(await call("sandbox", own)).toMatchObject([403, { code: "SCOPE_DENIED" }]);
+  expect(await call("production", own)).toEqual(denied);
+  await patchKey({ revokedAt: Date.now() });
+  for (const header of ["sandbox", "production", null])
+    expect(await call(header, own)).toMatchObject([401, { code: "INVALID_API_KEY" }]);
+});
 it("tabelas da RTC recusam relação quebrada, duplicidade, vigência invertida e percentual não decimal", async () => {
   const f = await fixture();
   type Corpus = Awaited<ReturnType<typeof referenceCorpus>>;
