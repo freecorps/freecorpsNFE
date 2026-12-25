@@ -24,7 +24,13 @@ A fonte não garante o XML completo de toda nota nem o histórico inteiro. Ela g
 
 A captura de NFC-e não faz parte da 1.0. A de [NFS-e](#nfse) tem ativação própria e ainda não
 está disponível em `production` no serviço hospedado. A de CT-e e CT-e OS existe só no `sandbox`, em
-`/v1/connections/cte`; em `production` ela responde `ENVIRONMENT_DENIED`.
+`/v1/connections/cte`.
+
+Em `production`, a captura de CT-e não pode ser ativada, e a resposta depende da
+[captura fiscal de NF-e](#ativar) da empresa. O pedido de ativação recebe `ENVIRONMENT_DENIED` enquanto
+ela está ativada e `NOT_FOUND` se ela nunca foi ativada ou já foi desativada. A consulta responde
+`NOT_FOUND` se ela nunca foi ativada; depois da primeira ativação, mesmo já desativada, responde 200
+com `data: null`.
 
 ## Requisitos [#requisitos]
 

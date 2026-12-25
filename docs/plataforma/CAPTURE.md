@@ -106,8 +106,10 @@ cota `captures` e pausa são os mesmos, mas um não move o outro. Painel e REST
 (`GET` e `POST /v1/connections/cte`) usam as permissões e escopos da captura de NF-e. Ficam
 de fora a recuperação por chave (`consChNFe` é só NF-e) e a transferência.
 
-Só o sandbox existe. Ativar em produção responde `ENVIRONMENT_DENIED`, e um
-stream de CT-e em produção que apareça por outro caminho não é reivindicado,
+Só o sandbox existe. Ativar em produção responde `ENVIRONMENT_DENIED` com a
+captura de NF-e da empresa liberada e `NOT_FOUND` sem ela, porque o acesso à
+empresa é conferido antes; a consulta responde `NOT_FOUND` só a quem nunca a
+liberou. Um stream de CT-e em produção que apareça por outro caminho não é reivindicado,
 publicado nem retomado (`captureServiceOpen`). Sem transporte sintético
 local, a rodada para com `FISCAL_TRANSPORT_DISABLED` antes da cota, do cofre e
 da prova fiscal: o perfil hospedado nunca chega ao fisco pelo CT-e, mesmo com

@@ -1124,20 +1124,39 @@ describe("CT-e capture (#542)", () => {
         .unique())!;
       await ctx.db.patch("projectCompanies", grant._id, { scopes: [...grant.scopes, ...scopes] });
     });
+    const activate = async () => {
+      const response = await call(f, "/v1/connections/cte", "production", "POST", {
+        companyId: f.scope.companyId,
+        action: "activate",
+      });
+      return [response.status, (await response.json()).error.code];
+    };
+    const read = async () => {
+      const path = `/v1/connections/cte?companyId=${f.scope.companyId}`;
+      const response = await call(f, path, "production");
+      const { data, error } = await response.json();
+      return [response.status, error?.code ?? data];
+    };
+    // The guide and `controlCteCapture` name these answers (#1309). Never released, the company
+    // has no production connection at all.
+    expect([await read(), await activate()]).toEqual([
+      [404, "NOT_FOUND"],
+      [404, "NOT_FOUND"],
+    ]);
     await release(f, true);
     // The NF-e release serves the key's production connections...
     expect(await served(f, "production", "connections:write")).toBe(true);
     // ...but the CT-e has no release of its own: activation is refused before any write.
-    const activate = await call(f, "/v1/connections/cte", "production", "POST", {
-      companyId: f.scope.companyId,
-      action: "activate",
-    });
-    expect([activate.status, (await activate.json()).error.code]).toEqual([
-      403,
-      "ENVIRONMENT_DENIED",
+    expect([await read(), await activate()]).toEqual([
+      [200, null],
+      [403, "ENVIRONMENT_DENIED"],
     ]);
-    const read = await call(f, `/v1/connections/cte?companyId=${f.scope.companyId}`, "production");
-    expect([read.status, (await read.json()).data]).toEqual([200, null]);
+    // Withdrawn, only the reading stays.
+    await release(f, false);
+    expect([await read(), await activate()]).toEqual([
+      [200, null],
+      [404, "NOT_FOUND"],
+    ]);
     expect(await f.t.run((ctx) => ctx.db.query("captureStreams").take(5))).toEqual([]);
   });
 });
