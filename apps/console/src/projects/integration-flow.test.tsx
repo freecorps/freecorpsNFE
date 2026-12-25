@@ -99,8 +99,19 @@ describe("chave de API herda a concessão do projeto", () => {
     expect(box("Empresa Embaúba").checked).toBe(true);
     expect(box("Empresa Cedro").disabled).toBe(true);
     expect(
-      screen.getByText("Produção indisponível para esta empresa neste ambiente da plataforma."),
+      screen.getByText("Produção só entra com uma captura ou a emissão real ativa na empresa."),
     ).toBeTruthy();
+  });
+
+  it("sem empresa liberada, não atribui à plataforma a falta de ativação (#1205)", () => {
+    const withdrawn = grant("c4", "Empresa Cedro", ["companies:read"], ["sandbox", "production"]);
+    shell.environment = "production";
+    render(<KeyForm org={org} project={project} grants={[withdrawn]} close={vi.fn()} />);
+    expect(box("Empresa Cedro").disabled).toBe(true);
+    expect(screen.getByRole("option", { name: /Produção/ }).textContent).toBe(
+      "Produção · sem empresa disponível",
+    );
+    expect(document.body.textContent).not.toMatch(/indisponível|plataforma/);
   });
 
   it("deriva a herança só das empresas do ambiente e exige escopo em todas", () => {
