@@ -5,6 +5,7 @@ import { CAPTURE_TERMS_VERSION, termsStanding } from "./lib/fiscalCaptureRelease
 import { actor, documentsFixture } from "../../tests/helpers/documents";
 import { platformTest, signedIn, type PlatformTest } from "../../tests/helpers/platform";
 import { site, stub } from "../../tests/helpers/siteCapture";
+import { touches, transactionLedger } from "../../tests/helpers/transactionLedger";
 
 /**
  * Início of the console (`consoleHome.summary`) and the landing after login
@@ -1061,8 +1062,15 @@ describe("captura em Produção no Início", () => {
       recordId: waiting,
       at: deadline,
     };
+    // The situation, with the running operation, is read only past the deadline (#1015).
+    const ledger = transactionLedger();
     expect(await at(deadline - 1)).toEqual([]);
+    const situationRead = () => ledger.transactions.some((tx) => touches(tx, "captureFiscalHalts"));
+    await ledger.flush();
+    expect(situationRead()).toBe(false);
     expect(await at(deadline)).toEqual([item]);
+    await ledger.finish();
+    expect(situationRead()).toBe(true);
     // Who reads the company sees it; the developer and the member without the company do not.
     expect(await at(deadline, s.viewer)).toEqual([item]);
     expect(await at(deadline, s.developer)).toEqual([]);

@@ -198,6 +198,10 @@ describe("captura em produção", () => {
     expect(screen.getByText(title)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Trocar para Produção" }));
     expect(state.choose).toHaveBeenCalledWith("production");
+    cleanup();
+    // An archived company does not accept terms.
+    render(<Captures org={org} companyId={"company" as never} archived />);
+    expect(screen.queryByText(title)).toBeNull();
   });
   it("o prazo dos novos termos passa com a página aberta: a captura passa a esperar o aceite (#428)", () => {
     // The server returns the deadline; the console compares it with its own clock (#45).

@@ -311,7 +311,8 @@ as contagens do mês e a prontidão das tarefas, e `consoleHome.alerts`, a do
 sino (#569). `summary` não lê arquivo de importação, operação nem captura em
 atenção. `alerts` procura as operações pelo estado parado, e nunca lê a que
 está andando: uma leitura por id faria o sino rodar de novo a cada etapa
-(#1015). `consoleHome.invalidation.benchmark.test.ts` conta
+(#1015). A exceção é a captura com o prazo dos novos termos vencido (#1188), cuja
+operação só é adiada, de hora em hora. `consoleHome.invalidation.benchmark.test.ts` conta
 quantas vezes cada uma roda de novo durante uma importação. A consulta é
 limitada em empresas e registros para caber numa transação Convex (#285); ao
 atingir um limite, a contagem aparece com "+". Uma importação com falha segue a

@@ -692,7 +692,8 @@ const validClock = (monthStart: number, asOf: number) =>
  * What asks for action, for the Início and for the bell of the console shell, with the same
  * arguments, so one subscription serves both (#569). It reads no fiscal document, so a new note
  * does not run it again, and of operations only the stopped ones, so neither does a step of a
- * running import or issuance (#1015).
+ * running import or issuance (#1015); the one exception is the capture that waits for overdue
+ * terms (`overdueTerms`), whose operation the gate only postpones, once an hour.
  * `total` counts every item found, `pending` keeps the first MAX_PENDING; `failedImports` counts
  * the month's batches that need attention, for the Início's month; `partial` says a company,
  * issuance or import limit was reached.

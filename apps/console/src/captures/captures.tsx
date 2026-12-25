@@ -1641,8 +1641,8 @@ export function Captures({
           headingLevel={3}
           actions={<Button onClick={() => choose("production")}>Trocar para Produção</Button>}
         >
-          O prazo para aceitar a nova versão terminou e as consultas à Receita estão pausadas. O
-          aceite é feito em Produção. Esta página mostra só o Sandbox.
+          O prazo para aceitar a nova versão terminou. Sem o aceite, feito em Produção, a captura
+          não consulta a Receita. Esta página mostra só o Sandbox.
         </Callout>
       ) : null}
       <Card
