@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { ConvexError } from "convex/values";
 import { afterEach, expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
@@ -20,6 +20,7 @@ import { SetupGuide } from "../stripe/stripe-setup";
 import type { Connection, StripeEvent } from "../stripe/stripe-shared";
 import { TakerForm } from "../stripe/stripe-taker";
 import { EndpointForm } from "../webhooks/webhooks";
+import { useStepFocus } from "./field";
 
 // Enviar um formulário de gestão com um campo inválido (#1028), no Chromium: a validação do
 // navegador, que abriria o balão no idioma dele e seguraria o envio, só existe de verdade aqui.
@@ -596,4 +597,20 @@ it("a recusa que chega depois leva ao campo quem ficou no formulário", async ()
   await expect.element(email).toBeDisabled();
   refuse();
   await expect.element(email).toHaveFocus();
+});
+
+it("a etapa nova recebe o foco mesmo quando o campo dela só aparece depois de uma espera", async () => {
+  let arrive = () => {};
+  function Steps() {
+    const [step, setStep] = useState<"first" | "waiting" | "second">("first");
+    arrive = () => setStep("second");
+    useStepFocus(step === "first" ? "first" : "second", () => document.getElementById("second"));
+    if (step === "first") return <button onClick={() => setStep("waiting")}>Continuar</button>;
+    return step === "waiting" ? <p>Aguarde</p> : <input id="second" aria-label="Segunda etapa" />;
+  }
+  await using _screen = await render(<Steps />);
+  await page.getByRole("button", { name: "Continuar" }).click();
+  await expect.element(page.getByText("Aguarde")).toBeVisible();
+  arrive();
+  await expect.element(page.getByLabelText("Segunda etapa")).toHaveFocus();
 });

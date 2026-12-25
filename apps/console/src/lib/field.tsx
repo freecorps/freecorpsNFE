@@ -30,8 +30,8 @@ export function useFocusOnRequest(request: number | null, focus: () => void) {
 export function useStepFocus(step: string, target: () => HTMLElement | null, from = step) {
   const shown = useRef(from);
   const due = useRef(false);
-  // On every render, not only when the step changes: a wait may stand in the place of the new step
-  // (the login checks the session again after the password), and its field comes later.
+  // On every render, not only when the step changes: a wait may stand in the place of the new step,
+  // and its field comes later.
   useEffect(() => {
     if (shown.current !== step) {
       shown.current = step;
