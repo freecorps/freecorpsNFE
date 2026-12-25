@@ -221,7 +221,7 @@ function MonitorStopped({
         {archived
           ? `Parou em ${formatDateTime(stopped.at)}, porque a empresa está arquivada e não recebe operações novas. O monitor não volta sozinho: com a empresa ativa de novo, salve-o para voltar a acompanhar.`
           : withdrawn
-            ? `Parou em ${formatDateTime(stopped.at)}, quando a empresa ficou sem captura liberada em Produção, de NF-e ou de NFS-e. Os documentos já capturados continuam disponíveis. O monitor não volta sozinho: com uma das duas liberada, salve-o para voltar a acompanhar.`
+            ? `Parou em ${formatDateTime(stopped.at)}, quando a empresa ficou sem captura liberada em Produção, de NF-e ou de NFS-e. Os documentos já capturados continuam disponíveis. O monitor não volta sozinho: com uma das duas ou a emissão real liberada, salve-o para voltar a acompanhar.`
             : `Parou em ${formatDateTime(stopped.at)}: o responsável, o projeto ou a concessão da empresa perdeu o acesso. Escolha um responsável com acesso e salve o monitor de novo.`}
       </p>
     </Callout>
