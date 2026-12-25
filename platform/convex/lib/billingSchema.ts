@@ -72,6 +72,12 @@ export const billingTables = {
     syncRetry: v.optional(
       v.object({ code: v.string(), attempts: v.number(), since: v.number(), nextAt: v.number() }),
     ),
+    /**
+     * When "Retomar renovação" was last sent to Stripe, until the answer was read (#1249): the
+     * subscription may renew again before `subscription` says so, so no Checkout of another one
+     * opens meanwhile. Unanswered, a conference begun after `RESUME_TTL` drops it.
+     */
+    resumingAt: v.optional(v.number()),
     createdAt: v.number(),
     updatedAt: v.number(),
   })

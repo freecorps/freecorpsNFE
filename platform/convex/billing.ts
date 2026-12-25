@@ -70,11 +70,13 @@ import {
 import {
   CREATING_TTL,
   PERIOD_CLOSING_MARGIN,
+  RESUME_TTL,
   UPGRADE_SWITCH_MARGIN,
   invoiceWeighed,
   needsPerson,
   accountOf,
   applyInvoice,
+  closeStaleCreations,
   conferenceOf,
   openCheckout,
   overdueCheckouts,
@@ -436,6 +438,7 @@ export const overview = query({
  *
  * A Checkout that expired without Stripe saying whether it was paid keeps the slot (#1231): the
  * answer is then `{ overdue }`, and the caller confers with Stripe and asks again with `conferred`.
+ * So does a resumption of the renewal that Stripe never answered (#1249), with no Checkout to name.
  */
 export const prepareCheckout = internalMutation({
   args: {
@@ -532,6 +535,14 @@ export const prepareCheckout = internalMutation({
     // The clock does not say whether an expired session was paid: only Stripe does (#1231).
     const overdue = await overdueCheckouts(ctx, args.organizationId, args.livemode, now);
     if (overdue.length) return { overdue: overdue.map((row) => row._id) };
+    // A resumption was sent to Stripe and its answer was not read yet: the subscription may renew
+    // again although `renews` does not say so, and a new one beside it would charge twice (#1249).
+    // Past the wait, Stripe says whether it was applied: the conference drops `resumingAt`.
+    if (!upgrade && account?.resumingAt !== undefined && !renews(account)) {
+      const availableAt = account.resumingAt + RESUME_TTL;
+      if (now < availableAt) deny("RENEWAL_RESUMING", { availableAt });
+      return { overdue: [] };
+    }
     // One was completed, almost always paid, and the person decided this purchase without knowing:
     // they see what it brought first, and may then ask again.
     for (const id of args.conferred ?? []) {
@@ -630,14 +641,7 @@ export const prepareCheckout = internalMutation({
       grantCents = offer.monthlyCents;
     }
     await allocateOffer(ctx, args.organizationId, args.tier, offer, { checkOnly: true });
-    // A creation past its limit no longer holds the slot, but Stripe may still answer it. Taking
-    // the slot closes it, so `saveCheckout` expires that session instead of opening it (#1202).
-    for await (const stale of ctx.db
-      .query("billingCheckouts")
-      .withIndex("by_organizationId_and_state", (q) =>
-        q.eq("organizationId", args.organizationId).eq("state", "creating"),
-      ))
-      await ctx.db.patch("billingCheckouts", stale._id, { state: "expired", updatedAt: now });
+    await closeStaleCreations(ctx, args.organizationId, now);
     const id = await ctx.db.insert("billingCheckouts", {
       organizationId: args.organizationId,
       key: args.key,
@@ -913,21 +917,32 @@ export const checkout = action({
   },
 });
 
-/** A downgrade, a cancellation or its undoing. Each takes effect at the next renewal only. */
+/**
+ * A downgrade, a cancellation or its undoing. Each takes effect at the next renewal only.
+ *
+ * Resuming is refused while a Checkout that starts another subscription may still be paid (#1249).
+ * As in `prepareCheckout`, one that expired without Stripe saying whether it was paid answers
+ * `{ overdue }`, and the caller confers with Stripe and asks again with `conferred`.
+ */
 export const prepareRenewal = internalMutation({
   args: {
     ...scope,
     change: v.union(paidTier, v.literal("cancel"), v.literal("resume")),
     livemode: v.boolean(),
+    conferred: v.optional(v.array(v.id("billingCheckouts"))),
   },
-  returns: v.object({ subscriptionId: v.string() }),
+  returns: v.union(
+    v.object({ overdue: v.array(v.id("billingCheckouts")) }),
+    v.object({ subscriptionId: v.string(), resumingAt: v.optional(v.number()) }),
+  ),
   handler: async (ctx, args) => {
     const { user, membership } = await requireMembership(ctx, args.organizationId, {
       archived: "allowed",
     });
     requireManager(membership);
-    // Each one calls Stripe; the same budget as `refresh`, per person.
-    await limitOrganizationAction(ctx, "billing-renewal", user._id, 5);
+    // Each one calls Stripe; the same budget as `refresh`, per person. The second call of an
+    // attempt that conferred overdue Checkouts is not another attempt.
+    if (!args.conferred) await limitOrganizationAction(ctx, "billing-renewal", user._id, 5);
     await assertPlanChangeable(ctx, args.organizationId);
     const account = await accountOf(ctx, args.organizationId, args.livemode);
     const subscription = account?.subscription;
@@ -970,7 +985,26 @@ export const prepareRenewal = internalMutation({
         )
           deny("SUBSCRIPTION_REPLACED");
       }
-      return { subscriptionId: subscription.id };
+      if (args.change === "cancel") return { subscriptionId: subscription.id };
+      // Paid, a Checkout that starts another subscription would leave the two charging. An upgrade
+      // starts none: it may stay open.
+      const now = Date.now();
+      if ((await openCheckout(ctx, args.organizationId, now))?.kind === "start")
+        deny("CHECKOUT_PENDING");
+      const overdue = (await overdueCheckouts(ctx, args.organizationId, args.livemode, now)).filter(
+        (row) => row.kind === "start",
+      );
+      if (overdue.length) return { overdue: overdue.map((row) => row._id) };
+      // One was paid, and the person asked without knowing: they see what it brought first.
+      for (const id of args.conferred ?? []) {
+        const read = await ctx.db.get("billingCheckouts", id);
+        if (read?.organizationId === args.organizationId && read.state === "complete")
+          deny("PLAN_UNAVAILABLE");
+      }
+      await closeStaleCreations(ctx, args.organizationId, now);
+      // From here to the answer of Stripe, `prepareCheckout` refuses to start another one.
+      await ctx.db.patch("billingAccounts", account._id, { resumingAt: now, updatedAt: now });
+      return { subscriptionId: subscription.id, resumingAt: now };
     }
     if (subscription.cancelAtPeriodEnd) deny("SUBSCRIPTION_CANCELLING");
     // The annual downgrade at renewal is not sold yet; the reconciliation never moves its price.
@@ -1013,18 +1047,53 @@ export const changeRenewal = action({
   returns: v.null(),
   handler: async (ctx, args): Promise<null> => {
     const cfg = await managerConfig(ctx, args.organizationId);
-    const { subscriptionId } = await ctx.runMutation(internal.billing.prepareRenewal, {
-      ...args,
-      livemode: cfg.livemode,
-    });
+    const wanted = { ...args, livemode: cfg.livemode };
+    let prepared = await ctx.runMutation(internal.billing.prepareRenewal, wanted);
+    if ("overdue" in prepared) {
+      await stripe(() => syncOrganization(ctx, args.organizationId, cfg));
+      prepared = await ctx.runMutation(internal.billing.prepareRenewal, {
+        ...wanted,
+        conferred: prepared.overdue,
+      });
+      // Read, and Stripe still says it is open or its payment is processing.
+      if ("overdue" in prepared) return deny("CHECKOUT_UNCONFIRMED");
+    }
+    const { subscriptionId, resumingAt } = prepared;
+    // Only once the answer is known: without one, `resumingAt` holds the Checkout.
+    const settle = async () => {
+      if (resumingAt !== undefined)
+        await ctx.runMutation(internal.billing.resumeSettled, {
+          organizationId: args.organizationId,
+          livemode: cfg.livemode,
+          resumingAt,
+        });
+    };
     await stripe(async () => {
       if (args.change === "cancel" || args.change === "resume")
-        await stripeApi(cfg, "POST", `/v1/subscriptions/${encodeURIComponent(subscriptionId)}`, {
-          cancel_at_period_end: args.change === "cancel",
-        });
+        try {
+          await stripeApi(cfg, "POST", `/v1/subscriptions/${encodeURIComponent(subscriptionId)}`, {
+            cancel_at_period_end: args.change === "cancel",
+          });
+        } catch (error) {
+          if (error instanceof StripeApiError && error.definitive) await settle();
+          throw error;
+        }
       // The price itself follows `renewalTier` in the reconciliation.
       await syncOrganization(ctx, args.organizationId, cfg);
+      await settle();
     });
+    return null;
+  },
+});
+/** Ends the wait of one resumption: refused by Stripe, or applied and read back. */
+export const resumeSettled = internalMutation({
+  args: { ...scope, livemode: v.boolean(), resumingAt: v.number() },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const account = await accountOf(ctx, args.organizationId, args.livemode);
+    // A later one, from another tab, still waits for its own answer.
+    if (account?.resumingAt === args.resumingAt)
+      await ctx.db.patch("billingAccounts", account._id, { resumingAt: undefined });
     return null;
   },
 });
@@ -1324,6 +1393,10 @@ export const reconcile = internalMutation({
       // Dropped only when the whole conference succeeds (`syncSucceeded`): a price switch that
       // fails after this still counts as the next failure in a row.
       ...(account.syncRetry ? { syncRetry: account.syncRetry } : {}),
+      // A read that began before the resumption was over may not show it yet (#1249).
+      ...(account.resumingAt !== undefined && args.readAt < account.resumingAt + RESUME_TTL
+        ? { resumingAt: account.resumingAt }
+        : {}),
       createdAt: account.createdAt,
       updatedAt: account.updatedAt,
     };
@@ -1554,7 +1627,7 @@ async function syncOnce(
       else found.push(body);
     }
     // One listed without its anchor was read again by id: the newer read replaces it.
-    const { current, duplicates, annualIds, anchors } = readSubscriptions(
+    const { current, duplicates, live, annualIds, anchors } = readSubscriptions(
       {
         data: [
           ...found,
@@ -1578,24 +1651,50 @@ async function syncOnce(
       sessions,
     });
     if (change === "stale") return change;
-    if (!change) return;
+    // A monthly that renews beside an annual term in force: the annual replaced it when it was paid
+    // (ADR 0012), and each month it charged would be blocked with the money taken (#1249). It stops
+    // renewing, as "Cancelar renovação" does, and its paid month is left alone. Checked after the
+    // annual was paid, never on an open Checkout, which may be abandoned.
+    const monthlies = live.filter(
+      (sub) => !sub.annual && !sub.cancelAtPeriodEnd && sub.status !== "incomplete",
+    );
+    const replaced =
+      monthlies.length > 0 &&
+      (await ctx.runQuery(internal.billing.cardTermInForce, { organizationId, asOf: Date.now() }))
+        ? monthlies
+        : [];
+    if (!change && !replaced.length) return;
     // Without proration: the period already paid keeps its plan, the next one bills the new
     // price. Both cycles say so explicitly: same interval, same anchor, so the renewal stays on
     // the anniversary of the signing (ADR 0012).
-    await stripeApi(
-      cfg,
-      "POST",
-      `/v1/subscriptions/${encodeURIComponent(change.subscriptionId)}`,
-      {
-        "items[0][id]": change.itemId,
-        "items[0][price]": change.priceId,
-        proration_behavior: "none",
-        billing_cycle_anchor: "unchanged",
-      },
-      change.key,
-    );
+    if (change)
+      await stripeApi(
+        cfg,
+        "POST",
+        `/v1/subscriptions/${encodeURIComponent(change.subscriptionId)}`,
+        {
+          "items[0][id]": change.itemId,
+          "items[0][price]": change.priceId,
+          proration_behavior: "none",
+          billing_cycle_anchor: "unchanged",
+        },
+        change.key,
+      );
+    for (const sub of replaced)
+      await stripeApi(cfg, "POST", `/v1/subscriptions/${encodeURIComponent(sub.id)}`, {
+        cancel_at_period_end: true,
+      });
   }
 }
+/** Whether a term bought by a card subscription is in force or scheduled at `asOf`. */
+export const cardTermInForce = internalQuery({
+  args: { ...scope, asOf: v.number() },
+  returns: v.boolean(),
+  handler: async (ctx, args) =>
+    (await termsInForce(ctx, args.organizationId, args.asOf)).some(
+      (term) => term.stripeSubscriptionId !== undefined,
+    ),
+});
 
 /** Wait before the n-th retry: 1 min, 4 min, 16 min… up to 6 h. */
 const retryDelay = (attempts: number) => Math.min(60_000 * 4 ** (attempts - 1), 6 * 60 * 60_000);

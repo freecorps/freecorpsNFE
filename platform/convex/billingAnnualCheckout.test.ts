@@ -648,8 +648,15 @@ describe("Checkout anual por cartão (ADR 0012, fatia 2b)", () => {
       tier: "intermediate",
       key: "monthly-after-term",
     });
-    f.fake.subscribe(await customerOf(f), "intermediate");
+    const customer = await customerOf(f);
+    const monthly = f.fake.subscribe(customer, "intermediate");
+    // Paid, but its grant waits for a person: the Checkout that sold it is over.
+    f.fake.invoice({
+      ...startInvoice(customer, monthly.id, f.organizationId, 14900),
+      amount_paid: 14800,
+    });
     await sync(f);
+    expect(await grants(f)).toMatchObject([{ state: "blocked", code: "AMOUNT_MISMATCH" }]);
     expect(await f.plan()).toMatchObject({ endsAt: NOV, termId: expect.any(String) });
     const renewal = (change: "cancel" | "resume") =>
       owner.action(api.billing.changeRenewal, { organizationId: f.organizationId, change });

@@ -416,3 +416,70 @@ it("um link antigo por cancelar no Stripe não traz de volta a mensal que um anu
   expect(replaced("checkout")).toBeNull();
   expect(replaced("grant")).not.toBeNull();
 });
+
+const cancelled = (patch: Partial<BillingOverview> = {}): BillingOverview => {
+  const data = subscribed();
+  return {
+    ...data,
+    annualEnabled: true,
+    account: {
+      ...data.account!,
+      subscription: { ...data.account!.subscription!, cancelAtPeriodEnd: true },
+    },
+    ...patch,
+  };
+};
+const annualCheckout: BillingOverview["checkout"] = {
+  kind: "start",
+  tier: "intermediate",
+  cycle: "annual",
+  periodStartsAt: null,
+  grantCents: 149000,
+  url: "https://checkout.stripe.com/c/pay/cs_annual",
+  expiresAt: NOV_10,
+};
+
+it("com o Checkout do anual aberto, a retomada da mensal espera e a tela diz como sair (#1249)", () => {
+  state.data = cancelled({ checkout: annualCheckout });
+  const { rerender } = show();
+  const resume = () => screen.getByRole<HTMLButtonElement>("button", { name: "Retomar renovação" });
+  expect(resume().disabled).toBe(true);
+  expect(screen.getByText(/Para retomar a renovação.*use antes “Desistir”/)).toBeTruthy();
+  expect(screen.getByRole<HTMLButtonElement>("button", { name: "Desistir" }).disabled).toBe(false);
+  // Given up, here or in another tab.
+  state.data = cancelled();
+  rerender(<PlanBilling org={{ ...owner }} contextKey="test" />);
+  expect(resume().disabled).toBe(false);
+  expect(screen.queryByText(/use antes “Desistir”/)).toBeNull();
+  // An upgrade starts no other subscription.
+  state.data = cancelled({
+    checkout: { ...annualCheckout, kind: "upgrade", periodStartsAt: NOV_10 },
+  });
+  rerender(<PlanBilling org={{ ...owner }} contextKey="test" />);
+  expect(resume().disabled).toBe(false);
+});
+
+it.each([
+  ["CHECKOUT_PENDING", /Conclua-o no Stripe ou use “Desistir”/],
+  ["RENEWAL_RESUMING", /A retomada da renovação.*ainda não foi confirmada.*Disponível a partir de/],
+])("a recusa %s em abas concorrentes diz o que fazer (#1249)", async (code, text) => {
+  state.data = cancelled();
+  state.results["billing:changeRenewal"] = () =>
+    Promise.reject(
+      new ConvexError({ code, ...(code === "RENEWAL_RESUMING" ? { availableAt: NOV_10 } : {}) }),
+    );
+  show();
+  fireEvent.click(screen.getByRole("button", { name: "Retomar renovação" }));
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Confirmar" }));
+  });
+  expect(screen.getByText(text)).toBeTruthy();
+});
+
+it("com mais de uma assinatura que renova, manda falar com o suporte em vez de dizer que a equipe já sabe (#1249)", () => {
+  state.data = subscribed({ syncError: "SUBSCRIPTION_DUPLICATE" });
+  show();
+  const notice = screen.getByText(/Há mais de uma assinatura ativa no Stripe/);
+  expect(notice.textContent).toContain("Fale com o suporte");
+  expect(notice.textContent).not.toContain("sinalizada");
+});

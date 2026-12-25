@@ -98,7 +98,8 @@ export function failure(error: unknown) {
       "O Stripe não respondeu. Nada foi cobrado por esta tentativa; tente novamente em instantes.",
     PLANS_DISABLED: "A contratação de planos está indisponível no momento.",
     PLAN_UNAVAILABLE: "Esta mudança de plano está indisponível. Confira a situação atual.",
-    CHECKOUT_PENDING: "Já existe um pagamento por cartão em andamento.",
+    CHECKOUT_PENDING:
+      "Já existe um pagamento por cartão em andamento. Conclua-o no Stripe ou use “Desistir”, em Cobrança, antes de tentar de novo.",
     CHECKOUT_UNCONFIRMED:
       "O pagamento por cartão anterior venceu, e o Stripe ainda não confirmou se ele foi pago. Nada foi cobrado por esta tentativa; tente novamente mais tarde.",
     // The upgrade closes 45 minutes before the month of the plan turns, with the date it
@@ -108,6 +109,8 @@ export function failure(error: unknown) {
     SUBSCRIPTION_REQUIRED: "Não há assinatura por cartão nesta organização.",
     SUBSCRIPTION_CANCELLING:
       "A renovação está cancelada. Retome a renovação antes de mudar o plano.",
+    RENEWAL_RESUMING:
+      "A retomada da renovação da assinatura atual ainda não foi confirmada pelo Stripe. Nada foi cobrado por esta tentativa.",
     SUBSCRIPTION_REPLACED:
       "Esta assinatura mensal foi substituída por um plano anual. A renovação dela não pode ser retomada.",
     QUOTA_EXCEEDED: "O uso atual não cabe neste plano. Nada foi alterado.",
@@ -385,6 +388,9 @@ export function Billing({
   }
   const method = live ? "Cartão, pelo Stripe" : current ? "Sem cobrança recorrente" : "Nenhum";
   const blocked = !canManage || action.busy || !!data.checkout;
+  // Resumed beside the Checkout of another subscription, both would charge once it is paid
+  // (#1249): the server refuses it (`CHECKOUT_PENDING`) until the Checkout is paid or given up.
+  const resumeHeld = !!live && !renewing && data.checkout?.kind === "start";
   // An annual subscription that bought no term: its charge is still being read, or it was
   // blocked for the team. No paid months come from it.
   const termless = !!live?.annual && !data.subscriptionTerm;
@@ -522,7 +528,8 @@ export function Billing({
       ) : null}
       {data.account?.syncError ? (
         <Callout tone="warning">
-          Há mais de uma assinatura ativa no Stripe. A equipe da Freecorps foi sinalizada.
+          Há mais de uma assinatura ativa no Stripe, e cada uma cobra na própria renovação. Fale com
+          o suporte em <SupportLink /> para encerrar a que sobra.
         </Callout>
       ) : null}
       {data.reviews.length ? (
@@ -582,6 +589,12 @@ export function Billing({
           depois que ele terminar.
         </p>
       ) : null}
+      {canManage && resumeHeld ? (
+        <p className="gestao-help">
+          Para retomar a renovação da assinatura atual, use antes “Desistir” no pagamento por cartão
+          em andamento.
+        </p>
+      ) : null}
       {!canManage ? null : (
         <div className="ui-stack">
           <div className="ui-actions">
@@ -608,7 +621,7 @@ export function Billing({
             )}
             {live ? (
               <Button
-                disabled={action.busy}
+                disabled={action.busy || resumeHeld}
                 onClick={() =>
                   setPending({ kind: "renewal", change: renewing ? "cancel" : "resume" })
                 }
