@@ -390,6 +390,15 @@ export class FreecorpsClient {
     input: RequestOf<K>,
     options: CallOptions = {},
   ): Promise<ResponseOf<K>> {
+    return this.request(name, input, options);
+  }
+  /** `call`, with no retry leaving after `until` (epoch ms): the deadline of a whole wait. */
+  private async request<K extends RouteName>(
+    name: K,
+    input: RequestOf<K>,
+    options: CallOptions,
+    until = Infinity,
+  ): Promise<ResponseOf<K>> {
     const { route, parsed, keyed } = accepted(name, input, options);
     const key = options.idempotencyKey;
     const url = new URL(
@@ -411,6 +420,8 @@ export class FreecorpsClient {
       if (!options.signal?.aborted && delay >= expires - performance.now()) throw failure;
       // It fits in the deadline, so only the caller can cancel it.
       await sleep(delay, options.signal);
+      // The sleep may end late, before the timer that cancels at `until` runs.
+      if (until <= Date.now()) throw failure;
     };
     const headers: Record<string, string> = {
       Authorization: `Bearer ${this.settings.apiKey}`,
@@ -621,7 +632,11 @@ export class FreecorpsClient {
    * default) or `ABORTED` when `signal` is cancelled. Timing out does not stop the operation.
    */
   waitForOperation(operationId: string, options: WaitOptions = {}): Promise<FinishedOperation> {
-    return waitForOperation(this, operationId, options);
+    return waitForOperation(
+      (input, call, until) => this.request("getOperation", input, call, until),
+      operationId,
+      options,
+    );
   }
   /**
    * The parts of a finished export, one at a time and in sequence: each gets a fresh ticket just

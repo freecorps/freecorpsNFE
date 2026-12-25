@@ -417,8 +417,8 @@ idempotência; os métodos só decidem o passo seguinte
   primeira): passado como `query.cursor`, retoma dali. Se a API devolve um
   cursor já consultado, inclusive o de partida, os itens da página lida são
   entregues e o iterador falha com `INVALID_RESPONSE`, sem ler a mesma página
-  outra vez. Cada página é
-  uma chamada na cota de 60 por minuto da chave: uma lista de milhares de
+  outra vez; esse erro não tem ponto de retomada, e `cursor` vem `null`. Cada
+  página é uma chamada na cota de 60 por minuto da chave: uma lista de milhares de
   itens leva minutos e disputa a cota com o resto do sistema; use `limit`
   alto e filtros.
 - **`waitForOperation(operationId, { timeoutMs, intervalMs, maxIntervalMs,
@@ -432,7 +432,8 @@ idempotência; os métodos só decidem o passo seguinte
   Erro com `retryable` ou `TIMEOUT` de uma leitura espera o intervalo seguinte
   ou o `Retry-After`, o maior; os outros erros param a espera. O prazo
   (`timeoutMs`, 5 minutos por padrão) vale também para a leitura em curso,
-  cancelada nele, e nenhuma leitura começa sem tempo restante: a espera falha
+  cancelada nele, e nenhuma leitura, nem a retentativa de uma, começa sem
+  tempo restante, mesmo se o intervalo volta atrasado: a espera falha
   com `WAIT_TIMEOUT` no prazo. `signal` cancela com `ABORTED`. Nenhum dos dois
   para a operação.
 - **`downloadExport(exportId, { signal })`** devolve um iterador assíncrono

@@ -138,8 +138,15 @@ function waitSettings(options: Omit<WaitOptions, "signal">) {
   return { timeoutMs, intervalMs, maxIntervalMs };
 }
 
+/** `call` of `getOperation` whose own retries also stop at `until`, in epoch ms. */
+type OperationRead = (
+  input: RequestOf<"getOperation">,
+  options: CallOptions,
+  until: number,
+) => Promise<ResponseOf<"getOperation">>;
+
 export async function waitForOperation(
-  client: FreecorpsClient,
+  read: OperationRead,
   operationId: string,
   options: WaitOptions = {},
 ): Promise<FinishedOperation> {
@@ -161,23 +168,20 @@ export async function waitForOperation(
       `a operação ${operationId} seguia em ${state} após ${timeoutMs} ms; ela continua no servidor`,
     );
   for (;;) {
-    // The sleep may end late (a suspended machine, a busy event loop): with the deadline behind,
-    // the read would leave before its timer could cancel it.
-    if (deadline <= Date.now()) throw expired();
     let delay = interval;
     // The read in flight also ends at the deadline. A timer, not AbortSignal.timeout, so the wait
     // follows the same clock as the sleeps.
     const deadlineReached = new AbortController();
     const timer = setTimeout(() => deadlineReached.abort(), deadline - Date.now());
     try {
-      const { data } = await client.call(
-        "getOperation",
+      const { data } = await read(
         { path: { operationId }, query: {}, body: {} },
         {
           signal: signal
             ? AbortSignal.any([signal, deadlineReached.signal])
             : deadlineReached.signal,
         },
+        deadline,
       );
       if (finished(data)) return data;
       state = data.state;
@@ -199,6 +203,9 @@ export async function waitForOperation(
       throw expired();
     }
     await sleep(delay, signal);
+    // The sleep may end late (a suspended machine, a busy event loop): with the deadline behind,
+    // the read would leave before its timer could cancel it.
+    if (deadline <= Date.now()) throw expired();
   }
 }
 
@@ -476,7 +483,7 @@ export async function importXml(
           );
         const results = await Promise.all(
           pair.map((operationId) =>
-            waitForOperation(client, operationId, { ...settings, timeoutMs, signal: waiting }),
+            client.waitForOperation(operationId, { ...settings, timeoutMs, signal: waiting }),
           ),
         );
         operations.push(...results);

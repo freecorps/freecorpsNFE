@@ -266,6 +266,21 @@ describe("waitForOperation", () => {
     expect(times).toHaveLength(1);
   });
 
+  it("a retentativa de uma leitura também não sai depois do prazo", async () => {
+    const { send, times } = operations(
+      refusal(503, "UNAVAILABLE", true),
+      ok(operation("succeeded")),
+    );
+    const pending = client(send, 2).waitForOperation("op", { timeoutMs: 5_000 });
+    const result = expect(pending).rejects.toMatchObject({ code: "WAIT_TIMEOUT" });
+    await vi.advanceTimersByTimeAsync(100);
+    // A primeira retentativa vence aos 200 ms; o relógio passa do prazo antes dela.
+    vi.setSystemTime(Date.now() + 60_000);
+    await vi.runAllTimersAsync();
+    await result;
+    expect(times).toHaveLength(1);
+  });
+
   it("diz qual opção de espera foi recusada, antes de qualquer chamada", async () => {
     const send = vi.fn<typeof fetch>();
     for (const [field, options] of [
