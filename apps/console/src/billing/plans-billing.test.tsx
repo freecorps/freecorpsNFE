@@ -180,6 +180,28 @@ it("o retorno do Stripe só pede ao servidor para conferir", async () => {
   expect(state.calls).toEqual([{ name: "billing:refresh", args: { organizationId: "org-one" } }]);
 });
 
+it("a volta pelo link de cancelar não afirma nada sobre a cobrança nem consulta o Stripe, e a situação segue a assinatura (#1300)", () => {
+  vi.stubGlobal("location", { search: "?cobranca=cancelado", assign });
+  // Still open, or paid in another tab before Stripe's event arrives: the same data.
+  state.data = overview({ checkout: annualCheckout });
+  const view = show();
+  const said = () => screen.getByRole("status").textContent;
+  expect(said()).toContain("não confirma se houve cobrança");
+  expect(document.body.textContent).not.toMatch(/Nada foi cobrado|não concluído/);
+  // The webhook lands while the page is open: the notice does not contradict the plan.
+  state.data = subscribed();
+  view.rerender(<PlanBilling org={{ ...owner }} contextKey="test" />);
+  expect(screen.getByText("Assinatura ativa")).toBeTruthy();
+  expect(said()).toContain("não confirma se houve cobrança");
+  // A reload asks Stripe for nothing, and who does not manage billing sees none of it.
+  view.unmount();
+  show();
+  expect(state.calls).toEqual([]);
+  cleanup();
+  show({ ...owner, role: "viewer" });
+  expect(document.body.textContent).toBe("");
+});
+
 // The annual plan on the card (ADR 0010, decision 9, and ADR 0012, slice 2b). "Now" is 10 October
 // 2026 at 12:00 UTC.
 const NOW = Date.UTC(2026, 9, 10, 12);

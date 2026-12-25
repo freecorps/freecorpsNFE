@@ -246,6 +246,48 @@ it("um pagamento em análise não promete o plano", () => {
   expect(screen.queryByText("Esperando a confirmação do Stripe…")).toBeNull();
 });
 
+it("a volta pelo link de cancelar não afirma nada sobre a cobrança nem consulta o Stripe (#1300)", () => {
+  const claims = /Nada foi cobrado|não concluído|Falta o pagamento|sem cobrança|continua aberto/;
+  // Still open, or paid in another tab before Stripe's event arrives: the same data.
+  const open = {
+    tier: "intermediate",
+    cycle: "monthly",
+    kind: "start",
+    grantCents: 14900,
+    url: "https://checkout.stripe.com/c/pay/cs_open",
+    expiresAt: NOV_10,
+  };
+  show({ back: "cancelado", data: overview({ checkout: open } as Partial<BillingOverview>) });
+  expect(screen.getByRole("status").textContent).toContain("não confirma se houve cobrança");
+  expect(screen.getByRole("link", { name: "Continuar no Stripe" })).toBeTruthy();
+  expect(document.body.textContent).not.toMatch(claims);
+  cleanup();
+  // Expired: paid in the last minute or not, nobody read it yet.
+  const view = show({ back: "cancelado" });
+  expect(screen.getByRole("status").textContent).toContain("não confirma se houve cobrança");
+  expect(document.body.textContent).not.toMatch(claims);
+  expect(screen.getByRole("link", { name: "Ir para Uso e plano" })).toBeTruthy();
+  expect(pay()).toBeTruthy();
+  view.unmount();
+  // Paid, and held for the team, with another Checkout open: neither is offered beside the review.
+  show({
+    back: "cancelado",
+    data: overview({
+      checkout: open,
+      reviews: [{ source: "event", code: "AMOUNT_MISMATCH", amountCents: 14900, createdAt: 1 }],
+    } as Partial<BillingOverview>),
+  });
+  expect(screen.getByText("Pagamento em análise pela equipe")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Pagar com cartão no Stripe" })).toBeNull();
+  expect(screen.queryByRole("link", { name: "Continuar no Stripe" })).toBeNull();
+  expect(document.body.textContent).not.toMatch(claims);
+  cleanup();
+  // Nothing to sell now: the step still does not say that nothing was charged.
+  show({ back: "cancelado", data: overview({ catalog: false }) });
+  expect(document.body.textContent).not.toMatch(claims);
+  expect(state.calls).toEqual([]);
+});
+
 it("um link antigo por cancelar no Stripe não passa por pagamento em análise (#1203)", () => {
   show({
     back: "retorno",
