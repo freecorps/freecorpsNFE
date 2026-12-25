@@ -1379,6 +1379,69 @@ describe("produção no site", () => {
     });
   });
 
+  /**
+   * #1187: `connections:*` serves both captures, each opened by its own release. The key step of
+   * the Início must agree with what the REST answers to that key in every state of the releases.
+   */
+  it.each([
+    { scope: "connections:read", withdrawn: true },
+    { scope: "connections:write", withdrawn: false },
+  ] as const)(
+    "o Início conta a chave só com $scope quando a REST de uma das capturas a atende",
+    async ({ scope, withdrawn }) => {
+      const f = await hosted();
+      stub(site);
+      await f.t.run((ctx) => ctx.db.patch("apiKeys", f.scope.keyId, { scopes: [scope] }));
+      const grant = (await f.t.run((ctx) => ctx.db.query("projectCompanies").take(5))).find(
+        (row) => row.projectId === f.scope.projectId,
+      )!;
+      const allow = (scopes: Doc<"projectCompanies">["scopes"]) =>
+        f.t.run((ctx) => ctx.db.patch("projectCompanies", grant._id, { scopes }));
+      await allow([scope]);
+      const counted = async () => {
+        const { tasks } = await f.owner.client.query(api.consoleHome.summary, {
+          organizationId: f.scope.organizationId,
+          monthStart: Date.now() - HOUR,
+          asOf: Date.now(),
+          contextKey: "test",
+        });
+        return tasks.integrate?.steps.find((step) => step.key === "key")?.state === "done";
+      };
+      const answered = async (service: "nfe-distribution" | typeof SERVICE) => {
+        try {
+          await f.t.mutation(internal.captureRest.dispatch, {
+            keyHash: f.keyHash,
+            environment: "production",
+            companyId: f.scope.companyId,
+            service,
+            ...(scope === "connections:write" ? { action: "activate" as const } : {}),
+          });
+          return true;
+        } catch (error) {
+          expect(String(error)).toContain("NOT_FOUND");
+          return false;
+        }
+      };
+      const state = async () => ({
+        home: await counted(),
+        nfe: await answered("nfe-distribution"),
+        nfse: await answered(SERVICE),
+      });
+      expect(await state()).toEqual({ home: false, nfe: false, nfse: false });
+      await f.enable();
+      expect(await state()).toEqual({ home: true, nfe: false, nfse: true });
+      await allow(["documents:read"]);
+      expect(await state()).toEqual({ home: false, nfe: false, nfse: false });
+      await allow([scope]);
+      await f.disable();
+      expect(await state()).toEqual({ home: withdrawn, nfe: false, nfse: withdrawn });
+      await f.setRelease(true);
+      expect(await state()).toEqual({ home: true, nfe: true, nfse: withdrawn });
+      await f.setRelease(false);
+      expect(await state()).toEqual({ home: withdrawn, nfe: withdrawn, nfse: withdrawn });
+    },
+  );
+
   it("cota de consultas esgotada pausa e volta sozinha no período seguinte", async () => {
     vi.setSystemTime(Date.UTC(2026, 9, 23, 12));
     const f = await hosted();
