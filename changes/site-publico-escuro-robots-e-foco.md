@@ -1,0 +1,1 @@
+- A barra do navegador acompanha a página inicial escura também no celular em modo claro, os buscadores que respeitam o `robots.txt` alcançam a folha de estilo dos termos e da política de privacidade, e fechar a nota no visualizador de XML devolve o foco ao seletor de arquivo (#1265).

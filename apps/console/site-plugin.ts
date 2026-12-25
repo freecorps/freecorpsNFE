@@ -195,6 +195,12 @@ const escapeHtml = (value: string) =>
     .replaceAll(">", "&gt;")
     .replaceAll('"', "&quot;");
 
+// The panel's stylesheet (the CSS of the `main` chunk, console-entry.ts) under /assets/: the only
+// file of the panel that robots.txt lets crawlers fetch, or a search engine that renders a legal
+// page would see raw text (#1265). The scripts stay out, and so does the loading notice's small
+// sheet, which styles nothing here.
+const legalStylesheet = { robots: "/assets/main-*.css$", href: /^\/assets\/main-[^/]+\.css$/ };
+
 export const legalPageFile = (path: string) => `${path.slice(1)}.html`;
 
 export function legalPageHtml(consoleHtml: string, page: LegalPage, origin: string | null) {
@@ -206,13 +212,21 @@ export function legalPageHtml(consoleHtml: string, page: LegalPage, origin: stri
   // The same title the router gives the tab (documentTitle in src/lib/screen.tsx): it does not
   // change when the panel loads.
   const head = `<title>${escapeHtml(`${page.title} · ${siteName}`)}</title><meta name="description" content="${escapeHtml(page.description)}">`;
+  const sheets: string[] = [];
   const html = consoleHtml
     .replace(consoleTitle, () => head)
     .replace(consoleLoading, () => `<div id="root">${legalPageMarkup(page, text)}</div>`)
     .replace(
       /<link rel="preload" as="style"( crossorigin)? href="(\/assets\/[^"]+\.css)">/g,
-      (_, crossorigin: string | undefined, href: string) =>
-        `<link rel="stylesheet"${crossorigin ?? ""} href="${href}">`,
+      (_, crossorigin: string | undefined, href: string) => {
+        sheets.push(href);
+        return `<link rel="stylesheet"${crossorigin ?? ""} href="${href}">`;
+      },
+    );
+  // Another name, or a preload written another way, would leave crawlers the raw text.
+  if (sheets.length === 0 || !sheets.every((href) => legalStylesheet.href.test(href)))
+    throw new Error(
+      `Página legal sem a folha do painel que o robots.txt libera: ${sheets.join(", ") || "nenhuma"}`,
     );
   return page.indexable ? pageMetadata(html, origin, page.path) : html;
 }
@@ -515,6 +529,7 @@ export function publicSitePlugin(origin = process.env.PUBLIC_SITE_ORIGIN, docs =
         // copies under /assets/ (#574): crawlers fetch them by prefix, the rest stays out. The
         // legal texts in effect, by their exact address, and the earlier versions, which a crawler
         // must fetch to read their `noindex` (#711): blocked, a linked address can still be listed.
+        // The stylesheet they are painted with is the panel's (legalStylesheet).
         source: [
           "User-agent: *",
           "Disallow: /",
@@ -526,6 +541,7 @@ export function publicSitePlugin(origin = process.env.PUBLIC_SITE_ORIGIN, docs =
           "Allow: /assets/landing-",
           "Allow: /assets/geist-",
           "Allow: /assets/hero-field-",
+          `Allow: ${legalStylesheet.robots}`,
           "Allow: /landing/",
           "Allow: /fonts/",
           `Sitemap: ${publishedOrigin}/sitemap.xml`,

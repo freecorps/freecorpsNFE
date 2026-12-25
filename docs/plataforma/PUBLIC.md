@@ -151,7 +151,9 @@ Cache (#574):
 - Os estáticos de nome fixo (`theme.js`, `/fonts/*`, `/landing/*`, favicons,
   ícones e manifest) e o índice da busca (`/docs/search.json`, #1023) têm
   `no-cache`, porque são pedidos pelo nome: sem mudança, custam um 304.
-- O resto fica com o `no-store` de `/*`, inclusive o HTML do painel.
+- O resto fica com o `no-store` de `/*`, inclusive o HTML do painel. As páginas
+  legais (#711) também, porque o Worker só põe `no-cache` na landing e nos
+  guias; não há decisão própria sobre o cache delas, e a #1265 manteve a regra.
 
 ### Cabeçalhos de segurança
 
@@ -385,9 +387,11 @@ fallback: todo build grava, a partir do `console.html`, um HTML por endereço
 (`termos.html`, `privacidade.html` e um por versão), com título, descrição e o
 texto da versão no lugar de "Carregando o painel…". O texto vai no HTML porque
 os scripts do painel ficam em `/assets/`, que o `robots.txt` não libera ao
-robô. A lista vem de `apps/console/src/terms/legal-pages.ts`. No opt-in, só o
-endereço estável, `/termos` e `/privacidade`, entra na busca; os endereços por
-versão ficam `noindex` e fora do sitemap, para a busca não mostrar um texto
+robô. Do painel, ele libera só a folha `main-*.css`, com que essas páginas são
+pintadas (#1265); o build para se essa folha faltar ou mudar de nome. A lista
+vem de `apps/console/src/terms/legal-pages.ts`. No opt-in, só o endereço
+estável, `/termos` e `/privacidade`, entra na busca; os endereços por versão
+ficam `noindex` e fora do sitemap, para a busca não mostrar um texto
 substituído como o vigente, e o `robots.txt` os libera para o robô ler esse
 `noindex`, já que um endereço bloqueado e linkado ainda pode aparecer no
 resultado (confirmado pelo mantenedor em 12/12/2026). Robots não é

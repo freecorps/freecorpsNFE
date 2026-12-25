@@ -46,6 +46,7 @@ function readBytes(bytes: Uint8Array, name: string): State {
 
 export function XmlViewer() {
   const inputId = useId();
+  const picker = useRef<HTMLInputElement>(null);
   const [state, setState] = useState<State>({ kind: "empty" });
   // O HTML pré-renderizado chega sem JavaScript: o seletor só habilita depois da hidratação.
   const [ready, setReady] = useState(false);
@@ -90,6 +91,11 @@ export function XmlViewer() {
       });
     }
   }
+  function clear() {
+    // O botão focado sai da página com a nota: o foco volta ao controle que abre outra.
+    picker.current?.focus();
+    setState({ kind: "empty" });
+  }
   function drop(event: DragEvent<HTMLDivElement>) {
     event.preventDefault();
     setDragging(false);
@@ -122,6 +128,7 @@ export function XmlViewer() {
             Escolher arquivo XML
           </label>
           <input
+            ref={picker}
             id={inputId}
             className="xml-viewer__input"
             type="file"
@@ -152,9 +159,7 @@ export function XmlViewer() {
           </div>
         ) : null}
       </div>
-      {state.kind === "read" ? (
-        <NfeView name={state.name} nfe={state.nfe} onClear={() => setState({ kind: "empty" })} />
-      ) : null}
+      {state.kind === "read" ? <NfeView name={state.name} nfe={state.nfe} onClear={clear} /> : null}
     </div>
   );
 }
