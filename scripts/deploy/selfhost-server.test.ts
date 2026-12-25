@@ -1,17 +1,8 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { createServer, type Server } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vite-plus/test";
 import { serve } from "../lib/selfhost-server.mjs";
-
-const freePort = () =>
-  new Promise<number>((resolve) => {
-    const probe: Server = createServer().listen(0, "127.0.0.1", () => {
-      const { port } = probe.address() as { port: number };
-      probe.close(() => resolve(port));
-    });
-  });
 
 const cleanup: (() => void)[] = [];
 afterEach(() => {
@@ -30,7 +21,9 @@ async function start(withNotFoundPage = true) {
   writeFileSync(join(dist, "termos.html"), "<h1>Termos de uso</h1>");
   if (withNotFoundPage)
     writeFileSync(join(dist, "docs/404.html"), "<h1>Página não encontrada</h1>");
-  const frontend = `http://127.0.0.1:${await freePort()}`;
+  // Port 0: the system picks a free one at listen time. Probing for a port first
+  // left a gap in which another process could take it (EADDRINUSE in CI).
+  const frontend = "http://127.0.0.1:0";
   const server = serve({ frontend, dist, site: "http://127.0.0.1:9" });
   cleanup.push(() => {
     server.close();
