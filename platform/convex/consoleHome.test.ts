@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { api } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
-import { CAPTURE_TERMS_VERSION } from "./lib/fiscalCaptureRelease";
+import { CAPTURE_TERMS_VERSION, termsStanding } from "./lib/fiscalCaptureRelease";
 import { actor, documentsFixture } from "../../tests/helpers/documents";
 import { platformTest, signedIn, type PlatformTest } from "../../tests/helpers/platform";
+import { site, stub } from "../../tests/helpers/siteCapture";
 
 /**
  * Início of the console (`consoleHome.summary`) and the landing after login
@@ -852,6 +853,33 @@ describe("captura em Produção no Início", () => {
       });
     });
   }
+  const releasedNfse = async (s: Setup, companyId: Id<"companies">) =>
+    s.t.run(async (ctx) => {
+      const base = {
+        organizationId: s.a.organizationId,
+        companyId,
+        released: true,
+        blocked: false,
+        minIntervalHours: 1,
+        version: 1,
+        reason: "Liberação sintética",
+      };
+      const eventId = await ctx.db.insert("nfseCaptureReleaseEvents", {
+        ...base,
+        kind: "console_release",
+        previous: null,
+        buildSha: null,
+        deployment: "",
+        createdAt: Date.now(),
+      });
+      await ctx.db.insert("nfseCaptureReleases", {
+        ...base,
+        releasedBefore: true,
+        actor: "member:synthetic",
+        updatedAt: Date.now(),
+        eventId,
+      });
+    });
   const stream = (
     s: Setup,
     companyId: Id<"companies">,
@@ -915,33 +943,6 @@ describe("captura em Produção no Início", () => {
   it("lista a captura de NFS-e em atenção pela liberação dela, sem o aviso de 30 dias da NF-e", async () => {
     vi.stubEnv("FNFE_CAPTURE_NFSE_FISCAL", "enabled");
     const s = await setup();
-    const enable = async (companyId: Id<"companies">) =>
-      s.t.run(async (ctx) => {
-        const base = {
-          organizationId: s.a.organizationId,
-          companyId,
-          released: true,
-          blocked: false,
-          minIntervalHours: 1,
-          version: 1,
-          reason: "Liberação sintética",
-        };
-        const eventId = await ctx.db.insert("nfseCaptureReleaseEvents", {
-          ...base,
-          kind: "console_release",
-          previous: null,
-          buildSha: null,
-          deployment: "",
-          createdAt: Date.now(),
-        });
-        await ctx.db.insert("nfseCaptureReleases", {
-          ...base,
-          releasedBefore: true,
-          actor: "member:synthetic",
-          updatedAt: Date.now(),
-          eventId,
-        });
-      });
     const service = "nfse-distribution" as const;
     const attention = await stream(s, s.a.first, {
       service,
@@ -952,8 +953,8 @@ describe("captura em Produção no Início", () => {
     await stream(s, s.a.second, { service, state: "active", lastSuccessAt: NOW - 31 * DAY });
     // Not released: its production is not read.
     expect(pending(await alertsOf(s.owner, s.a.organizationId))).toEqual([]);
-    await enable(s.a.first);
-    await enable(s.a.second);
+    await releasedNfse(s, s.a.first);
+    await releasedNfse(s, s.a.second);
     expect(pending(await alertsOf(s.owner, s.a.organizationId))).toEqual([
       expect.objectContaining({
         kind: "capture-attention",
@@ -1016,6 +1017,92 @@ describe("captura em Produção no Início", () => {
       ctx.db.patch("captureStreams", quiet, { lastSuccessAt: NOW - 29 * DAY }),
     );
     expect(pending(await alertsOf(s.owner, s.a.organizationId))).toHaveLength(1);
+  });
+
+  it("avisa que a captura espera o aceite dos novos termos do fim do prazo até o aceite (#1188)", async () => {
+    vi.stubEnv("FNFE_CAPTURE_FISCAL", "enabled");
+    vi.stubEnv("FNFE_CAPTURE_NFSE_FISCAL", "enabled");
+    const deadline = termsStanding(null)!.deadline;
+    vi.setSystemTime(deadline);
+    const s = await setup();
+    // Only the hosted profile has the production capture of the site, with its terms and its stop.
+    stub(site);
+    await released(s, s.a.first);
+    await released(s, s.a.second);
+    // The second company accepted the current terms; the first holds an older version.
+    await s.t.run(async (ctx) => {
+      const event = (await ctx.db
+        .query("captureReleaseEvents")
+        .withIndex("by_companyId_and_version", (q) => q.eq("companyId", s.a.first))
+        .unique())!;
+      await ctx.db.patch("captureReleaseEvents", event._id, { terms: "captura-fiscal-2026-01-01" });
+    });
+    const waiting = await stream(s, s.a.first, { state: "active", lastSuccessAt: deadline - DAY });
+    await stream(s, s.a.second, { state: "active", lastSuccessAt: deadline - DAY });
+    // The NFS-e capture has its own terms, without a deadline to accept again (ADR 0018, §6).
+    await releasedNfse(s, s.a.first);
+    await stream(s, s.a.first, {
+      service: "nfse-distribution",
+      state: "active",
+      lastSuccessAt: deadline - DAY,
+    });
+    const at = async (asOf: number, actor: { client: Setup["owner"]["client"] } = s.owner) =>
+      pending(
+        await actor.client.query(api.consoleHome.alerts, {
+          ...args(s.a.organizationId),
+          monthStart: deadline - 20 * DAY,
+          asOf,
+        }),
+      );
+    const item = {
+      kind: "capture-terms",
+      companyId: s.a.first,
+      companyName: "Primeira alfa",
+      recordId: waiting,
+      at: deadline,
+    };
+    expect(await at(deadline - 1)).toEqual([]);
+    expect(await at(deadline)).toEqual([item]);
+    // Who reads the company sees it; the developer and the member without the company do not.
+    expect(await at(deadline, s.viewer)).toEqual([item]);
+    expect(await at(deadline, s.developer)).toEqual([]);
+    expect(await at(deadline, s.outsider)).toEqual([]);
+    const patch = (fields: { state?: "active" | "paused"; lastSuccessAt?: number }) =>
+      s.t.run((ctx) => ctx.db.patch("captureStreams", waiting, fields));
+    // After 30 days without a query, the reason stays instead of the generic notice.
+    await patch({ lastSuccessAt: deadline - 31 * DAY });
+    expect(await at(deadline)).toEqual([item]);
+    await patch({ lastSuccessAt: deadline - DAY });
+    // Paused by a person, the terms are not what stops it.
+    await patch({ state: "paused" });
+    expect(await at(deadline)).toEqual([]);
+    await patch({ state: "active" });
+    // Nor during the Freecorps general stop, which asks nothing of the customer (#424).
+    const halt = (halted: boolean, version: number) =>
+      s.t.run((ctx) =>
+        ctx.db.insert("captureFiscalHalts", {
+          version,
+          kind: halted ? "halt" : "resume",
+          halted,
+          operator: "synthetic",
+          reason: "Parada sintética",
+          runId: "1",
+          runAttempt: 1,
+          buildSha: null,
+          deployment: "",
+          createdAt: Date.now(),
+        }),
+      );
+    await halt(true, 1);
+    expect(await at(deadline)).toEqual([]);
+    await halt(false, 2);
+    expect(await at(deadline)).toEqual([item]);
+    await s.owner.client.mutation(api.captureRelease.acceptTerms, {
+      organizationId: s.a.organizationId,
+      companyId: s.a.first,
+      terms: CAPTURE_TERMS_VERSION,
+    });
+    expect(await at(deadline)).toEqual([]);
   });
 
   it("só para quem lê a empresa: o concedido vê a sua, o developer e o membro sem empresa não", async () => {

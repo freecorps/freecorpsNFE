@@ -286,6 +286,31 @@ describe("Início", () => {
     ],
     tasks: homeTasks(),
   };
+  it("a captura que espera os novos termos diz quem os aceita e leva à aba Captura (#1188)", () => {
+    setHome({
+      ...summary,
+      pending: [
+        {
+          kind: "capture-terms",
+          companyId: "c1",
+          companyName: "Ipê Serviços",
+          recordId: "s1",
+          at: Date.UTC(2026, 10, 21, 3),
+        },
+      ],
+    });
+    render(<OrganizationStart org={org("owner")} contextKey="k" />);
+    const pending = screen.getByRole("region", { name: "Pendências" });
+    expect(
+      within(pending).getByText("Captura fiscal (Produção) aguardando novos termos"),
+    ).toBeTruthy();
+    expect(within(pending).getByText(/Um Proprietário ou Administrador aceita/)).toBeTruthy();
+    expect(
+      within(pending)
+        .getByRole("link", { name: /Ver termos/ })
+        .getAttribute("href"),
+    ).toBe("/app/equipe/companies/c1?aba=captura");
+  });
   it("não mostra as importações recentes a quem não importa", () => {
     localStorage.setItem("fnfe:console-company:org", "c1");
     setHome({ ...summary, pending: [] });

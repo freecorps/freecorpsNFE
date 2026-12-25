@@ -1525,6 +1525,10 @@ export function Captures({
       canRead && !inProduction ? { ...ids, environment: "sandbox" } : "skip",
     ),
   );
+  // A pending item of the Início links here (#1188), and the console may be in the Sandbox.
+  const termsDeadline = release?.termsUpdate?.deadline ?? null;
+  const termsNow = useNow(termsDeadline);
+  const termsOverdue = termsDeadline !== null && termsNow >= termsDeadline;
   const message = useSituationAnnouncement([
     inProduction && production && (!used || productionStream !== undefined)
       ? { label: "Captura fiscal (Produção)", stream: productionStream ?? null, production: true }
@@ -1628,6 +1632,17 @@ export function Captures({
         >
           A captura fiscal lê na Receita as NF-e reais da empresa e é ativada em Produção. Esta
           página mostra só o Sandbox.
+        </Callout>
+      ) : null}
+      {termsOverdue && !archived && offered?.includes("production") ? (
+        <Callout
+          tone="warning"
+          title="A captura fiscal em Produção espera o aceite dos novos termos"
+          headingLevel={3}
+          actions={<Button onClick={() => choose("production")}>Trocar para Produção</Button>}
+        >
+          O prazo para aceitar a nova versão terminou e as consultas à Receita estão pausadas. O
+          aceite é feito em Produção. Esta página mostra só o Sandbox.
         </Callout>
       ) : null}
       <Card

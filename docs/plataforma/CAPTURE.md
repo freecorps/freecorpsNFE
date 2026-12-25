@@ -744,7 +744,8 @@ No painel, o cartão próprio fica na aba Captura, e a rota é
 `/v1/connections/nfse`, sem recuperação pela chave. O ADN não informa o último NSU:
 `sourceMaxNsu` fica `null`, e só `NO_DOCUMENTS` diz que a fila acabou. O Início avisa
 da captura em atenção, mas não de 30 dias sem consulta, porque a suspensão por
-inatividade é regra da Receita. A supervisão
+inatividade é regra da Receita, nem de termos vencidos, porque os dela ainda não têm
+prazo de novo aceite. A supervisão
 periódica e a página de status ainda só acompanham a NF-e.
 
 ### Ciência da Operação (#590)
@@ -1062,8 +1063,9 @@ recibo cifrado; o CNPJ não sai do Convex. É uma mutation só porque arma a
 supervisão que faltar; não muda liberação, stream nem dado do cliente.
 
 **Aviso ao cliente.** O Início do console lista, para quem lê a empresa, a
-"Captura fiscal (Produção)" em atenção e a sem consulta respondida há 30 dias
-ou mais, enquanto a liberação vale
+"Captura fiscal (Produção)" em atenção, a que espera o aceite dos novos termos
+depois do prazo (#1188) e a sem consulta respondida há 30 dias ou mais,
+enquanto a liberação vale
 ([frontend](../desenvolvimento/frontend.md#início)).
 
 **Evento final.** Retirar uma liberação que estava valendo, no console ou pela
