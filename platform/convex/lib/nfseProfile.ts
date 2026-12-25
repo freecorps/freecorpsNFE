@@ -1,4 +1,4 @@
-import { ConvexError } from "convex/values";
+import { ConvexError, type Infer } from "convex/values";
 import {
   formerSimplesApplies,
   PIS_COFINS_CST,
@@ -13,6 +13,7 @@ import {
   type FullExchangeRule,
   type NfseActivity,
   type NfseProfileInput,
+  type dpsSequenceView,
 } from "./nfseProfileValues";
 import {
   approxTaxRate,
@@ -254,20 +255,45 @@ export const profileSeries = (profile: Doc<"nfseProfiles">) => [
     ...(profile.campinasDpsSeries ? [profile.campinasDpsSeries] : []),
   ]),
 ];
-/** Few rows per company: two environments times the series the profile ever had. */
-export function dpsSequencesOf(ctx: QueryCtx, companyId: Id<"companies">) {
-  return ctx.db
+/** Highest DPS number of the layout (nDPS, 15 digits). */
+export const MAX_DPS_NUMBER = 999_999_999_999_999;
+/**
+ * Numbering rows of the company. Each needs a person to save another series in the profile, so
+ * the cut is far from any real company; the profile's own rows are read by key all the same,
+ * because one left out would show as free (#1284).
+ */
+export async function dpsSequencesOf(
+  ctx: QueryCtx,
+  companyId: Id<"companies">,
+  profile: Doc<"nfseProfiles"> | null,
+) {
+  const rows = await ctx.db
     .query("dpsSequences")
     .withIndex("by_companyId_and_environment_and_series", (q) => q.eq("companyId", companyId))
-    .take(100);
+    .take(1000);
+  const current = await Promise.all(
+    (["sandbox", "production"] as const).flatMap((environment) =>
+      (profile ? profileSeries(profile) : []).map((series) =>
+        ctx.db
+          .query("dpsSequences")
+          .withIndex("by_companyId_and_environment_and_series", (q) =>
+            q.eq("companyId", companyId).eq("environment", environment).eq("series", series),
+          )
+          .unique(),
+      ),
+    ),
+  );
+  const byId = new Map(rows.map((row) => [row._id, row]));
+  for (const row of current) if (row) byId.set(row._id, row);
+  return [...byId.values()];
 }
-export function sequenceView(row: Doc<"dpsSequences">) {
+export function sequenceView(row: Doc<"dpsSequences">): Infer<typeof dpsSequenceView> {
   const start = row.start ?? 1;
   return {
     environment: row.environment,
     series: row.series,
     start,
-    next: row.last + 1,
+    next: row.last < MAX_DPS_NUMBER ? row.last + 1 : null,
     locked: row.last >= start,
     startSetAt: row.startSetAt ?? null,
   };

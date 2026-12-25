@@ -90,7 +90,7 @@ const summary = v.object({
       environment: v.string(),
       series: v.string(),
       start: v.number(),
-      next: v.number(),
+      next: v.union(v.number(), v.null()),
     }),
   ),
 });
@@ -111,13 +111,13 @@ export const companyFiscal = internalQuery({
   returns: summary,
   handler: async (ctx, target) => {
     const company = await freecorpsTarget(ctx, target);
-    const [release, state, head, profile, sequences] = await Promise.all([
+    const [release, state, head, profile] = await Promise.all([
       issuanceRelease(ctx, company),
       issuanceReleaseState(ctx, company),
       certificateHead(ctx, company._id),
       nfseProfileOf(ctx, company._id),
-      dpsSequencesOf(ctx, company._id),
     ]);
+    const sequences = await dpsSequencesOf(ctx, company._id, profile);
     const certId = head?.activeId ?? head?.latestId;
     const cert = certId ? await ctx.db.get("certificates", certId) : null;
     const own = cert && cert.companyId === company._id ? cert : null;

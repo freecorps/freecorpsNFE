@@ -7,6 +7,7 @@ import { environment } from "./lib/projectValues";
 import { checkProfileCodes } from "./lib/municipalParameters";
 import { dpsSequenceView, nfseProfileFields, nfseProfileView } from "./lib/nfseProfileValues";
 import {
+  MAX_DPS_NUMBER,
   dpsSequencesOf,
   nfseProfileOf,
   normalizeNfseProfile,
@@ -19,8 +20,6 @@ import { adhesionOf, adhesionWorldOf, scheduleAdhesionRead } from "./lib/municip
 import { productionRequestAllowed, transportModeFor } from "./lib/issuanceCore";
 
 const scope = { organizationId: v.id("organizations"), companyId: v.id("companies") };
-/** Highest DPS number of the layout (nDPS, 15 digits). */
-const MAX_DPS_NUMBER = 999_999_999_999_999;
 
 /** Any member with access to the company reads the profile; `null` until one is saved. */
 export const get = query({
@@ -101,7 +100,7 @@ export const sequences = query({
   handler: async (ctx, { organizationId, companyId }) => {
     await requireCompany(ctx, organizationId, companyId);
     const profile = await nfseProfileOf(ctx, companyId);
-    const rows = await dpsSequencesOf(ctx, companyId);
+    const rows = await dpsSequencesOf(ctx, companyId, profile);
     const keys = new Map(rows.map((row) => [`${row.environment}:${row.series}`, row]));
     const views = rows.map(sequenceView);
     for (const env of ["sandbox", "production"] as const)

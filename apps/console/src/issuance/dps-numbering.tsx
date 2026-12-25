@@ -1,5 +1,3 @@
-import { REFUSED_FALLBACK, errorCode, messageForError } from "../lib/errors";
-import { useState, type FormEvent } from "react";
 import { useMutation } from "convex/react";
 import { useQuery } from "../lib/convex-query";
 import type { FunctionReturnType } from "convex/server";
@@ -7,21 +5,23 @@ import { api } from "../../../../platform/convex/_generated/api";
 import type { Organization } from "../organizations/organizations";
 import { controlProps } from "../lib/field";
 import { profileMessages } from "./nfse-profile-draft";
+import { useStartNumber } from "./start-number";
 import { Button, Callout, FormField, Input, Select, SkeletonBlock, StatusBadge } from "../ui";
 
 type Company = NonNullable<FunctionReturnType<typeof api.companies.get>>;
 
 const environmentLabels = { sandbox: "Sandbox", production: "Produção" } as const;
-const startMessages: Record<string, string> = {
-  DPS_START_LOCKED:
-    "A plataforma já reservou um número nesta série e ambiente; o número inicial não muda mais.",
+/** "série 1 do sandbox": the same series counts apart in each environment. */
+const place = (row: { series: string; environment: keyof typeof environmentLabels }) =>
+  `série ${row.series} ${row.environment === "sandbox" ? "do sandbox" : "da produção"}`;
+const startMessages = {
   INVALID_DPS_START: "Informe um número inteiro entre 1 e 999999999999999.",
   INVALID_DPS_SERIES: "Escolha uma série do perfil salvo.",
   NFSE_PROFILE_REQUIRED: "Salve o perfil antes de definir a numeração.",
   DEMONSTRATION_READ_ONLY: profileMessages.DEMONSTRATION_READ_ONLY!,
   ACCESS_DENIED: profileMessages.ACCESS_DENIED!,
   UNAUTHENTICATED: profileMessages.UNAUTHENTICATED!,
-};
+} satisfies Record<string, string>;
 
 /**
  * DPS numbering per series and environment. The first number can change only until the
@@ -32,11 +32,14 @@ export function DpsNumbering({
   company,
   contextKey,
   manage,
+  profileSeries,
 }: {
   org: Organization;
   company: Company;
   contextKey: string;
   manage: boolean;
+  /** Series the saved profile issues with; the others only keep their history. */
+  profileSeries: Array<string | undefined>;
 }) {
   const rows = useQuery(api.nfseProfiles.sequences, {
     organizationId: org.id,
@@ -44,57 +47,24 @@ export function DpsNumbering({
     contextKey,
   });
   const setStart = useMutation(api.nfseProfiles.setDpsStart);
-  const [selected, setSelected] = useState(""),
-    [start, setStartValue] = useState(""),
-    [busy, setBusy] = useState(false),
-    [fieldError, setFieldError] = useState(""),
-    [feedback, setFeedback] = useState<{ error: boolean; text: string } | null>(null);
+  const form = useStartNumber(rows, {
+    seriesId: "nfse-start-series",
+    numberId: "nfse-start-number",
+    maxDigits: 15,
+    chooseMessage: "Escolha a série e o ambiente.",
+    invalidMessage: startMessages.INVALID_DPS_START,
+    invalidCode: "INVALID_DPS_START",
+    refusals: (row) => ({
+      ...startMessages,
+      DPS_START_LOCKED: `A plataforma já reservou um número na ${place(row)}; o número inicial não muda mais.`,
+    }),
+    saved: (row, start) => `A ${place(row)} começa no número ${start}.`,
+    save: ({ environment, series }, start) =>
+      setStart({ organizationId: org.id, companyId: company.id, environment, series, start }),
+  });
   if (rows === undefined) return <SkeletonBlock label="Carregando numeração da DPS…" lines={2} />;
-  const open = rows.filter((row) => !row.locked);
+  const { open, target, lost, busy, seriesError, fieldError, feedback } = form;
   const key = (row: (typeof rows)[number]) => `${row.environment}:${row.series}`;
-  const target = open.find((row) => key(row) === selected) ?? open[0];
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!target || busy) return;
-    setFeedback(null);
-    const value = start.trim();
-    if (!/^[1-9]\d{0,14}$/.test(value)) {
-      setFieldError(
-        value ? startMessages.INVALID_DPS_START! : "Informe o número inicial da série.",
-      );
-      document.getElementById("nfse-start-number")?.focus();
-      return;
-    }
-    setFieldError("");
-    setBusy(true);
-    try {
-      const result = await setStart({
-        organizationId: org.id,
-        companyId: company.id,
-        environment: target.environment,
-        series: target.series,
-        start: Number(value),
-      });
-      setFeedback({
-        error: false,
-        text: result.changed
-          ? `A série ${result.series} começa no número ${result.start}.`
-          : "O número inicial já era esse.",
-      });
-    } catch (error) {
-      const code = errorCode(error);
-      const text = messageForError(
-        error,
-        startMessages,
-        "Não foi possível salvar. Confira sua conexão e tente novamente.",
-        REFUSED_FALLBACK,
-      );
-      if (code === "INVALID_DPS_START") setFieldError(text);
-      else setFeedback({ error: true, text });
-    } finally {
-      setBusy(false);
-    }
-  }
   // Locked series leave the select; say so instead of letting them vanish silently.
   const seriesHelp =
     open.length < rows.length
@@ -112,14 +82,31 @@ export function DpsNumbering({
             <li key={key(row)}>
               <p className="company-row__title">
                 Série {row.series} · {environmentLabels[row.environment]}
-                <StatusBadge tone={row.locked ? "warning" : "success"}>
-                  {row.locked ? "Numeração em uso" : "Número inicial livre"}
+                <StatusBadge
+                  tone={row.next === null ? "danger" : row.locked ? "warning" : "success"}
+                >
+                  {row.next === null
+                    ? "Série esgotada"
+                    : row.locked
+                      ? "Numeração em uso"
+                      : "Número inicial livre"}
                 </StatusBadge>
               </p>
               <p className="company-row__meta">
-                Começa em {row.start} · próximo número {row.next}
+                Começa em {row.start} ·{" "}
+                {row.next === null
+                  ? "o último número possível já foi reservado"
+                  : `próximo número ${row.next}`}
               </p>
-              {row.locked || !company.archived ? (
+              {row.next === null ? (
+                !company.archived && profileSeries.includes(row.series) ? (
+                  <p className="ui-help">
+                    {manage
+                      ? "Novas emissões nesta série e ambiente são recusadas. Para continuar emitindo, escolha outra série no perfil de emissão."
+                      : "Novas emissões nesta série e ambiente são recusadas até que um proprietário ou administrador escolha outra série no perfil de emissão."}
+                  </p>
+                ) : null
+              ) : row.locked || !company.archived ? (
                 <p className="ui-help">
                   {row.locked
                     ? "Travado: a plataforma já reservou um número nesta série e ambiente."
@@ -130,6 +117,14 @@ export function DpsNumbering({
           ))}
         </ul>
       )}
+      {lost && manage ? (
+        <Callout tone="warning" role="status">
+          {lost.reserved
+            ? `A ${place(lost)} teve um número reservado, e o início dela não muda mais.`
+            : `A ${place(lost)} saiu da numeração, porque o perfil de emissão mudou.`}
+          {open.length > 0 ? " Escolha a série e o ambiente e informe o número." : ""}
+        </Callout>
+      ) : null}
       {!manage ? (
         <p className="ui-help">
           {company.archived
@@ -141,9 +136,9 @@ export function DpsNumbering({
           Todas as séries já têm número reservado nos dois ambientes, então o número inicial não
           muda mais.
         </p>
-      ) : target ? (
+      ) : open.length > 0 ? (
         <form
-          onSubmit={submit}
+          onSubmit={form.submit}
           aria-busy={busy}
           className="ui-form company-form-section"
           noValidate
@@ -151,13 +146,23 @@ export function DpsNumbering({
           <h3 className="company-form-section__title">Definir o número inicial</h3>
           <div className="company-form-grid">
             <div data-span={2}>
-              <FormField id="nfse-start-series" label="Série e ambiente" help={seriesHelp}>
+              <FormField
+                id="nfse-start-series"
+                label="Série e ambiente"
+                help={seriesHelp}
+                error={seriesError}
+              >
                 <Select
-                  {...controlProps("nfse-start-series", undefined, seriesHelp)}
-                  value={key(target)}
+                  {...controlProps("nfse-start-series", seriesError, seriesHelp)}
+                  value={target ? key(target) : ""}
                   disabled={busy}
-                  onChange={(e) => setSelected(e.target.value)}
+                  onChange={(e) => form.choose(open.find((row) => key(row) === e.target.value))}
                 >
+                  {target ? null : (
+                    <option value="" disabled>
+                      Escolha
+                    </option>
+                  )}
                   {open.map((row) => (
                     <option key={key(row)} value={key(row)}>
                       Série {row.series} · {environmentLabels[row.environment]}
@@ -176,8 +181,8 @@ export function DpsNumbering({
                 <Input
                   {...controlProps("nfse-start-number", fieldError, startHelp)}
                   className="ui-mono"
-                  value={start}
-                  onChange={(e) => setStartValue(e.target.value)}
+                  value={form.start}
+                  onChange={(e) => form.type(e.target.value)}
                   disabled={busy}
                   maxLength={15}
                   inputMode="numeric"

@@ -709,6 +709,35 @@ describe("número inicial da DPS", () => {
     expect(await start(owner.client, scope, "10001", 7)).toMatchObject({ start: 7 });
   });
 
+  it("a série do perfil sai com a numeração gravada, também depois de muitas séries (#1284)", async () => {
+    const { t, owner, scope } = await seed();
+    // The index orders by environment and then by the series as text: the profile's series
+    // ("9999") is the last of its environment, and the sandbox comes after the whole production.
+    await t.run(async (ctx) => {
+      const row = (await ctx.db.query("nfseProfiles").first())!;
+      await ctx.db.patch("nfseProfiles", row._id, { dpsSeries: "9999" });
+      const { organizationId, companyId } = scope;
+      for (const environment of ["production", "sandbox"] as const)
+        for (const series of [
+          ...Array.from({ length: 1000 }, (_, i) => String(20_000 + i)),
+          "9999",
+        ])
+          await ctx.db.insert("dpsSequences", {
+            organizationId,
+            companyId,
+            environment,
+            series,
+            last: 41,
+            updatedAt: 0,
+          });
+    });
+    const list = await owner.client.query(api.nfseProfiles.sequences, { ...scope, contextKey });
+    for (const environment of ["production", "sandbox"])
+      expect(
+        list.filter((row) => row.environment === environment && row.series === "9999"),
+      ).toMatchObject([{ next: 42, locked: true }]);
+  });
+
   it("recusa série fora do perfil, número inválido e quem não administra", async () => {
     const { t, owner, scope } = await seed();
     expect(await code(start(owner.client, scope, "2", 10))).toBe("INVALID_DPS_SERIES");

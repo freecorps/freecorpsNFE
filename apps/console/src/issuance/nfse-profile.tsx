@@ -1036,11 +1036,11 @@ function ProfileContent({
       >
         {profile ? (
           <DpsNumbering
-            key={`numbering:${profile.version}`}
             org={org}
             company={company}
             contextKey={contextKey}
             manage={manage}
+            profileSeries={[profile.dpsSeries, profile.campinasDpsSeries]}
           />
         ) : company.archived ? (
           <p className="ui-help">Sem perfil de emissão, não há numeração.</p>
