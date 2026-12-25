@@ -285,10 +285,18 @@ it("records the change of an account in many organizations in batches", async ()
   // Leaving an organization between the batches does not erase what happened there.
   const last = own.at(-1)!;
   await t.run((ctx) => ctx.db.patch("memberships", last._id, { state: "removed" }));
+  // The purge of a closed organization took this one: no line without an owner, nor a stuck batch.
+  const purged = own.at(-2)!;
+  await t.run((ctx) => ctx.db.delete("memberships", purged._id));
 
   await t.finishAllScheduledFunctions(vi.runAllTimers);
   const { domain } = await emailAudits(t);
-  expect(domain.map((row) => row.target).sort()).toEqual(own.map((row) => row._id).sort());
+  expect(domain.map((row) => row.target).sort()).toEqual(
+    own
+      .map((row) => row._id)
+      .filter((id) => id !== purged._id)
+      .sort(),
+  );
 });
 
 it("asks for a recent login to request and to confirm the change, and tells the current address", async () => {
