@@ -1,10 +1,11 @@
 "use node";
 import { sha256HexSync } from "./lib/sha256Node";
+import type { FunctionArgs } from "convex/server";
 import { ConvexError, v, type Infer } from "convex/values";
 import type { Doc } from "./_generated/dataModel";
 import type { DocumentContent } from "./lib/documentContent";
 import { internal } from "./_generated/api";
-import { internalAction } from "./_generated/server";
+import { internalAction, type ActionCtx } from "./_generated/server";
 import { readStoredContent, type ContentStorage } from "./lib/documentContentRead";
 import {
   extractParts,
@@ -69,7 +70,8 @@ export const sameNeeds: Confirms = (selected, again) => {
  * confirms the first (by default, the same text), so access, the version and its blob held from
  * the selection to the response.
  *
- * `first` is the selection a REST route already made and handed over. It proves nothing: what it
+ * `first` is the selection the caller already made: a REST route, or a console reader before
+ * spending the member's limit. It proves nothing: what it
  * says to read is released only if the selection made here, after the read, confirms it.
  */
 export async function readSelected(
@@ -179,60 +181,55 @@ export async function evidenceSnapshot(
 /**
  * The console's readers (B6): the same selection as the token query of `contentRead.ts`, under
  * the caller's identity, read and rendered here. The console calls them again when the token
- * changes.
+ * changes. The first selection proves the access; only then the read counts against the member's
+ * limit, once per call, and only then a file is read.
  */
+async function consoleRead(
+  ctx: ActionCtx,
+  from: FunctionArgs<typeof internal.contentRead.spend>["from"],
+  select: () => Promise<string>,
+): Promise<unknown> {
+  const first = await select();
+  await ctx.runMutation(internal.contentRead.spend, { from });
+  return JSON.parse(await readSelected(select, ctx.storage, undefined, first));
+}
 export const documentDetailRead = action({
   args: readerArgs.documentDetail,
   returns: documentDetail,
   handler: async (ctx, args): Promise<Infer<typeof documentDetail>> =>
-    JSON.parse(
-      await readSelected(
-        (): Promise<string> => ctx.runQuery(internal.contentRead.documentDetail, args),
-        ctx.storage,
-      ),
-    ) as Infer<typeof documentDetail>,
+    (await consoleRead(ctx, { organizationId: args.organizationId }, (): Promise<string> =>
+      ctx.runQuery(internal.contentRead.documentDetail, args),
+    )) as Infer<typeof documentDetail>,
 });
 export const documentItemsRead = action({
   args: readerArgs.documentItems,
   returns: itemsPage,
   handler: async (ctx, args): Promise<Infer<typeof itemsPage>> =>
-    JSON.parse(
-      await readSelected(
-        (): Promise<string> => ctx.runQuery(internal.contentRead.documentItemsPage, args),
-        ctx.storage,
-      ),
-    ) as Infer<typeof itemsPage>,
+    (await consoleRead(ctx, { organizationId: args.organizationId }, (): Promise<string> =>
+      ctx.runQuery(internal.contentRead.documentItemsPage, args),
+    )) as Infer<typeof itemsPage>,
 });
 export const documentVersionsRead = action({
   args: readerArgs.documentVersions,
   returns: versionsPage,
   handler: async (ctx, args): Promise<Infer<typeof versionsPage>> =>
-    JSON.parse(
-      await readSelected(
-        (): Promise<string> => ctx.runQuery(internal.contentRead.documentVersionsPage, args),
-        ctx.storage,
-      ),
-    ) as Infer<typeof versionsPage>,
+    (await consoleRead(ctx, { organizationId: args.organizationId }, (): Promise<string> =>
+      ctx.runQuery(internal.contentRead.documentVersionsPage, args),
+    )) as Infer<typeof versionsPage>,
 });
 export const importDetailRead = action({
   args: readerArgs.importDetail,
   returns: importDetailResult,
   handler: async (ctx, args): Promise<Infer<typeof importDetailResult>> =>
-    JSON.parse(
-      await readSelected(
-        (): Promise<string> => ctx.runQuery(internal.contentRead.importDetail, args),
-        ctx.storage,
-      ),
-    ) as Infer<typeof importDetailResult>,
+    (await consoleRead(ctx, { fileId: args.fileId }, (): Promise<string> =>
+      ctx.runQuery(internal.contentRead.importDetail, args),
+    )) as Infer<typeof importDetailResult>,
 });
 export const importHistoryRead = action({
   args: readerArgs.importHistory,
   returns: historyResult,
   handler: async (ctx, args): Promise<Infer<typeof historyResult>> =>
-    JSON.parse(
-      await readSelected(
-        (): Promise<string> => ctx.runQuery(internal.contentRead.importHistory, args),
-        ctx.storage,
-      ),
-    ) as Infer<typeof historyResult>,
+    (await consoleRead(ctx, { fileId: args.fileId }, (): Promise<string> =>
+      ctx.runQuery(internal.contentRead.importHistory, args),
+    )) as Infer<typeof historyResult>,
 });

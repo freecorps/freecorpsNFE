@@ -63,6 +63,12 @@ a usa travaria os vizinhos do mesmo endereço. Esgotado o orçamento, a chave
 válida daquele endereço também espera a janela seguinte, porque distingui-la
 exigiria a busca que o limite evita.
 
+No painel, as cinco leituras de conteúdo (detalhe, itens e versões do documento;
+resultado e histórico da importação) dividem um limite por minuto de cada
+membro em cada organização (#1268). O acesso é conferido antes: quem não o tem
+recebe a mesma recusa de sempre e não gasta nada. A REST não usa esse limite;
+ela tem a admissão e a cota de leituras ([USAGE.md](USAGE.md)).
+
 Depois da reativação de uma organização do arquivo econômico, as rotas de
 documento aceitam o ID anterior do documento, da versão (`versionId`) e do
 original, e respondem o recurso atual com o `id` novo

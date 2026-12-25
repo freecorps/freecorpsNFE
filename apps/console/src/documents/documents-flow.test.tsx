@@ -529,6 +529,12 @@ describe("evento da NFS-e nacional (#986)", () => {
       version,
     };
   });
+  it("não gasta leitura na aba Itens, que ele não tem (#1268)", () => {
+    render(<Documents org={org} contextKey="test" />);
+    fireEvent.click(screen.getByRole("tab", { name: "Itens" }));
+    expect(screen.getByText(/não contém os itens/)).toBeTruthy();
+    expect(state.args).not.toHaveProperty("documents:items");
+  });
   it("mostra o evento, o motivo declarado e o registro, e o lista entre os eventos", () => {
     render(<Documents org={org} contextKey="test" />);
     expect(screen.getAllByText(/Evento da NFS-e/).length).toBeGreaterThan(0);
@@ -684,5 +690,47 @@ describe("documento que não abre (#1029)", () => {
     state.queries["documents:detail"] = undefined;
     fireEvent.click(screen.getByRole("button", { name: "Tentar novamente" }));
     expect(screen.getByText("Carregando o documento…")).toBeTruthy();
+  });
+});
+
+describe("limite de leituras de conteúdo por minuto (#1268)", () => {
+  const refused = () => new ConvexError({ code: "RATE_LIMITED" });
+  const notice = () => screen.queryByText("Muitas consultas em um minuto");
+  const tab = (name: string) => fireEvent.click(screen.getByRole("tab", { name }));
+  const open = (detail: unknown = detailFixture) => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    state.search = { ...state.search, document: "document" };
+    state.queries["documents:canProcess"] = false;
+    state.queries["documents:detail"] = detail;
+    render(<Documents org={org} contextKey="test" />);
+  };
+
+  it("a recusa fica na aba que leu, e a nova tentativa lê a mesma página", () => {
+    const page = { page: [], nextCursor: "2" };
+    state.queries["documents:versions"] = page;
+    open();
+    tab("Arquivos e histórico");
+    state.queries["documents:versions"] = refused();
+    fireEvent.click(screen.getByRole("button", { name: /Próxim/ }));
+    expect(notice()).toBeTruthy();
+    expect(screen.getByRole("tab", { name: "Dados" })).toBeTruthy();
+    state.queries["documents:versions"] = page;
+    fireEvent.click(screen.getByRole("button", { name: "Tentar novamente" }));
+    expect(notice()).toBeNull();
+    expect(state.args["documents:versions"]).toMatchObject({ cursor: "2" });
+
+    state.queries["documents:versions"] = refused();
+    tab("Eventos");
+    expect(notice()).toBeTruthy();
+    state.queries["documents:versions"] = page;
+    tab("Arquivos e histórico");
+    expect(notice()).toBeNull();
+  });
+  it("a recusa ao abrir o documento oferece a nova tentativa", () => {
+    open(refused());
+    expect(notice()).toBeTruthy();
+    state.queries["documents:detail"] = detailFixture;
+    fireEvent.click(screen.getByRole("button", { name: "Tentar novamente" }));
+    expect(screen.getByRole("tab", { name: "Itens" })).toBeTruthy();
   });
 });

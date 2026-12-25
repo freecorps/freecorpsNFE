@@ -143,6 +143,7 @@ export const delegates = {
     "documentVersionsPage",
     "importDetail",
     "importHistory",
+    "spend",
   ],
   nfeIssuanceConsole: ["authorizeLogo"],
 };

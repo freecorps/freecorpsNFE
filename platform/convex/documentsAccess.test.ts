@@ -2,6 +2,8 @@ import { beforeEach, afterEach, it, expect, vi } from "vite-plus/test";
 import { internal, api } from "./_generated/api";
 import { routes, errorResponse } from "../../packages/contracts/src/external";
 import { actor, fixture, documentsFixture } from "../../tests/helpers/documents";
+import { companyGrant, membership, signedIn } from "../../tests/helpers/platform";
+import { denialCode } from "./lib/organizationAccess";
 
 /** Who reads documents: scopes, revoked keys, members and grants, and the sandbox capabilities. */
 beforeEach(() => {
@@ -213,4 +215,86 @@ it("keeps capabilities restricted to the sandbox validation environment", async 
   const denied = await f.request("/v1/capabilities", "GET");
   expect(denied.status).toBe(503);
   expect(errorResponse.parse(await denied.json()).error.code).toBe("UNAVAILABLE");
+});
+
+it("bounds the content reads of a member per minute over the five readers, for that member in that organization only (#1268)", async () => {
+  // Fixed at the start of a window: the reads below never cross into the next one.
+  vi.setSystemTime(Date.UTC(2026, 5, 15, 15));
+  const f = await documentsFixture(),
+    imported = await f.importXml();
+  const elsewhere = await documentsFixture(f.t),
+    importedElsewhere = await elsewhere.importXml();
+  const reader = await signedIn(f.t);
+  const membershipId = await membership(f.t, f.scope.organizationId, reader.user, "viewer");
+  await companyGrant(f.t, {
+    organizationId: f.scope.organizationId,
+    companyId: f.scope.companyId,
+    membershipId,
+  });
+  await membership(f.t, elsewhere.scope.organizationId, reader.user, "owner");
+  const colleague = await actor(f.t, f.scope.organizationId);
+  const outsider = await actor(f.t, elsewhere.scope.organizationId);
+  type Client = Pick<typeof reader.client, "action">;
+  const readers = (
+    client: Client,
+    scope: typeof f.queryScope,
+    { file, batch }: typeof imported,
+  ): Record<string, () => Promise<unknown>> => {
+    const doc = { ...scope, documentId: file.documentId! };
+    const versionId = file.versionId! as typeof imported.version._id;
+    const fileId = batch.fileIds[0]!;
+    const page = { cursor: null, limit: 10 };
+    const node = api.documentContentNode;
+    return {
+      detail: () => client.action(node.documentDetailRead, doc),
+      items: () => client.action(node.documentItemsRead, { ...doc, ...page, versionId }),
+      versions: () => client.action(node.documentVersionsRead, { ...doc, ...page }),
+      importDetail: () =>
+        client.action(node.importDetailRead, { fileId, versionId, expectedScope: scope }),
+      importHistory: () => client.action(node.importHistoryRead, { fileId }),
+    };
+  };
+  const answers = async (reads: Record<string, () => Promise<unknown>>) => {
+    const found: Record<string, string> = {};
+    for (const [name, read] of Object.entries(reads))
+      found[name] = await read().then(
+        () => "OK",
+        (error: unknown) => denialCode(error) ?? "OUTRO",
+      );
+    return found;
+  };
+  const all = (code: string) => ({
+    detail: code,
+    items: code,
+    versions: code,
+    importDetail: code,
+    importHistory: code,
+  });
+  const own = readers(reader.client, f.queryScope, imported);
+  // The access answers first, as it did before the limit.
+  expect(await answers(readers(outsider.client, f.queryScope, imported))).toEqual({
+    ...all("ACCESS_DENIED"),
+    importDetail: "NOT_FOUND",
+    importHistory: "NOT_FOUND",
+  });
+
+  // The five readers share one budget: 24 rounds of the five spend it whole.
+  for (let round = 0; round < 24; round++) expect(await answers(own)).toEqual(all("OK"));
+  expect(await answers(own)).toEqual(all("RATE_LIMITED"));
+
+  expect(await answers(readers(colleague.client, f.queryScope, imported))).toEqual(all("OK"));
+  expect(await answers(readers(reader.client, elsewhere.queryScope, importedElsewhere))).toEqual(
+    all("OK"),
+  );
+
+  // Asking while refused does not push the wait forward.
+  vi.setSystemTime(Date.UTC(2026, 5, 15, 15, 1));
+  expect(await answers(own)).toEqual(all("OK"));
+
+  // Without access, the access answers, not the limit.
+  for (let round = 1; round < 24; round++) await answers(own);
+  expect(await answers(own)).toEqual(all("RATE_LIMITED"));
+  await f.t.run((ctx) => ctx.db.patch("memberships", membershipId, { state: "removed" }));
+  expect(Object.values(await answers(own))).not.toContain("RATE_LIMITED");
+  expect(Object.values(await answers(own))).not.toContain("OK");
 });
