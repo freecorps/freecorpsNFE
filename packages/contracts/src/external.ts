@@ -1124,10 +1124,16 @@ export const nfeIssuanceRequest = object({
         quantity: nfeDecimal("Quantidade comercial, texto decimal com até 4 casas."),
         unitPrice: nfeDecimal("Valor unitário, texto decimal com até 10 casas."),
         total: nfeDecimal("Valor bruto do item, texto decimal com 2 casas."),
-        freight: nfeDecimal("Frete do item.").optional(),
-        insurance: nfeDecimal("Seguro do item.").optional(),
-        discount: nfeDecimal("Desconto do item.").optional(),
-        other: nfeDecimal("Outras despesas do item.").optional(),
+        freight: nfeDecimal("Frete do item. Omita quando não houver: zero é recusado.").optional(),
+        insurance: nfeDecimal(
+          "Seguro do item. Omita quando não houver: zero é recusado.",
+        ).optional(),
+        discount: nfeDecimal(
+          "Desconto do item. Omita quando não houver: zero é recusado.",
+        ).optional(),
+        other: nfeDecimal(
+          "Outras despesas do item. Omita quando não houver: zero é recusado.",
+        ).optional(),
         icms: object({
           cst: field(8).describe("CST do ICMS no CRT 3; CSOSN no CRT 1."),
           origin: field(4),

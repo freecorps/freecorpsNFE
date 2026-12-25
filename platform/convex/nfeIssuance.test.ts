@@ -15,6 +15,7 @@ import { capacityTotal } from "./lib/capacityCore";
 import { hashApiKey } from "./lib/apiKeyCrypto";
 import { code, drive } from "../../tests/helpers/issuance";
 import { redPixels, solidLogo } from "../../tests/helpers/logo";
+import { FreecorpsClient } from "../../packages/sdk/src/index";
 import { nfeIssuanceStatus } from "../../apps/console/src/issuance/nfe-issuance-status";
 import {
   nfeFixture,
@@ -902,6 +903,55 @@ describe("REST /v1/nfe-issuances", () => {
     const { data } = (await created.json()) as { data: { issuance: { id: string } } };
     expect((await settle(f, data.issuance.id)).state).toBe("authorized");
   });
+
+  it.each(["freight", "insurance", "discount", "other"] as const)(
+    "zero em %s do item é recusado com o campo pela REST, pelo SDK e por membro, sem reservar número (#1253)",
+    async (name) => {
+      const f = await nfeFixture();
+      const sdk = new FreecorpsClient({
+        baseUrl: "http://localhost",
+        apiKey: f.secret,
+        environment: "sandbox",
+        maxRetries: 0,
+        fetch: (input, init) => {
+          const url = new URL(input instanceof Request ? input.url : input);
+          return f.t.fetch(url.pathname + url.search, init);
+        },
+      });
+      const refused = { code: "NFE_ISSUE_VALUE_INVALID", field: `items.0.${name}` };
+      for (const zero of ["0", "0.00"]) {
+        const input = nfeInput();
+        input.items[0]![name] = zero;
+        const body = { companyId: f.scope.companyId, ...input };
+        const rest = await call(f, "/v1/nfe-issuances", { method: "POST", body, key: "zero" });
+        expect(rest.status).toBe(400);
+        expect(await rest.json()).toMatchObject({ error: refused });
+        await expect(
+          sdk.nfes.createIssuance(body, { idempotencyKey: "zero" }),
+        ).rejects.toMatchObject({ status: 400, ...refused });
+        const asMember = f.owner.mutation(internal.nfeIssuance.request, {
+          ...f.where,
+          idempotencyKey: "zero",
+          input,
+        });
+        await expect(asMember).rejects.toMatchObject({ data: refused });
+      }
+      const mine = { organizationId: f.where.organizationId, companyId: f.where.companyId };
+      expect(await f.t.run((ctx) => ctx.db.query("nfeSequences").collect())).toEqual([]);
+      expect(
+        (await f.owner.query(api.nfeIssuanceConsole.list, { ...mine, cursor: null, limit: 20 }))
+          .page,
+      ).toEqual([]);
+      expect(await f.t.run((ctx) => ctx.db.query("operations").collect())).toEqual([]);
+      // The same key is still free: without the field, the request takes the first number.
+      const accepted = await sdk.nfes.createIssuance(
+        { companyId: f.scope.companyId, ...nfeInput() },
+        { idempotencyKey: "zero" },
+      );
+      expect(accepted.data.issuance.number).toBe(1);
+      expect((await settle(f, accepted.data.issuance.id)).state).toBe("authorized");
+    },
+  );
 
   it("produção responde o erro próprio pela REST", async () => {
     const f = await nfeFixture();

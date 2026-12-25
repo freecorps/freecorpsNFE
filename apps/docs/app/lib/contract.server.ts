@@ -207,7 +207,10 @@ const errorMeaning: { [K in Code]: [(typeof External.publicErrorStatus)[K], stri
   NFE_VOIDING_RANGE_MIXED: [409, "A faixa mistura emitentes ou autorizadores diferentes."],
   NFE_ISSUE_FIELD_INVALID: [400, "Campo do pedido de NF-e inválido."],
   NFE_ISSUE_TEXT_INVALID: [400, "Texto do pedido de NF-e com caractere ou tamanho não aceito."],
-  NFE_ISSUE_VALUE_INVALID: [400, "Valor decimal do pedido de NF-e fora do formato ou da escala."],
+  NFE_ISSUE_VALUE_INVALID: [
+    400,
+    "Valor decimal do pedido de NF-e fora do formato ou da escala, ou zero onde o campo deve ser omitido.",
+  ],
   NFE_ISSUE_CNPJ_INVALID: [400, "CNPJ com dígito verificador inválido no pedido de NF-e."],
   NFE_ISSUE_STATE_INVALID: [400, "UF desconhecida no pedido de NF-e."],
   NFE_ISSUE_CITY_STATE_MISMATCH: [400, "O código IBGE do município não pertence à UF informada."],
