@@ -4,7 +4,7 @@ import type { Id } from "./_generated/dataModel";
 import { person, usePlatformEnvironment } from "../../tests/helpers/platform";
 import { activateCatalogPlan } from "./lib/planCore";
 import { requestClosure } from "./organizationClosure";
-import { CREATING_TTL, conferenceOf } from "./lib/billingCore";
+import { CREATING_TTL, PROCESSING_TTL, conferenceOf } from "./lib/billingCore";
 import {
   OCT,
   NOV,
@@ -1582,5 +1582,151 @@ describe("pagamento concluído durante a conferência (#1219)", () => {
     expect(await f.plan()).toMatchObject({ catalogTier: "large", version: 2 });
     expect((await f.billing()).checkout).toBeNull();
     expect(await upgrade("upgrade-second")).toBe("PLAN_UNAVAILABLE");
+  });
+});
+
+describe("sessão vencida que o Stripe ainda não disse se foi paga (#1231)", () => {
+  type Tier = "intermediate" | "large";
+  const attempt = (
+    f: Fixture,
+    key: string,
+    cycle: "monthly" | "annual" = "monthly",
+    tier: Tier = "intermediate",
+  ) =>
+    code(
+      f.owner.action(api.billing.checkout, { organizationId: f.organizationId, tier, key, cycle }),
+    );
+  const states = async (f: Fixture) =>
+    (await f.t.run((ctx) => ctx.db.query("billingCheckouts").collect())).map((row) => row.state);
+  /** A Checkout opened, then `act` 30 s before it expires, and the clock past the expiry. */
+  async function overdue(act?: (f: Fixture, customer: string, session: Json) => void) {
+    const f = await fixture();
+    await f.t.mutation(internal.plans.configureAnnual, {
+      enabled: true,
+      expectedVersion: 1,
+      evidence: "synthetic-annual-on",
+    });
+    f.fake.state.prices.push(...YEARLY_PRICES);
+    const { customer } = await startCard(f);
+    const session = [...f.fake.state.sessions.values()][0]!;
+    const expiresAt = Number(session.expires_at) * 1000;
+    vi.setSystemTime(expiresAt - 30_000);
+    act?.(f, customer, session);
+    vi.setSystemTime(expiresAt + 1000);
+    // The first login ended within the hour.
+    f.owner = await person(f.t, f.organizationId, "admin", {
+      sessionExpiresAt: expiresAt + 7 * 24 * 3600_000,
+    });
+    return { f, customer, session, expiresAt };
+  }
+  const pay = (f: Fixture, customer: string) =>
+    f.fake.invoice(
+      startInvoice(
+        customer,
+        f.fake.subscribe(customer, "intermediate").id,
+        f.organizationId,
+        14900,
+      ),
+    );
+
+  it.each([
+    ["mensal", "monthly", "intermediate"],
+    ["mensal maior", "monthly", "large"],
+    ["anual", "annual", "intermediate"],
+  ] as const)(
+    "paga pouco antes de vencer e sem aviso, um segundo Checkout %s não é aceito",
+    async (_, cycle, tier) => {
+      const { f } = await overdue(pay);
+      expect(await attempt(f, "second-key", cycle, tier)).toBe("PLAN_UNAVAILABLE");
+      expect(f.fake.state.sessions.size).toBe(1);
+      // The attempt itself read the payment: the plan is in force, without any event.
+      expect(await states(f)).toEqual(["complete"]);
+      expect(await f.plan()).toMatchObject({ catalogTier: "intermediate", version: 1 });
+    },
+  );
+
+  it("vencida sem pagamento, a mesma tentativa fecha a sessão e abre outra", async () => {
+    const { f } = await overdue((_f, _customer, session) => (session.status = "expired"));
+    expect(await attempt(f, "second-key")).toBe("OK");
+    expect(await states(f)).toEqual(["expired", "open"]);
+  });
+
+  it("sem resposta do Stripe a tentativa é recusada, e repetida depois é aceita", async () => {
+    const { f, session } = await overdue((_f, _customer, found) => (found.status = "expired"));
+    const path = `/v1/checkout/sessions/${String(session.id)}`;
+    f.fake.state.failPaths.push(path);
+    expect(await attempt(f, "second-key")).toBe("BILLING_UNAVAILABLE");
+    expect(await states(f)).toEqual(["open"]);
+    // Each attempt spends one of the five of the minute, although it prepares twice.
+    f.fake.state.failPaths = [];
+    expect(await attempt(f, "second-key")).toBe("OK");
+    for (let i = 0; i < 3; i++) expect(await attempt(f, "second-key")).toBe("OK");
+    expect(await attempt(f, "second-key")).toBe("RATE_LIMITED");
+  });
+
+  it("duas tentativas simultâneas depois do vencimento abrem uma só sessão", async () => {
+    const { f } = await overdue((_f, _customer, session) => (session.status = "expired"));
+    const answers = await Promise.all([attempt(f, "second-key"), attempt(f, "third-key")]);
+    expect(answers.toSorted()).toEqual(["CHECKOUT_PENDING", "OK"]);
+    expect(f.fake.state.sessions.size).toBe(2);
+  });
+
+  it("ainda aberta no Stripe, a sessão vencida segura a vaga", async () => {
+    const { f, session } = await overdue();
+    expect(await attempt(f, "second-key")).toBe("CHECKOUT_PENDING");
+    session.status = "expired";
+    expect(await attempt(f, "second-key")).toBe("OK");
+  });
+
+  it("com o pagamento em processamento, a vaga espera a fatura mesmo depois do vencimento", async () => {
+    let invoice!: Json;
+    const { f } = await overdue((g, customer) => {
+      invoice = Object.assign(pay(g, customer), { status: "open" });
+    });
+    expect(await attempt(f, "second-key")).toBe("CHECKOUT_PENDING");
+    invoice.status = "paid";
+    expect(await attempt(f, "second-key")).toBe("PLAN_UNAVAILABLE");
+    expect(await states(f)).toEqual(["complete"]);
+    expect(await f.plan()).toMatchObject({ catalogTier: "intermediate" });
+  });
+
+  it("a fatura anulada libera a vaga da sessão concluída", async () => {
+    let invoice!: Json;
+    const { f } = await overdue((g, customer) => {
+      invoice = Object.assign(pay(g, customer), { status: "open" });
+    });
+    expect(await attempt(f, "second-key")).toBe("CHECKOUT_PENDING");
+    invoice.status = "void";
+    f.fake.state.subscriptions[0]!.status = "incomplete_expired";
+    // The person reads the outcome first; the next attempt is a new purchase.
+    expect(await attempt(f, "second-key")).toBe("PLAN_UNAVAILABLE");
+    expect(await states(f)).toEqual(["complete"]);
+    expect(await attempt(f, "second-key")).toBe("OK");
+  });
+
+  it("concluída e sem fatura nunca paga, a sessão deixa de segurar a vaga um dia depois de vencer", async () => {
+    const { f, expiresAt } = await overdue((_f, _customer, session) => {
+      session.status = "complete";
+    });
+    vi.setSystemTime(expiresAt + PROCESSING_TTL - 1000);
+    expect(await attempt(f, "second-key")).toBe("CHECKOUT_PENDING");
+    vi.setSystemTime(expiresAt + PROCESSING_TTL);
+    expect(await attempt(f, "second-key")).toBe("PLAN_UNAVAILABLE");
+    expect(await attempt(f, "second-key")).toBe("OK");
+  });
+
+  it("a sessão que o Stripe não conhece mais não segura a vaga depois de vencer", async () => {
+    const { f } = await overdue((g) => g.fake.state.sessions.clear());
+    expect(await attempt(f, "second-key")).toBe("OK");
+    expect(await states(f)).toEqual(["expired", "open"]);
+  });
+
+  it("sem cliente neste modo do Stripe, a sessão vencida do outro modo não segura a vaga", async () => {
+    const { f } = await overdue();
+    await f.t.run(async (ctx) => {
+      const account = (await ctx.db.query("billingAccounts").first())!;
+      await ctx.db.patch("billingAccounts", account._id, { livemode: true });
+    });
+    expect(await attempt(f, "second-key")).toBe("OK");
   });
 });

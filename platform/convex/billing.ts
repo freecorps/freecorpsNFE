@@ -77,6 +77,8 @@ import {
   applyInvoice,
   conferenceOf,
   openCheckout,
+  overdueCheckout,
+  PROCESSING_TTL,
   checkoutEndsAt,
   paidByCard,
   periodStart,
@@ -430,6 +432,9 @@ export const overview = query({
  * current term month to its end: a one-off payment of the difference over the term months left,
  * as the monthly upgrade; once paid, the annual subscription moves to the yearly price of `tier`
  * at renewal, keeping its anchor.
+ *
+ * A Checkout that expired without Stripe saying whether it was paid keeps the slot (#1231): the
+ * answer is then `{ overdue }`, and the caller confers with Stripe and asks again with `conferred`.
  */
 export const prepareCheckout = internalMutation({
   args: {
@@ -439,30 +444,36 @@ export const prepareCheckout = internalMutation({
     livemode: v.boolean(),
     cycle: v.optional(v.union(v.literal("monthly"), v.literal("annual"))),
     start: v.optional(v.literal("upgrade")),
+    /** The overdue Checkout a first call answered, once Stripe was read. */
+    conferred: v.optional(v.id("billingCheckouts")),
   },
-  returns: v.object({
-    checkoutId: v.id("billingCheckouts"),
-    kind: checkoutKind,
-    annual: v.boolean(),
-    customerId: v.union(v.string(), v.null()),
-    organizationName: v.string(),
-    slug: v.string(),
-    /**
-     * The canonical key of the period an upgrade raises; a start, monthly or annual, has none:
-     * Stripe anchors its subscription at the signing.
-     */
-    period: v.optional(v.string()),
-    grantCents: v.number(),
-    expiresAt: v.number(),
-    url: v.union(v.string(), v.null()),
-  }),
+  returns: v.union(
+    v.object({ overdue: v.id("billingCheckouts") }),
+    v.object({
+      checkoutId: v.id("billingCheckouts"),
+      kind: checkoutKind,
+      annual: v.boolean(),
+      customerId: v.union(v.string(), v.null()),
+      organizationName: v.string(),
+      slug: v.string(),
+      /**
+       * The canonical key of the period an upgrade raises; a start, monthly or annual, has none:
+       * Stripe anchors its subscription at the signing.
+       */
+      period: v.optional(v.string()),
+      grantCents: v.number(),
+      expiresAt: v.number(),
+      url: v.union(v.string(), v.null()),
+    }),
+  ),
   handler: async (ctx, args) => {
     const { user, membership, organization } = await requireMembership(ctx, args.organizationId, {
       archived: "allowed",
     });
     requireManager(membership);
-    // Each one calls Stripe; the same budget as `refresh`, per person.
-    await limitOrganizationAction(ctx, "billing-checkout", user._id, 5);
+    // Each one calls Stripe; the same budget as `refresh`, per person. The second call of an
+    // attempt that conferred an overdue Checkout is not another attempt.
+    if (!args.conferred) await limitOrganizationAction(ctx, "billing-checkout", user._id, 5);
     await assertPlanChangeable(ctx, args.organizationId);
     const annual = args.cycle === "annual";
     const upgrade = args.start === "upgrade";
@@ -517,6 +528,16 @@ export const prepareCheckout = internalMutation({
       if (busyUntil !== null) deny("ANNUAL_TERM_ACTIVE", { availableAt: busyUntil });
     }
     if (await openCheckout(ctx, args.organizationId, now)) deny("CHECKOUT_PENDING");
+    // The clock does not say whether an expired session was paid: only Stripe does (#1231).
+    // Without a Customer in this mode, the session is of the other mode, which nobody reads here.
+    const overdue = account && (await overdueCheckout(ctx, args.organizationId, now));
+    if (overdue) return { overdue: overdue._id };
+    // It was paid, so the person decided this purchase without knowing: they see it first.
+    if (args.conferred) {
+      const read = await ctx.db.get("billingCheckouts", args.conferred);
+      if (read?.organizationId === args.organizationId && read.state === "complete")
+        deny("PLAN_UNAVAILABLE");
+    }
     const plan = await planFor(ctx, args.organizationId);
     if (plan?.catalogTier === "custom") deny("PLAN_UNAVAILABLE");
     // The access a rescinded term left runs to the end of its term month, already paid: a new
@@ -764,10 +785,18 @@ export const checkout = action({
   handler: async (ctx, args): Promise<{ url: string }> => {
     const cfg = await managerConfig(ctx, args.organizationId);
     const { back: _back, ...intention } = args;
-    const prepared = await ctx.runMutation(internal.billing.prepareCheckout, {
-      ...intention,
-      livemode: cfg.livemode,
-    });
+    const wanted = { ...intention, livemode: cfg.livemode };
+    let prepared = await ctx.runMutation(internal.billing.prepareCheckout, wanted);
+    if ("overdue" in prepared) {
+      // Unread, it still holds the slot: the attempt fails and the next one reads it again.
+      await stripe(() => syncOrganization(ctx, args.organizationId, cfg));
+      prepared = await ctx.runMutation(internal.billing.prepareCheckout, {
+        ...wanted,
+        conferred: prepared.overdue,
+      });
+      // Read, and Stripe still says it is open or its payment is processing.
+      if ("overdue" in prepared) return deny("CHECKOUT_PENDING");
+    }
     if (prepared.url) return { url: prepared.url };
     try {
       const { monthly: prices, annual: annualPrices } = await catalogPrices(cfg);
@@ -1173,6 +1202,7 @@ export const reconcile = internalMutation({
     sessions: v.array(
       v.object({
         sessionId: v.string(),
+        /** Stripe's own, or `missing` when it does not know the session (404). */
         status: v.string(),
         /** The invoice the session created, once Stripe names it. */
         invoiceId: v.union(v.string(), v.null()),
@@ -1210,25 +1240,30 @@ export const reconcile = internalMutation({
         anchors,
       );
     for (const session of args.sessions) {
-      if (session.status !== "complete" && session.status !== "expired") continue;
+      if (!["complete", "expired", "missing"].includes(session.status)) continue;
       const row = await ctx.db
         .query("billingCheckouts")
         .withIndex("by_sessionId", (q) => q.eq("sessionId", session.sessionId))
         .unique();
       if (row?.organizationId !== args.organizationId || row.state !== "open") continue;
+      // One Stripe does not know can no longer be paid once it expired; before that, it waits.
+      if (session.status === "missing" && row.expiresAt > Date.now()) continue;
       // Stripe may call a session complete while its payment is still processing. The slot stays
-      // taken until the paid invoice of the session was weighed, by this conference or another;
-      // past its expiry the row holds no slot, and is only closed (#1219).
+      // taken until the paid invoice of the session was weighed, by this conference or another, or
+      // was voided (#1219), past the expiry too (#1231), but not forever (`PROCESSING_TTL`).
       if (
         session.status === "complete" &&
-        row.expiresAt > Date.now() &&
-        !(session.invoiceId && (await invoiceWeighed(ctx, session.invoiceId)))
+        row.expiresAt + PROCESSING_TTL > Date.now() &&
+        !(session.invoiceId && (await invoiceWeighed(ctx, session.invoiceId))) &&
+        !args.invoices.some(
+          (invoice) => invoice.id === session.invoiceId && invoice.status === "void",
+        )
       )
         continue;
       // A finished session frees the slot for the next one. It grants nothing: every start,
       // monthly or annual, is charged at the signing, and its paid invoice is what grants.
       await ctx.db.patch("billingCheckouts", row._id, {
-        state: session.status,
+        state: session.status === "complete" ? "complete" : "expired",
         updatedAt: Date.now(),
       });
     }
@@ -1447,11 +1482,18 @@ async function syncOnce(
     // a newer read also began it after that payment (#1219).
     const sessions = await Promise.all(
       target.sessions.map(async (sessionId) => {
-        const session = await stripeApi(
-          cfg,
-          "GET",
-          `/v1/checkout/sessions/${encodeURIComponent(sessionId)}`,
-        );
+        let session: Json;
+        try {
+          session = await stripeApi(
+            cfg,
+            "GET",
+            `/v1/checkout/sessions/${encodeURIComponent(sessionId)}`,
+          );
+        } catch (error) {
+          if (error instanceof StripeApiError && error.status === 404)
+            return { sessionId, status: "missing", invoiceId: null };
+          throw error;
+        }
         return {
           sessionId,
           status: typeof session.status === "string" ? session.status : "",

@@ -3,6 +3,7 @@ import { api, internal } from "./_generated/api";
 import { person, usePlatformEnvironment } from "../../tests/helpers/platform";
 import { addMonths, termEndsAt } from "./lib/annualTerms";
 import { activateCatalogPlan } from "./lib/planCore";
+import { PROCESSING_TTL } from "./lib/billingCore";
 import { insertTerm } from "./lib/planTerms";
 import { reserveUsage } from "./lib/usageCore";
 import {
@@ -824,7 +825,7 @@ describe("Checkout anual por cartão (ADR 0012, fatia 2b)", () => {
     expect(f.fake.state.calls).toEqual([]);
   });
 
-  it("a sessão concluída não concede nada sem a fatura paga, nem agenda conferência própria, e só libera a vaga ao vencer (#1219)", async () => {
+  it("a sessão concluída não concede nada sem a fatura paga, nem agenda conferência própria, e só libera a vaga um dia depois de vencer (#1219, #1231)", async () => {
     const f = await fixture();
     await annualOn(f);
     await annualCheckout(f);
@@ -832,7 +833,11 @@ describe("Checkout anual por cartão (ADR 0012, fatia 2b)", () => {
     await sync(f);
     const rows = () => f.t.run((ctx) => ctx.db.query("billingCheckouts").collect());
     expect(await rows()).toMatchObject([{ cycle: "annual", state: "open" }]);
-    vi.setSystemTime((await rows())[0]!.expiresAt);
+    const { expiresAt } = (await rows())[0]!;
+    vi.setSystemTime(expiresAt);
+    await sync(f);
+    expect(await rows()).toMatchObject([{ cycle: "annual", state: "open" }]);
+    vi.setSystemTime(expiresAt + PROCESSING_TTL);
     await sync(f);
     expect(await rows()).toMatchObject([{ cycle: "annual", state: "complete" }]);
     expect(await grants(f)).toEqual([]);
