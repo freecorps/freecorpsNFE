@@ -77,7 +77,8 @@ import {
   applyInvoice,
   conferenceOf,
   openCheckout,
-  overdueCheckout,
+  overdueCheckouts,
+  readableSession,
   PROCESSING_TTL,
   checkoutEndsAt,
   paidByCard,
@@ -444,11 +445,11 @@ export const prepareCheckout = internalMutation({
     livemode: v.boolean(),
     cycle: v.optional(v.union(v.literal("monthly"), v.literal("annual"))),
     start: v.optional(v.literal("upgrade")),
-    /** The overdue Checkout a first call answered, once Stripe was read. */
-    conferred: v.optional(v.id("billingCheckouts")),
+    /** The overdue Checkouts a first call answered, once Stripe was read. */
+    conferred: v.optional(v.array(v.id("billingCheckouts"))),
   },
   returns: v.union(
-    v.object({ overdue: v.id("billingCheckouts") }),
+    v.object({ overdue: v.array(v.id("billingCheckouts")) }),
     v.object({
       checkoutId: v.id("billingCheckouts"),
       kind: checkoutKind,
@@ -472,7 +473,7 @@ export const prepareCheckout = internalMutation({
     });
     requireManager(membership);
     // Each one calls Stripe; the same budget as `refresh`, per person. The second call of an
-    // attempt that conferred an overdue Checkout is not another attempt.
+    // attempt that conferred overdue Checkouts is not another attempt.
     if (!args.conferred) await limitOrganizationAction(ctx, "billing-checkout", user._id, 5);
     await assertPlanChangeable(ctx, args.organizationId);
     const annual = args.cycle === "annual";
@@ -529,12 +530,12 @@ export const prepareCheckout = internalMutation({
     }
     if (await openCheckout(ctx, args.organizationId, now)) deny("CHECKOUT_PENDING");
     // The clock does not say whether an expired session was paid: only Stripe does (#1231).
-    // Without a Customer in this mode, the session is of the other mode, which nobody reads here.
-    const overdue = account && (await overdueCheckout(ctx, args.organizationId, now));
-    if (overdue) return { overdue: overdue._id };
-    // It was paid, so the person decided this purchase without knowing: they see it first.
-    if (args.conferred) {
-      const read = await ctx.db.get("billingCheckouts", args.conferred);
+    const overdue = await overdueCheckouts(ctx, args.organizationId, args.livemode, now);
+    if (overdue.length) return { overdue: overdue.map((row) => row._id) };
+    // One was completed, almost always paid, and the person decided this purchase without knowing:
+    // they see what it brought first, and may then ask again.
+    for (const id of args.conferred ?? []) {
+      const read = await ctx.db.get("billingCheckouts", id);
       if (read?.organizationId === args.organizationId && read.state === "complete")
         deny("PLAN_UNAVAILABLE");
     }
@@ -795,7 +796,7 @@ export const checkout = action({
         conferred: prepared.overdue,
       });
       // Read, and Stripe still says it is open or its payment is processing.
-      if ("overdue" in prepared) return deny("CHECKOUT_PENDING");
+      if ("overdue" in prepared) return deny("CHECKOUT_UNCONFIRMED");
     }
     if (prepared.url) return { url: prepared.url };
     try {
@@ -1145,10 +1146,12 @@ export const syncTarget = internalQuery({
       .withIndex("by_organizationId_and_state", (q) =>
         q.eq("organizationId", args.organizationId).eq("state", "open"),
       )
-      .take(5);
+      .take(10);
     return {
       customerId: account.customerId,
-      sessions: open.flatMap((row) => (row.sessionId ? [row.sessionId] : [])),
+      sessions: open.flatMap((row) =>
+        row.sessionId && readableSession(row, args.livemode) ? [row.sessionId] : [],
+      ),
     };
   },
 });

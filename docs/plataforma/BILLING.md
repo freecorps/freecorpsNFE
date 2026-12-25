@@ -502,7 +502,7 @@ faturas e sessões abertas do Customer pela API (versão fixada
 - **Pagamento concluído durante a conferência:** a sessão `complete` só libera
   a vaga com a fatura dela já pesada, porque o Stripe pode dar a sessão por
   concluída com o pagamento ainda em processamento. Enquanto isso um segundo
-  Checkout responde `CHECKOUT_PENDING`, até a fatura ser anulada ou, no máximo,
+  Checkout é recusado, até a fatura ser anulada ou, no máximo,
   um dia depois de a sessão vencer. As sessões
   são lidas antes das assinaturas e faturas, e o instante da leitura é anotado
   depois delas: assim a vaga nunca se libera sem a assinatura gravada, nem pela
@@ -514,10 +514,10 @@ faturas e sessões abertas do Customer pela API (versão fixada
 - **Sessão vencida sem leitura:** o relógio não diz se ela foi paga no fim do
   prazo, e o aviso do Stripe pode atrasar. A tentativa seguinte de Checkout
   confere o Stripe antes de aceitar: não paga, a sessão fecha e o novo Checkout
-  abre na mesma ação; paga, a resposta é `PLAN_UNAVAILABLE`, mesmo para um
-  upgrade possível, porque a pessoa decidiu sem ver esse pagamento. Sem resposta
-  do Stripe, a tentativa falha com `BILLING_UNAVAILABLE`, a vaga continua presa
-  e repetir confere de novo (prova: `platform/convex/billing.test.ts` › "paga
+  abre na mesma ação; paga, a tentativa é recusada, mesmo para um upgrade
+  possível, porque a pessoa decidiu sem ver esse pagamento. Sem resposta do
+  Stripe (`BILLING_UNAVAILABLE`), ou com o pagamento ainda em processamento
+  (`CHECKOUT_UNCONFIRMED`), a vaga continua presa e repetir confere de novo (prova: `platform/convex/billing.test.ts` › "paga
   pouco antes de vencer e sem aviso, um segundo Checkout %s não é aceito").
 - **Conferência que falha:** é repetida para a organização por
   reagendamento, porque os crons ficam desligados no perfil hospedado, até uma

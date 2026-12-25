@@ -1673,7 +1673,7 @@ describe("sessão vencida que o Stripe ainda não disse se foi paga (#1231)", ()
 
   it("ainda aberta no Stripe, a sessão vencida segura a vaga", async () => {
     const { f, session } = await overdue();
-    expect(await attempt(f, "second-key")).toBe("CHECKOUT_PENDING");
+    expect(await attempt(f, "second-key")).toBe("CHECKOUT_UNCONFIRMED");
     session.status = "expired";
     expect(await attempt(f, "second-key")).toBe("OK");
   });
@@ -1683,7 +1683,7 @@ describe("sessão vencida que o Stripe ainda não disse se foi paga (#1231)", ()
     const { f } = await overdue((g, customer) => {
       invoice = Object.assign(pay(g, customer), { status: "open" });
     });
-    expect(await attempt(f, "second-key")).toBe("CHECKOUT_PENDING");
+    expect(await attempt(f, "second-key")).toBe("CHECKOUT_UNCONFIRMED");
     invoice.status = "paid";
     expect(await attempt(f, "second-key")).toBe("PLAN_UNAVAILABLE");
     expect(await states(f)).toEqual(["complete"]);
@@ -1695,7 +1695,7 @@ describe("sessão vencida que o Stripe ainda não disse se foi paga (#1231)", ()
     const { f } = await overdue((g, customer) => {
       invoice = Object.assign(pay(g, customer), { status: "open" });
     });
-    expect(await attempt(f, "second-key")).toBe("CHECKOUT_PENDING");
+    expect(await attempt(f, "second-key")).toBe("CHECKOUT_UNCONFIRMED");
     invoice.status = "void";
     f.fake.state.subscriptions[0]!.status = "incomplete_expired";
     // The person reads the outcome first; the next attempt is a new purchase.
@@ -1709,7 +1709,7 @@ describe("sessão vencida que o Stripe ainda não disse se foi paga (#1231)", ()
       session.status = "complete";
     });
     vi.setSystemTime(expiresAt + PROCESSING_TTL - 1000);
-    expect(await attempt(f, "second-key")).toBe("CHECKOUT_PENDING");
+    expect(await attempt(f, "second-key")).toBe("CHECKOUT_UNCONFIRMED");
     vi.setSystemTime(expiresAt + PROCESSING_TTL);
     expect(await attempt(f, "second-key")).toBe("PLAN_UNAVAILABLE");
     expect(await attempt(f, "second-key")).toBe("OK");
@@ -1721,12 +1721,40 @@ describe("sessão vencida que o Stripe ainda não disse se foi paga (#1231)", ()
     expect(await states(f)).toEqual(["expired", "open"]);
   });
 
-  it("sem cliente neste modo do Stripe, a sessão vencida do outro modo não segura a vaga", async () => {
-    const { f } = await overdue();
+  it.each([
+    ["com", false],
+    ["sem", true],
+  ])(
+    "a sessão do outro modo do Stripe, %s cliente neste, não segura a vaga nem é dada por perdida",
+    async (_, away) => {
+      const { f } = await overdue();
+      await f.t.run(async (ctx) => {
+        const row = (await ctx.db.query("billingCheckouts").first())!;
+        await ctx.db.patch("billingCheckouts", row._id, { sessionId: "cs_live_other" });
+        const account = (await ctx.db.query("billingAccounts").first())!;
+        if (away) await ctx.db.patch("billingAccounts", account._id, { livemode: true });
+      });
+      await f.t.action(internal.billing.sync, { organizationId: f.organizationId });
+      expect(await attempt(f, "second-key")).toBe("OK");
+      expect(await states(f)).toEqual(["open", "open"]);
+    },
+  );
+
+  it("com várias vencidas, o pagamento de qualquer uma é mostrado antes de aceitar outra compra", async () => {
+    const { f } = await overdue(pay);
     await f.t.run(async (ctx) => {
-      const account = (await ctx.db.query("billingAccounts").first())!;
-      await ctx.db.patch("billingAccounts", account._id, { livemode: true });
+      const { _id, _creationTime, ...row } = (await ctx.db.query("billingCheckouts").first())!;
+      await ctx.db.delete("billingCheckouts", _id);
+      // Older than the paid one, as rows written before the slot waited for Stripe.
+      for (let i = 0; i < 6; i++)
+        await ctx.db.insert("billingCheckouts", {
+          ...row,
+          key: `old-key-${i}`,
+          sessionId: `cs_old${i}`,
+        });
+      await ctx.db.insert("billingCheckouts", row);
     });
-    expect(await attempt(f, "second-key")).toBe("OK");
+    expect(await attempt(f, "second-key", "monthly", "large")).toBe("PLAN_UNAVAILABLE");
+    expect(await states(f)).toEqual([...Array(6).fill("expired"), "complete"]);
   });
 });

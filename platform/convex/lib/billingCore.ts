@@ -105,12 +105,20 @@ export async function openCheckout(
 }
 
 /**
- * A Checkout past its expiry that no conference has closed: Stripe has not said yet whether it was
- * paid, so the clock alone does not free its slot (#1231).
+ * The sessions a conference in this mode can read. Stripe answers 404 for one of the other mode,
+ * which must neither pass for a session that no longer exists nor hold the slot here.
  */
-export async function overdueCheckout(
+export const readableSession = (row: Doc<"billingCheckouts">, livemode: boolean) =>
+  !!row.sessionId && !row.sessionId.startsWith(livemode ? "cs_test_" : "cs_live_");
+
+/**
+ * The Checkouts past their expiry that no conference has closed: Stripe has not said yet whether
+ * they were paid, so the clock alone does not free the slot (#1231).
+ */
+export async function overdueCheckouts(
   ctx: QueryCtx,
   organizationId: Id<"organizations">,
+  livemode: boolean,
   now: number,
 ) {
   const rows = await ctx.db
@@ -119,7 +127,7 @@ export async function overdueCheckout(
       q.eq("organizationId", organizationId).eq("state", "open"),
     )
     .take(10);
-  return rows.find((row) => row.expiresAt <= now) ?? null;
+  return rows.filter((row) => row.expiresAt <= now && readableSession(row, livemode));
 }
 
 /** When `openCheckout` stops returning `row`: its expiry, or the end of its creation. */
