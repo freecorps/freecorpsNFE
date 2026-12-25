@@ -80,7 +80,7 @@ for await (const document of client.paginate("listDocuments", {
 }
 ```
 
-`client.paginate` recebe o nome da operação e a entrada de `call`, segue o `nextCursor` até `null` e entrega um item por vez. Funciona em toda lista com cursor, nos três formatos de página do [contrato](/docs/contrato#paginacao): a lista de cada operação e o lugar do cursor vêm do próprio contrato, gerados com o SDK. Um 429 espera o `Retry-After` e repete a página. Um erro numa página do meio interrompe a iteração depois dos itens já entregues, e `error.cursor` diz onde retomar: passe-o em `query.cursor`. Cada página conta no limite de 60 chamadas por minuto da chave; em listas longas, use `limit` alto e filtros.
+`client.paginate` recebe o nome da operação e a entrada de `call`, segue o `nextCursor` até `null` e entrega um item por vez. Funciona em toda lista com cursor, nos três formatos de página do [contrato](/docs/contrato#paginacao): a lista de cada operação e o lugar do cursor vêm do próprio contrato, gerados com o SDK. Um 429 espera o `Retry-After` e repete a página. Um erro numa página do meio interrompe a iteração depois dos itens já entregues, e `error.cursor` diz onde retomar: passe-o em `query.cursor`. A exceção é a API repetir um cursor: a lista para com `INVALID_RESPONSE`, sem ponto de retomada. Cada página conta no limite de 60 chamadas por minuto da chave; em listas longas, use `limit` alto e filtros.
 
 ```ts title="Esperar uma operação"
 const operation = await client.waitForOperation(operationId);

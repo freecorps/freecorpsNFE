@@ -418,9 +418,9 @@ idempotência; os métodos só decidem o passo seguinte
   cursor já consultado, inclusive o de partida, os itens da página lida são
   entregues e o iterador falha com `INVALID_RESPONSE`, sem ler a mesma página
   outra vez; esse erro não tem ponto de retomada, e `cursor` vem `null`. Cada
-  página é uma chamada na cota de 60 por minuto da chave: uma lista de milhares de
-  itens leva minutos e disputa a cota com o resto do sistema; use `limit`
-  alto e filtros.
+  página é uma chamada na cota de 60 por minuto da chave: uma lista de
+  milhares de itens leva minutos e disputa a cota com o resto do sistema; use
+  `limit` alto e filtros.
 - **`waitForOperation(operationId, { timeoutMs, intervalMs, maxIntervalMs,
   signal })`** consulta a operação até `succeeded`, `failed` ou `paused` e a
   devolve. A primeira leitura é imediata; o intervalo começa em 1 s e dobra
@@ -452,10 +452,10 @@ idempotência; os métodos só decidem o passo seguinte
 - **`importXml({ companyId, files }, { idempotencyKey, wait, signal })`**
   recusa antes de qualquer hash o lote fora do contrato (quantidade, nome,
   tamanho, chave de idempotência) e o `signal` já cancelado. Depois calcula o
-  SHA-256 de cada arquivo com Web Crypto, reserva com a
-  chave, lê o lote e, para cada arquivo, segue o estado guardado: `reserved`
-  pede ticket e envia; `uploaded` confirma; aceito usa a operação existente;
-  `expired` falha com `UPLOAD_EXPIRED`. O ticket e a confirmação não têm
+  SHA-256 de cada arquivo com Web Crypto, reserva com a chave, lê o lote e,
+  para cada arquivo, segue o estado guardado: `reserved` pede ticket e envia;
+  `uploaded` confirma; aceito usa a operação existente; `expired` falha com
+  `UPLOAD_EXPIRED`. O ticket e a confirmação não têm
   retentativa automática no `call`, mas um 429 da admissão os repete depois do
   `Retry-After` (até 60 s, três vezes), porque a recusa vem antes de qualquer
   efeito. Antes de enviar, confere tamanho e SHA-256 de cada XML com o lote:
