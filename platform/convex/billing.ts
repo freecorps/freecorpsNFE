@@ -1224,25 +1224,30 @@ async function expireSession(cfg: BillingConfig, sessionId: string) {
     return false;
   }
 }
-/** What became of a session Stripe says is complete, after a conference. */
+/** What became of a complete session that Stripe does not say is paid, after a conference. */
 export const completedOutcome = internalQuery({
   args: { checkoutId: v.id("billingCheckouts"), invoiceId: v.union(v.string(), v.null()) },
   returns: v.union(v.literal("paid"), v.literal("processing"), v.literal("closed")),
   handler: async (ctx, args) => {
     if (args.invoiceId && (await invoiceWeighed(ctx, args.invoiceId))) return "paid";
     const row = await ctx.db.get("billingCheckouts", args.checkoutId);
-    // `reconcile` closes the row without a weighed invoice only once it is voided or given up.
-    return row?.state === "complete" ? "closed" : "processing";
+    // Closed with no weighed invoice: it was voided or given up (`reconcile`), or the row was
+    // closed here first. Nothing waits for this payment any more.
+    return row?.state === "open" ? "processing" : "closed";
   },
 });
-/** Closes the row of a session Stripe said is expired, when the conference could not. */
+/** Closes the row of a session Stripe said is expired, whatever the conference does. */
 export const abandonedExpired = internalMutation({
   args: { checkoutId: v.id("billingCheckouts") },
   returns: v.null(),
   handler: async (ctx, args) => {
     const row = await ctx.db.get("billingCheckouts", args.checkoutId);
-    if (row?.state === "open")
-      await ctx.db.patch("billingCheckouts", row._id, { state: "expired", updatedAt: Date.now() });
+    if (row?.state === "open" || row?.expiry)
+      await ctx.db.patch("billingCheckouts", row._id, {
+        state: "expired",
+        expiry: undefined,
+        updatedAt: Date.now(),
+      });
     return null;
   },
 });
@@ -1256,9 +1261,9 @@ const abandonOutcome = v.union(
 /**
  * Expires the Checkout at Stripe, so nobody can still pay it, and says what happened, which is all
  * the console may tell (#1232): `expired`, by this call or before it, is the only answer that
- * proves nothing was charged. `unopened`: no session had been handed out. `paid`: its invoice was
- * already read. `processing`: complete at Stripe, its invoice not read as paid yet. `closed`:
- * complete, and its invoice was voided or never came. Anything else is not confirmed, and refused
+ * proves nothing was charged. `unopened`: no session had been handed out. `paid`: Stripe says so, or
+ * its invoice was already read. `processing`: complete at Stripe, not paid yet. `closed`: complete,
+ * and its invoice was voided or never came. Anything else is not confirmed, and refused
  * with `CHECKOUT_ABANDON_UNCONFIRMED`.
  */
 export const abandonCheckout = action({
@@ -1270,7 +1275,11 @@ export const abandonCheckout = action({
     if (!target) return { outcome: "unopened" };
     const { checkoutId, sessionId } = target;
     return await stripe(async () => {
-      let expired = await expireSession(cfg, sessionId);
+      const close = async () => {
+        await ctx.runMutation(internal.billing.abandonedExpired, { checkoutId });
+        return { outcome: "expired" as const };
+      };
+      const closed = (await expireSession(cfg, sessionId)) ? await close() : null;
       try {
         await syncAsked(ctx, args.organizationId, cfg);
       } catch (error) {
@@ -1278,25 +1287,22 @@ export const abandonCheckout = action({
         if (!(error instanceof StripeApiError)) throw error;
         console.error("billing.abandonCheckout.sync", error.message);
       }
-      let invoiceId: string | null = null;
-      if (!expired) {
-        // Read after the conference, so a payment that landed during it is seen here.
-        const session = await stripeApi(
-          cfg,
-          "GET",
-          `/v1/checkout/sessions/${encodeURIComponent(sessionId)}`,
-        );
-        expired = session.status === "expired";
-        // Refused, and still open: it may be paid.
-        if (!expired && session.status !== "complete") return deny("CHECKOUT_ABANDON_UNCONFIRMED");
-        invoiceId = ref(session.invoice) ?? null;
-      }
-      if (expired) {
-        await ctx.runMutation(internal.billing.abandonedExpired, { checkoutId });
-        return { outcome: "expired" };
-      }
+      if (closed) return closed;
+      // Read after the conference, so a payment that landed during it is seen here.
+      const session = await stripeApi(
+        cfg,
+        "GET",
+        `/v1/checkout/sessions/${encodeURIComponent(sessionId)}`,
+      );
+      if (session.status === "expired") return await close();
+      // Refused, and still open: it may be paid.
+      if (session.status !== "complete") return deny("CHECKOUT_ABANDON_UNCONFIRMED");
+      if (session.payment_status === "paid") return { outcome: "paid" };
       return {
-        outcome: await ctx.runQuery(internal.billing.completedOutcome, { checkoutId, invoiceId }),
+        outcome: await ctx.runQuery(internal.billing.completedOutcome, {
+          checkoutId,
+          invoiceId: ref(session.invoice) ?? null,
+        }),
       };
     }, "CHECKOUT_ABANDON_UNCONFIRMED");
   },

@@ -1821,7 +1821,7 @@ describe("o que desistir de um Checkout fez (#1232)", () => {
         await f.t.action(internal.billing.sync, { organizationId: f.organizationId });
       });
       const answer = await abandon(f);
-      if (!fired()) return expect(n).toBeGreaterThan(5);
+      if (!fired()) return expect(n).toBeGreaterThan(4);
       expect(answer, `chamada ${n}`).toEqual({ outcome: paid ? "paid" : "expired" });
       if (paid) expect(await f.plan()).toMatchObject({ version: 1 });
     }
@@ -1841,6 +1841,13 @@ describe("o que desistir de um Checkout fez (#1232)", () => {
     const f = await fixture();
     const { customer } = await startCard(f);
     pay(f, customer, "void");
+    expect(await abandon(f)).toEqual({ outcome: "closed" });
+    // The same when the row had already been closed here, as a rescission does.
+    await f.t.run(async (ctx) =>
+      ctx.db.patch("billingCheckouts", (await ctx.db.query("billingCheckouts").first())!._id, {
+        state: "expired",
+      }),
+    );
     expect(await abandon(f)).toEqual({ outcome: "closed" });
   });
 
@@ -1887,7 +1894,7 @@ describe("o que desistir de um Checkout fez (#1232)", () => {
           (error: { data: { code: string } }) => error.data.code,
         );
         if (!fired()) {
-          expect(n).toBeGreaterThan(5);
+          expect(n).toBeGreaterThan(4);
           break;
         }
         answers.add(answer);
@@ -1898,7 +1905,7 @@ describe("o que desistir de um Checkout fez (#1232)", () => {
       }
       expect([...answers]).toEqual(
         paid
-          ? ["CHECKOUT_ABANDON_UNCONFIRMED", "processing"]
+          ? ["CHECKOUT_ABANDON_UNCONFIRMED", "paid"]
           : ["CHECKOUT_ABANDON_UNCONFIRMED", "expired"],
       );
     }

@@ -178,6 +178,8 @@ const unreachedFromA: Record<string, string> = {
   "access:diagnostics":
     "sonda da validação, só para operator e sem argumento de escopo (access.test.ts)",
   "access:overview": "papel da sessão na validação, sem argumento de escopo (access.test.ts)",
+  "billing:abandonCheckout":
+    "cobrança desligada no ambiente da varredura; billing.test.ts, 'o Checkout de outra organização não é alcançado pelo id'",
   "certificateWorker:rewrap":
     "exige envelope cifrado real; certificates.test.ts, 'rewrap recusa estranho, ... certificado de outra empresa'",
   "companies:create":

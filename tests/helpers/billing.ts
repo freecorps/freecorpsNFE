@@ -172,7 +172,9 @@ export function fakeStripe() {
           return reply({ error: { type: "invalid_request_error" } }, 400);
         found.status = "expired";
       }
-      return reply({ invoice: invoiceOf(found), ...found });
+      const invoice = invoiceOf(found);
+      const paid = state.invoices.some((row) => row.id === invoice && row.status === "paid");
+      return reply({ invoice, payment_status: paid ? "paid" : "unpaid", ...found });
     }
     if (path === "/v1/subscriptions")
       return reply({
