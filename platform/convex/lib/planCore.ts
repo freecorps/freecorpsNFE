@@ -554,11 +554,16 @@ export async function rescindTerm(ctx: MutationCtx, args: OperatorAction) {
       .take(10);
     for (const checkout of checkouts) {
       if (checkout.kind !== "upgrade") continue;
-      await ctx.db.patch("billingCheckouts", checkout._id, { state: "expired", updatedAt: now });
+      await ctx.db.patch("billingCheckouts", checkout._id, {
+        state: "expired",
+        ...(checkout.sessionId ? { expiry: "pending" as const } : {}),
+        updatedAt: now,
+      });
       if (checkout.sessionId)
         await ctx.scheduler.runAfter(0, internal.billing.expireCheckout, {
           organizationId: term.organizationId,
           sessionId: checkout.sessionId,
+          attempt: 0,
         });
     }
   }

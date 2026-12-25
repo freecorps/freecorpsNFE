@@ -48,6 +48,7 @@ const reviewNames: Record<string, string> = {
   ANNUAL_TERM_RESCINDED: "Cobrança de uma assinatura anual já rescindida",
   RENEWAL_BELOW_UPGRADE: "Renovação cobrada abaixo do plano da mudança paga",
   SUBSCRIPTION_STOP_FAILED: "Cancelamento da assinatura anual rescindida pendente no Stripe",
+  CHECKOUT_EXPIRY_FAILED: "Link de pagamento encerrado aqui, com o cancelamento pendente no Stripe",
   SUBSCRIPTION_REQUIRED: "Mudança de plano anual paga sem a assinatura anual do plano",
   AMOUNT_MISMATCH: "Pagamento com valor diferente do cobrado",
   PRICE_UNKNOWN: "Pagamento por um preço que não confere com o catálogo",
@@ -179,6 +180,10 @@ type Pending =
 /** A plan row's request to subscribe by card: a new object per click. */
 export type CardRequest = { tier: PaidTier; cycle: "monthly" | "annual" };
 
+/** A payment waits for a person. A closed link still to cancel at Stripe is not a payment (#1203). */
+export const paymentUnderReview = (data: BillingOverview) =>
+  data.reviews.some((item) => item.source !== "checkout");
+
 /** The card subscription as billing reads it: what renews and the paid tier in force. */
 export function cardState(data: BillingOverview) {
   const sub = data.account?.subscription ?? null;
@@ -194,7 +199,7 @@ export function cardState(data: BillingOverview) {
     sub.status === "active" &&
     sub.cancelAtPeriodEnd &&
     !data.account?.openInvoice &&
-    !data.reviews.length &&
+    !paymentUnderReview(data) &&
     (!data.plan || !!data.plan.annual) &&
     // A plan granted after `asOf` is not in force yet, only until the card asks at its start.
     data.planStartsAt === null;

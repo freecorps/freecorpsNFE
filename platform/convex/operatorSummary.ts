@@ -528,6 +528,8 @@ export const billingOrganization = internalQuery({
         tier: v.string(),
         cycle: v.union(v.literal("monthly"), v.literal("annual")),
         state: v.string(),
+        /** Closed here, but Stripe has not confirmed it: may still be paid (`expireCheckout`). */
+        expiry: v.union(v.literal("pending"), v.literal("failed"), v.null()),
         grantCents: v.number(),
         createdAt: v.number(),
         expiresAt: v.number(),
@@ -664,6 +666,7 @@ export const billingOrganization = internalQuery({
           tier: checkout.tier,
           cycle: checkout.cycle ?? ("monthly" as const),
           state: checkout.state,
+          expiry: checkout.expiry ?? null,
           grantCents: checkout.grantCents,
           createdAt: checkout.createdAt,
           expiresAt: checkout.expiresAt,

@@ -483,6 +483,14 @@ faturas e sessões abertas do Customer pela API (versão fixada
   retentativas dele (prova: `platform/convex/billing.test.ts` › "encerrar a
   organização enquanto o Stripe responde a %s expira a sessão, e a URL não é
   entregue (#1201)").
+- **Expiração que o Stripe não responde:** a linha local já está fechada, então
+  a conferência não relê a sessão, e o link do upgrade pode ter sido entregue
+  antes da rescisão. Por isso `billing:expireCheckout` repete, e o encerramento
+  da organização também expira as sessões que o Stripe ainda não confirmou
+  (prova: `platform/convex/billingAnnualUpgrade.test.ts` › "a expiração que o
+  Stripe não respondeu é repetida e fecha a sessão (#1203)"). Esgotadas as
+  retentativas, a pendência aparece como `CHECKOUT_EXPIRY_FAILED` até a sessão
+  vencer.
 - **Vaga do Checkout:** a recusa definitiva de uma tentativa não libera a vaga
   da sessão cuja URL outra, com a mesma chave, já entregou (prova: `platform/convex/billing.test.ts` › "recusa definitiva de
   outra tentativa não libera a vaga da sessão já entregue (#1202)"). Passado o
@@ -517,12 +525,18 @@ faturas e sessões abertas do Customer pela API (versão fixada
   é ajustado por `usage:assignPlan`, nunca editando `billingGrants`.
 - O encerramento da organização agenda `billing:stopForClosure`, que lista no
   Stripe as assinaturas não canceladas do Customer, sem depender da conta
-  local, e cancela cada uma. Esgotadas as retentativas,
+  local, e cancela cada uma; antes, expira os Checkouts que ainda podem ser
+  pagos. Esgotadas as retentativas,
   `bunx convex run billing:closureStopFailures` lista as organizações marcadas,
   e o operador repete com `billing:stopForClosure`, `organizationId` e
   `attempt: 0`. Sem `subscription_write` na chave, o Stripe responde 403 e a
   assinatura continua ativa enquanto a lista de falhas ainda está vazia,
   durante as retentativas (#653).
+- `bunx convex run billing:checkoutExpiryFailures` lista os Checkouts fechados
+  cuja sessão o Stripe não confirmou expirar e que ainda pode ser paga: repita
+  com `billing:expireCheckout`, `organizationId`, `sessionId` e `attempt: 0`,
+  que retira a marca quando o Stripe responde. Vencida a sessão, a marca sai
+  sozinha.
 - Rescisão, upgrade desfeito e devolução: `plans:rescindTerm`,
   `plans:undoTermUpgrade` e `plans:recordTermRefund`
   ([Rescisão do anual](#rescisão-do-anual)).

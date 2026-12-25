@@ -19,6 +19,7 @@ import {
   cardState,
   failure,
   monthly,
+  paymentUnderReview,
   type BillingOverview,
   type PaidTier,
 } from "./plans-billing";
@@ -197,7 +198,7 @@ export function Hire({
             `Confirmando o pagamento do ${name}`,
             "O plano começa quando o Stripe confirmar a fatura paga. Esta página continua sozinha.",
           )}
-          {data.reviews.length ? (
+          {paymentUnderReview(data) ? (
             <Callout tone="info" title="Pagamento em análise pela equipe" actions={usage}>
               O plano não muda por conta própria enquanto a equipe da Freecorps confere o pagamento.
               Os detalhes ficam em Cobrança, em Uso e plano.

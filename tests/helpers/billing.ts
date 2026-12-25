@@ -148,7 +148,12 @@ export function fakeStripe() {
     if (session) {
       const found = state.sessions.get(session[1]!);
       if (!found) return reply({ error: { code: "resource_missing" } }, 404);
-      if (session[2]) found.status = "expired";
+      if (session[2]) {
+        // Stripe expires only an open session.
+        if (found.status !== "open")
+          return reply({ error: { type: "invalid_request_error" } }, 400);
+        found.status = "expired";
+      }
       return reply(found);
     }
     if (path === "/v1/subscriptions")
