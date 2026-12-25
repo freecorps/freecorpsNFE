@@ -496,7 +496,7 @@ A mensagem identifica o plano e `retryable` é `false`. Não tratar todo 429 com
 retry automático. Limites técnicos mantêm o comportamento anterior. O console
 usa os códigos internos `QUOTA_EXCEEDED`, `PLAN_INACTIVE` e `PLAN_REQUIRED`
 para a orientação. `PLAN_REQUIRED` indica falta de plano com cotas de captura
-e bytes para Produção; pedir o plano à Freecorps é a ação disponível.
+e bytes para Produção; a ação é contratar o plano em Uso e plano.
 
 A tela Uso e plano é só de proprietários e administradores, então a
 orientação de um erro de uso depende do papel
