@@ -146,6 +146,13 @@ export function periodStart(period: string | undefined) {
  */
 export const PERIOD_CLOSING_MARGIN = 45 * 60 * 1000;
 
+/** Whether a conference already weighed this invoice, whatever it decided. */
+export const invoiceWeighed = async (ctx: QueryCtx, invoiceId: string) =>
+  !!(await ctx.db
+    .query("billingGrants")
+    .withIndex("by_invoiceId", (q) => q.eq("invoiceId", invoiceId))
+    .first());
+
 /** Records how one invoice was weighed, once (`billingGrants`). */
 type GrantRecord = (
   state: Doc<"billingGrants">["state"],
@@ -172,13 +179,7 @@ export async function applyInvoice(
   anchors: Readonly<Record<string, number>> = {},
 ) {
   if (invoice.customerId !== account.customerId) return;
-  if (
-    await ctx.db
-      .query("billingGrants")
-      .withIndex("by_invoiceId", (q) => q.eq("invoiceId", invoice.id))
-      .first()
-  )
-    return;
+  if (await invoiceWeighed(ctx, invoice.id)) return;
   const organizationId = account.organizationId;
   const decision = invoiceGrant(
     invoice,

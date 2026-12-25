@@ -130,7 +130,7 @@ const list = (value: unknown) => {
   return Array.isArray(data) ? data.map(obj).filter((item): item is Json => !!item) : [];
 };
 /** Id of an expandable field: the string itself or the expanded object's id. */
-const ref = (value: unknown) => str(value) ?? str(obj(value)?.id);
+export const ref = (value: unknown) => str(value) ?? str(obj(value)?.id);
 
 /** Cancellation and resumption must pass the console's annual-term guards. */
 export function readPortalSession(body: Json, customerId: string, livemode: boolean): string {

@@ -458,8 +458,8 @@ faturas e sessões abertas do Customer pela API (versão fixada
 - **Repetido ou fora de ordem:** o id do evento e o id da fatura deduplicam, e
   o estado é o atual; uma fatura antiga não encurta um plano mais novo.
 - **Simultâneo:** os eventos do fim de um Checkout chegam juntos. Cada
-  conferência anota quando começou a ler o Stripe; a que começou antes da já
-  gravada ainda pesa as faturas, mas não grava assinatura nem troca de preço.
+  conferência anota quando começou a ler assinaturas e faturas; a que começou
+  antes da já gravada ainda pesa as faturas, mas não grava assinatura nem troca de preço.
   Assim uma leitura `incomplete` que termina depois não apaga a `active`
   (#401).
 - **Sem disputa pela conta:** o registro do evento só insere em
@@ -498,6 +498,14 @@ faturas e sessões abertas do Customer pela API (versão fixada
   atrasada do Stripe cai no caso acima (prova: `platform/convex/billing.test.ts`
   › "resposta do Stripe depois do limite da criação não abre uma segunda sessão
   pagável (#1202)").
+- **Pagamento concluído durante a conferência:** a sessão `complete` só libera
+  a vaga com a fatura dela já pesada, porque o Stripe pode dar a sessão por
+  concluída com o pagamento ainda em processamento. Enquanto isso um segundo
+  Checkout responde `CHECKOUT_PENDING`, no máximo até a sessão vencer. As sessões
+  são lidas antes das assinaturas e faturas, e o instante da leitura é anotado
+  depois delas: assim a vaga nunca se libera sem a assinatura gravada, nem pela
+  conferência ultrapassada por outra (prova: `platform/convex/billing.test.ts` ›
+  "sessão concluída cuja fatura %s mantém a vaga até a fatura paga").
 - **Conferência que falha:** é repetida para a organização por
   reagendamento, porque os crons ficam desligados no perfil hospedado, até uma
   dar certo. Uma conferência bem-sucedida marca os eventos `failed` da
