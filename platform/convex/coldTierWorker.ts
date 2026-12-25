@@ -213,10 +213,12 @@ export const collect = internalAction({
     }
     for (const orphan of orphans) {
       const outcome = await bucket.delete(orphan.objectKey);
+      // It may still land: the orphan stays held, and a later round deletes it again.
+      if (outcome === "unanswered") continue;
       await ctx.runMutation(internal.coldTier.orphanDone, {
         id: orphan.id,
+        collectingUntil: orphan.collectingUntil,
         deleted: outcome === "deleted",
-        unanswered: outcome === "unanswered",
       });
       if (outcome === "deleted") done++;
     }

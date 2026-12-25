@@ -200,11 +200,13 @@ expurgo:
 - senão, o objeto é apagado e a intenção sai.
 
 Enquanto a coleta apaga uma chave, uma nova gravação da mesma chave é
-recusada, e a nota volta para a varredura seguinte. A exclusão de um órfão que
-o bucket recusa é tentada de novo na primeira coleta depois de um dia. A que
-fica sem resposta certa (prazo, rede ou erro 5xx) ainda pode acontecer depois:
-a chave continua recusada para gravação até uma tentativa ser respondida, na
-primeira coleta depois de 15 minutos.
+recusada, e a nota volta para a varredura seguinte. O órfão fica com uma coleta
+só: uma segunda exclusão da mesma chave, ainda a caminho, apagaria o objeto que
+uma nova passagem já vinculou. A exclusão que o bucket recusa é tentada de novo
+na primeira coleta depois de um dia. A que fica sem desfecho (prazo, rede, erro
+5xx ou a action que caiu) ainda pode acontecer depois: a chave continua recusada
+para gravação, e outra coleta só pega o órfão depois de 30 minutos, no mais
+tardar na varredura do dia seguinte.
 
 ## Na reidratação
 
