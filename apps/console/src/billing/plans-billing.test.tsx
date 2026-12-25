@@ -182,17 +182,17 @@ it("o retorno do Stripe só pede ao servidor para conferir", async () => {
 
 it("a volta pelo link de cancelar não afirma nada sobre a cobrança nem consulta o Stripe, e a situação segue a assinatura (#1300)", () => {
   vi.stubGlobal("location", { search: "?cobranca=cancelado", assign });
-  // Paid in another tab, unknown here yet: the same data as a session that expired unpaid.
-  state.data = overview();
+  // Still open, or paid in another tab before Stripe's event arrives: the same data.
+  state.data = overview({ checkout: annualCheckout });
   const view = show();
   const said = () => screen.getByRole("status").textContent;
-  expect(said()).toContain("não diz se houve cobrança");
+  expect(said()).toContain("não confirma se houve cobrança");
   expect(document.body.textContent).not.toMatch(/Nada foi cobrado|não concluído/);
   // The webhook lands while the page is open: the notice does not contradict the plan.
   state.data = subscribed();
   view.rerender(<PlanBilling org={{ ...owner }} contextKey="test" />);
   expect(screen.getByText("Assinatura ativa")).toBeTruthy();
-  expect(said()).toContain("não diz se houve cobrança");
+  expect(said()).toContain("não confirma se houve cobrança");
   // A reload asks Stripe for nothing, and who does not manage billing sees none of it.
   view.unmount();
   show();

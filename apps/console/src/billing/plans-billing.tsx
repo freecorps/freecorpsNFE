@@ -84,7 +84,7 @@ const abandonOutcomes: Record<
  * another tab, or still open (#1300).
  */
 export const leftCheckout =
-  "Você voltou da página de pagamento do Stripe. Esta volta não diz se houve cobrança.";
+  "Você voltou da página de pagamento do Stripe. Isso não confirma se houve cobrança.";
 const ended = ["canceled", "incomplete_expired"];
 
 /**
@@ -395,7 +395,7 @@ export function Billing({
     returned.current = true;
     if (back === "cancelado")
       return setMessage(
-        `${leftCheckout} A situação atual está abaixo; use “Conferir pagamento” para consultar o Stripe de novo.`,
+        `${leftCheckout} A situação registrada está abaixo; use “Conferir pagamento” para consultar o Stripe.`,
       );
     if (canManage) void refreshCard(org.id);
   }, [data.card, canManage, org.id]);

@@ -6,7 +6,7 @@ import { PLATFORM_PLANS } from "../../../../platform/convex/lib/planCatalog";
 import { entryCycles, entryPlans, planSearch } from "../console-task";
 import { useQuery } from "../lib/convex-query";
 import { useAsyncAction } from "../lib/async-action";
-import { formatInteger } from "../lib/format";
+import { formatBrasiliaInstant, formatInteger } from "../lib/format";
 import { billingOverviewArgs, usageAsOf } from "../lib/page-queries";
 import { ActionFailure, useServerClock, useSettled } from "../lib/product-components";
 import { ErrorBoundary } from "../lib/route-errors";
@@ -250,8 +250,13 @@ export function Hire({
         <div className="hire">
           {header(
             "Pagamento por cartão em andamento",
-            `O link de pagamento do ${planName(data.checkout.tier, data.checkout.cycle === "annual" ? "annual" : "monthly")} continua aberto no Stripe.`,
+            `O link de pagamento do ${planName(data.checkout.tier, data.checkout.cycle === "annual" ? "annual" : "monthly")} vale até ${formatBrasiliaInstant(data.checkout.expiresAt)}.`,
           )}
+          {left ? (
+            <Callout role="status" tone="info">
+              {leftCheckout} Se você já pagou, confira em Uso e plano.
+            </Callout>
+          ) : null}
           <div className="ui-actions">
             {data.checkout.url ? (
               <a className={buttonClass({ variant: "primary" })} href={data.checkout.url}>
@@ -260,6 +265,20 @@ export function Hire({
             ) : null}
             {usage}
           </div>
+        </div>
+      </Page>
+    );
+
+  // As while waiting: another payment is not offered here beside the one the team reviews.
+  if (left && paymentUnderReview(data))
+    return (
+      <Page>
+        <div className="hire">
+          {header(
+            `Contratação do ${name}`,
+            "A situação da cobrança e os planos disponíveis ficam em Uso e plano.",
+          )}
+          {underReview}
         </div>
       </Page>
     );
@@ -310,13 +329,11 @@ export function Hire({
             ? "O plano pago começa quando o Stripe confirmar o pagamento."
             : "A organização foi criada e está no Sandbox, sem cobrança. O plano pago começa quando o Stripe confirmar o pagamento.",
         )}
-        {!left ? null : paymentUnderReview(data) ? (
-          underReview
-        ) : (
+        {left ? (
           <Callout role="status" tone="info" actions={usage}>
             {leftCheckout} Se você já pagou, confira em Uso e plano antes de tentar de novo.
           </Callout>
-        )}
+        ) : null}
         <Card title={name}>
           <DescriptionList
             items={[

@@ -247,10 +247,24 @@ it("um pagamento em análise não promete o plano", () => {
 });
 
 it("a volta pelo link de cancelar não afirma nada sobre a cobrança nem consulta o Stripe (#1300)", () => {
-  // Paid in another tab, unknown here yet: the same data as a session that expired unpaid.
+  const claims = /Nada foi cobrado|não concluído|Falta o pagamento|sem cobrança|continua aberto/;
+  // Still open, or paid in another tab before Stripe's event arrives: the same data.
+  const open = {
+    tier: "intermediate",
+    cycle: "monthly",
+    kind: "start",
+    grantCents: 14900,
+    url: "https://checkout.stripe.com/c/pay/cs_open",
+    expiresAt: NOV_10,
+  };
+  show({ back: "cancelado", data: overview({ checkout: open } as Partial<BillingOverview>) });
+  expect(screen.getByRole("status").textContent).toContain("não confirma se houve cobrança");
+  expect(screen.getByRole("link", { name: "Continuar no Stripe" })).toBeTruthy();
+  expect(document.body.textContent).not.toMatch(claims);
+  cleanup();
+  // Expired: paid in the last minute or not, nobody read it yet.
   const view = show({ back: "cancelado" });
-  const claims = /Nada foi cobrado|não concluído|Falta o pagamento|sem cobrança/;
-  expect(screen.getByRole("status").textContent).toContain("não diz se houve cobrança");
+  expect(screen.getByRole("status").textContent).toContain("não confirma se houve cobrança");
   expect(document.body.textContent).not.toMatch(claims);
   expect(screen.getByRole("link", { name: "Ir para Uso e plano" })).toBeTruthy();
   expect(pay()).toBeTruthy();
@@ -263,6 +277,7 @@ it("a volta pelo link de cancelar não afirma nada sobre a cobrança nem consult
     } as Partial<BillingOverview>),
   });
   expect(screen.getByText("Pagamento em análise pela equipe")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Pagar com cartão no Stripe" })).toBeNull();
   expect(document.body.textContent).not.toMatch(claims);
   cleanup();
   // Nothing to sell now: the step still does not say that nothing was charged.
