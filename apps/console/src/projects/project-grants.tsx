@@ -249,20 +249,25 @@ function closedProductionHelp(releases: Releases) {
     ...(nfseCapture ? ["a captura de NFS-e"] : []),
   ];
   const kept = [
-    "lê os documentos da empresa",
+    "consulta a empresa",
+    "lê os documentos dela",
     ...(captures.length ? [`consulta ${list.format(captures)}`] : []),
     ...(cancellation ? ["cancela NFS-e já emitidas"] : []),
-    ...(issuance
-      ? ["gerencia webhooks"]
-      : nfseCapture
-        ? ["recebe os webhooks das NFS-e já capturadas"]
-        : []),
+    ...(!issuance && nfseCapture ? ["recebe os webhooks das NFS-e já capturadas"] : []),
+    issuance ? "gerencia webhooks" : "desativa ou exclui destinos de webhook",
+  ];
+  // Named, never "everything else": the server also keeps what this text does not list.
+  const refused = [
+    "importar",
+    "controlar captura",
+    "emitir NFS-e",
+    ...(issuance && !cancellation ? ["cancelar NFS-e"] : []),
   ];
   return [
     "A empresa não tem agora captura nem emissão real ativa.",
     `Se a concessão já tem Produção, o projeto continua com parte do acesso: conforme as permissões marcadas, ${list.format(kept)}.`,
-    "A API recusa as outras chamadas em Produção.",
-    "Até uma nova ativação, Produção não entra em concessão nem em chave nova.",
+    `A API recusa ${list.format(refused)} em Produção.`,
+    "Enquanto nenhuma estiver ativa, Produção não entra em concessão nem em chave nova.",
   ].join(" ");
 }
 /**
@@ -431,10 +436,15 @@ function GrantForm({
         <div className="gestao-choices">
           {integrationEnvironments.map((env) => {
             const unavailable = !offered.includes(env);
+            // On the site Produção is closed by the company's releases, not by the platform.
+            const reason =
+              env === "production"
+                ? "só entra com uma captura ou a emissão real ativa"
+                : "indisponível neste ambiente da plataforma";
             return (
               <Checkbox
                 key={env}
-                label={`${environmentLabel[env]}${unavailable ? " · indisponível neste ambiente da plataforma" : ""}`}
+                label={`${environmentLabel[env]}${unavailable ? ` · ${reason}` : ""}`}
                 checked={environments.includes(env)}
                 // A saved value stays removable; a new one cannot be added where it would not work.
                 disabled={unavailable && !environments.includes(env)}

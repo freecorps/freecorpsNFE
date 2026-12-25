@@ -241,45 +241,43 @@ it("a empresa que nunca abriu Produção lê que a API recusa as chamadas (#1189
   expect(help).not.toContain("continua");
 });
 
+const off = "desativa ou exclui destinos de webhook",
+  company = "consulta a empresa, lê os documentos dela";
 it.each([
   {
     withdrawn: { capture: true },
-    keeps: ["lê os documentos", "consulta a captura de NF-e"],
-    stops: ["captura de NFS-e", "cancela", "webhooks"],
+    kept: `${company}, consulta a captura de NF-e e ${off}`,
+    refused: "importar, controlar captura e emitir NFS-e",
   },
   {
     withdrawn: { nfseCapture: true },
-    keeps: ["lê os documentos", "consulta a captura de NFS-e", "webhooks das NFS-e já capturadas"],
-    stops: ["captura de NF-e", "cancela", "gerencia webhooks"],
+    kept: `${company}, consulta a captura de NFS-e, recebe os webhooks das NFS-e já capturadas e ${off}`,
+    refused: "importar, controlar captura e emitir NFS-e",
   },
   {
     withdrawn: { issuance: true, cancellation: true },
-    keeps: ["lê os documentos", "cancela NFS-e já emitidas", "gerencia webhooks"],
-    stops: ["consulta a captura"],
+    kept: `${company}, cancela NFS-e já emitidas e gerencia webhooks`,
+    refused: "importar, controlar captura e emitir NFS-e",
   },
   {
     // Blocked by Freecorps or cut for the deployment: nothing more is cancelled.
     withdrawn: { issuance: true },
-    keeps: ["lê os documentos", "gerencia webhooks"],
-    stops: ["consulta a captura", "cancela"],
+    kept: `${company} e gerencia webhooks`,
+    refused: "importar, controlar captura, emitir NFS-e e cancelar NFS-e",
   },
   {
     withdrawn: { capture: true, nfseCapture: true, issuance: true, cancellation: true },
-    keeps: [
-      "consulta a captura de NF-e e a captura de NFS-e",
-      "cancela NFS-e já emitidas",
-      "gerencia webhooks",
-    ],
-    stops: ["webhooks das NFS-e já capturadas"],
+    kept: `${company}, consulta a captura de NF-e e a captura de NFS-e, cancela NFS-e já emitidas e gerencia webhooks`,
+    refused: "importar, controlar captura e emitir NFS-e",
   },
 ])("diz o que continua em Produção depois de retirado $withdrawn (#1189)", (row) => {
   const help = closedHelp(row.withdrawn);
   expect(help).not.toContain("nunca ativou");
-  const [kept, refused] = help.split("A API recusa");
-  for (const text of row.keeps) expect(kept).toContain(text);
-  for (const text of row.stops) expect(kept).not.toContain(text);
-  expect(refused).toContain("as outras chamadas em Produção");
+  expect(help).toContain(`conforme as permissões marcadas, ${row.kept}. `);
+  expect(help).toContain(`A API recusa ${row.refused} em Produção. `);
   expect(help).toContain("Produção não entra em concessão nem em chave nova");
+  // The label of the box beside it must not blame the platform for the company's situation.
+  expect(screen.queryByText(/indisponível neste ambiente da plataforma/)).toBeNull();
 });
 
 it("enquanto a retirada carrega, não diz que a API recusa Produção (#1189)", () => {

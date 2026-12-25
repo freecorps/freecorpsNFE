@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import type { Doc } from "./_generated/dataModel";
 import { executionAllowed } from "./lib/operationCore";
+import { productionRequestAllowed } from "./lib/issuanceCore";
 import {
   baseEnvironment,
   environmentServed,
@@ -852,32 +853,52 @@ describe("project grants and keys", () => {
               cancellation: issuance === "withdrawn",
             },
           });
-          // What the grant form says of each withdrawal (`closedProductionHelp`).
-          const purposes = {
-            read: "documents:read",
-            capture: "connections:read",
-            nfseCapture: "nfse-connections:read",
-            nfseWebhooks: "nfse-documents:deliver",
-            webhooks: "webhooks:manage",
-            captureControl: "connections:write",
-            nfseCaptureControl: "nfse-connections:write",
-          } as const satisfies Record<string, EnvironmentPurpose>;
-          const served = await f.t.run(async (ctx) => {
+          // Every purpose, by type: a new one, or a change in what a withdrawal keeps, stops here
+          // until `closedProductionHelp` says it too.
+          const any = capture || nfseCapture || issued;
+          const expected: Record<EnvironmentPurpose, boolean> = {
+            "companies:read": any,
+            "documents:read": any,
+            "connections:read": capture,
+            "nfse-connections:read": nfseCapture,
+            "nfse-documents:deliver": nfseCapture || issued,
+            "webhooks:manage": issued,
+            // Inside the product, not a call of the project.
+            observability: issued,
+            "capture-processing": capture || nfseCapture,
+            // Reached after the withdrawal, then decided by the issuance gate below.
+            "documents:issue": issued,
+            "documents:cancel": issued,
+            "documents:import": false,
+            "connections:write": false,
+            "nfse-connections:write": false,
+            "companies:write": false,
+            "nfe:issue": false,
+            "nfe:cancel": false,
+            "certificates:read": false,
+            "certificates:write": false,
+            "references:read": false,
+            "registry:read": false,
+          };
+          const actual = await f.t.run(async (ctx) => {
             const company = (await ctx.db.get("companies", f.scope.companyId))!;
-            const entries = Object.entries(purposes).map(
-              async ([name, purpose]) =>
-                [name, await environmentServed(ctx, company, "production", purpose)] as const,
+            const purposes = Object.keys(expected) as EnvironmentPurpose[];
+            const served = await Promise.all(
+              purposes.map(
+                async (purpose) =>
+                  [purpose, await environmentServed(ctx, company, "production", purpose)] as const,
+              ),
             );
-            return Object.fromEntries(await Promise.all(entries));
+            return {
+              served: Object.fromEntries(served),
+              issue: await productionRequestAllowed(ctx, company, "issue"),
+              cancel: await productionRequestAllowed(ctx, company, "cancel"),
+            };
           });
-          expect(served, state).toEqual({
-            read: capture || nfseCapture || issued,
-            capture,
-            nfseCapture,
-            nfseWebhooks: nfseCapture || issued,
-            webhooks: issued,
-            captureControl: false,
-            nfseCaptureControl: false,
+          expect(actual, state).toEqual({
+            served: expected,
+            issue: false,
+            cancel: issuance === "withdrawn",
           });
         }
   });
