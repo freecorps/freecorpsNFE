@@ -1,9 +1,9 @@
 import { afterAll, beforeEach, expect, it, vi } from "vite-plus/test";
 import { ConvexBetterAuthProvider } from "@convex-dev/better-auth/react";
 
-// Voltar à aba do login no Chromium (#1196), com o cliente do Better Auth e o
-// `ConvexBetterAuthProvider` de verdade: sem sessão, a conferência que o Better Auth refaz ao
-// voltar deixa `isLoading` verdadeiro outra vez. Só o servidor é simulado, no `fetch`.
+// Voltar à aba do login (#1196) e do cadastro (#1214) no Chromium, com o cliente do Better Auth e
+// o `ConvexBetterAuthProvider` de verdade: sem sessão confirmada, a conferência que o Better Auth
+// refaz ao voltar deixa `isLoading` verdadeiro outra vez. Só o servidor é simulado, no `fetch`.
 
 const network = vi.hoisted(() => {
   // `createAuthClient` guarda o `fetch` que existe quando `auth.ts` carrega.
@@ -13,29 +13,33 @@ const network = vi.hoisted(() => {
   return { state, restore: () => (globalThis.fetch = native) };
 });
 
-import { useLayoutEffect } from "react";
+import { useLayoutEffect, type ReactNode } from "react";
 import { useConvexAuth } from "convex/react";
 import { page, userEvent } from "vite-plus/test/browser";
 import { api } from "../../../../platform/convex/_generated/api";
 import { FakeConvex, render } from "../../test/render";
+import { AccountForm } from "./account-forms";
 import { authClient } from "./auth";
 import { Login } from "./login";
+import { browserSessionHint, sessionCookieKey } from "./session-hint";
 
 network.restore();
 
 // Montada em tempo de execução: um literal ao lado de "password" parece credencial na varredura.
 const typed = ["frase", "de", "teste"].join(" ");
 
-/** O Better Auth sem sessão; `held` segura a próxima conferência. */
+/** O Better Auth sem sessão; `held` segura a próxima conferência, e `down` a deixa sem resposta. */
 function authServer({ twoFactor }: { twoFactor: boolean }) {
   const server = {
     sessionsAsked: 0,
+    down: false,
     held: null as Promise<void> | null,
     fetch: (async (input) => {
       const url = input instanceof Request ? input.url : String(input);
       if (url.includes("/get-session")) {
         server.sessionsAsked += 1;
         await server.held;
+        if (server.down) throw new TypeError("Failed to fetch");
         return Response.json(null);
       }
       if (url.includes("/sign-in/email") && !twoFactor)
@@ -102,7 +106,12 @@ afterAll(() => {
   vi.useRealTimers();
 });
 
-function login() {
+function mounted(screen: ReactNode) {
+  // A sessão do Better Auth é do módulo e passa de um teste ao outro: cada um começa como uma aba
+  // recém-aberta, com a primeira conferência por fazer.
+  const { session } = authClient.$store.atoms;
+  session!.set({ ...session!.get(), data: null, error: null, isPending: true });
+  authClient.$store.notify("$sessionSignal");
   const convex = Object.assign(new FakeConvex(), { setAuth: vi.fn(), clearAuth: vi.fn() });
   convex.answer(api.account.capabilities, {
     registration: true,
@@ -114,7 +123,7 @@ function login() {
   const ui = (
     <ConvexBetterAuthProvider client={convex} authClient={authClient}>
       <Transport />
-      <Login />
+      {screen}
     </ConvexBetterAuthProvider>
   );
   return { ui, convex };
@@ -124,7 +133,7 @@ it("voltar à aba preserva o que foi digitado e o foco, na senha e no código (#
   vi.setSystemTime(clock.now);
   const server = authServer({ twoFactor: true });
   let release = hold(server);
-  const { ui, convex } = login();
+  const { ui, convex } = mounted(<Login />);
   await using screen = await render(ui, { convex });
   const waiting = page.getByText("Verificando sua sessão…");
   await expect.element(waiting).toBeInTheDocument();
@@ -169,7 +178,7 @@ it("voltar à aba preserva o que foi digitado e o foco, na senha e no código (#
 it("a senha aceita sem duas etapas troca o formulário pela espera", async () => {
   vi.setSystemTime(clock.now);
   const server = authServer({ twoFactor: false });
-  const { ui, convex } = login();
+  const { ui, convex } = mounted(<Login />);
   await using screen = await render(ui, { convex });
   await expect.poll(() => transport.checking).toBe(false);
   await screen.getByLabelText("E-mail").fill("ana@exemplo.invalid");
@@ -179,4 +188,36 @@ it("a senha aceita sem duas etapas troca o formulário pela espera", async () =>
   await expect.element(page.getByText("Verificando sua sessão…")).toBeInTheDocument();
   release();
   await expect.element(screen.getByLabelText("E-mail")).toBeInTheDocument();
+});
+
+it("no cadastro, voltar à aba com sessão guardada e servidor fora preserva o formulário (#1214)", async () => {
+  vi.setSystemTime(clock.now);
+  const server = authServer({ twoFactor: false });
+  server.down = true;
+  const expires = new Date(clock.now + 86_400_000).toISOString();
+  localStorage.setItem(
+    sessionCookieKey,
+    JSON.stringify({ "better-auth.session_token": { value: "sintetico", expires } }),
+  );
+  const release = hold(server);
+  const { ui, convex } = mounted(<AccountForm mode="signup" />);
+  await using screen = await render(ui, { convex });
+  // Quem parece ter entrado espera pela primeira conferência no lugar do formulário.
+  await expect.element(page.getByText("Carregando opções de acesso…")).toBeInTheDocument();
+  release();
+
+  const name = screen.getByLabelText("Seu nome");
+  await name.fill("Ana");
+  const password = screen.getByLabelText("Senha", { exact: true });
+  await password.fill(typed);
+  const nameInput = name.element();
+  const passwordInput = password.element();
+  await backToTab(server, () => {
+    // A falha de rede não apaga a sessão guardada: é ela que chamava o esqueleto.
+    expect(browserSessionHint()).toBe(true);
+    expect(nameInput.isConnected).toBe(true);
+    expect(nameInput).toHaveProperty("value", "Ana");
+    expect(passwordInput).toHaveProperty("value", typed);
+    expect(document.activeElement).toBe(passwordInput);
+  });
 });
