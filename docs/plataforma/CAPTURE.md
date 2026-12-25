@@ -106,9 +106,11 @@ cota `captures` e pausa são os mesmos, mas um não move o outro. Painel e REST
 (`GET` e `POST /v1/connections/cte`) usam as permissões e escopos da captura de NF-e. Ficam
 de fora a recuperação por chave (`consChNFe` é só NF-e) e a transferência.
 
-Só o sandbox existe. Ativar em produção responde `ENVIRONMENT_DENIED`, e um
-stream de CT-e em produção que apareça por outro caminho não é reivindicado,
-publicado nem retomado (`captureServiceOpen`). Sem transporte sintético
+Só o sandbox existe. Ativar em produção responde `ENVIRONMENT_DENIED` com a
+captura de NF-e da empresa liberada e `NOT_FOUND` sem ela, porque o acesso à
+empresa é conferido antes; a consulta responde `NOT_FOUND` só a quem nunca a
+liberou. Um stream de CT-e em produção que apareça por outro caminho não é
+reivindicado, publicado nem retomado (`captureServiceOpen`). Sem transporte sintético
 local, a rodada para com `FISCAL_TRANSPORT_DISABLED` antes da cota, do cofre e
 da prova fiscal: o perfil hospedado nunca chega ao fisco pelo CT-e, mesmo com
 a captura de NF-e liberada. A liberação em produção, com termos próprios, é a
@@ -124,7 +126,9 @@ emitente pode chegar à importação antes do CT-e que cancela: ele espera,
 sem gastar tentativa, enquanto um documento da mesma rodada ainda importa, e
 depois passa pela mesma conferência. Um stream de CT-e fora do sandbox (de um
 backup restaurado, por exemplo) só aceita pausa: retomar, sincronizar e aceitar
-perda respondem `ENVIRONMENT_DENIED`. Uma NF-e dentro de um envelope do CT-e fica recusada com
+perda respondem `ENVIRONMENT_DENIED`. Sem a captura de NF-e liberada, todo
+comando responde `NOT_FOUND`, inclusive a pausa; a consulta segue a regra acima.
+Uma NF-e dentro de um envelope do CT-e fica recusada com
 `XML_NAMESPACE_UNSUPPORTED`, com o original guardado.
 
 ## Coordenação e recuperação
