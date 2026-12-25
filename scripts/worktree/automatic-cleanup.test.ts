@@ -6,17 +6,19 @@ import {
   readFileSync,
   rmSync,
   symlinkSync,
+  utimesSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, expect, it, vi } from "vite-plus/test";
+import { afterAll, expect, it, onTestFinished, vi } from "vite-plus/test";
 import {
   directoryIdentity,
   prune,
   removeDetachedDirectory,
   settledCandidate,
 } from "../lib/worktree/lifecycle.mjs";
+import { finishedMarkerContent } from "../lib/worktree/merged.mjs";
 import { cleanup } from "../lib/worktree/session.mjs";
 import { withOperation } from "../lib/worktree/operation.mjs";
 import { worktreePaths } from "../lib/worktree/paths.mjs";
@@ -73,11 +75,13 @@ it("coleta só a sessão encerrada e integrada, mantém a branch e respeita reut
   const path = join(root, "tarefa");
   git("worktree", "add", "-q", "-b", "tarefa", path);
   const paths = worktreePaths(path);
-  mkdirSync(paths.convexDir);
+  // Sem `.convex`: o checkout instalado por fora do `worktree install` também é coletado.
+  expect(existsSync(paths.convexDir)).toBe(false);
   const entry = { path, branch: "tarefa", head };
   const collect = () => prune({ settledOnly: true, fetch: false });
   expect((await collect()).pruned).toEqual([]);
   await cleanup({ root: path, settle: true });
+  expect(settledCandidate(entry, repo)).toBe(true);
   expect(settledCandidate({ ...entry, locked: true }, repo)).toBe(false);
   expect(settledCandidate({ ...entry, head: "outro" }, repo)).toBe(false);
   expect(settledCandidate({ ...entry, branch: "outra" }, repo)).toBe(false);
@@ -91,4 +95,35 @@ it("coleta só a sessão encerrada e integrada, mantém a branch e respeita reut
   expect(existsSync(path)).toBe(false);
   expect(git("rev-parse", "refs/heads/tarefa")).toBe(head);
   expect((await collect()).pruned).toEqual([]);
+
+  // Marca do finish: só vale para a branch concluída e depois do prazo.
+  git("worktree", "add", "-q", path, "tarefa");
+  const marker = join(
+    execFileSync("git", ["rev-parse", "--absolute-git-dir"], {
+      cwd: path,
+      encoding: "utf8",
+    }).trim(),
+    "freecorps-finished",
+  );
+  const now = Date.UTC(2026, 11, 25, 12);
+  vi.useFakeTimers({ toFake: ["Date"], now });
+  onTestFinished(() => void vi.useRealTimers());
+  const finishedAt = (branch: string, hours: number) => {
+    const date = new Date(now - hours * 60 * 60 * 1000);
+    writeFileSync(marker, finishedMarkerContent(branch, date));
+    utimesSync(marker, date, date);
+  };
+  finishedAt("tarefa", 1);
+  expect((await collect()).pruned).toEqual([]);
+  finishedAt("outra", 25);
+  expect((await collect()).pruned).toEqual([]);
+  finishedAt("tarefa", 25);
+  await withOperation(paths, "dev", async () => {});
+  expect((await collect()).pruned).toEqual([]);
+  finishedAt("tarefa", 25);
+  writeFileSync(join(path, "local"), "guardar");
+  expect((await collect()).pruned).toEqual([]);
+  rmSync(join(path, "local"));
+  expect((await collect()).pruned).toEqual(["tarefa"]);
+  expect(git("rev-parse", "refs/heads/tarefa")).toBe(head);
 }, 30000);

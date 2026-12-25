@@ -1,7 +1,7 @@
 import { existsSync, lstatSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
-import { fail, processIsRunning, replaceFileSync } from "./exec.mjs";
+import { fail, processIsRunning, replaceFileSync, tryGit } from "./exec.mjs";
 import { readProcessIdentity } from "./process-identity.mjs";
 import { normalizePath } from "./paths.mjs";
 
@@ -142,6 +142,16 @@ export function runningOperation(paths) {
   return operation.state === "absent" ? null : (operation.command ?? "unknown");
 }
 
+/**
+ * Marca que o `finish` deixa no git dir do worktree (fora da árvore, então não
+ * o suja): o dono declarou encerrada a tarefa daquela branch, e o `prune` de
+ * outro checkout deixa de tratá-lo como recém-criado.
+ */
+export function finishedMarker(root) {
+  const gitDir = tryGit(["rev-parse", "--absolute-git-dir"], { cwd: root });
+  return gitDir.ok && gitDir.stdout ? join(gitDir.stdout, "freecorps-finished") : null;
+}
+
 export async function withOperation(paths, command, action) {
   assertPrivateDirectories(paths);
   mkdirSync(paths.convexDir, { recursive: true });
@@ -170,6 +180,9 @@ export async function withOperation(paths, command, action) {
     if (["install", "setup", "dev", "sync"].includes(command)) {
       const marker = join(paths.convexDir, "worktree-settled.json");
       if (existsSync(marker)) unlinkSync(marker);
+      // Voltar a usar o checkout desfaz também o encerramento pelo `finish`.
+      const finished = finishedMarker(paths.root);
+      if (finished && existsSync(finished)) unlinkSync(finished);
     }
     if (command === "setup") writeSetupResult(paths, record);
     const result = await action();

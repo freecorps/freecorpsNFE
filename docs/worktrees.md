@@ -500,7 +500,13 @@ confere a integração após atualizar o remoto, mantém a branch e só remove o
 checkout marcado se continuar na mesma revisão, limpo, sem bloqueio e sem
 operação ou Dev ativo. A ausência do upstream sozinha não basta. Falha de
 rede adia a limpeza. Instalar, preparar, sincronizar ou iniciar Dev no
-checkout invalida a marca. Sessões antigas sem marca ficam fora da coleta.
+checkout invalida a marca. A marca do `finish` também habilita a coleta, mas só
+depois de um prazo, porque a sessão que o rodou ainda usa o checkout. Sessões
+antigas sem nenhuma das marcas ficam fora da coleta.
+
+O T3 guarda uma cópia das ações e não acompanha o `t3.json`. Sem reimportar,
+a criação pode continuar numa instalação antiga (`vp install`), que não coleta
+nada, e os worktrees voltam a se acumular.
 
 **A remoção inclui os arquivos ignorados pelo Git, como o banco local.**
 Para conservar um checkout, use `git worktree lock <caminho>` antes de

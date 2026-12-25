@@ -49,7 +49,12 @@ import {
   releasePort,
 } from "./registry.mjs";
 import { assertLegacySeedProfile } from "./sync.mjs";
-import { assertPrivateDirectories, operationIsRunning, withOperation } from "./operation.mjs";
+import {
+  assertPrivateDirectories,
+  finishedMarker,
+  operationIsRunning,
+  withOperation,
+} from "./operation.mjs";
 import { cleanup } from "./session.mjs";
 import { createPullRequestProver } from "./squash.mjs";
 import { assertLinkedWorktree, devIsRunning } from "./state.mjs";
@@ -461,6 +466,23 @@ function branchIsMerged(branch, base, cwd) {
   }).ok;
 }
 
+/**
+ * Nem toda thread encerrada chega a rodar o `settle`, então o `finish` também
+ * habilita a coleta. O prazo existe porque o `finish` roda de dentro da sessão,
+ * que ainda usa o checkout por algum tempo.
+ */
+const FINISHED_GRACE_MS = 24 * 60 * 60 * 1000;
+
+function finishedBeforeGrace(entry) {
+  try {
+    const marker = finishedMarker(entry.path);
+    if (!marker || !finishedMarkerCovers(readFileSync(marker, "utf8"), entry.branch)) return false;
+    return Date.now() - statSync(marker).mtimeMs >= FINISHED_GRACE_MS;
+  } catch {
+    return false;
+  }
+}
+
 export function settledCandidate(entry, root = currentRoot) {
   if (
     entry.locked ||
@@ -471,6 +493,7 @@ export function settledCandidate(entry, root = currentRoot) {
     normalizePath(dirname(entry.path)) !== normalizePath(dirname(root))
   )
     return false;
+  if (finishedBeforeGrace(entry)) return true;
   try {
     const marker = join(entry.path, ".convex", "worktree-settled.json");
     if (!existsSync(marker) || !lstatSync(marker).isFile() || !directoryIdentity(entry.path))
@@ -498,16 +521,6 @@ function worktreeIsDirty(root) {
  * e até o primeiro commit ele é indistinguível de um já integrado.
  */
 const FRESH_WORKTREE_MS = 7 * 24 * 60 * 60 * 1000;
-
-/**
- * Marca que o `finish` deixa no git dir do worktree (fora da árvore, então não
- * o suja): o dono declarou encerrada a tarefa daquela branch, e o `prune` de
- * outro checkout deixa de tratá-lo como recém-criado.
- */
-function finishedMarker(root) {
-  const gitDir = tryGit(["rev-parse", "--absolute-git-dir"], { cwd: root });
-  return gitDir.ok && gitDir.stdout ? join(gitDir.stdout, "freecorps-finished") : null;
-}
 
 /**
  * O arquivo `.git` de um worktree linked nasce com ele. A marca do `finish` só
