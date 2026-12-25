@@ -1,0 +1,1 @@
+- As rotas de `/v1/operations/{operationId}` respondem `403 ENVIRONMENT_DENIED` quando o `X-Environment` não é o ambiente da chave. Antes, respondiam `404 NOT_FOUND` quando a chave não alcançava o ID, ou `403 SCOPE_DENIED` sem o escopo da operação (#1329).

@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { vi } from "vite-plus/test";
 import { integrationScopes } from "../../packages/contracts/src/projects";
 import { hashApiKey } from "../../platform/convex/lib/apiKeyCrypto";
 import type { Id } from "../../platform/convex/_generated/dataModel";
@@ -31,13 +32,19 @@ type Schema = {
   minimum?: number;
   maximum?: number;
   minItems?: number;
+  maxLength?: number;
   properties?: Record<string, Schema>;
   required?: string[];
   items?: Schema;
   oneOf?: Schema[];
   anyOf?: Schema[];
 };
-type Parameter = { in: "path" | "query" | "header"; name: string; required?: boolean };
+type Parameter = {
+  in: "path" | "query" | "header";
+  name: string;
+  required?: boolean;
+  example?: string;
+};
 type OpenApiOperation = {
   parameters?: (Parameter | { $ref: string })[];
   requestBody?: { content: Record<string, { schema: Schema }> };
@@ -90,7 +97,7 @@ export function restOperations(document: OpenApi = contract): RestOperation[] {
 /**
  * O que cada parâmetro ou campo de texto seleciona. O mesmo nome com outro sentido numa operação
  * fica em `restSelectorsByOperation`. Um texto fora destes mapas, de `plainText` e dos valores
- * de `plainSamples` reprova a varredura: a rota nova precisa dizer se ele seleciona algo.
+ * de `plainParameters` reprova a varredura: a rota nova precisa dizer se ele seleciona algo.
  */
 const restSelectors: Record<string, string> = {
   companyId: "companies",
@@ -118,10 +125,8 @@ const restSelectorsByOperation: Record<string, Record<string, string>> = {
     artifactId: "nfeIssuanceArtifacts",
   },
 };
-/** Parâmetros de texto que não selecionam registro do inquilino, com o valor de amostra. */
-const plainSamples: Record<string, string> = {
-  code: "3550308",
-};
+/** Parâmetros de texto que não selecionam registro do inquilino; o valor é o exemplo do contrato. */
+const plainParameters = new Set(["code"]);
 /** CNPJs válidos e sintéticos de A, de B e de uma empresa que não existe. */
 const cnpjs = { A: "11222333000181", B: "11444777000161", ghost: "12345678000195" };
 /** Amostras dos padrões do contrato; um padrão novo pede a sua. */
@@ -178,7 +183,7 @@ function sampleBody(
       }
       if (!plainText.has(name))
         throw new Error(`${op}: o campo ${name} não diz se seleciona um registro`);
-      return "forjado";
+      return "forjado".slice(0, s.maxLength);
     }
     case "integer":
     case "number":
@@ -245,7 +250,7 @@ function requestFor(
     const value = selector
       ? by(selector)
       : (overrides.path?.[p.name] ??
-        plainSamples[p.name] ??
+        (plainParameters.has(p.name) ? p.example : undefined) ??
         (() => {
           throw new Error(`${op.name}: o parâmetro ${p.name} não diz se seleciona um registro`);
         })());
@@ -343,6 +348,12 @@ async function prepareKeys(t: Awaited<ReturnType<typeof tenantsTest>>["t"], a: T
   });
   return { granted, ungranted };
 }
+
+/** As formas derivadas de um seletor (`tabela#forma`), a partir do id da tabela. */
+const selectorForms = (a: Tenant, b: Tenant): Record<string, (id: string) => string> => ({
+  cnpj: (id) =>
+    id === a.ids.companies![0] ? cnpjs.A : id === b.ids.companies![0] ? cnpjs.B : cnpjs.ghost,
+});
 
 /**
  * Chama cada operação de `operations` nos casos c0 a c4, num banco novo por operação, e devolve
@@ -490,10 +501,7 @@ export async function sweepRestIsolation(
       which === "c3"
         ? { markers: [companyA.marker], ids: new Set([...companyA.ids, cnpjs.A]) }
         : { markers: [b.marker], ids: new Set([...bIds, cnpjs.B]) };
-    const forms: Record<string, (id: string) => string> = {
-      cnpj: (id) =>
-        id === a.ids.companies![0] ? cnpjs.A : id === b.ids.companies![0] ? cnpjs.B : cnpjs.ghost,
-    };
+    const forms = selectorForms(a, b);
     let calls = 0;
     const requestOf = (which: Case, ghosts = false) => {
       const passed: string[] = [];
@@ -632,6 +640,113 @@ export async function sweepRestIsolation(
     clean = null;
     await checkBatch(state.env.t, state.env.b, state.env.a, deferredGets);
     deferredGets.length = 0;
+  }
+  return findings;
+}
+
+/**
+ * Chama cada operação de `operations` com um `X-Environment` que não é o ambiente da chave, seja o
+ * outro ambiente, ausente ou desconhecido (#1329), e devolve a que não responde 403
+ * `ENVIRONMENT_DENIED` ou escreve além da auditoria. A comparação do header vem logo depois da
+ * chave: a recusa inteira, com corpo e cabeçalhos, é a mesma com ids de A, de B, inexistentes ou
+ * malformados, com a empresa concedida ou não, com ou sem o escopo, e com a chave de qualquer um
+ * dos ambientes. `overrides` completa caminho e corpo que precisam passar da validação de formato,
+ * que vem antes.
+ */
+export async function sweepWrongEnvironment(
+  operations: RestOperation[],
+  options: Pick<
+    NonNullable<Parameters<typeof sweepRestIsolation>[1]>,
+    "modules" | "document" | "overrides"
+  > = {},
+) {
+  const document = options.document ?? contract;
+  const { t, a, b } = await tenantsTest(options.modules);
+  const { granted, ungranted } = await prepareKeys(t, a, b);
+  const forms = selectorForms(a, b);
+  const scopeless = `fnfe_${"s".repeat(43)}`;
+  const production = `fnfe_${"p".repeat(43)}`;
+  const hashes = [await hashApiKey(scopeless), await hashApiKey(production)] as const;
+  await t.run(async (ctx) => {
+    const keyId = a.ids.apiKeys![0] as Id<"apiKeys">;
+    const { _id, _creationTime, ...key } = (await ctx.db.get("apiKeys", keyId))!;
+    await ctx.db.insert("apiKeys", { ...key, keyHash: hashes[0], scopes: [] });
+    await ctx.db.insert("apiKeys", { ...key, keyHash: hashes[1], environment: "production" });
+  });
+  const keys = [
+    ["chave com a empresa", granted, "production"],
+    ["chave sem empresa", ungranted, "production"],
+    ["chave sem escopo", scopeless, "production"],
+    ["chave de produção", production, "sandbox"],
+    ["sem header", granted, null],
+    ["header desconhecido", granted, "prod"],
+  ] as const;
+  const ids: [string, (table: string) => string | undefined][] = [
+    ["ids de A", (table) => a.ids[table]?.[0]],
+    ["ids de B", (table) => b.ids[table]?.[0]],
+    ["ids inexistentes", ghost],
+    ["ids malformados", () => "INVALIDO"],
+  ];
+  const findings: { op: string; case: string; problem: string }[] = [];
+  let calls = 0;
+  // A primeira chamada rearma a retenção da telemetria; as outras só acrescentam a auditoria.
+  await t.fetch("/v1/capabilities", {
+    headers: { "X-Environment": "production", Authorization: `Bearer ${granted}` },
+  });
+  let before = await snapshot(t);
+  for (const op of operations) {
+    // O limite de requisições por minuto viria antes da recusa; o relógio é o simulado do teste.
+    vi.setSystemTime(Date.now() + 60_000);
+    // A recusa de cada header: ausente e desconhecido dizem a causa em `reason`.
+    const refusals = new Map<string | null, string>();
+    for (const [key, secret, environment] of keys)
+      for (const [source, idOf] of ids) {
+        const by = (selector: string) => {
+          const [table, form] = selector.split("#") as [string, string | undefined];
+          const id = idOf(table);
+          if (!id) throw new Error(`${op.name}: tabela ${table} sem documento`);
+          return form ? forms[form]!(id) : id;
+        };
+        const { url, init } = requestFor(
+          op,
+          by,
+          `ambiente-${(calls += 1)}`,
+          options.overrides?.[op.name],
+          document,
+        );
+        const { "X-Environment": _, ...headers } = init.headers;
+        const response = await t.fetch(url, {
+          ...init,
+          headers: {
+            ...headers,
+            ...(environment === null ? {} : { "X-Environment": environment }),
+            Authorization: `Bearer ${secret}`,
+          },
+        });
+        const text = await response.text();
+        const report = (problem: string) =>
+          findings.push({ op: op.name, case: `${key}, ${source}`, problem });
+        if (response.status !== 403 || !text.includes('"ENVIRONMENT_DENIED"')) {
+          report(`${response.status} ${text.slice(0, 160)}`);
+          continue;
+        }
+        // O `requestId` muda a cada chamada, no corpo e no cabeçalho.
+        const answer = JSON.stringify([
+          { ...(JSON.parse(text) as object), requestId: null },
+          [...response.headers].filter(([name]) => name.toLowerCase() !== "x-request-id"),
+        ]);
+        const expected = refusals.get(environment) ?? answer;
+        refusals.set(environment, expected);
+        if (answer !== expected) report(`recusa diferente: ${answer} ≠ ${expected}`);
+      }
+    const after = await snapshot(t);
+    const changed = [...after].filter(([id, doc]) => before.get(id) !== doc).map(([id]) => id);
+    const removed = [...before.keys()].filter((id) => !after.has(id));
+    for (const id of [...changed, ...removed])
+      // A trilha de auditoria registra a chamada recusada.
+      if (!id.endsWith("operationalAudit"))
+        findings.push({ op: op.name, case: "todas", problem: `escreveu em ${id}` });
+    before = after;
   }
   return findings;
 }

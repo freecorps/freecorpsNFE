@@ -618,6 +618,100 @@ it("HTTP recusa ID de outro cliente, ambiente errado e chave revogada", async ()
     "INVALID_API_KEY",
   );
 });
+it("compara o X-Environment com a chave antes de olhar operação ou escopo, sem mudar estado", async () => {
+  const f = await fixture();
+  const otherSecret = `fnfe_${"b".repeat(43)}`;
+  const other = await f.t.mutation(internal.testing.operationProof.prepare, {
+    keyHash: await hashApiKey(otherSecret),
+    suffix: "other",
+  });
+  const foreign = await f.t.mutation(internal.operations.reserve, {
+    ...f.args,
+    organizationId: other.organizationId,
+    projectId: other.projectId,
+    companyId: other.companyId,
+    keyHash: await hashApiKey(otherSecret),
+  });
+  // A mesma operação em outro projeto da mesma organização.
+  const sibling = await f.t.run(async (ctx) => {
+    const { _id, _creationTime, ...project } = (await ctx.db.get("projects", f.scope.projectId))!;
+    const { _id: _1, _creationTime: _2, ...op } = (await ctx.db.get("operations", f.operationId))!;
+    const projectId = await ctx.db.insert("projects", { ...project, externalReference: "outro" });
+    return ctx.db.insert("operations", { ...op, projectId });
+  });
+  const unreachable = [foreign.operationId, sibling, "9".repeat(32), "not-an-id"];
+  const call = async (environment: string | null, id: string, action?: "pause" | "retry") => {
+    const response = await f.t.fetch(`/v1/operations/${id}${action ? `/${action}` : ""}`, {
+      method: action ? "POST" : "GET",
+      headers: {
+        Authorization: `Bearer ${f.secret}`,
+        ...(environment === null ? {} : { "X-Environment": environment }),
+      },
+      ...(action ? { body: JSON.stringify({ expectedGeneration: 1 }) } : {}),
+    });
+    const { error } = (await response.json()) as { error?: { code: string; reason?: string } };
+    return [response.status, error];
+  };
+  const operations = () => f.t.run((ctx) => ctx.db.query("operations").take(10));
+  const patchKey = (value: {
+    environment?: "sandbox" | "production";
+    scopes?: ["companies:read"];
+    revokedAt?: number;
+  }) => f.t.run((ctx) => ctx.db.patch("apiKeys", f.scope.keyId, value));
+  const denied = [
+    403,
+    {
+      code: "ENVIRONMENT_DENIED",
+      message: "A chave não permite este ambiente.",
+      retryable: false,
+    },
+  ];
+  const before = await operations();
+  for (const action of [undefined, "pause", "retry"] as const) {
+    // O limite por minuto viria antes da recusa.
+    vi.setSystemTime(Date.now() + 60_000);
+    // A mesma recusa para a operação da chave e para o que ela não alcança.
+    for (const id of [f.operationId, ...unreachable])
+      expect(await call("production", id, action), `${action} ${id}`).toEqual(denied);
+    for (const [header, reason] of [
+      [null, "ENVIRONMENT_REQUIRED"],
+      ["prod", "ENVIRONMENT_UNKNOWN"],
+    ] as const)
+      for (const id of [f.operationId, ...unreachable])
+        expect(await call(header, id, action), `${action} ${id}`).toMatchObject([
+          403,
+          { code: "ENVIRONMENT_DENIED", reason },
+        ]);
+    // Com o header certo, cada recusa continua a sua.
+    for (const id of unreachable)
+      expect(await call("sandbox", id, action), `${action} ${id}`).toMatchObject([
+        404,
+        { code: "NOT_FOUND" },
+      ]);
+    await patchKey({ environment: "production" });
+    for (const id of [f.operationId, ...unreachable])
+      expect(await call("sandbox", id, action), `${action} ${id}`).toEqual(denied);
+    // A chave de produção com o header certo não alcança a operação de sandbox.
+    expect(await call("production", f.operationId, action)).toEqual(denied);
+    await patchKey({ environment: "sandbox" });
+  }
+  await patchKey({ scopes: ["companies:read"] });
+  for (const action of [undefined, "pause", "retry"] as const) {
+    expect(await call("sandbox", f.operationId, action)).toMatchObject([
+      403,
+      { code: "SCOPE_DENIED" },
+    ]);
+    expect(await call("production", f.operationId, action)).toEqual(denied);
+  }
+  await patchKey({ revokedAt: Date.now() });
+  for (const action of [undefined, "pause", "retry"] as const)
+    for (const header of ["sandbox", "production", null])
+      expect(await call(header, f.operationId, action)).toMatchObject([
+        401,
+        { code: "INVALID_API_KEY" },
+      ]);
+  expect(await operations()).toEqual(before);
+});
 it("chave inválida não distingue operação existente de ID inexistente", async () => {
   const f = await fixture();
   const headers = { Authorization: `Bearer fnfe_${"z".repeat(43)}`, "X-Environment": "sandbox" };

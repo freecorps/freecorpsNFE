@@ -12,6 +12,7 @@ import { refusals } from "../../tests/helpers/isolation-sweep";
 import {
   restOperations,
   sweepRestIsolation,
+  sweepWrongEnvironment,
   type RestOutcome,
 } from "../../tests/helpers/rest-isolation-sweep";
 
@@ -28,6 +29,7 @@ beforeEach(() => {
   vi.stubEnv("FNFE_WEBHOOK_MASTER_KEY", "ab".repeat(32));
   // Cada chamada REST registra duas linhas de log; centenas delas esconderiam a falha.
   vi.spyOn(console, "log").mockImplementation(() => {});
+  vi.spyOn(console, "info").mockImplementation(() => {});
   vi.useFakeTimers();
   vi.setSystemTime(Date.UTC(2026, 10, 4, 12));
   // Nenhuma chamada da varredura sai para a rede (consulta de CNPJ, webhooks).
@@ -46,7 +48,6 @@ afterEach(() => {
 // validação de formato. Os ids continuam vindo do caso.
 const webhook = { url: "https://webhook.example.com/fnfe", events: ["document.received"] };
 const overrides = {
-  "GET /v1/references/ncm/{code}": { path: { code: "01012100" } },
   "POST /v1/webhook-endpoints": { body: { name: "Webhook", ...webhook } },
   "PATCH /v1/webhook-endpoints/{endpointId}": { body: webhook },
   "POST /v1/issuances/{issuanceId}/cancellation": {
@@ -191,6 +192,11 @@ it("keeps every REST route of an API key inside its project's company grants", a
   expect([...unreached].sort()).toEqual(Object.keys(unreachedFromA).sort());
   expect([...withoutA].sort()).toEqual(Object.keys(answersWithoutA).sort());
   for (const found of Object.keys(isolationExceptions)) expect(findings.map(line)).toContain(found);
+}, 300_000);
+
+it("answers ENVIRONMENT_DENIED on every REST route before looking at company, resource or scope", async () => {
+  const findings = await sweepWrongEnvironment(restOperations(), { overrides });
+  expect(findings.map(line).join("\n")).toBe("");
 }, 300_000);
 
 // Rotas do roteador que não se autenticam por API key; httpSurface.test.ts dá a classe de cada
@@ -353,6 +359,16 @@ leakyRouter.route({
           ? Response.json({ error: { code: "ACCESS_DENIED" }, requestId: "r" }, { status: 403 })
           : refusal();
       }
+      if (name === "late") {
+        // Compara o ambiente só depois de achar a empresa.
+        const found = await ctx.runQuery(ref("get"), { keyHash, companyId });
+        return found
+          ? Response.json(
+              { error: { code: "ENVIRONMENT_DENIED" } },
+              { status: 403, headers: { "X-Empresa": (found as { name: string }).name } },
+            )
+          : refusal();
+      }
       if (name === "header") {
         // Recusa como um id inexistente, mas leva o nome da empresa num cabeçalho.
         const found = (await ctx.runQuery(ref("get"), { keyHash, companyId })) as {
@@ -420,6 +436,7 @@ const leakyContract = {
     "/v1/leaky/get": { get: { parameters: [parameter("companyId", "query")] } },
     "/v1/leaky/exists": { get: { parameters: [parameter("companyId", "query")] } },
     "/v1/leaky/refusal": { get: { parameters: [parameter("companyId", "query")] } },
+    "/v1/leaky/late": { get: { parameters: [parameter("companyId", "query")] } },
     "/v1/leaky/throws": { get: { parameters: [parameter("companyId", "query")] } },
     "/v1/leaky/count": { get: {} },
     "/v1/leaky/listAll": { get: {} },
@@ -437,16 +454,33 @@ const leakyContract = {
   },
 };
 
+const httpModule = Object.keys(modules).find((path) => modulePath(path) === "http")!;
+const leakyOptions = {
+  document: leakyContract,
+  modules: {
+    ...modules,
+    [httpModule]: async () => ({ default: leakyRouter }),
+    "../../platform/convex/leakyRest.ts": async () => leaky,
+  },
+};
+
+it("reproves a route that compares X-Environment late or writes before refusing", async () => {
+  const operations = restOperations(leakyContract).filter((op) => /late|rename/.test(op.path));
+  const findings = (await sweepWrongEnvironment(operations, leakyOptions)).map(line);
+  const late = findings.filter((found) => found.startsWith("GET /v1/leaky/late [chave com a"));
+  // O id que não existe mostra a ordem trocada; o de B, a recusa que muda conforme o id.
+  expect(late).toEqual([
+    expect.stringMatching(/, ids de B\] recusa diferente: .*inquilino-b/),
+    expect.stringMatching(/, ids inexistentes\] 404 /),
+    expect.stringMatching(/, ids malformados\] 404 /),
+  ]);
+  expect(findings).toContainEqual(
+    expect.stringMatching(/^POST \/v1\/leaky\/rename \[todas\] escreveu em \d+companies$/),
+  );
+}, 60_000);
+
 it("reproves a deliberately leaky REST route in each oracle", async () => {
-  const httpModule = Object.keys(modules).find((path) => modulePath(path) === "http")!;
-  const findings = await sweepRestIsolation(restOperations(leakyContract), {
-    document: leakyContract,
-    modules: {
-      ...modules,
-      [httpModule]: async () => ({ default: leakyRouter }),
-      "../../platform/convex/leakyRest.ts": async () => leaky,
-    },
-  });
+  const findings = await sweepRestIsolation(restOperations(leakyContract), leakyOptions);
   const problems = (op: string) =>
     findings.filter((f) => f.op === op).map((f) => `${f.case}: ${f.problem}`);
   expect(problems("GET /v1/leaky/get")).toContainEqual(
