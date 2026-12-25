@@ -119,7 +119,8 @@ export const importTables = {
     coldAt: v.optional(v.number()),
   })
     .index("by_companyId_environment_listedAt", ["companyId", "environment", "listedAt"])
-    .index("by_coldState_and_createdAt", ["coldState", "createdAt"])
+    // `direction` before the date: the sweep's range leaves out the emitted notes, which never go cold.
+    .index("by_coldState_and_direction_and_createdAt", ["coldState", "direction", "createdAt"])
     .index("by_organizationId_and_coldState", ["organizationId", "coldState"])
     .index("by_organizationId_companyId_environment_model_fiscalKey", [
       "organizationId",

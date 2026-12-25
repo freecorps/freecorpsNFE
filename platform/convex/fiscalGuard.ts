@@ -64,13 +64,14 @@ export async function armGuard(
   });
 }
 
+/** Every active hold, never a page of them: one left out would let the purge run. */
 export async function activeHolds(ctx: QueryCtx, organizationId: Id<"organizations">) {
-  const holds: Doc<"retentionHolds">[] = [];
-  for await (const hold of ctx.db
+  return ctx.db
     .query("retentionHolds")
-    .withIndex("by_organizationId_and_reference", (q) => q.eq("organizationId", organizationId)))
-    if (hold.releasedAt === undefined) holds.push(hold);
-  return holds;
+    .withIndex("by_organizationId_and_releasedAt", (q) =>
+      q.eq("organizationId", organizationId).eq("releasedAt", undefined),
+    )
+    .collect();
 }
 /** While a hold is active nothing goes; the next check is the earliest review still ahead. */
 async function waitForHolds(

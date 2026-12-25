@@ -52,5 +52,8 @@ export const closureTables = {
     reviewAt: v.number(),
     createdAt: v.number(),
     releasedAt: v.optional(v.number()),
-  }).index("by_organizationId_and_reference", ["organizationId", "reference"]),
+  })
+    .index("by_organizationId_and_reference", ["organizationId", "reference"])
+    // The active holds are the rows without `releasedAt`, whatever the released history.
+    .index("by_organizationId_and_releasedAt", ["organizationId", "releasedAt"]),
 };

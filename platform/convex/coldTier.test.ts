@@ -4,7 +4,7 @@ import { getFunctionName, type FunctionReference } from "convex/server";
 import { v } from "convex/values";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { api, internal } from "./_generated/api";
-import type { Id } from "./_generated/dataModel";
+import type { Doc, Id } from "./_generated/dataModel";
 import { internalAction, internalMutation, type ActionCtx } from "./_generated/server";
 import { CLAIM_TTL, HOT_GRACE, SWEEP_INTERVAL_MS, monthsBefore } from "./coldTier";
 import { REALERT_AFTER } from "./platformErrors";
@@ -231,7 +231,7 @@ describe("cold tier passage (ADR 0010, phase C1)", () => {
     expect(bucket.calls).toEqual([]);
   });
 
-  it("reads every hold: released ones never block, one active past many does", async () => {
+  it("released holds never block, and releasing one keeps the notes hot while another is active", async () => {
     const f = await setup();
     enable();
     await f.t.run(async (ctx) => {
@@ -243,22 +243,37 @@ describe("cold tier passage (ADR 0010, phase C1)", () => {
           createdAt: Date.now(),
           releasedAt: Date.now(),
         });
-      await ctx.db.insert("retentionHolds", {
-        organizationId: f.doc.organizationId,
-        reference: "zz-ativa",
-        reviewAt: Date.UTC(2100, 0, 1),
-        createdAt: Date.now(),
-      });
+      for (const reference of ["aa-ativa", "zz-ativa"])
+        await ctx.db.insert("retentionHolds", {
+          organizationId: f.doc.organizationId,
+          reference,
+          reviewAt: Date.UTC(2100, 0, 1),
+          createdAt: Date.now(),
+        });
     });
+    const release = (reference: string) =>
+      f.t.mutation(internal.fiscalGuard.release, {
+        organizationId: f.doc.organizationId,
+        reference,
+      });
     await f.sweep(13);
     expect((await f.note()).coldState).toBeUndefined();
-    await f.t.run(async (ctx) => {
-      const active = (await ctx.db.query("retentionHolds").collect()).find(
-        (hold) => hold.releasedAt === undefined,
-      )!;
-      await ctx.db.patch("retentionHolds", active._id, { releasedAt: Date.now() });
-    });
+    expect(await release("aa-ativa")).toEqual({ active: 1 });
     await f.sweep(14);
+    expect((await f.note()).coldState).toBeUndefined();
+    // A released hold taken again counts as active, as a new one does.
+    await f.t.mutation(internal.fiscalGuard.hold, {
+      organizationId: f.doc.organizationId,
+      reference: "aa-ativa",
+      responsible: "operacao-sintetica",
+      reviewAt: Date.UTC(2100, 0, 1),
+    });
+    expect(await release("zz-ativa")).toEqual({ active: 1 });
+    await f.sweep(15);
+    expect((await f.note()).coldState).toBeUndefined();
+    expect(bucket.calls).toEqual([]);
+    expect(await release("aa-ativa")).toEqual({ active: 0 });
+    await f.sweep(16);
     expect((await f.note()).coldState).toBe("cold");
   });
 
@@ -472,6 +487,21 @@ describe("a sweep that stopped (#1261)", () => {
       await f.t.finishInProgressScheduledFunctions();
     }
   }
+  /** `count` copies of the note, each a minute older than the one before, with `fields` over them. */
+  const olderNotes = (f: Fixture, count: number, fields: Partial<Doc<"fiscalDocuments">> = {}) =>
+    f.t.run(async (ctx) => {
+      const { _id, _creationTime, ...note } = (await ctx.db.get("fiscalDocuments", f.doc._id))!;
+      const ids: Id<"fiscalDocuments">[] = [];
+      for (let n = 0; n < count; n++)
+        ids.push(
+          await ctx.db.insert("fiscalDocuments", {
+            ...note,
+            createdAt: note.createdAt - (n + 1) * 60_000,
+            ...fields,
+          }),
+        );
+      return ids;
+    });
   /** The first `start`, whose first step runs, and fails when the fixture says so. */
   async function started(f: Fixture) {
     enable();
@@ -486,18 +516,10 @@ describe("a sweep that stopped (#1261)", () => {
   it("reads every page of a sweep under the bound of its start", async () => {
     const f = await setup();
     enable();
-    // More than a page of older notes, which the sweep skips, and the note turning three months
-    // old between it and the second. Convex refuses the cursor of a query whose bounds changed
+    // More than a page of older notes, still in the 12-month window, and the note turning three
+    // months old between it and the second. Convex refuses the cursor of a query whose bounds changed
     // (`InvalidCursor`), which `convex-test` does not: the bound shows in what the page reads.
-    await f.t.run(async (ctx) => {
-      const { _id, _creationTime, ...note } = (await ctx.db.get("fiscalDocuments", f.doc._id))!;
-      for (let n = 0; n < 17; n++)
-        await ctx.db.insert("fiscalDocuments", {
-          ...note,
-          direction: "emitted",
-          createdAt: note.createdAt - (n + 1) * 60_000,
-        });
-    });
+    await olderNotes(f, 17);
     const day = new Date(f.doc.createdAt);
     const turns = day.setUTCMonth(day.getUTCMonth() + 3);
     vi.setSystemTime(turns - 30_000);
@@ -511,7 +533,78 @@ describe("a sweep that stopped (#1261)", () => {
     await pass(f, 5);
     expect(Date.now()).toBeGreaterThan(turns);
     const row = (await f.sweepRow())!;
-    expect([row.state, row.counts]).toEqual(["done", {}]);
+    expect([row.state, row.counts]).toEqual(["done", { hotWindow: 17 }]);
+  });
+
+  it("goes over no emitted note: the received one behind a page of them moves in the first", async () => {
+    const f = await setup();
+    enable();
+    const emitted = await olderNotes(f, 17, { direction: "emitted" });
+    vi.setSystemTime(f.doc.createdAt + 13 * MONTH);
+    await f.t.mutation(internal.coldTier.start, {});
+    // Two steps: the empty phase 0 and the only page of phase 1.
+    vi.advanceTimersByTime(1);
+    await f.t.finishInProgressScheduledFunctions();
+    vi.advanceTimersByTime(MINUTE);
+    await f.t.finishInProgressScheduledFunctions();
+    expect(await f.sweepRow()).toMatchObject({ state: "done", counts: { claimed: 1 } });
+    await pass(f, 10);
+    expect((await f.note()).coldState).toBe("cold");
+    const states = await f.t.run((ctx) =>
+      Promise.all(
+        emitted.map(async (id) => (await ctx.db.get("fiscalDocuments", id))!.coldState ?? "hot"),
+      ),
+    );
+    expect(states).toEqual(emitted.map(() => "hot"));
+  });
+
+  it("a hold registered between two pages keeps hot the notes claimed and those still ahead", async () => {
+    const f = await setup();
+    enable();
+    await olderNotes(f, 15);
+    vi.setSystemTime(f.doc.createdAt + 13 * MONTH);
+    const [behind] = await olderNotes(f, 1, { createdAt: f.doc.createdAt + 60_000 });
+    await f.t.mutation(internal.coldTier.start, {});
+    const step = async () => {
+      const { generation, phase, cursor } = (await f.sweepRow())!;
+      await f.t.mutation(internal.coldTier.step, { generation, phase, cursor });
+    };
+    await step();
+    await step();
+    // The first page claimed the note, whose passage has not run; one more note is ahead.
+    expect((await f.note()).coldState).toBe("moving");
+    expect((await f.sweepRow())!.cursor).not.toBeNull();
+    await f.t.mutation(internal.fiscalGuard.hold, {
+      organizationId: f.doc.organizationId,
+      reference: "processo-sintetico",
+      responsible: "operacao-sintetica",
+      reviewAt: Date.UTC(2100, 0, 1),
+    });
+    await pass(f, 30);
+    expect(await f.sweepRow()).toMatchObject({
+      state: "done",
+      counts: { claimed: 16, legalHold: 1 },
+    });
+    expect((await f.note()).coldState).toBeUndefined();
+    expect(
+      (await f.t.run((ctx) => ctx.db.get("fiscalDocuments", behind!)))!.coldState,
+    ).toBeUndefined();
+    expect(bucket.calls).toEqual([]);
+  });
+
+  it("reads the phase again from its first page when a release changed the index of its cursor", async () => {
+    const f = await setup();
+    enable();
+    vi.setSystemTime(f.doc.createdAt + 13 * MONTH);
+    await f.t.mutation(internal.coldTier.start, {});
+    // The cursor of the release before: Convex refuses it on another index (`InvalidCursor`).
+    const { _id, generation } = (await f.sweepRow())!;
+    const old = { phase: 1, cursor: "cursor-of-another-index" };
+    await f.t.run((ctx) => ctx.db.patch("coldTierSweeps", _id, old));
+    await f.t.mutation(internal.coldTier.step, { generation, ...old });
+    expect(await f.sweepRow()).toMatchObject({ state: "done", counts: { claimed: 1 } });
+    await pass(f, 10);
+    expect((await f.note()).coldState).toBe("cold");
   });
 
   it("starts again once a day a sweep whose step fails for good, telling the operator, until it passes", async () => {

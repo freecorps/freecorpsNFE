@@ -29,7 +29,7 @@ import { releaseDatabaseRecord, releaseStoredFile } from "./lib/capacityCore";
 import { countRowWrite } from "./lib/listingCount";
 import { storageHolders } from "./lib/storageHolders";
 import { activeTerm } from "./lib/planTerms";
-import { hasMovingNotes } from "./coldTier";
+import { hasMovingNotes, legalHoldActive } from "./coldTier";
 
 const runArgs = { runId: v.id("coldArchiveRuns"), version: v.number() };
 async function fenced(
@@ -41,11 +41,7 @@ async function fenced(
   archiveGate();
   const run = await ctx.db.get("coldArchiveRuns", id);
   if (!run || run.version !== version) throw new Error("ARCHIVE_STALE_FENCE");
-  const holds = await ctx.db
-    .query("retentionHolds")
-    .withIndex("by_organizationId_and_reference", (q) => q.eq("organizationId", run.organizationId))
-    .take(101);
-  if (checkHold && (holds.length > 100 || holds.some((h) => h.releasedAt === undefined)))
+  if (checkHold && (await legalHoldActive(ctx, run.organizationId)))
     throw new Error("ARCHIVE_LEGAL_HOLD");
   return run;
 }

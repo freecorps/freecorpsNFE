@@ -8,6 +8,7 @@ import {
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { archiveStatus } from "./lib/coldArchiveCore";
+import { decodeBoundCursor, nextBoundCursor } from "./lib/boundCursor";
 import { patchFiscal, releaseStoredFile } from "./lib/capacityCore";
 import { moveOriginalCold } from "./lib/originalStore";
 import { chainStopped, runAlive } from "./lib/chainGuard";
@@ -90,17 +91,20 @@ export async function hotWindowCutoff(
   return monthsBefore(now, await hotMonths(ctx, organizationId));
 }
 
-/** Whether the organization has an active legal hold, which keeps its notes hot (pending 6). */
+/**
+ * Whether the organization has an active legal hold, which keeps its notes hot (pending 6) and stops
+ * its archive run (`coldArchive.fenced`). One read, however many released holds it kept.
+ */
 export async function legalHoldActive(
   ctx: Pick<QueryCtx, "db">,
   organizationId: Id<"organizations">,
 ) {
-  // Every hold is read, as the fiscal guard does: one active hold anywhere keeps the notes hot.
-  for await (const hold of ctx.db
+  return !!(await ctx.db
     .query("retentionHolds")
-    .withIndex("by_organizationId_and_reference", (q) => q.eq("organizationId", organizationId)))
-    if (hold.releasedAt === undefined) return true;
-  return false;
+    .withIndex("by_organizationId_and_releasedAt", (q) =>
+      q.eq("organizationId", organizationId).eq("releasedAt", undefined),
+    )
+    .first());
 }
 
 /**
@@ -240,11 +244,27 @@ export const watch = internalMutation({
   },
 });
 
+/** The index the sweep's cursor belongs to; a new one here restarts a sweep in progress. */
+const SWEEP_INDEX = "by_coldState_and_direction_and_createdAt";
+/**
+ * The native cursor of a step, or `null` for one another index gave: Convex would refuse it
+ * (`InvalidCursor`). A release that changes the index in the middle of a sweep reads the phase
+ * again from its first page, which skips the notes already claimed.
+ */
+function sweepCursor(cursor: string | null) {
+  try {
+    return decodeBoundCursor(cursor, SWEEP_INDEX);
+  } catch {
+    return null;
+  }
+}
+
 /**
  * One page of the sweep. Phase 0 takes back stale claims; phase 1 reads the hot notes older than
- * the shortest window (3 months), oldest first, so a sweep goes over each of them once. A note
- * whose organization keeps it hot, or that cannot move yet, is left as it is and read again by
- * the next sweep.
+ * the shortest window (3 months), oldest first, so a sweep goes over each of them once. An emitted
+ * note never goes cold and is outside both ranges. A note whose organization keeps it hot, or that
+ * cannot move yet, is left as it is and read again by the next sweep: at one page a minute, that
+ * sets how late the passage runs (docs/operacao/camada-fria.md, "Ritmo e atraso").
  */
 export const step = internalMutation({
   args: { generation: v.number(), phase: v.number(), cursor: v.union(v.string(), v.null()) },
@@ -266,16 +286,18 @@ export const step = internalMutation({
     const state = args.phase === 0 ? ("moving" as const) : undefined;
     const page = await ctx.db
       .query("fiscalDocuments")
-      .withIndex("by_coldState_and_createdAt", (q) =>
+      .withIndex(SWEEP_INDEX, (q) =>
         // Fixed for the whole sweep: Convex refuses a cursor (`InvalidCursor`) once the bounds of
         // its query change, so a bound that moves with the clock would fail the second page.
-        q.eq("coldState", state).lt("createdAt", monthsBefore(sweep.startedAt, 3)),
+        q
+          .eq("coldState", state)
+          .eq("direction", undefined)
+          .lt("createdAt", monthsBefore(sweep.startedAt, 3)),
       )
-      .paginate({ cursor: args.cursor, numItems: STEP_DOCUMENTS });
+      .paginate({ cursor: sweepCursor(args.cursor), numItems: STEP_DOCUMENTS });
     const verdicts = new Map<Id<"organizations">, { block: string | null; cutoff: number }>();
     let moves = 0;
     for (const doc of page.page) {
-      if (doc.direction !== undefined) continue;
       if (state === "moving" && (doc.coldClaimedAt ?? 0) > now - CLAIM_TTL) continue;
       let verdict = verdicts.get(doc.organizationId);
       if (!verdict) {
@@ -310,7 +332,7 @@ export const step = internalMutation({
       ? args.phase === 0
         ? { phase: 1, cursor: null }
         : null
-      : { phase: args.phase, cursor: page.continueCursor };
+      : { phase: args.phase, cursor: nextBoundCursor(SWEEP_INDEX, page) };
     await ctx.db.patch("coldTierSweeps", sweep._id, {
       counts,
       phase: next?.phase ?? args.phase,

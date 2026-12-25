@@ -306,6 +306,16 @@ it.each(["running", "reconciling", "queued", "failed"] as const)(
 it("holds, expired proof and stale fence conserve originals", async () => {
   const f = await fixture();
   await prove(f);
+  // A long released history neither hides the active hold nor stands for one.
+  await f.t.run(async (ctx) => {
+    for (let n = 0; n < 101; n++)
+      await ctx.db.insert("retentionHolds", {
+        organizationId: f.scope.organizationId,
+        reviewAt: Date.now(),
+        createdAt: Date.now(),
+        releasedAt: Date.now(),
+      });
+  });
   const holdId = await f.t.run((ctx) =>
     ctx.db.insert("retentionHolds", {
       organizationId: f.scope.organizationId,

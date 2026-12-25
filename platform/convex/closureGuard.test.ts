@@ -177,6 +177,21 @@ it("guarda as classes conservadas até o fim do prazo, respeita a retenção leg
   expect(
     await code(f.t.mutation(internal.fiscalGuard.release, { organizationId, reference: "outro" })),
   ).toBe("NOT_FOUND");
+  // Released with another still active, nothing goes.
+  expect(await hold({ reference: "processo-2032-02", reviewAt: Date.now() + DAY })).toBe("held");
+  expect(
+    await f.t.mutation(internal.fiscalGuard.release, {
+      organizationId,
+      reference: "processo-2032-02",
+    }),
+  ).toEqual({ active: 1 });
+  await f.t.mutation(internal.fiscalGuard.expire, {
+    closureId: closure._id,
+    generation: closure.generation,
+  });
+  expect(await guardedRows(f, other)).toEqual(kept);
+  closure = (await closureOf(f))!;
+  expect(closure.expiredAt).toBeUndefined();
   const releasedAt = tick();
   expect(
     await f.t.mutation(internal.fiscalGuard.release, {
@@ -223,6 +238,12 @@ it("guarda as classes conservadas até o fim do prazo, respeita a retenção leg
       releasedAt,
     },
     expect.objectContaining({ organizationId: other.organizationId, reference: "outro-processo" }),
+    {
+      organizationId,
+      reviewAt: expect.any(Number),
+      createdAt: expect.any(Number),
+      releasedAt: expect.any(Number),
+    },
   ]);
   expect(
     (
@@ -269,7 +290,7 @@ it("guarda as classes conservadas até o fim do prazo, respeita a retenção leg
   };
   await forget(decisionUntil - 1);
   expect(await closureOf(f)).not.toBeNull();
-  expect(await holdRows()).toHaveLength(2);
+  expect(await holdRows()).toHaveLength(3);
   await forget(decisionUntil);
   expect(await closureOf(f)).toBeNull();
   expect(await holdRows()).toEqual([
