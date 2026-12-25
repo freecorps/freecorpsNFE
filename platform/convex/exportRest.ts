@@ -4,11 +4,10 @@ import { internal } from "./_generated/api";
 import { jsonRoute } from "./lib/externalHttp";
 import { authenticateKey } from "./lib/operationAccess";
 import { exportActor, summarizeExport, summarizePart } from "./lib/exportAccess";
-import { createExport } from "./exports";
+import { createExport, revokeExport } from "./exports";
 import { issueTicket } from "./exportDownloads";
 import { deny } from "./lib/organizationAccess";
 import { parseRequest } from "@freecorps/contracts/external";
-import { recordAudit } from "./lib/operationalAudit";
 import { currentRow } from "./lib/coldArchiveCurrent";
 import { decodeBoundCursor, handleCursorError, nextBoundCursor } from "./lib/boundCursor";
 
@@ -62,17 +61,7 @@ export const dispatch = internalMutation({
     const job = id ? await ctx.db.get("documentExports", id) : null;
     if (!job) return deny("NOT_FOUND");
     await exportActor(ctx, job, args.keyHash);
-    if (match?.[2] === "revoke") {
-      await ctx.db.patch("documentExports", job._id, { state: "revoked" });
-      await recordAudit(ctx, {
-        organizationId: job.organizationId,
-        actor: job.actor,
-        action: "export.revoked",
-        target: job._id,
-      });
-      await ctx.scheduler.runAfter(0, internal.exports.expire, { exportId: job._id });
-      return JSON.stringify(summarizeExport({ ...job, state: "revoked" }, Date.now()));
-    }
+    if (match?.[2] === "revoke") return JSON.stringify(await revokeExport(ctx, job));
     if (match![2] === "parts") {
       if (job.state !== "succeeded" || job.expiresAt <= Date.now()) return deny("NOT_FOUND");
       const value = url.searchParams.get("cursor");

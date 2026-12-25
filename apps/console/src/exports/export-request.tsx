@@ -197,8 +197,12 @@ export function DocumentExportFeedback({
     </p>
   );
 }
-/** Estado legível: `running` sem parte publicada ainda aguarda o preparo na fila. */
+/**
+ * Estado legível: `running` sem parte publicada ainda aguarda o preparo na fila. O prazo só
+ * encerra a exportação em andamento ou pronta, como `exportStateAt` no servidor.
+ */
 export function stateOf(job: ListedJob, clock: number) {
-  const state = job.expiresAt <= clock ? "expired" : job.state;
-  return state === "running" && job.parts === 0 ? "queued" : state;
+  if (job.expiresAt <= clock && (job.state === "running" || job.state === "succeeded"))
+    return "expired";
+  return job.state === "running" && job.parts === 0 ? "queued" : job.state;
 }

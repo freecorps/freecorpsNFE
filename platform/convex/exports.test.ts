@@ -415,6 +415,102 @@ it("expires tickets at 60 seconds and export files at 24 hours, independent of c
   await f.t.mutation(internal.exports.expire, { exportId: job.id });
   expect(await f.t.run((ctx) => ctx.db.get("exportParts", part.id))).toBe(null);
 });
+it.each([
+  ["running", "expired", null],
+  ["succeeded", "expired", null],
+  ["failed", "failed", "EXPORT_FAILED"],
+  ["revoked", "revoked", null],
+] as const)(
+  "vencido o prazo, a exportação %s aparece como %s, e o arquivo e o registro somem no prazo (#1263)",
+  async (before, after, code) => {
+    const f = await fixture(),
+      { id } = await f.create();
+    await f.finish(id);
+    const part = await f.part(id);
+    const read = async () => (await (await f.request(`/v1/exports/${id}`)).json()).data;
+    const stored = () => f.t.run((ctx) => ctx.db.get("documentExports", id));
+    const { storageId } = (await f.t.run((ctx) => ctx.db.get("exportParts", part.id)))!;
+    // A part already published, with the next one still being prepared.
+    if (before === "running" || before === "failed")
+      await f.t.run((ctx) => ctx.db.patch("documentExports", id, { state: "running" }));
+    if (before === "failed")
+      await f.t.mutation(internal.exports.completed, {
+        workId: "synthetic" as never,
+        context: { exportId: id, sequence: 1 },
+        result: { kind: "failed", error: "synthetic" },
+      });
+    if (before === "revoked") await f.request(`/v1/exports/${id}/revoke`, "POST");
+    expect(await read()).toMatchObject({ state: before, code });
+
+    // The read at the deadline does not wait for the cleanup, and the cleanup does not change it.
+    const { createdAt, expiresAt } = (await stored())!;
+    vi.setSystemTime(expiresAt);
+    expect(await read()).toMatchObject({ state: after, code });
+    await f.t.mutation(internal.exports.expire, { exportId: id });
+    expect(await read()).toMatchObject({ state: after, code });
+    expect(await stored()).toMatchObject({ state: after });
+    expect(await f.t.run((ctx) => ctx.db.get("exportParts", part.id))).toBeNull();
+    expect(await f.t.run((ctx) => ctx.storage.get(storageId))).toBeNull();
+    const capacity = await f.t.run((ctx) => ctx.db.query("capacityEvents").collect());
+    const held = capacity.filter((row) => row.key.startsWith(`export:${id}`));
+    expect(held.length).toBeGreaterThan(0);
+    expect(held.filter((row) => row.state === "reserved")).toEqual([]);
+
+    vi.setSystemTime(createdAt + 30 * 86_400_000);
+    await f.t.mutation(internal.exports.expire, { exportId: id });
+    expect(await stored()).toBeNull();
+  },
+);
+it("a etapa que termina depois do prazo não vira falha: a exportação em andamento expira (#1263)", async () => {
+  const f = await fixture(),
+    { id } = await f.create();
+  const stored = () => f.t.run((ctx) => ctx.db.get("documentExports", id));
+  vi.setSystemTime((await stored())!.expiresAt);
+  await f.t.mutation(internal.exports.completed, {
+    workId: "synthetic" as never,
+    context: { exportId: id, sequence: 0 },
+    result: { kind: "success", returnValue: null },
+  });
+  await f.t.mutation(internal.exports.expire, { exportId: id });
+  expect(await stored()).toMatchObject({ state: "expired" });
+  expect((await stored())!.code).toBeUndefined();
+});
+it("revogar uma exportação que falhou mantém a falha e não audita revogação (#1263)", async () => {
+  const f = await fixture(),
+    { id } = await f.create();
+  await f.t.mutation(internal.exports.completed, {
+    workId: "synthetic" as never,
+    context: { exportId: id, sequence: 0 },
+    result: { kind: "failed", error: "synthetic" },
+  });
+  const revoked = await f.request(`/v1/exports/${id}/revoke`, "POST");
+  expect((await revoked.json()).data).toMatchObject({ state: "failed", code: "EXPORT_FAILED" });
+  const audit = await f.t.run((ctx) => ctx.db.query("operationalAudit").collect());
+  expect(audit.filter((row) => row.action === "export.revoked")).toEqual([]);
+});
+it("revogar depois do prazo mantém a exportação expirada, pela REST e pelo Painel (#1263)", async () => {
+  const f = await fixture(),
+    { id } = await f.create();
+  const client = await person(f.t, f.scope.organizationId, "owner", {
+    sessionExpiresAt: Date.now() + 2 * 86_400_000,
+  });
+  const own = await client.mutation(api.exports.create, {
+    organizationId: f.scope.organizationId,
+    selection: { kind: "organization" },
+    key: "painel-1",
+  });
+  vi.setSystemTime(own.expiresAt);
+  const revoked = await f.request(`/v1/exports/${id}/revoke`, "POST");
+  expect((await revoked.json()).data.state).toBe("expired");
+  await client.mutation(api.exports.revoke, { exportId: own.id });
+  // The cleanup scheduled for the deadline persists it.
+  for (const exportId of [id, own.id]) {
+    await f.t.mutation(internal.exports.expire, { exportId });
+    expect((await f.t.run((ctx) => ctx.db.get("documentExports", exportId)))!.state).toBe(
+      "expired",
+    );
+  }
+});
 it("revoking a ready export immediately invalidates tickets", async () => {
   const f = await fixture(),
     job = await f.create();
@@ -422,6 +518,11 @@ it("revoking a ready export immediately invalidates tickets", async () => {
   const token = await f.ticket((await f.part(job.id)).id);
   expect((await f.request(`/v1/exports/${job.id}/revoke`, "POST")).status).toBe(200);
   expect((await f.download(token)).status).toBe(404);
+  // Repeating it, as after a lost answer, has no second effect.
+  const again = await f.request(`/v1/exports/${job.id}/revoke`, "POST");
+  expect((await again.json()).data.state).toBe("revoked");
+  const audit = await f.t.run((ctx) => ctx.db.query("operationalAudit").collect());
+  expect(audit.filter((row) => row.action === "export.revoked")).toHaveLength(1);
 });
 it("ticket de exportação desconhecido, de navegador fora do console ou de outra parte responde 404 sem auditar nem cobrar (#134)", async () => {
   const f = await fixture(),

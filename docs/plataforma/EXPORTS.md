@@ -150,7 +150,8 @@ durante a geração impede o commit e o download.
 
 Arquivos vencem 24 horas após a solicitação. A autorização verifica o prazo
 mesmo antes da limpeza. Tarefas agendadas removem partes e, depois, os
-metadados. Revogação e falha antecipam a remoção das partes. Tickets são
+metadados. Revogação e falha antecipam a remoção das partes e são estados
+finais: o prazo só leva a `expired` a exportação em andamento ou pronta (#1263). Tickets são
 curtos e têm limpeza própria. A auditoria segue a retenção operacional
 existente, com referências e resultado, sem conteúdo. O scanner de storage
 reconhece o MIME privado da exportação e apaga blobs órfãos de actions

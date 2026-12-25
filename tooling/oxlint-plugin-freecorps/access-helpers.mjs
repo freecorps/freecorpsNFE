@@ -62,7 +62,12 @@ export const utilities = {
     "organizationEnvironmentServed",
     "keyEnvironmentServed",
   ],
-  "lib/exportAccess": ["assertAssistedDestination", "summarizeExport", "summarizePart"],
+  "lib/exportAccess": [
+    "assertAssistedDestination",
+    "exportStateAt",
+    "summarizeExport",
+    "summarizePart",
+  ],
   "lib/operationAccess": [
     "requiredScope",
     "environmentPurpose",

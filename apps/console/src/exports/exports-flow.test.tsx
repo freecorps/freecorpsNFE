@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
 import { getFunctionName } from "convex/server";
 import { ConvexError } from "convex/values";
@@ -128,6 +128,25 @@ it("o tamanho da exportação sai em bytes, KB ou MB (#1141)", () => {
   expect(
     screen.getAllByText("Tamanho").map((term) => term.nextElementSibling?.textContent),
   ).toEqual(["0 bytes", "9,6 KB", "5 MB"]);
+});
+
+it("vencido o prazo, só a exportação pronta ou em andamento aparece como expirada (#1263)", () => {
+  const past = { createdAt: NOW - 86_400_000, expiresAt: NOW, parts: 1 };
+  state.results = [
+    job({ ...past, id: "andamento" }),
+    job({ ...past, id: "pronta", state: "succeeded" }),
+    job({ ...past, id: "falha", state: "failed", code: "EXPORT_FAILED" }),
+    job({ ...past, id: "revogada", state: "revoked" }),
+  ];
+  render(<Exports org={org(true)} />);
+  const rows = screen.getByRole("list", { name: "Exportações solicitadas" });
+  expect(
+    within(rows)
+      .getAllByRole("status")
+      .map((badge) => badge.textContent),
+  ).toEqual(["Expirada", "Expirada", "Falhou", "Revogada"]);
+  expect(within(rows).getByText(/A exportação não foi concluída/)).toBeTruthy();
+  expect(within(rows).queryByRole("button", { name: /Ver arquivos|Revogar/ })).toBeNull();
 });
 
 it("falha ao exportar mostra erro com estilo e preserva a chave para retentativa", async () => {
