@@ -29,11 +29,11 @@ está disponível em `production` no serviço hospedado. A de CT-e e CT-e OS exi
 Em `production`, a captura de CT-e não pode ser ativada, e a resposta da rota depende da
 [captura fiscal de NF-e](#ativar) da empresa:
 
-| Captura fiscal de NF-e | Consultar a captura de CT-e | Ativar a captura de CT-e |
-| ---------------------- | --------------------------- | ------------------------ |
-| Nunca ativada          | 404 `NOT_FOUND`             | 404 `NOT_FOUND`          |
-| Ativada                | 200, com `data: null`       | 403 `ENVIRONMENT_DENIED` |
-| Desativada ou suspensa | 200, com `data: null`       | 404 `NOT_FOUND`          |
+| Captura de NF-e        | Consultar CT-e        | Ativar CT-e              |
+| ---------------------- | --------------------- | ------------------------ |
+| Nunca ativada          | 404 `NOT_FOUND`       | 404 `NOT_FOUND`          |
+| Ativada                | 200, com `data: null` | 403 `ENVIRONMENT_DENIED` |
+| Desativada ou suspensa | 200, com `data: null` | 404 `NOT_FOUND`          |
 
 ## Requisitos [#requisitos]
 
