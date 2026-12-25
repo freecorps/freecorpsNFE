@@ -126,6 +126,10 @@ Decisões que o código não mostra:
   `NOT_FOUND`; com ele na concessão e fora da chave, `SCOPE_DENIED`. Membros
   seguem os papéis da NFS-e; perfil e número inicial, só Proprietário e
   Administrador.
+- **Numeração no painel (#1254).** O número digitado pertence à série que
+  estava na tela: se ela deixa de estar livre durante a edição, o formulário o
+  descarta e pede nova escolha, porque o servidor aceitaria gravá-lo em outra
+  série livre.
 - **Produção recusada antes de tudo.** `NFE_ISSUANCE_PRODUCTION_UNAVAILABLE`
   sai logo depois de identificar o chamador, antes de olhar a empresa, e o
   `environmentServed` não atende os escopos NF-e fora do sandbox. Nada aqui lê

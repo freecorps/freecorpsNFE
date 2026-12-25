@@ -686,6 +686,52 @@ describe("painel", () => {
   });
 });
 
+describe("numeração no painel (#1254)", () => {
+  const seed = (f: NfeFixture, rows: Array<{ series: string; last: number; start?: number }>) =>
+    f.t.run(async (ctx) => {
+      for (const row of rows)
+        await ctx.db.insert("nfeSequences", {
+          organizationId: f.where.organizationId,
+          companyId: f.where.companyId,
+          environment: "sandbox",
+          updatedAt: NOW,
+          ...row,
+        });
+    });
+  const numbering = (f: NfeFixture) =>
+    f.owner.query(api.nfeIssuanceConsole.sequences, {
+      organizationId: f.where.organizationId,
+      companyId: f.where.companyId,
+    });
+
+  it("traz toda série com sequência, e a do perfil sai com a numeração gravada", async () => {
+    const f = await nfeFixture();
+    // A série do perfil é a última do índice, que ordena como texto, com todas as outras antes.
+    await f.t.run(async (ctx) => {
+      const profile = (await ctx.db.query("nfeProfiles").first())!;
+      await ctx.db.patch("nfeProfiles", profile._id, { series: "99" });
+    });
+    await seed(
+      f,
+      Array.from({ length: 890 }, (_, series) => ({ series: String(series), last: series + 1 })),
+    );
+    const rows = await numbering(f);
+    expect(rows.find((row) => row.series === "99")).toMatchObject({ next: 101, locked: true });
+    expect(rows.map((row) => row.series)).toEqual(
+      Array.from({ length: 890 }, (_, series) => String(series)),
+    );
+  });
+
+  it("a série esgotada não tem próximo número, e a reserva seguinte é recusada", async () => {
+    const f = await nfeFixture();
+    await seed(f, [{ series: "1", last: 999_999_998, start: 999_999_999 }]);
+    expect(await numbering(f)).toMatchObject([{ next: 999_999_999, locked: false }]);
+    expect((await nfeRequest(f, "nfe-ultimo")).issuance.number).toBe(999_999_999);
+    expect(await numbering(f)).toMatchObject([{ next: null, locked: true }]);
+    expect(await code(nfeRequest(f, "nfe-esgotada"))).toBe("NFE_NUMBER_EXHAUSTED");
+  });
+});
+
 describe("logomarca do DANFE (#1129)", () => {
   const png = () => solidLogo("png", 120, 40);
   const bytesOf = (logo: Uint8Array) => logo.slice().buffer;

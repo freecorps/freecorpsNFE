@@ -25,6 +25,7 @@ import {
 } from "./lib/nfeIssuanceCore";
 import {
   MAX_NFE_NUMBER,
+  MAX_NFE_SERIES,
   nfeEventDecisionView,
   nfeIssuanceListView,
   nfeIssuanceState,
@@ -210,7 +211,10 @@ export const removeLogo = mutation({
   },
 });
 
-/** Sandbox numbering: the profile's series plus every series that already has a sequence. */
+/**
+ * Sandbox numbering: the profile's series plus every series that already has a sequence. Read to
+ * the end, which `canonicalSeries` bounds: a series left out would show as free (#1254).
+ */
 export const sequences = query({
   args: scope,
   returns: v.array(nfeSequenceView),
@@ -223,15 +227,15 @@ export const sequences = query({
         .withIndex("by_companyId_and_environment_and_series", (q) =>
           q.eq("companyId", companyId).eq("environment", "sandbox"),
         )
-        .take(50)
+        .take(MAX_NFE_SERIES + 1)
     ).filter((row) => row.organizationId === organizationId);
-    const views = rows.map((row) => {
+    const views: Array<Infer<typeof nfeSequenceView>> = rows.map((row) => {
       const start = row.start ?? 1;
       return {
         environment: row.environment,
         series: row.series,
         start,
-        next: row.last + 1,
+        next: row.last < MAX_NFE_NUMBER ? row.last + 1 : null,
         locked: row.last >= start,
         startSetAt: row.startSetAt ?? null,
       };

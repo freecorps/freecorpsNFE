@@ -1,0 +1,1 @@
+- Numeração da NF-e no painel: todas as séries com numeração aparecem com o próximo número gravado, também depois das 50 primeiras; o número inicial digitado não vai mais para outra série quando a escolhida deixa de estar livre; e a série que chegou ao último número aparece como "Série esgotada", com a orientação de escolher outra no perfil (#1254).
