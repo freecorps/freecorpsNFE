@@ -575,6 +575,9 @@ function protocolText(protocol: Cancellation["protocol"]) {
 
 const decisionOf = (view: View, cancellationId: string) =>
   view.cancellationDecisions.find((item) => item.cancellationId === cancellationId) ?? null;
+/** A released request keeps its hold in the decision: only one still in progress is held. */
+const isHeldCancellation = (view: View, item: Cancellation) =>
+  item.state === "processing" && !!decisionOf(view, item.id)?.hold;
 
 /** The cancellation requests of an issuance and, while allowed, the form of a new one. */
 export function NfeCancellationCard({
@@ -591,6 +594,7 @@ export function NfeCancellationCard({
   const [open, setOpen] = useState(false);
   const focus = useReturnFocus();
   const pending = view.cancellations.some((c) => c.state === "processing");
+  const held = view.cancellations.some((c) => isHeldCancellation(view, c));
   const authorizedAt = view.protocol?.receivedAt ? Date.parse(view.protocol.receivedAt) : NaN;
   const deadline = authorizedAt + CANCEL_WINDOW_MS;
   // The window closes with the page open too, and takes the form with it if it is open.
@@ -606,7 +610,12 @@ export function NfeCancellationCard({
             {view.cancellations.map((item) => (
               <li key={item.id}>
                 <p className="company-row__title">
-                  Pedido {item.sequence} <EventState state={item.state} code={item.code} />
+                  Pedido {item.sequence}{" "}
+                  <EventState
+                    state={item.state}
+                    code={item.code}
+                    held={isHeldCancellation(view, item)}
+                  />
                 </p>
                 <p className="company-row__meta">
                   {formatDateTime(item.createdAt)} · {item.justification}
@@ -653,7 +662,9 @@ export function NfeCancellationCard({
         ) : null}
         {pending ? (
           <p className="ui-help">
-            O pedido foi aceito e aguarda o registro do evento. A NF-e continua autorizada até lá.
+            {held
+              ? "O pedido está retido e espera a decisão de um proprietário ou administrador. Enquanto isso, a NF-e continua autorizada aqui e não aceita outro pedido de cancelamento."
+              : "O pedido foi aceito e aguarda o registro do evento. A NF-e continua autorizada até lá."}
           </p>
         ) : null}
         {view.state === "authorized" && !pending ? (
