@@ -720,7 +720,13 @@ describe("project grants and keys", () => {
           purpose,
         ),
       );
-    expect(await releases()).toEqual({ capture: false, nfseCapture: false, issuance: false });
+    const none = { capture: false, nfseCapture: false, issuance: false, cancellation: false };
+    expect(await releases()).toEqual({
+      capture: false,
+      nfseCapture: false,
+      issuance: false,
+      withdrawn: none,
+    });
     expect(await offered()).toEqual(["sandbox"]);
     for (const capture of [false, true])
       for (const nfseCapture of [false, true])
@@ -740,10 +746,15 @@ describe("project grants and keys", () => {
           if (issuance) await releaseIssuance(f);
           const any = capture || nfseCapture || issuance;
           const state = JSON.stringify({ capture, nfseCapture, issuance });
-          expect(await releases(), state).toEqual({ capture, nfseCapture, issuance });
+          expect(await releases(), state).toEqual({
+            capture,
+            nfseCapture,
+            issuance,
+            withdrawn: none,
+          });
           // A release the form does not know would offer Produção and deny it in the help.
           expect(await offered(), state).toEqual(any ? ["sandbox", "production"] : ["sandbox"]);
-          // What the grant form says of each release (`releasedProductionHelp`).
+          // What the grant form says of each release (`productionHelp`).
           expect(
             {
               read: await serves("documents:read"),
@@ -767,10 +778,108 @@ describe("project grants and keys", () => {
         }
     // Each general cut closes its own release, for every company, and no other.
     stub({ ...site, FNFE_ISSUANCE_FISCAL: "disabled" });
-    expect(await releases()).toEqual({ capture: true, nfseCapture: true, issuance: false });
+    expect(await releases()).toEqual({
+      capture: true,
+      nfseCapture: true,
+      issuance: false,
+      withdrawn: { ...none, issuance: true },
+    });
     stub({ ...site, FNFE_CAPTURE_NFSE_FISCAL: "disabled" });
-    expect(await releases()).toEqual({ capture: true, nfseCapture: false, issuance: true });
+    expect(await releases()).toEqual({
+      capture: true,
+      nfseCapture: false,
+      issuance: true,
+      withdrawn: { ...none, nfseCapture: true },
+    });
     // Isolation between organizations and company grants: publicSurface.test.ts sweeps it.
+  });
+
+  it("tells a company that never opened Produção from one that withdrew, and what stays served (#1189)", async () => {
+    const f = await fixture();
+    await f.t.run((ctx) => ctx.db.patch("companies", f.scope.companyId, { kind: "declared" }));
+    const site = {
+      ...hostedIssuance,
+      FNFE_CAPTURE_FISCAL: "enabled",
+      FNFE_CAPTURE_NFSE_FISCAL: "enabled",
+    };
+    const owner = await actor(f);
+    const args = {
+      organizationId: f.scope.organizationId,
+      projectId: f.scope.projectId,
+      companyId: f.scope.companyId,
+    };
+    for (const capture of [false, true])
+      for (const nfseCapture of [false, true])
+        for (const issuance of ["none", "withdrawn", "cut"] as const) {
+          stub(site);
+          await f.t.run(async (ctx) => {
+            for (const table of [
+              "captureReleases",
+              "nfseCaptureReleases",
+              "issuanceGates",
+            ] as const)
+              for (const row of await ctx.db.query(table).collect())
+                await ctx.db.delete(table, row._id);
+          });
+          if (capture) {
+            await release(f, true);
+            await release(f, false);
+          }
+          if (nfseCapture) await releaseNfse(f);
+          if (issuance !== "none") await releaseIssuance(f);
+          await f.t.run(async (ctx) => {
+            for (const row of await ctx.db.query("nfseCaptureReleases").collect())
+              await ctx.db.patch("nfseCaptureReleases", row._id, { released: false });
+            for (const row of await ctx.db.query("issuanceGates").collect())
+              await ctx.db.patch("issuanceGates", row._id, {
+                production: false,
+                blocked: issuance === "cut",
+              });
+          });
+          const state = JSON.stringify({ capture, nfseCapture, issuance });
+          const issued = issuance !== "none";
+          expect(await owner.client.query(api.projects.offeredEnvironments, args), state).toEqual([
+            "sandbox",
+          ]);
+          expect(await owner.client.query(api.projects.productionReleases, args), state).toEqual({
+            capture: false,
+            nfseCapture: false,
+            issuance: false,
+            withdrawn: {
+              capture,
+              nfseCapture,
+              issuance: issued,
+              cancellation: issuance === "withdrawn",
+            },
+          });
+          // What the grant form says of each withdrawal (`closedProductionHelp`).
+          const purposes = {
+            read: "documents:read",
+            capture: "connections:read",
+            nfseCapture: "nfse-connections:read",
+            nfseWebhooks: "nfse-documents:deliver",
+            webhooks: "webhooks:manage",
+            captureControl: "connections:write",
+            nfseCaptureControl: "nfse-connections:write",
+          } as const satisfies Record<string, EnvironmentPurpose>;
+          const served = await f.t.run(async (ctx) => {
+            const company = (await ctx.db.get("companies", f.scope.companyId))!;
+            const entries = Object.entries(purposes).map(
+              async ([name, purpose]) =>
+                [name, await environmentServed(ctx, company, "production", purpose)] as const,
+            );
+            return Object.fromEntries(await Promise.all(entries));
+          });
+          expect(served, state).toEqual({
+            read: capture || nfseCapture || issued,
+            capture,
+            nfseCapture,
+            nfseWebhooks: nfseCapture || issued,
+            webhooks: issued,
+            captureControl: false,
+            nfseCaptureControl: false,
+          });
+        }
   });
 
   it("says whether the webhooks of Produção are served and why not, by the server's rule (#1012)", async () => {

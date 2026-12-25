@@ -98,7 +98,9 @@ empresa e documentos capturados, consulta e controla essa captura e gerencia
 webhooks; com a emissão, emite, cancela e lê as NFS-e e gerencia webhooks.
 Importação, referências e CNPJ continuam só no sandbox. A ajuda da concessão
 diz o que Produção alcança para a empresa escolhida, conforme
-`projects.productionReleases` (#479), e `projects.grantCompany` recusa com `ENVIRONMENT_DENIED` um ambiente novo na
+`projects.productionReleases` (#479); com todas as liberações retiradas, diz o que
+`environmentServed` ainda atende, e só a empresa que nunca abriu Produção lê que
+a API recusa as chamadas (#1189). `projects.grantCompany` recusa com `ENVIRONMENT_DENIED` um ambiente novo na
 concessão que `environmentOffered` não oferece para a empresa (#493). O
 ambiente que a concessão ativa já tem continua: depois de desativada a
 captura, a concessão salva com Produção segue editável e removível, mas

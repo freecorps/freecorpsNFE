@@ -261,22 +261,42 @@ export const offeredEnvironments = query({
 /**
  * Which releases offer Produção for the company on the hosted sandbox: its NF-e capture
  * (`capture`), its NFS-e capture and its fiscal issuance, the ones `environmentOffered` accepts.
- * The grant form says with it what Produção reaches (#479, #1135).
+ * The grant form says with it what Produção reaches (#479, #1135). `withdrawn` names the ones the
+ * company had before and no longer has, which `environmentServed` still serves in part (#1189);
+ * `cancellation` is false when the issuance was blocked by Freecorps or cut for the deployment.
  */
 export const productionReleases = query({
   args: { ...scope, companyId: v.id("companies") },
-  returns: v.object({ capture: v.boolean(), nfseCapture: v.boolean(), issuance: v.boolean() }),
+  returns: v.object({
+    capture: v.boolean(),
+    nfseCapture: v.boolean(),
+    issuance: v.boolean(),
+    withdrawn: v.object({
+      capture: v.boolean(),
+      nfseCapture: v.boolean(),
+      issuance: v.boolean(),
+      cancellation: v.boolean(),
+    }),
+  }),
   handler: async (ctx, args) => {
     const { membership } = await requireProject(ctx, args.organizationId, args.projectId, {
       archived: "allowed",
     });
     const company = await requireGrantableCompany(ctx, membership, args.companyId);
-    if (baseEnvironment() !== "sandbox" || company.kind !== "declared")
-      return { capture: false, nfseCapture: false, issuance: false };
+    const opens = baseEnvironment() === "sandbox" && company.kind === "declared";
+    const capture = opens ? await captureReleaseState(ctx, company) : "none",
+      nfseCapture = opens ? await nfseCaptureReleaseState(ctx, company) : "none",
+      issuance = opens ? await issuanceReleaseState(ctx, company) : "none";
     return {
-      capture: (await captureReleaseState(ctx, company)) === "released",
-      nfseCapture: (await nfseCaptureReleaseState(ctx, company)) === "released",
-      issuance: (await issuanceReleaseState(ctx, company)) === "released",
+      capture: capture === "released",
+      nfseCapture: nfseCapture === "released",
+      issuance: issuance === "released",
+      withdrawn: {
+        capture: capture === "withdrawn",
+        nfseCapture: nfseCapture === "withdrawn",
+        issuance: issuance === "withdrawn" || issuance === "cut",
+        cancellation: issuance === "withdrawn",
+      },
     };
   },
 });

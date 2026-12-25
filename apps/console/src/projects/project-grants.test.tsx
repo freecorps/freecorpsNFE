@@ -7,7 +7,14 @@ import { CompanyGrants, type GrantSelection } from "./project-grants";
 const state = vi.hoisted(() => ({
   existing: undefined as { version: number; active: boolean } | null | undefined,
   offered: undefined as string[] | undefined,
-  releases: undefined as { capture: boolean; nfseCapture: boolean; issuance: boolean } | undefined,
+  releases: undefined as
+    | {
+        capture: boolean;
+        nfseCapture: boolean;
+        issuance: boolean;
+        withdrawn: Record<"capture" | "nfseCapture" | "issuance" | "cancellation", boolean>;
+      }
+    | undefined,
   releasesArgs: [] as unknown[],
   mutate: vi.fn(),
 }));
@@ -30,6 +37,7 @@ vi.mock("convex/react", () => ({
     state.mutate(getFunctionName(fn), args),
   useAction: () => vi.fn(),
 }));
+const noneWithdrawn = { capture: false, nfseCapture: false, issuance: false, cancellation: false };
 type Props = Parameters<typeof CompanyGrants>[0];
 const org = { id: "org", slug: "org" } as unknown as Props["org"];
 const project = {
@@ -138,7 +146,7 @@ it("libera Produção na concessão da empresa com a captura fiscal ativada", ()
   expect(screen.getByRole("checkbox", { name: /Produção/ })).toHaveProperty("disabled", true);
   cleanup();
   state.offered = ["sandbox", "production"];
-  state.releases = { capture: true, nfseCapture: false, issuance: false };
+  state.releases = { capture: true, nfseCapture: false, issuance: false, withdrawn: noneWithdrawn };
   render(
     <CompanyGrants org={org} contextKey="k" project={project} grants={[]} selection={selection} />,
   );
@@ -181,6 +189,7 @@ it.each([
     capture: on.includes(nfe),
     nfseCapture: on.includes(nfse),
     issuance: on.includes(issuance),
+    withdrawn: noneWithdrawn,
   };
   render(
     <CompanyGrants org={org} contextKey="k" project={project} grants={[]} selection={selection} />,
@@ -204,8 +213,93 @@ it("enquanto as liberações carregam, não nega nenhuma das três (#1135)", () 
     <CompanyGrants org={org} contextKey="k" project={project} grants={[]} selection={selection} />,
   );
   const help = screen.getByText(/importação continua só no Sandbox/).textContent!;
-  expect(help).toContain("por uma captura (NF-e ou NFS-e) ou pela emissão real");
+  expect(help).toContain("depende de uma captura (NF-e ou NFS-e) ou da emissão real");
   expect(help).not.toMatch(/não/);
+});
+
+/** The help under "Ambientes" while Produção is not offered to a new grant. */
+function closedHelp(withdrawn?: Partial<typeof noneWithdrawn>) {
+  state.existing = null;
+  state.offered = ["sandbox"];
+  state.releases = withdrawn && {
+    capture: false,
+    nfseCapture: false,
+    issuance: false,
+    withdrawn: { ...noneWithdrawn, ...withdrawn },
+  };
+  render(
+    <CompanyGrants org={org} contextKey="k" project={project} grants={[]} selection={selection} />,
+  );
+  return screen.getByRole("group", { name: "Ambientes" }).querySelector(".gestao-help")!
+    .textContent!;
+}
+
+it("a empresa que nunca abriu Produção lê que a API recusa as chamadas (#1189)", () => {
+  const help = closedHelp({});
+  expect(help).toContain("nunca ativou");
+  expect(help).toContain("A API recusa as chamadas dela em Produção.");
+  expect(help).not.toContain("continua");
+});
+
+it.each([
+  {
+    withdrawn: { capture: true },
+    keeps: ["lê os documentos", "consulta a captura de NF-e"],
+    stops: ["captura de NFS-e", "cancela", "webhooks"],
+  },
+  {
+    withdrawn: { nfseCapture: true },
+    keeps: ["lê os documentos", "consulta a captura de NFS-e", "webhooks das NFS-e já capturadas"],
+    stops: ["captura de NF-e", "cancela", "gerencia webhooks"],
+  },
+  {
+    withdrawn: { issuance: true, cancellation: true },
+    keeps: ["lê os documentos", "cancela NFS-e já emitidas", "gerencia webhooks"],
+    stops: ["consulta a captura"],
+  },
+  {
+    // Blocked by Freecorps or cut for the deployment: nothing more is cancelled.
+    withdrawn: { issuance: true },
+    keeps: ["lê os documentos", "gerencia webhooks"],
+    stops: ["consulta a captura", "cancela"],
+  },
+  {
+    withdrawn: { capture: true, nfseCapture: true, issuance: true, cancellation: true },
+    keeps: [
+      "consulta a captura de NF-e e a captura de NFS-e",
+      "cancela NFS-e já emitidas",
+      "gerencia webhooks",
+    ],
+    stops: ["webhooks das NFS-e já capturadas"],
+  },
+])("diz o que continua em Produção depois de retirado $withdrawn (#1189)", (row) => {
+  const help = closedHelp(row.withdrawn);
+  expect(help).not.toContain("nunca ativou");
+  const [kept, refused] = help.split("A API recusa");
+  for (const text of row.keeps) expect(kept).toContain(text);
+  for (const text of row.stops) expect(kept).not.toContain(text);
+  expect(refused).toContain("as outras chamadas em Produção");
+  expect(help).toContain("Produção não entra em concessão nem em chave nova");
+});
+
+it("enquanto a retirada carrega, não diz que a API recusa Produção (#1189)", () => {
+  expect(closedHelp()).not.toMatch(/recusa|nunca/);
+});
+
+it("com a oferta de Produção ainda atrasada, segue a liberação já ativa (#1189)", () => {
+  state.existing = null;
+  state.offered = ["sandbox"];
+  state.releases = {
+    capture: true,
+    nfseCapture: false,
+    issuance: false,
+    withdrawn: noneWithdrawn,
+  };
+  render(
+    <CompanyGrants org={org} contextKey="k" project={project} grants={[]} selection={selection} />,
+  );
+  expect(screen.getByText(/A empresa ativou a captura de NF-e\./)).toBeTruthy();
+  expect(screen.queryByText(/nunca ativou/)).toBeNull();
 });
 
 it("a empresa arquivada fica na lista, marcada, só para revogar o acesso (#1040)", () => {
