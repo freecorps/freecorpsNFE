@@ -1002,9 +1002,18 @@ export const prepareRenewal = internalMutation({
           deny("PLAN_UNAVAILABLE");
       }
       await closeStaleCreations(ctx, args.organizationId, now);
-      // From here to the answer of Stripe, `prepareCheckout` refuses to start another one.
+      // From here to the answer of Stripe, `prepareCheckout` refuses to start another one. Without
+      // an answer, the conference after the wait says what Stripe did.
       await ctx.db.patch("billingAccounts", account._id, { resumingAt: now, updatedAt: now });
-      return { subscriptionId: subscription.id, resumingAt: now };
+      await ctx.scheduler.runAfter(RESUME_TTL, internal.billing.sync, {
+        organizationId: args.organizationId,
+      });
+      // The answer to this one says nothing of an earlier one still unanswered, which Stripe may
+      // yet apply: only that conference ends the wait of both.
+      return {
+        subscriptionId: subscription.id,
+        ...(account.resumingAt === undefined ? { resumingAt: now } : {}),
+      };
     }
     if (subscription.cancelAtPeriodEnd) deny("SUBSCRIPTION_CANCELLING");
     // The annual downgrade at renewal is not sold yet; the reconciliation never moves its price.
@@ -1091,7 +1100,7 @@ export const resumeSettled = internalMutation({
   returns: v.null(),
   handler: async (ctx, args) => {
     const account = await accountOf(ctx, args.organizationId, args.livemode);
-    // A later one, from another tab, still waits for its own answer.
+    // A later one, from another tab, took the wait over: a conference ends it.
     if (account?.resumingAt === args.resumingAt)
       await ctx.db.patch("billingAccounts", account._id, { resumingAt: undefined });
     return null;
@@ -1650,19 +1659,28 @@ async function syncOnce(
       anchors: [...anchors, ...gone],
       sessions,
     });
-    if (change === "stale") return change;
     // A monthly that renews beside an annual term in force: the annual replaced it when it was paid
     // (ADR 0012), and each month it charged would be blocked with the money taken (#1249). It stops
     // renewing, as "Cancelar renovação" does, and its paid month is left alone. Checked after the
-    // annual was paid, never on an open Checkout, which may be abandoned.
+    // annual was paid, never on an open Checkout, which may be abandoned, and by an overtaken
+    // conference too: it may be the one that granted the term.
     const monthlies = live.filter(
-      (sub) => !sub.annual && !sub.cancelAtPeriodEnd && sub.status !== "incomplete",
+      (sub) =>
+        !sub.annual &&
+        pricedTier(prices, annualPrices, sub.priceId)?.cycle !== "annual" &&
+        !sub.cancelAtPeriodEnd &&
+        sub.status !== "incomplete",
     );
     const replaced =
       monthlies.length > 0 &&
       (await ctx.runQuery(internal.billing.cardTermInForce, { organizationId, asOf: Date.now() }))
         ? monthlies
         : [];
+    for (const sub of replaced)
+      await stripeApi(cfg, "POST", `/v1/subscriptions/${encodeURIComponent(sub.id)}`, {
+        cancel_at_period_end: true,
+      });
+    if (change === "stale") return change;
     if (!change && !replaced.length) return;
     // Without proration: the period already paid keeps its plan, the next one bills the new
     // price. Both cycles say so explicitly: same interval, same anchor, so the renewal stays on
@@ -1680,10 +1698,6 @@ async function syncOnce(
         },
         change.key,
       );
-    for (const sub of replaced)
-      await stripeApi(cfg, "POST", `/v1/subscriptions/${encodeURIComponent(sub.id)}`, {
-        cancel_at_period_end: true,
-      });
   }
 }
 /** Whether a term bought by a card subscription is in force or scheduled at `asOf`. */

@@ -149,6 +149,57 @@ describe("Retomada da renovação e Checkout anual (#1249)", () => {
     expect(await code(annual(f))).toBe("RENEWAL_RESUMING");
   });
 
+  it("a segunda retomada não encerra a espera da primeira, que o Stripe ainda pode aplicar", async () => {
+    const { f, monthly } = await cancelledMonthly();
+    const path = `/v1/subscriptions/${monthly.id}`;
+    f.fake.state.failPaths.push(path);
+    expect(await code(renewal(f, "resume"))).toBe("BILLING_UNAVAILABLE");
+    f.fake.state.failPaths = [];
+    expect(await code(renewal(f, "resume"))).toBe("OK");
+    await renewal(f, "cancel");
+    expect(await code(annual(f))).toBe("RENEWAL_RESUMING");
+    // Now the first one reaches Stripe.
+    monthly.cancel_at_period_end = false;
+    vi.setSystemTime(Date.now() + RESUME_TTL + 1000);
+    expect(await code(annual(f))).toBe("SUBSCRIPTION_RENEWING");
+  });
+
+  it("a retomada sem resposta é conferida sozinha depois do prazo, e nada fica esperando", async () => {
+    const { f, monthly } = await cancelledMonthly();
+    // The fake timers run a job more than 24 days away at once: the conference of the period's end
+    // must not stand in for the one under test.
+    await f.t.run(async (ctx) => {
+      for (const job of await ctx.db.system.query("_scheduled_functions").collect())
+        await ctx.scheduler.cancel(job._id);
+    });
+    const path = `/v1/subscriptions/${monthly.id}`;
+    f.fake.state.failPaths.push(path);
+    expect(await code(renewal(f, "resume"))).toBe("BILLING_UNAVAILABLE");
+    f.fake.state.failPaths = [];
+    monthly.cancel_at_period_end = false;
+    vi.advanceTimersByTime(RESUME_TTL + 1000);
+    await f.t.finishInProgressScheduledFunctions();
+    const account = await f.t.run((ctx) => ctx.db.query("billingAccounts").first());
+    expect(account).toMatchObject({ subscription: { id: monthly.id, cancelAtPeriodEnd: false } });
+    expect(account).not.toHaveProperty("resumingAt");
+  });
+
+  it("a conferência ultrapassada que concede o anual também para a renovação da mensal", async () => {
+    const { f, customer, monthly } = await cancelledMonthly();
+    await annual(f);
+    monthly.cancel_at_period_end = false;
+    const sub = pay(f, customer);
+    // The newest read recorded is another conference's, which did not see the paid invoice.
+    await f.t.run(async (ctx) => {
+      const row = (await ctx.db.query("billingConferences").first())!;
+      await ctx.db.patch("billingConferences", row._id, { readAt: Date.now() + 60_000 });
+    });
+    await sync(f);
+    expect(await f.plan()).toMatchObject({ termId: expect.any(String) });
+    expect(monthly.cancel_at_period_end).toBe(true);
+    expect(sub.cancel_at_period_end).toBe(false);
+  });
+
   it("a recusa definitiva da retomada pelo Stripe libera o Checkout na hora", async () => {
     const { f, monthly } = await cancelledMonthly();
     const listed = f.fake.state.subscriptions;

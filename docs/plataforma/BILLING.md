@@ -313,8 +313,8 @@ As recusas acontecem antes de qualquer chamada ao Stripe. Duas são decisões:
 
 - `SUBSCRIPTION_RENEWING`: uma assinatura por cartão ainda renova, e o
   cliente precisa usar "Não renovar" antes. O servidor não cancela a renovação
-  por conta própria: um Checkout abandonado deixaria a organização sem
-  renovação, e uma repetição no meio dessa troca poderia cobrar duas vezes.
+  por causa de um Checkout só aberto: abandonado, ele deixaria a organização
+  sem renovação, e uma repetição no meio dessa troca poderia cobrar duas vezes.
 - `ANNUAL_TERM_ACTIVE`: há um termo em vigor ou agendado, mesmo no último mês
   dele. Um anual novo abre uma cadeia nova e não começa depois de outro termo;
   o termo renova pela própria assinatura.
@@ -351,14 +351,13 @@ Checkout pedidos ao mesmo tempo nunca seguem os dois"):
   upgrade não segura a retomada, porque não cria assinatura.
 - **Retomada primeiro.** O pedido fica anotado na conta antes de ir ao Stripe, e
   o Checkout é recusado (`RENEWAL_RESUMING`) até a resposta ser lida. Sem
-  resposta, a tentativa depois do prazo confere o Stripe antes de decidir,
-  porque um timeout não diz se a retomada valeu.
+  resposta, ou com outra retomada ainda sem resposta, só uma conferência depois
+  do prazo libera o Checkout, porque um timeout não diz se a retomada valeu.
 - **Anual pago com a mensal renovando.** Só acontece por fora do Painel, como
   uma retomada feita no painel do Stripe. A conferência para a renovação da
   mensal (`cancel_at_period_end`) quando há um termo do cartão em vigor, porque
   o anual já a substituiu e cada fatura dela ficaria `blocked` com o dinheiro
-  recebido. O servidor continua sem cancelar renovação por causa de um Checkout
-  só aberto.
+  recebido.
 
 Duas mensais que renovam não têm essa regra: a conta fica com
 `SUBSCRIPTION_DUPLICATE`, nenhum alerta chega ao operador, e a tela manda a

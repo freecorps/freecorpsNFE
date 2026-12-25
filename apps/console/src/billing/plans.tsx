@@ -132,7 +132,8 @@ const planMessages: Record<string, string> = {
   BILLING_DISABLED: "O pagamento por cartão está indisponível no momento.",
   BILLING_UNAVAILABLE:
     "O Stripe não respondeu. Nada foi cobrado por esta tentativa; tente novamente em instantes.",
-  CHECKOUT_PENDING: "Já existe um pagamento por cartão em andamento.",
+  CHECKOUT_PENDING:
+    "Já existe um pagamento por cartão em andamento. Conclua-o no Stripe ou use “Desistir”, em Cobrança, antes de tentar de novo.",
   CHECKOUT_UNCONFIRMED:
     "O pagamento por cartão anterior venceu, e o Stripe ainda não confirmou se ele foi pago. Nada foi cobrado por esta tentativa; tente novamente mais tarde.",
   SUBSCRIPTION_REQUIRED:
