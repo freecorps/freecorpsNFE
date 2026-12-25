@@ -157,12 +157,13 @@ responsável, projeto ou concessão desativa o monitor, e o painel diz por quê
 `COMPANY_ARCHIVED` quando a empresa está arquivada (#1040; o próprio
 arquivamento para o monitor, sem esperar a avaliação, e o código vem antes dos
 outros, porque ele também retira a captura), `CAPTURE_RELEASE_WITHDRAWN` quando um
-monitor de `production` parou porque a captura fiscal da empresa foi retirada e
-`ACCESS_REVOKED` nas demais perdas de acesso. O monitor não volta sozinho; salvar a configuração de novo limpa o
-aviso, e em `production` isso exige a captura liberada outra vez. Com ela
-retirada, só dá para pausar um monitor sem mudar responsável, aviso nem limiar, e
-remover o pausado (#1040). O da empresa arquivada nem religa enquanto ela estiver
-assim: o formulário trava a caixa "Monitor ativo". Crons da
+monitor de `production` parou porque a empresa ficou sem captura liberada, de
+NF-e ou de NFS-e, e `ACCESS_REVOKED` nas demais perdas de acesso. O monitor não
+volta sozinho; salvar a configuração de novo limpa o aviso, e em `production`
+isso exige uma das duas capturas liberada ou a emissão liberada ao menos uma
+vez. Sem elas, só dá para pausar um monitor sem mudar responsável, aviso nem
+limiar, e remover o pausado (#1040). O da empresa arquivada nem religa enquanto
+ela estiver assim: o formulário trava a caixa "Monitor ativo". Crons da
 plataforma continuam vazios; agendamentos explícitos de um monitor ativo são
 trabalho persistido e retomam quando o backend local reinicia.
 

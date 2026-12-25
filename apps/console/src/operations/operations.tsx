@@ -197,8 +197,8 @@ export function groupAuditRows(rows: AuditRow[]): AuditGroup[] {
 }
 /**
  * Why the evaluation turned a monitor off by itself (#422): it no longer stops in silence. A
- * production monitor stops with the withdrawal of the company's fiscal capture, and any monitor
- * once its company is archived (#1040); any other loss of access (owner, project, grant) is
+ * production monitor stops when neither capture of the company, NF-e or NFS-e, is released, and any
+ * monitor once its company is archived (#1040); any other loss of access (owner, project, grant) is
  * revoked. None comes back by itself.
  */
 function MonitorStopped({
@@ -214,14 +214,14 @@ function MonitorStopped({
         {archived
           ? "Monitor parado: empresa arquivada"
           : withdrawn
-            ? "Monitor parado: captura fiscal retirada"
+            ? "Monitor parado: captura retirada"
             : "Monitor parado: acesso revogado"}
       </h4>
       <p>
         {archived
           ? `Parou em ${formatDateTime(stopped.at)}, porque a empresa está arquivada e não recebe operações novas. O monitor não volta sozinho: com a empresa ativa de novo, salve-o para voltar a acompanhar.`
           : withdrawn
-            ? `Parou em ${formatDateTime(stopped.at)}, quando a captura fiscal da empresa deixou de estar liberada. Os documentos já capturados continuam disponíveis. Para voltar a monitorar Produção, a captura fiscal precisa estar liberada de novo; depois, salve o monitor.`
+            ? `Parou em ${formatDateTime(stopped.at)}, quando a empresa ficou sem captura liberada em Produção, de NF-e ou de NFS-e. Os documentos já capturados continuam disponíveis. O monitor não volta sozinho: com uma das duas ou a emissão real liberada, salve-o para voltar a acompanhar.`
             : `Parou em ${formatDateTime(stopped.at)}: o responsável, o projeto ou a concessão da empresa perdeu o acesso. Escolha um responsável com acesso e salve o monitor de novo.`}
       </p>
     </Callout>

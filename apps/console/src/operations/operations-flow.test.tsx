@@ -430,6 +430,25 @@ it("no monitor, o aviso conta só o que o seletor oferece, e outro projeto recom
   expect(screen.getByText("Lista de responsáveis agora com 2 itens.")).toBeTruthy();
 });
 
+it("monitor parado pela retirada não atribui a parada a uma só captura (#1197)", () => {
+  const overview = state.queries["observability:overview"] as { monitors: object[] };
+  state.queries["observability:overview"] = {
+    ...overview,
+    monitors: [
+      {
+        ...overview.monitors[0],
+        enabled: false,
+        environment: "production",
+        stopped: { at: Date.UTC(2026, 9, 9, 12), code: "CAPTURE_RELEASE_WITHDRAWN" },
+      },
+    ],
+  };
+  render(<Operations org={org} contextKey="ctx" />);
+  expect(screen.getByText("Monitor parado: captura retirada")).toBeTruthy();
+  expect(screen.getByText(/sem captura liberada em Produção, de NF-e ou de NFS-e/)).toBeTruthy();
+  expect(screen.getByText(/uma das duas ou a emissão real liberada/)).toBeTruthy();
+});
+
 describe("monitor de empresa arquivada (#1040)", () => {
   const company = (companyId: string, name: string, archived?: true) => ({
     companyId,
@@ -468,7 +487,7 @@ describe("monitor de empresa arquivada (#1040)", () => {
     });
     render(<Operations org={org} contextKey="ctx" />);
     expect(screen.getByText("Monitor parado: empresa arquivada")).toBeTruthy();
-    expect(screen.queryByText(/acesso revogado|captura fiscal retirada/)).toBeNull();
+    expect(screen.queryByText(/acesso revogado|captura retirada/)).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: /^Editar monitor/ }));
     const enabled = screen.getByLabelText<HTMLInputElement>(/Monitor ativo/);
     expect([enabled.checked, enabled.disabled]).toEqual([false, true]);

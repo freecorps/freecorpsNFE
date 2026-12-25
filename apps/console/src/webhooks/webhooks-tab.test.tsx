@@ -130,7 +130,7 @@ async function onlySwitchesOff() {
 }
 
 it.each([
-  ["capture_withdrawn", /não tem mais webhooks em Produção/, "sem webhooks em Produção"],
+  ["capture_withdrawn", /a captura de NF-e dela não está liberada/, "sem webhooks em Produção"],
   [
     "nfse_capture_withdrawn",
     /ainda recebem os das NFS-e já capturadas/,
