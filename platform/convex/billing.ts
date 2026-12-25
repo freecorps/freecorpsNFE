@@ -636,7 +636,8 @@ export const saveCustomer = internalMutation({
  * have closed while Stripe answered (abandoned, its term rescinded, refused in another attempt, or
  * its slot taken past `CREATING_TTL`), when it had no session to expire yet: the session then
  * expires at Stripe, and its address must not be handed out (#1186). An organization closed
- * meanwhile hands out no address either, and its session goes to `stopForClosure` (#1201).
+ * meanwhile hands out no address either; a Checkout until then only being created goes to
+ * `stopForClosure` (#1201).
  */
 export const saveCheckout = internalMutation({
   args: {
