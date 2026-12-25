@@ -47,6 +47,11 @@ export const needsPerson = (grant: Pick<Doc<"billingGrants">, "state" | "code">)
 /** A Checkout Session whose creation never answered is abandoned after this, never reused. */
 export const CREATING_TTL = 10 * 60 * 1000;
 /**
+ * A resumption without an answer holds the Checkout of another subscription this long: past it the
+ * request to Stripe (20 s) is over, and a conference begun after it says whether it was applied.
+ */
+export const RESUME_TTL = 2 * 60 * 1000;
+/**
  * A complete session whose invoice was never weighed holds the slot at most this long past its
  * expiry: Stripe gives up an unpaid first invoice within 23 h (`incomplete_expired`).
  */
@@ -128,6 +133,25 @@ export async function overdueCheckouts(
     )
     .take(10);
   return rows.filter((row) => row.expiresAt <= now && readableSession(row, livemode));
+}
+
+/**
+ * Closes the creations past `CREATING_TTL`, which no longer hold the slot but which Stripe may
+ * still answer: `saveCheckout` then expires that session instead of opening it (#1202). Whoever
+ * goes ahead without the slot being held calls it.
+ */
+export async function closeStaleCreations(
+  ctx: MutationCtx,
+  organizationId: Id<"organizations">,
+  now: number,
+) {
+  for await (const row of ctx.db
+    .query("billingCheckouts")
+    .withIndex("by_organizationId_and_state", (q) =>
+      q.eq("organizationId", organizationId).eq("state", "creating"),
+    ))
+    if (row.createdAt + CREATING_TTL <= now)
+      await ctx.db.patch("billingCheckouts", row._id, { state: "expired", updatedAt: now });
 }
 
 /** When `openCheckout` stops returning `row`: its expiry, or the end of its creation. */

@@ -227,7 +227,9 @@ anual dele conferido no Stripe; sem ele, só aquele anual é recusado
   reembolso. Rescindido o termo, o owner volta a encerrar.
 - **Nenhum termo ao lado de um cartão que renova.** O Checkout anual é
   recusado enquanto uma assinatura ainda renova (`SUBSCRIPTION_RENEWING`) ou
-  há outro Checkout aberto.
+  há outro Checkout aberto. Na outra ordem, "Retomar renovação" é recusada
+  enquanto um Checkout que inicia outra assinatura ainda pode ser pago
+  ([Retomada e Checkout](#retomada-e-checkout)).
 - **Decisões de 30/10/2026**
   ([#642](https://github.com/freecorps/freecorpsNFE-arquivo/issues/642#issuecomment-6523073174)):
   - o reembolso integral em 7 dias vale para cada cobrança anual, inclusive
@@ -311,8 +313,8 @@ As recusas acontecem antes de qualquer chamada ao Stripe. Duas são decisões:
 
 - `SUBSCRIPTION_RENEWING`: uma assinatura por cartão ainda renova, e o
   cliente precisa usar "Não renovar" antes. O servidor não cancela a renovação
-  por conta própria: um Checkout abandonado deixaria a organização sem
-  renovação, e uma repetição no meio dessa troca poderia cobrar duas vezes.
+  por causa de um Checkout só aberto: abandonado, ele deixaria a organização
+  sem renovação, e uma repetição no meio dessa troca poderia cobrar duas vezes.
 - `ANNUAL_TERM_ACTIVE`: há um termo em vigor ou agendado, mesmo no último mês
   dele. Um anual novo abre uma cadeia nova e não começa depois de outro termo;
   o termo renova pela própria assinatura.
@@ -336,6 +338,30 @@ tarefas que ele agendava (`billing:recheckAnnualAdmission`,
 internas que só registram `billing.legacyAnnual` no log, para que uma tarefa
 ainda na fila de um deployment de teste não falhe. Não as remova sem conferir
 as filas.
+
+### Retomada e Checkout
+
+"Retomar renovação" e o Checkout de outra assinatura nunca seguem os dois
+(#1249; prova: `platform/convex/billingResumeCheckout.test.ts` › "a retomada e o
+Checkout pedidos ao mesmo tempo nunca seguem os dois"):
+
+- **Checkout primeiro.** A retomada é recusada (`CHECKOUT_PENDING`), e a saída
+  da pessoa é "Desistir". Um Checkout vencido sem leitura é conferido no Stripe
+  antes, como na [vaga do Checkout](#eventos-e-reconciliação). O Checkout de
+  upgrade não segura a retomada, porque não cria assinatura.
+- **Retomada primeiro.** O pedido fica anotado na conta antes de ir ao Stripe, e
+  o Checkout é recusado (`RENEWAL_RESUMING`) até a resposta ser lida. Sem
+  resposta, ou com outra retomada ainda sem resposta, só uma conferência depois
+  do prazo libera o Checkout, porque um timeout não diz se a retomada valeu.
+- **Anual pago com a mensal renovando.** Só acontece por fora do Painel, como
+  uma retomada feita no painel do Stripe. A conferência para a renovação da
+  mensal (`cancel_at_period_end`) quando há um termo do cartão em vigor, porque
+  o anual já a substituiu e cada fatura dela ficaria `blocked` com o dinheiro
+  recebido.
+
+Duas mensais que renovam não têm essa regra: a conta fica com
+`SUBSCRIPTION_DUPLICATE`, nenhum alerta chega ao operador, e a tela manda a
+pessoa falar com o suporte.
 
 ### Upgrade do anual
 
