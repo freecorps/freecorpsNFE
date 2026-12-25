@@ -434,9 +434,9 @@ function sandboxIssuanceFirstCall(scopes: Scopes): FirstCall | null {
 }
 /**
  * What the key itself can do first: the console's import of the synthetic XML (only for the
- * demonstration company, in Sandbox), or what is missing and which guide to follow. For a key that
- * issues, and for any key of Produção, the guide follows the scopes: which release each company has
- * is not in the key.
+ * demonstration company, in Sandbox), or what is missing and which guide to follow. In Produção
+ * the guide follows the scopes: which release each company has is not in the key. In Sandbox, so
+ * does the one of a key that issues or cancels without importing.
  */
 export function firstCallFor(
   key: Pick<Key, "environment" | "scopes" | "companyIds">,

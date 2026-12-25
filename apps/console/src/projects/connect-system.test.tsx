@@ -486,6 +486,12 @@ describe("Conectar meu sistema no console", () => {
       /a emissão de NFS-e simulada e a emissão, o cancelamento e a inutilização de NF-e/,
     ],
     [
+      "cancelamento de NFS-e e emissão de NF-e",
+      ["documents:cancel", "nfe:issue"],
+      ["/docs/emitir-nfse#cancelar", nfeReference],
+      /o cancelamento de NFS-e simulada e a emissão de NF-e.*depois de preencher o perfil NF-e\./,
+    ],
+    [
       "só consulta",
       ["documents:read"],
       ["/docs/primeira-chamada"],
