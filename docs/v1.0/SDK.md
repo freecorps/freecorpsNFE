@@ -624,8 +624,11 @@ permitem retry, respeitando Retry-After e cancelamento, inclusive quando um gate
 corpo vazio. Um erro JSON com `retryable=false` impede retry automático.
 Desde a 0.4.0 (#1147), uma espera que não cabe no que resta do prazo falha na
 hora com a recusa recebida (`RATE_LIMITED` e `retryAfterMs`, por exemplo) ou com
-`NETWORK_ERROR`; `TIMEOUT` fica para o prazo que acaba durante uma tentativa. O
-recuo sem `Retry-After` é fixo, sem variação aleatória: são no máximo cinco
+`NETWORK_ERROR`; `TIMEOUT` fica para o prazo que acaba durante uma tentativa. Vale
+o mesmo quando a espera cabia, mas voltou atrasada, com o prazo já vencido
+(#1277). Nos dois casos, `detail` acrescenta à mensagem da API que a nova
+tentativa não foi enviada: o erro descreve a última resposta recebida, não o
+desfecho do pedido no servidor. O recuo sem `Retry-After` é fixo, sem variação aleatória: são no máximo cinco
 repetições curtas, e a recusa em massa, o 429 da admissão, traz o próprio
 instante. Um 429 sem `Retry-After` não se repete desde a 0.4.0 (#1146): vem de um
 limite por ação, que vale o minuto inteiro, ou de duas exportações em andamento,
@@ -661,7 +664,9 @@ Quem trata erros da 0.3.0 precisa conferir estes pontos:
   `error.code`.
 - **Espera maior que o prazo.** O que chegava como `TIMEOUT` no fim do prazo
   chega na hora com a recusa recebida. Trate `RATE_LIMITED` e espere
-  `retryAfterMs` antes de chamar de novo.
+  `retryAfterMs` antes de chamar de novo. O `detail` e a `message` desse erro
+  trazem também o aviso de que a nova tentativa não foi enviada (#1277): compare
+  `code`, não o texto.
 - **429 sem `Retry-After`.** Não é mais repetido, com qualquer `maxRetries`
   (#1146). Espere o minuto seguinte ou, com duas exportações em andamento, o fim
   de uma delas, e chame de novo.
