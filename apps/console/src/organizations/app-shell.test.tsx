@@ -215,6 +215,30 @@ describe("shell do console", () => {
   // The palette and the help are lazy chunks (#566): imported once, before `findBy` waits for them.
   beforeAll(() => Promise.all([import("./shell-palette"), import("./shortcuts-help")]));
 
+  it("o sino mostra o último dia do prazo dos novos termos, como a aba Captura (#1188)", async () => {
+    state.alerts = {
+      pending: [
+        {
+          kind: "capture-terms",
+          companyId: "c1",
+          companyName: "Ipê Serviços",
+          recordId: "s1",
+          // Midnight in Brasília: the deadline ends 20/11.
+          at: Date.UTC(2026, 10, 21, 3),
+        },
+      ],
+      total: 1,
+      partial: false,
+    };
+    onOrganizationPage("/app/equipe/documents");
+    renderShell(<h1>Documentos</h1>);
+    fireEvent.click(screen.getByRole("button", { name: "Alertas: 1 pendência" }));
+    expect(
+      await screen.findByText("Captura fiscal (Produção) aguardando novos termos"),
+    ).toBeTruthy();
+    expect(screen.getByText("20/11/2026")).toBeTruthy();
+  });
+
   it("com organização: seletor no topo, menu pelo papel e troca que desmonta antes de navegar", () => {
     onOrganizationPage("/app/equipe/documents");
     renderShell(<h1>Documentos</h1>);

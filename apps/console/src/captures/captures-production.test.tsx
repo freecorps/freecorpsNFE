@@ -182,6 +182,27 @@ describe("captura em produção", () => {
     vi.useRealTimers();
     vi.setSystemTime(new Date("2026-06-15T15:00:00Z"));
   });
+  it("no Sandbox, passado o prazo dos novos termos, mostra o caminho até o aceite em Produção (#1188)", () => {
+    vi.useFakeTimers({ now: new Date("2026-06-15T15:00:00Z") });
+    const update = (deadline: number) => ({
+      ...release("released"),
+      termsUpdate: { version: "captura-fiscal-2026-10-22", deadline },
+    });
+    state.environment = "sandbox";
+    state.queries["captures:get:sandbox"] = null;
+    state.queries["captureRelease:status"] = update(Date.now() + 1_000);
+    render(<Captures org={org} companyId={"company" as never} />);
+    const title = "A captura fiscal em Produção espera o aceite dos novos termos";
+    expect(screen.queryByText(title)).toBeNull();
+    act(() => void vi.advanceTimersByTime(1_100));
+    expect(screen.getByText(title)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Trocar para Produção" }));
+    expect(state.choose).toHaveBeenCalledWith("production");
+    cleanup();
+    // An archived company does not accept terms.
+    render(<Captures org={org} companyId={"company" as never} archived />);
+    expect(screen.queryByText(title)).toBeNull();
+  });
   it("o prazo dos novos termos passa com a página aberta: a captura passa a esperar o aceite (#428)", () => {
     // The server returns the deadline; the console compares it with its own clock (#45).
     vi.useFakeTimers({ now: new Date("2026-06-15T15:00:00Z") });

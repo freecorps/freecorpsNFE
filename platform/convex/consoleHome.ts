@@ -9,9 +9,11 @@ import {
   captureReleaseStateOf,
   fiscalCaptureEnabled,
   ownCertificate,
+  termsEvent,
+  termsStanding,
 } from "./lib/fiscalCaptureRelease";
 import { stoppedByCut } from "./lib/captureAttention";
-import { currentBatch, sourceEnd } from "./lib/captureCore";
+import { currentBatch, sourceEnd, streamSituation } from "./lib/captureCore";
 import { captureService, type CaptureService } from "./lib/captureValues";
 import { certificateHead } from "./lib/certificateAccess";
 import { companySearchScan, reachableCompanies } from "./lib/companyAccess";
@@ -76,6 +78,7 @@ const pendingKind = v.union(
   v.literal("certificate-expired"),
   v.literal("import-failed"),
   v.literal("capture-attention"),
+  v.literal("capture-terms"),
   v.literal("capture-quiet"),
 );
 type PendingKind = Infer<typeof pendingKind>;
@@ -593,8 +596,27 @@ async function captureStarted(
 }
 
 /**
+ * The deadline that passed without the company accepting the current terms, while the capture waits
+ * for them (#1188), or `null`. The situation is the panel's (`streamSituation`), read only past the
+ * deadline: it reads the running operation, which would run the bell again at every step (#1015).
+ */
+async function overdueTerms(
+  ctx: QueryCtx,
+  stream: Doc<"captureStreams">,
+  release: Doc<"captureReleases">,
+  asOf: number,
+) {
+  if (stream.state !== "active") return null;
+  const standing = termsStanding((await termsEvent(ctx, release))?.terms ?? null);
+  if (!standing || asOf < standing.deadline) return null;
+  return (await streamSituation(ctx, stream)).termsDeadline;
+}
+
+/**
  * The production capture of `service` of a company that released it: in attention, or, only for
- * the NF-e, without an answered query for CAPTURE_QUIET (the ADN has no known suspension for it).
+ * the NF-e, waiting for the company to accept the new terms (`release` given: the NFS-e terms have
+ * no deadline to accept again, ADR 0018, §6) or without an answered query for CAPTURE_QUIET (the
+ * ADN has no known suspension for it).
  */
 async function capturePending(
   ctx: QueryCtx,
@@ -603,6 +625,7 @@ async function capturePending(
   asOf: number,
   at: CompanyAt,
   service: CaptureService = "nfe-distribution",
+  release: Doc<"captureReleases"> | null = null,
 ): Promise<PendingItem | null> {
   const stream = await productionStream(ctx, organizationId, companyId, service);
   if (!stream) return null;
@@ -625,6 +648,9 @@ async function capturePending(
       ...((await notesQuotaStop(ctx, stream, stream.code)) ? { notesQuota: true } : {}),
       origin: await originOf(ctx, stream),
     };
+  const deadline = release && (await overdueTerms(ctx, stream, release, asOf));
+  if (deadline !== null)
+    return { ...at, kind: "capture-terms", recordId: stream._id, at: deadline };
   if (service === "nfe-distribution" && asOf - lastQuery >= CAPTURE_QUIET)
     return { ...at, kind: "capture-quiet", recordId: stream._id, at: lastQuery };
   return null;
@@ -666,7 +692,8 @@ const validClock = (monthStart: number, asOf: number) =>
  * What asks for action, for the Início and for the bell of the console shell, with the same
  * arguments, so one subscription serves both (#569). It reads no fiscal document, so a new note
  * does not run it again, and of operations only the stopped ones, so neither does a step of a
- * running import or issuance (#1015).
+ * running import or issuance (#1015); the one exception is the capture that waits for overdue
+ * terms (`overdueTerms`), whose operation the gate only postpones, once an hour.
  * `total` counts every item found, `pending` keeps the first MAX_PENDING; `failedImports` counts
  * the month's batches that need attention, for the Início's month; `partial` says a company,
  * issuance or import limit was reached.
@@ -719,7 +746,15 @@ export const alerts = query({
             (await environmentServed(ctx, company, "production", "documents:read", release)) &&
             captureReleaseStateOf(release) === "released"
           ) {
-            const item = await capturePending(ctx, organizationId, company._id, asOf, at);
+            const item = await capturePending(
+              ctx,
+              organizationId,
+              company._id,
+              asOf,
+              at,
+              "nfe-distribution",
+              release,
+            );
             if (item) items.push(item);
           }
           // Its own release, independent of the NF-e's (ADR 0018, §2).

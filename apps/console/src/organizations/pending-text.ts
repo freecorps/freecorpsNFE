@@ -1,6 +1,7 @@
 import { formatDate, formatDateTime } from "../lib/format";
 import {
   UNEXPLAINED_STOP,
+  captureMessage,
   integrationTodo,
   stopMessage,
 } from "../../../../platform/convex/lib/captureMessages";
@@ -63,6 +64,11 @@ export const pendingText: Record<
       action: "Abrir captura",
     };
   },
+  "capture-terms": (item) => ({
+    title: "Captura fiscal (Produção) aguardando novos termos",
+    note: `${item.companyName} · ${captureMessage("CAPTURE_TERMS_PENDING", true)?.reason} Um Proprietário ou Administrador aceita os novos termos na captura, em Produção; as consultas voltam em até uma hora.`,
+    action: "Ver termos",
+  }),
   "capture-quiet": (item) => ({
     title: "Captura fiscal (Produção) sem consulta",
     note: `${item.companyName} · sem consulta respondida desde ${formatDate(item.at)}. A Receita pode suspender a distribuição de NF-e do CNPJ depois de 60 dias sem consulta.`,
