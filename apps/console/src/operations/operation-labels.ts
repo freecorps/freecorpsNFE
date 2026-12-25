@@ -259,8 +259,8 @@ export function actionTitle(action: string): string | undefined {
   const family = action.slice(0, dot),
     rest = action.slice(dot + 1);
   if (family === "http") return restRoutes[rest];
-  // O código da operação e o da atenção da captura vêm também no campo `code`: a linha mostra
-  // o motivo ao lado, e um código ainda sem tradução aparece como está.
+  // O motivo aparece ao lado na linha: o da NF-e sai da própria ação (`auditedCode`), e o da
+  // atenção da captura, do campo `code`. Um código ainda sem tradução aparece como está.
   if (family === "operation")
     return (
       operationSteps[rest] ?? codes[rest] ?? (isCode(rest) ? "Operação mudou de estado" : undefined)

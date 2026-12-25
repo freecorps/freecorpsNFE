@@ -17,6 +17,7 @@ let Usage: typeof import("../billing/usage").Usage;
 let FixedProductEnvironment: typeof import("./product-environment").FixedProductEnvironment;
 let Plans: typeof import("../billing/plans").Plans;
 let Billing: typeof import("../billing/plans-billing").Billing;
+let NfeCancellationCard: typeof import("../issuance/nfe-events").NfeCancellationCard;
 let certificateStatus: typeof import("../companies/company-status").certificateStatus;
 
 beforeAll(async () => {
@@ -27,6 +28,7 @@ beforeAll(async () => {
   ({ FixedProductEnvironment } = await import("./product-environment"));
   ({ Plans } = await import("../billing/plans"));
   ({ Billing } = await import("../billing/plans-billing"));
+  ({ NfeCancellationCard } = await import("../issuance/nfe-events"));
   ({ certificateStatus } = await import("../companies/company-status"));
 });
 // A página do Chromium é a mesma para os outros arquivos da suíte: o fuso volta ao do sistema.
@@ -137,6 +139,32 @@ it("a cobrança mostra a conferência com o Stripe e a validade do link no horá
   const synced = screen.getByText("Última conferência com o Stripe").element().parentElement!;
   expect(synced.textContent).toContain("30/11/2026 às 21:00");
   await expect.element(screen.getByText(/O link vale até 30\/11\/2026 às 22:00\./)).toBeVisible();
+});
+
+it("o prazo de cancelamento da NF-e sai no horário de Brasília, como o protocolo (#1256)", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(Date.parse("2026-12-10T20:00:00-03:00"));
+  const view = {
+    id: "nfe-1",
+    state: "authorized",
+    protocol: { status: "100", number: "1", receivedAt: "2026-12-10T10:00:05-03:00", reason: null },
+    cancellations: [],
+    cancellationDecisions: [],
+  } as unknown as Parameters<typeof NfeCancellationCard>[0]["view"];
+  const scope = { organizationId: "org", companyId: "company" } as unknown as Parameters<
+    typeof NfeCancellationCard
+  >[0]["scope"];
+  try {
+    await using screen = await render(
+      <NfeCancellationCard org={owner} scope={scope} view={view} />,
+    );
+    // Em Kiritimati seria 12/12 às 03:00, a 41 horas do recebimento que o protocolo mostra.
+    await expect
+      .element(screen.getByText(/O prazo de cancelamento termina em/))
+      .toMatchTextContent(/11\/12\/2026 às 10:00:05, no horário de Brasília, 24 horas depois/);
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 it("a validade do certificado na empresa segue o mesmo formato da aba Certificados", () => {

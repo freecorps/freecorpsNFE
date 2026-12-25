@@ -40,10 +40,10 @@ export default defineConfig({
           groups: [
             {
               name: "console-shared",
-              // The reprocessing of refused files opens only from documents, imports and captures, and
-              // the notice of the read limit only from the first two: here, every page would download
-              // them.
-              test: /apps[\\/]console[\\/]src[\\/](?!imports[\\/]refusal-reprocess|documents[\\/]read-limit)/,
+              // The reprocessing of refused files opens only from documents, imports and captures, the
+              // notice of the read limit only from the first two, and the NF-e code texts only from the
+              // issuances and the operations (#1256): here, every page would download them.
+              test: /apps[\\/]console[\\/]src[\\/](?!imports[\\/]refusal-reprocess|documents[\\/]read-limit|issuance[\\/]nfe-codes)/,
               minShareCount: 2,
               // The React Compiler (#166) grows the compiled modules, and some shared ones pass
               // 8000 bytes and leave this chunk: `/app` goes from 10 to 14 requests and +20.6 KB

@@ -1,0 +1,3 @@
+- Em Emissões NF-e e em Operação e suporte, cada código de rejeição, retenção ou espera da NF-e aparece com um texto que diz o que aconteceu e o que fazer. Falta de resposta do autorizador não é tratada como rejeição (#1256).
+- O prazo de cancelamento da NF-e aparece no horário de Brasília, o mesmo do protocolo, em qualquer fuso do navegador (#1256).
+- Salvar o perfil NF-e mostra a confirmação no próprio cartão, que não muda mais de lugar no primeiro perfil, e o foco do teclado fica nele. O formulário de inutilizar uma faixa orienta a série de 0 a 889, como o perfil (#1256).

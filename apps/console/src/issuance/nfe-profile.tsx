@@ -1,11 +1,12 @@
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { useAction, useMutation } from "convex/react";
 import { ConvexError } from "convex/values";
 import type { FunctionReturnType } from "convex/server";
 import { useQuery } from "../lib/convex-query";
 import { REFUSED_FALLBACK, errorCode, messageForError } from "../lib/errors";
-import { controlProps } from "../lib/field";
+import { controlProps, useFocusOnRequest } from "../lib/field";
 import { formatDateTime } from "../lib/format";
+import { focusLost } from "../lib/screen";
 import { api } from "../../../../platform/convex/_generated/api";
 import type { Id } from "../../../../platform/convex/_generated/dataModel";
 import { Button, buttonClass } from "../ui/button";
@@ -28,6 +29,8 @@ export const nfeFieldMessages: Record<Field | "start", string> = {
   phone: "Informe o telefone com DDD, de 6 a 14 dígitos, ou deixe em branco.",
   start: "Informe um número inteiro entre 1 e 999999999.",
 };
+/** The series of the profile and of the voiding, which only names series issued here. */
+export const SERIES_HELP = "De 0 a 889.";
 const commonRefusals: Record<string, string> = {
   DEMONSTRATION_READ_ONLY:
     "A empresa de demonstração é só leitura. Escolha uma empresa declarada para configurar a NF-e.",
@@ -82,6 +85,15 @@ export function NfeProfileCard({
 }) {
   const profile = useQuery(api.nfeIssuanceConsole.profile, scope);
   const [editing, setEditing] = useState(false);
+  // What the save did, said here: the form leaves as soon as the profile is saved.
+  const [saved, setSaved] = useState("");
+  const [closed, setClosed] = useState(0);
+  const title = useRef<HTMLHeadingElement>(null);
+  // The form takes the focus with it. On the first profile it leaves with the server's new profile,
+  // not with the answer; whoever moved on to another control stays there.
+  useFocusOnRequest(profile && !editing ? closed : null, () => {
+    if (focusLost()) title.current?.focus();
+  });
   const editable = manage && !demonstration && !archived;
   const who = demonstration
     ? "A empresa de demonstração não tem perfil NF-e."
@@ -93,10 +105,18 @@ export function NfeProfileCard({
   return (
     <Card
       title="Perfil NF-e"
+      titleRef={title}
       description="Dados do emitente que a empresa não guarda no cadastro. Cada emissão congela o perfil do momento em que foi aceita."
       actions={
         editable && profile && !editing ? (
-          <Button onClick={() => setEditing(true)}>Editar perfil</Button>
+          <Button
+            onClick={() => {
+              setSaved("");
+              setEditing(true);
+            }}
+          >
+            Editar perfil
+          </Button>
         ) : null
       }
     >
@@ -106,7 +126,11 @@ export function NfeProfileCard({
         <ProfileForm
           scope={scope}
           profile={profile}
-          onDone={() => setEditing(false)}
+          onDone={(message) => {
+            setSaved(message);
+            setEditing(false);
+            setClosed((n) => n + 1);
+          }}
           cancellable={!!profile}
         />
       ) : profile === null ? (
@@ -116,6 +140,11 @@ export function NfeProfileCard({
         </p>
       ) : (
         <div className="ui-stack">
+          {saved ? (
+            <Callout tone="success" role="status">
+              <p>{saved}</p>
+            </Callout>
+          ) : null}
           <DescriptionList
             items={[
               {
@@ -153,7 +182,8 @@ function ProfileForm({
 }: {
   scope: NfeScope;
   profile: Profile | null;
-  onDone: () => void;
+  /** Saved, with what to say, or given up, with nothing. */
+  onDone: (message: string) => void;
   cancellable: boolean;
 }) {
   const save = useMutation(api.nfeIssuanceConsole.saveProfile);
@@ -172,13 +202,13 @@ function ProfileForm({
   // (`NFE_PROFILE_CHANGED`) instead of silently overwritten.
   const [base, setBase] = useState(profile?.version ?? 0);
   const [errors, setErrors] = useState<Partial<Record<Field, string>>>({});
-  const [feedback, setFeedback] = useState<{ error: boolean; text: string } | null>(null);
+  const [failure, setFailure] = useState("");
   const [busy, setBusy] = useState(false);
   const set = (field: Field) => (value: string) => setDraft((d) => ({ ...d, [field]: value }));
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy) return;
-    setFeedback(null);
+    setFailure("");
     setErrors({});
     setBusy(true);
     try {
@@ -193,12 +223,7 @@ function ProfileForm({
         expectedVersion: base,
       });
       setBase(result.version);
-      if (cancellable) onDone();
-      else
-        setFeedback({
-          error: false,
-          text: result.changed ? "Perfil NF-e salvo." : "Nada mudou no perfil NF-e.",
-        });
+      onDone(result.changed ? "Perfil NF-e salvo." : "Nada mudou no perfil NF-e.");
     } catch (error) {
       const code = errorCode(error);
       const field = refusedField(error);
@@ -207,15 +232,14 @@ function ProfileForm({
         document.getElementById(`nfe-profile-${field}`)?.focus();
       }
       if (code === "NFE_PROFILE_CHANGED") setBase(profile?.version ?? base);
-      setFeedback({
-        error: true,
-        text: messageForError(
+      setFailure(
+        messageForError(
           error,
           profileMessages,
           "Não foi possível salvar. Confira sua conexão e tente novamente.",
           REFUSED_FALLBACK,
         ),
-      });
+      );
     } finally {
       setBusy(false);
     }
@@ -278,7 +302,7 @@ function ProfileForm({
           </FormField>
         </div>
         <div data-span={2}>
-          {field("series", "Série", { help: "De 0 a 889.", maxLength: 3, inputMode: "numeric" })}
+          {field("series", "Série", { help: SERIES_HELP, maxLength: 3, inputMode: "numeric" })}
         </div>
         <div data-span={4}>
           {field("cityCode", "Município (código IBGE)", {
@@ -291,12 +315,9 @@ function ProfileForm({
           {field("phone", "Telefone", { optional: true, maxLength: 20, inputMode: "tel" })}
         </div>
       </div>
-      {feedback && (
-        <Callout
-          tone={feedback.error ? "danger" : "success"}
-          role={feedback.error ? "alert" : "status"}
-        >
-          <p>{feedback.text}</p>
+      {failure && (
+        <Callout tone="danger" role="alert">
+          <p>{failure}</p>
         </Callout>
       )}
       <div className="ui-actions">
@@ -304,7 +325,7 @@ function ProfileForm({
           Salvar perfil NF-e
         </Button>
         {cancellable ? (
-          <Button variant="ghost" onClick={onDone} disabled={busy}>
+          <Button variant="ghost" onClick={() => onDone("")} disabled={busy}>
             Cancelar
           </Button>
         ) : null}

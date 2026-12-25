@@ -540,6 +540,37 @@ it("o detalhe de uma emissão rejeitada mostra os motivos e nenhum protocolo de 
   expect(screen.queryByText("Autorizada")).toBeNull();
 });
 
+it("o XML que não pôde ser assinado mostra o texto, sem repetir o código como motivo (#1256)", () => {
+  // The worker writes the package error as the message, and without a field that is the code.
+  const unsigned = (code: string) => ({ code, rejections: [{ code: null, message: code }] });
+  const issue = {
+    ...issuance,
+    state: "rejected",
+    operationState: "failed",
+    ...unsigned("NFE_ISSUE_SIGNATURE_FAILED"),
+  };
+  const cancellation = {
+    id: "c1",
+    operationId: "op-c1",
+    sequence: 1,
+    state: "rejected",
+    justification: "Pedido cancelado pelo comprador",
+    requestedAt: "2026-12-10T10:20:00-03:00",
+    protocol: null,
+    recoveredByConsult: false,
+    createdAt: issuance.createdAt,
+    updatedAt: issuance.createdAt,
+    ...unsigned("NFE_EVENT_SIGNATURE_FAILED"),
+  };
+  for (const detail of [issue, { ...authorized, cancellations: [cancellation] }]) {
+    state.queries["nfeIssuanceConsole:detail"] = detail;
+    render(<NfeIssuanceDetail org={org} scope={scope} issuanceId="nfe-1" showHeld={showHeld} />);
+    expect(screen.getAllByText(/não conseguiu montar ou assinar o XML/)).toHaveLength(1);
+    expect(screen.queryByText(/NFE_/)).toBeNull();
+    cleanup();
+  }
+});
+
 const authorized = {
   ...issuance,
   state: "authorized",
@@ -997,7 +1028,7 @@ it("a faixa é de proprietário e administrador; a lista mostra protocolo e XML 
   fill("Justificativa", "Faixa rejeitada pelo autorizador");
   // Each invalid range marks its own field and never reaches the dialog.
   for (const [series, first, last, refused, why] of [
-    ["1000", "6", "8", "Série", "0 a 999"],
+    ["1000", "6", "8", "Série", "0 a 889"],
     ["1", "", "", "Número inicial", "a partir de 1"],
     ["1", "1.000", "", "Número inicial", "a partir de 1"],
     ["1", "6", "0", "Número final", "a partir de 1"],
