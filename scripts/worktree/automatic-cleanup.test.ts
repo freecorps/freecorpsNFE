@@ -118,6 +118,9 @@ it("coleta só a sessão encerrada e integrada, mantém a branch e respeita reut
   finishedAt("outra", 25);
   expect((await collect()).pruned).toEqual([]);
   finishedAt("tarefa", 25);
+  await withOperation(paths, "dev", async () => {});
+  expect((await collect()).pruned).toEqual([]);
+  finishedAt("tarefa", 25);
   writeFileSync(join(path, "local"), "guardar");
   expect((await collect()).pruned).toEqual([]);
   rmSync(join(path, "local"));
