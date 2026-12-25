@@ -15,6 +15,18 @@ import { readProcessIdentity, stopRecordedProcesses } from "./process-identity.m
 /** O `preinstall` da raiz deixa passar só a instalação que carrega esta marca. */
 export const OWNED_INSTALL_ENV = "FNFE_WORKTREE_OWNED_INSTALL";
 
+/**
+ * Como `worktree install` e o setup rodam o `bun install`: com a marca e sem
+ * entrada. O Bun não define `npm_lifecycle_event`, então o `vp config` do
+ * `prepare` não sabe que roda numa instalação e, com terminal, pergunta se
+ * instala os hooks e espera a resposta (#1224). Sem terminal, ele não pergunta.
+ */
+export const ownedInstallOptions = (paths) => ({
+  cwd: paths.root,
+  env: { ...process.env, [OWNED_INSTALL_ENV]: "1" },
+  stdio: ["ignore", "inherit", "inherit"],
+});
+
 const recordPath = (paths) => join(paths.convexDir, "worktree-install.json");
 
 /**
@@ -30,8 +42,7 @@ export function competingInstall(paths, env = process.env) {
 }
 
 /**
- * Instala para `worktree install` e para o setup: roda
- * `bun install --frozen-lockfile` e registra o filho. Se o T3 matar este
+ * Roda `bun install --frozen-lockfile` e registra o filho. Se o T3 matar este
  * processo no meio, o filho pode sobreviver (no Windows, matar o pai não mata
  * a árvore); o registro deixa `worktree:cleanup` pará-lo antes de liberar o lock.
  */
@@ -40,12 +51,7 @@ export async function installDependencies(
   { command = bunExecutable, args = ["install", "--frozen-lockfile"] } = {},
 ) {
   const child = spawnOwnedProcess(command, args, {
-    cwd: paths.root,
-    env: { ...process.env, [OWNED_INSTALL_ENV]: "1" },
-    // Sem entrada: o Bun não define `npm_lifecycle_event`, então o `vp config` do
-    // `prepare` não sabe que roda numa instalação e, com terminal, pergunta se
-    // instala os hooks e espera (#1224). Sem terminal, instala sem perguntar.
-    stdio: ["ignore", "inherit", "inherit"],
+    ...ownedInstallOptions(paths),
     windowsHide: true,
   });
   const exited = once(child, "exit");

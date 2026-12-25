@@ -27,7 +27,7 @@ export function commandResult(command, args, options = {}) {
     cwd: options.cwd ?? process.cwd(),
     encoding: "utf8",
     env: options.env ?? process.env,
-    stdio: options.capture ? "pipe" : "inherit",
+    stdio: options.capture ? "pipe" : (options.stdio ?? "inherit"),
     windowsHide: true,
     timeout: options.timeoutMs,
     killSignal: options.timeoutMs === undefined ? undefined : "SIGKILL",
