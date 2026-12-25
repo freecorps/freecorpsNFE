@@ -323,11 +323,11 @@ bunx convex run sandboxClosure:close '{"noticeId":"<id>","version":1}' --deploym
 `close` recusa antes de `closeAt` e com `version` antiga. Na mesma
 transação, confere de novo a elegibilidade, agora sem atividade depois do
 aviso. Atividade, dado de Produção, plano pago ou um encerramento pelo owner
-no meio tempo terminam o aviso como `cancelled`, e nada é encerrado. Com um
-Checkout vencido que ninguém leu no Stripe, devolve `state: "notice"` e
-`waiting: "CHECKOUT_UNCONFIRMED"`, sem mudar o aviso, e agenda a conferência:
-repita alguns minutos depois
-([limite](../plataforma/BILLING.md#checkout-vencido-e-encerramento)). Com um
+no meio tempo terminam o aviso como `cancelled`, e nada é encerrado. Se o
+Stripe não foi lido há pouco, devolve `state: "notice"` e
+`waiting: "PAYMENT_UNCONFIRMED"`, ou `CHECKOUT_UNCONFIRMED` com um Checkout
+vencido, sem mudar o aviso, e agenda a conferência: repita alguns minutos depois
+([prazo e limite](../plataforma/BILLING.md#pagamento-sem-leitura-e-encerramento)). Com um
 pagamento que espera uma pessoa, devolve `waiting: "HELD_PAYMENT"` e os
 `grantId` em `payments`, também sem mudar o aviso: repetir não basta,
 [resolva cada um](../plataforma/BILLING.md#pagamento-retido-e-encerramento)

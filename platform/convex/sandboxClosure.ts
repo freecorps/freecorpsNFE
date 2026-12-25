@@ -18,6 +18,7 @@ import {
   HELD_PAYMENT,
   heldPayment,
   paidPlanInForce,
+  PAYMENT_UNCONFIRMED,
 } from "./organizationClosure";
 import { ARCHIVE_DAY, archiveGate, lastActivity } from "./lib/coldArchiveCore";
 import { archiveNoticeMailState } from "./lib/coldArchiveSchema";
@@ -207,7 +208,7 @@ const cancelReason = {
  * The closure, by the deployment administrator, once `closeAt` passed. Rechecks everything in the
  * same transaction: still the same kind, no plan being paid, no closure yet and no activity since
  * the notice ("Manter ativa" counts). Otherwise the notice ends `cancelled` and nothing closes.
- * With a payment held for a person or an expired Checkout not read yet, the notice stays as it
+ * With a payment held for a person or a payment not read at Stripe yet, the notice stays as it
  * is, `waiting`, and this is repeated once it is settled.
  * A `free_idle` notice closes without guard: its 60 days were the export window (ADR 0014, §4).
  * Repeating it after the notice ended changes nothing and returns how it ended.
@@ -218,7 +219,13 @@ export const close = internalMutation({
     state: sandboxClosureState,
     cancelled: v.optional(sandboxClosureCancel),
     closureId: v.optional(v.id("organizationClosures")),
-    waiting: v.optional(v.union(v.literal(HELD_PAYMENT), v.literal(CHECKOUT_UNCONFIRMED))),
+    waiting: v.optional(
+      v.union(
+        v.literal(HELD_PAYMENT),
+        v.literal(CHECKOUT_UNCONFIRMED),
+        v.literal(PAYMENT_UNCONFIRMED),
+      ),
+    ),
     // With `HELD_PAYMENT`: what a person settles, and how.
     payments: v.optional(v.array(heldPayment)),
     resolution: v.optional(v.string()),

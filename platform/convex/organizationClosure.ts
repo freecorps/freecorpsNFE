@@ -19,7 +19,14 @@ import { requirePlatformEnvironment } from "./environment";
 import { FREECORPS_OPERATOR, operatorAndReason } from "./lib/issuanceGate";
 import { planFor } from "./lib/usageCore";
 import { planEnded } from "./lib/usageValues";
-import { cardBilling, heldPayments, overdueCheckouts, readableSession } from "./lib/billingCore";
+import {
+  cardBilling,
+  heldPayments,
+  overdueCheckouts,
+  readableSession,
+  unreadAccounts,
+} from "./lib/billingCore";
+import type { closureWait as closureWaitMark } from "./lib/billingSchema";
 import { billingConfig } from "./lib/billingStripe";
 import { activeTerm } from "./lib/planTerms";
 import { archiveStatus } from "./lib/coldArchiveCore";
@@ -170,7 +177,7 @@ export const close = mutation({
  * A plan the organization is still paying for: a plan not yet ended whose tier is not `free`
  * (paid, `custom` or without tier, from the older assisted assignment), an annual term not yet
  * ended, or a renewing card subscription or open Checkout. Freecorps never closes it on its own.
- * A Checkout past its expiry is not here: `awaitUnreadCheckout` asks Stripe about it.
+ * A Checkout past its expiry is not here: `awaitUnreadPayment` asks Stripe about it.
  */
 export async function paidPlanInForce(ctx: MutationCtx, organizationId: Id<"organizations">) {
   const plan = await planFor(ctx, organizationId);
@@ -182,64 +189,82 @@ export async function paidPlanInForce(ctx: MutationCtx, organizationId: Id<"orga
 }
 
 /**
- * How long a closure by Freecorps waits for Stripe to say whether an expired Checkout was paid,
- * from the first time it waited. The closure has no way back, so it outlasts an outage and the
- * days Stripe repeats an event; it still ends, or a session never read would hold it forever.
+ * How long a closure by Freecorps waits for Stripe to say whether an expired Checkout or an
+ * invoice was paid, from the first time it waited without an answer. The closure has no way back,
+ * so it outlasts an outage and the days Stripe repeats an event; it still ends, or a payment
+ * never read would hold it forever.
  */
-export const UNREAD_CHECKOUT_LIMIT = 14 * 24 * 60 * 60 * 1000;
+export const UNREAD_PAYMENT_LIMIT = 14 * 24 * 60 * 60 * 1000;
 /**
  * The time alone does not prove anybody asked Stripe: billing may have been off, or the operator
  * may only come back weeks later. Past the limit one last conference is asked, with a day to be
- * answered and retried. Asked while the key could not read the session, it is asked again once it
- * can.
+ * answered and retried. Asked while the key could not read the session or the account, it is asked
+ * again once it can.
  */
 const LAST_CONFERENCE_WAIT = 24 * 60 * 60 * 1000;
 /** What a closure by Freecorps answers while it waits: nothing was closed; ask again later. */
 export const CHECKOUT_UNCONFIRMED = "CHECKOUT_UNCONFIRMED";
+/** The same, while the invoices of the organization's Customer were not read recently. */
+export const PAYMENT_UNCONFIRMED = "PAYMENT_UNCONFIRMED";
+
+/** One more wait for Stripe's answer, or `over` once the limit and the last conference passed. */
+function nextWait(before: Infer<typeof closureWaitMark> | undefined, readable: boolean) {
+  const now = Date.now();
+  const { since, last } = before ?? { since: now };
+  if (now < since + UNREAD_PAYMENT_LIMIT) return { wait: { since }, over: false };
+  if (!last || (readable && !last.readable))
+    return { wait: { since, last: { at: now, readable } }, over: false };
+  return { wait: { since, last }, over: now >= last.at + LAST_CONFERENCE_WAIT };
+}
 
 /**
- * Whether a closure by Freecorps must wait for an expired Checkout nobody read at Stripe: it may
- * have been paid (#1269). Waiting also schedules the conference, which grants the plan or closes the row, so
- * the caller must commit (return, not throw) and check again later. Called last, once nothing
- * else refuses the closure and in its transaction: a conference that records something meanwhile
- * writes the rows read here.
+ * Whether a closure by Freecorps must wait for a payment nobody read at Stripe, and which: an
+ * expired Checkout (#1269), or an invoice of the Customer, since one left open still takes a
+ * payment by its link after its subscription was cancelled (#1311). Waiting also schedules the
+ * conference, which grants the plan, holds the payment for a person or closes the row, so the
+ * caller must commit (return, not throw) and check again later. Called last, once nothing else
+ * refuses the closure and in its transaction: a conference that records something, or an event
+ * that arrives, meanwhile writes the rows read here.
  */
-async function awaitUnreadCheckout(ctx: MutationCtx, organizationId: Id<"organizations">) {
-  const now = Date.now();
-  // Only a test session under a live key is known to hold no money; a real one under a test key,
-  // off or misconfigured billing cannot be read, and waits up to the limit.
+async function awaitUnreadPayment(ctx: MutationCtx, organizationId: Id<"organizations">) {
+  // Only test money under a live key is known to be none; a real session or account under a test
+  // key, off or misconfigured billing cannot be read, and waits up to the limit.
   let livemode: boolean | null = null;
   try {
     livemode = billingConfig(requirePlatformEnvironment().installation)?.livemode ?? null;
   } catch {
     // Misconfigured: the conference fails with its code and is tried again until it is fixed.
   }
-  const unread = await overdueCheckouts(ctx, organizationId, livemode || null, now);
-  if (!unread.length) return false;
-  const waits = unread.map((row) => {
-    const { since, last } = row.closureWait ?? { since: now };
-    if (now < since + UNREAD_CHECKOUT_LIMIT) return { row, wait: { since }, over: false };
-    const readable = livemode !== null && readableSession(row, livemode);
-    if (!last || (readable && !last.readable))
-      return { row, wait: { since, last: { at: now, readable } }, over: false };
-    return { row, wait: { since, last }, over: now >= last.at + LAST_CONFERENCE_WAIT };
-  });
-  const waiting = waits.some(({ over }) => !over);
+  const now = Date.now();
+  const checkouts = (await overdueCheckouts(ctx, organizationId, livemode || null, now)).map(
+    (row) => ({
+      row,
+      ...nextWait(row.closureWait, livemode !== null && readableSession(row, livemode)),
+    }),
+  );
+  const accounts = (await unreadAccounts(ctx, organizationId, livemode || null, now)).map(
+    (row) => ({ row, ...nextWait(row.closureWait, row.livemode === livemode) }),
+  );
+  if (!checkouts.length && !accounts.length) return null;
+  const waiting = [...checkouts, ...accounts].some(({ over }) => !over);
   console.warn(
     JSON.stringify({
       // `unread`: the limit passed with no answer, and the closure goes ahead.
       type: waiting
-        ? "organization.closure-checkout-waiting"
-        : "organization.closure-checkout-unread",
+        ? "organization.closure-payment-waiting"
+        : "organization.closure-payment-unread",
       organizationId,
-      checkoutIds: unread.map((row) => row._id),
+      checkoutIds: checkouts.map(({ row }) => row._id),
+      accountIds: accounts.map(({ row }) => row._id),
     }),
   );
-  if (!waiting) return false;
-  for (const { row, wait } of waits)
+  if (!waiting) return null;
+  for (const { row, wait } of checkouts)
     await ctx.db.patch("billingCheckouts", row._id, { closureWait: wait });
+  for (const { row, wait } of accounts)
+    await ctx.db.patch("billingAccounts", row._id, { closureWait: wait });
   await ctx.scheduler.runAfter(0, internal.billing.sync, { organizationId });
-  return true;
+  return checkouts.length ? CHECKOUT_UNCONFIRMED : PAYMENT_UNCONFIRMED;
 }
 
 /** What a closure by Freecorps answers while a payment waits for a person: nothing was closed. */
@@ -261,14 +286,16 @@ const closureWait = v.union(
     payments: v.array(heldPayment),
     resolution: v.string(),
   }),
-  v.object({ waiting: v.literal(CHECKOUT_UNCONFIRMED) }),
+  v.object({
+    waiting: v.union(v.literal(CHECKOUT_UNCONFIRMED), v.literal(PAYMENT_UNCONFIRMED)),
+  }),
 );
 
 /**
  * The only closure Freecorps starts on its own: by the operator (`closeByOperator`), after an
  * idle notice (`sandboxClosure.close`) or on the 70th day of delinquency (`delinquency.check`).
- * It has no way back, so it waits while a payment is held for a person (#1291) or an expired
- * Checkout was not read at Stripe (#1269). The caller checked everything that refuses it, in this
+ * It has no way back, so it waits while a payment is held for a person (#1291) or Stripe was not
+ * read about an expired Checkout (#1269) or the invoices (#1311). The caller checked everything that refuses it, in this
  * transaction, and commits when it waits (returns, never throws). The owner's closure does not
  * come here: ending is the owner's decision, and the payment records outlive the purge.
  */
@@ -288,7 +315,8 @@ export async function closeByFreecorps(
       })),
       resolution: HELD_PAYMENT_RESOLUTION,
     };
-  if (await awaitUnreadCheckout(ctx, args.organizationId)) return { waiting: CHECKOUT_UNCONFIRMED };
+  const unread = await awaitUnreadPayment(ctx, args.organizationId);
+  if (unread) return { waiting: unread };
   return requestClosure(ctx, { ...args, actor: FREECORPS_OPERATOR });
 }
 
@@ -409,7 +437,7 @@ async function operatorClosureRefusal(ctx: MutationCtx, organizationId: Id<"orga
  * test organizations). Same closure, windows, revocation and purge as `close`. It refuses the
  * organizations `operatorClosureRefusal` names, and only those: it is a safety net against
  * closing the wrong id, not proof that an organization has no customer behind it. With a payment
- * held for a person or an expired Checkout not read yet it answers `waiting` and closes nothing:
+ * held for a person or a payment not read at Stripe yet it answers `waiting` and closes nothing:
  * the operator settles it, when it is the payment, and repeats.
  */
 export const closeByOperator = internalMutation({

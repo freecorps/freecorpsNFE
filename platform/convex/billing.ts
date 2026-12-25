@@ -1493,7 +1493,8 @@ export const reconcile = internalMutation({
       createdAt: account.createdAt,
       updatedAt: account.updatedAt,
     };
-    // The legacy marks (`syncedAt`, `readAt`) leave the account at its next rewrite.
+    // The legacy marks (`syncedAt`, `readAt`) leave the account at its next rewrite. So does
+    // `closureWait`: Stripe answered, and a closure that waits again later has the whole limit.
     const { _id, _creationTime, syncedAt: _s, readAt: _r, ...stored } = account;
     if (!sameValue(stored, reconciled))
       await ctx.db.replace("billingAccounts", account._id, { ...reconciled, updatedAt: now });

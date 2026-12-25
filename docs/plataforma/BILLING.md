@@ -577,29 +577,43 @@ faturas e sessões abertas do Customer pela API (versão fixada
   orçamento próprio por gestor e responde `RATE_LIMITED` antes de chamar o
   Stripe.
 
-### Checkout vencido e encerramento
+### Pagamento sem leitura e encerramento
 
 O encerramento apaga os documentos e não tem volta, então, antes de encerrar uma
-organização, a Freecorps espera o Stripe dizer se um Checkout vencido foi pago
-(#1269). Quem encontra essa sessão (`delinquency:check`,
-`closeByOperator` ou `sandboxClosure:close`) não encerra e agenda a
-conferência: paga, a fatura concede o plano ou fica bloqueada para uma pessoa;
-não paga, a sessão fecha e a verificação seguinte encerra. Um pagamento ainda em
-processamento segura a sessão até um dia depois de ela vencer. Sem resposta do
-Stripe, o encerramento espera 14 dias, contados da primeira espera
-(`UNREAD_CHECKOUT_LIMIT`), e mais um dia por uma última conferência, porque o
-prazo pode ter corrido com a cobrança desligada. Se a chave só passa a ler a
-sessão depois do limite, há uma nova última conferência. O operador que repete
-depois dos 14 dias recebe `waiting` mais uma vez e encerra no dia seguinte. Só
-então o encerramento acontece sem resposta, com
-`organization.closure-checkout-unread` no log. A sessão real sob uma chave de
-teste, que não a lê, também espera até o limite; a de teste sob a chave real,
-não. Enquanto espera, o log traz
-`organization.closure-checkout-waiting`: se ele se repetir, confira a sessão no
-Stripe e a causa da falha antes do limite (prova:
-`platform/convex/closureCheckout.test.ts` › "sem resposta nenhuma do Stripe, a
-espera acaba no limite, contado da primeira"). O pedido do owner não espera:
-encerrar é decisão dele.
+organização, a Freecorps espera o Stripe dizer se algo foi pago: um Checkout
+vencido (`CHECKOUT_UNCONFIRMED`, #1269) ou uma fatura (`PAYMENT_UNCONFIRMED`,
+#1311). O Stripe aceita o pagamento pelo link da fatura em aberto, e até da
+incobrável, com a assinatura já cancelada, conferido em modo de teste em
+25/12/2026; por isso nem a fatura em aberto gravada na conta basta.
+
+Toda organização com Customer precisa de uma conferência iniciada nas últimas 2
+horas, sem evento do Stripe chegado depois dela e ainda por processar. Sem isso,
+`delinquency:check`, `closeByOperator` e `sandboxClosure:close` não encerram e
+agendam a conferência. Paga, a fatura concede o plano ou fica bloqueada para uma
+pessoa; não paga, não segura nada: a inadimplência confere de novo em 30 minutos
+e encerra, e o operador repete alguns minutos depois, dentro das 2 horas. Um
+Checkout com o pagamento ainda em processamento segura até um dia depois de
+vencer.
+
+Sem resposta do Stripe, o encerramento espera 14 dias, contados da primeira
+espera (`UNREAD_PAYMENT_LIMIT`), e mais um dia por uma última conferência,
+porque o prazo pode ter corrido com a cobrança desligada. Se a chave só passa a
+ler a sessão ou a conta depois do limite, há uma nova última conferência. O
+operador que repete depois dos 14 dias recebe `waiting` mais uma vez e encerra
+no dia seguinte. Só então o encerramento acontece sem resposta, com
+`organization.closure-payment-unread` no log. Uma conferência que dá certo
+termina a espera da fatura, e a próxima conta o prazo inteiro de novo. A sessão
+ou a conta real sob uma chave de teste, que não as lê, também espera até o
+limite; a de teste sob a chave real, não. Enquanto espera, o log traz
+`organization.closure-payment-waiting`: se ele se repetir, confira a cobrança no
+Stripe e a causa da falha (`syncRetry` em `operatorSummary:billingOrganization`)
+antes do limite (prova: `platform/convex/closureCheckout.test.ts` › "sem
+resposta do Stripe, a inadimplência espera até o limite e então encerra"). O
+pedido do owner não espera: encerrar é decisão dele.
+
+O que ainda escapa: um pagamento feito depois da última conferência cujo evento
+não chegou antes do encerramento. A fatura fica então bloqueada para uma pessoa
+reembolsar.
 
 ### Pagamento retido e encerramento
 
