@@ -56,10 +56,16 @@ import { requireProductionPlan } from "./lib/usageCore";
  * checks access itself, and `organizationId`, `projectId` and `companyId` are selectors only.
  */
 
-/** The request a refusal names, as `{code, field}` (400 in the REST). */
+/**
+ * The request a refusal names, as `{code, field}` (400 in the REST). The core writes
+ * `items[0].icms`; the contract's `error.field` is the dotted path (`items.0.icms`), and the REST
+ * drops any other form.
+ */
 function refuseRequest(error: unknown): never {
-  if (error instanceof NfeError)
-    throw new ConvexError({ code: error.code, ...(error.field ? { field: error.field } : {}) });
+  if (error instanceof NfeError) {
+    const field = error.field?.replace(/\[(\d+)\]/g, ".$1");
+    throw new ConvexError({ code: error.code, ...(field ? { field } : {}) });
+  }
   throw error;
 }
 

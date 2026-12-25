@@ -459,6 +459,37 @@ describe("conferência do pedido, antes de qualquer reserva", () => {
     expect(refusal(() => checkNfeRequest(r))).toEqual({ code, field });
   });
 
+  // vFrete, vSeg, vDesc e vOutro do item são TDec_1302Opc no PL 010i: ausentes ou acima de zero.
+  it.each(["freight", "insurance", "discount", "other"] as const)(
+    "%s do item: recusa zero com o campo e assina o menor valor que o XSD aceita",
+    (name) => {
+      const only = (value?: string) => {
+        const r = request();
+        for (const key of ["freight", "insurance", "discount", "other"] as const) {
+          delete item0(r)[key];
+          r.totals[key] = "0.00";
+        }
+        if (value !== undefined) item0(r)[name] = value;
+        const invoice = value !== "0.01" ? "200.00" : name === "discount" ? "199.99" : "200.01";
+        if (value === "0.01") r.totals[name] = value;
+        r.totals.invoice = invoice;
+        r.payments = [{ method: "15", amount: invoice }];
+        return r;
+      };
+      for (const zero of ["0", "0.00"])
+        expect(refusal(() => checkNfeRequest(only(zero)))).toEqual({
+          code: "NFE_ISSUE_VALUE_INVALID",
+          field: `items[0].${name}`,
+        });
+      const element = { freight: "vFrete", insurance: "vSeg", discount: "vDesc", other: "vOutro" };
+      const products = (xml: string) => xml.slice(0, xml.indexOf("<total>"));
+      const least = products(prepareNfe(only("0.01"), assignment(), keys).xml);
+      expect(tag(least, element[name])).toBe("0.01");
+      const absent = products(prepareNfe(only(), assignment(), keys).xml);
+      expect(absent).not.toContain(`<${element[name]}>`);
+    },
+  );
+
   it("aceita a tolerância de R$ 0,01 da multiplicação e nada além", () => {
     const r = request();
     item0(r).icms = { ...item0(r).icms, amount: "18.91" } as never;

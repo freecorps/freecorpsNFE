@@ -82,11 +82,18 @@ compara, com os helpers decimais de `fiscal-core`.
   pagamentos): exatas, sem tolerância, como as regras de totais.
   `vNF = vProd − vDesc + vFrete + vSeg + vOutro`, porque o recorte não tem ST,
   IPI, II nem serviço.
+- **Zero no item é recusado, não omitido.** `freight`, `insurance`, `discount` e
+  `other` do item são `TDec_1302Opc` no XSD, que não aceita zero: sem valor, o
+  campo fica ausente. `"0"` e `"0.00"` respondem `NFE_ISSUE_VALUE_INVALID` com o
+  campo, antes de reservar número (ADR 0016, §1), porque a montagem escreve o
+  que o pedido diz e não descarta campo informado. Os totais continuam em
+  `0.00`.
 - A base do IBS/CBS não é comparada com o `vProd`: a NT 2026.008 retirou a
   regra UB16-10.
 
 A recusa é um `NfeError` com `code` e `field` (o caminho no pedido, como
-`items[0].icms.amount`). Os códigos são `NFE_ISSUE_*`; os de forma são
+`items[0].icms.amount`); a API e o SDK respondem o caminho com pontos do
+contrato, `items.0.icms.amount`. Os códigos são `NFE_ISSUE_*`; os de forma são
 `NFE_ISSUE_FIELD_INVALID`, `NFE_ISSUE_VALUE_INVALID` e
 `NFE_ISSUE_TEXT_INVALID` (texto fora do Latin-1 ou com espaço nas pontas, que
 o `TString` do XSD recusaria).

@@ -98,6 +98,7 @@ export interface NfeItem {
   quantity: string;
   unitPrice: string;
   total: string;
+  /** Frete, seguro, desconto e outras despesas: ausentes quando não há valor, nunca zero. */
   freight?: string;
   insurance?: string;
   discount?: string;
@@ -210,8 +211,13 @@ const amount = (value: unknown, field: string) =>
 const rate = (value: unknown, field: string) =>
   decimal(pattern(value, RATE, field, "NFE_ISSUE_VALUE_INVALID"));
 const ZERO = decimal("0");
-const optionalAmount = (value: unknown, field: string) =>
-  value === undefined ? ZERO : amount(value, field);
+/** TDec_1302Opc: o campo opcional sem valor fica ausente; o XSD recusa o zero escrito. */
+function optionalAmount(value: unknown, field: string) {
+  if (value === undefined) return ZERO;
+  const result = amount(value, field);
+  if (result.coefficient === "0") fail("NFE_ISSUE_VALUE_INVALID", field);
+  return result;
+}
 
 /** E-mail como o XSD o aceita: texto de 6 a 60 caracteres, sem espaço, com um `@`. */
 function email(value: unknown, field: string) {
