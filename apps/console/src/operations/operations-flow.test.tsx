@@ -529,3 +529,32 @@ it("a retomada que a empresa arquivada recusaria não é oferecida, e a que conc
     cleanup();
   }
 });
+
+it("o envio de NF-e sem resposta aparece com texto, na operação e na auditoria (#1256)", () => {
+  state.search = { ref: "op1" };
+  const code = "NFE_SUBMIT_TIMEOUT";
+  state.queries["observability:operation"] = {
+    id: "op1",
+    state: "reconciling",
+    attempts: 1,
+    nextAttemptAt: null,
+    code,
+    uncertain: true,
+    generation: 1,
+    resumeRefused: false,
+  };
+  state.queries["observability:investigate"] = [
+    {
+      ...base,
+      _id: "n1",
+      actor: "system",
+      action: `operation.${code}`,
+      code,
+      createdAt: Date.UTC(2026, 9, 9, 12),
+    },
+  ];
+  render(<Operations org={org} contextKey="ctx" />);
+  expect(screen.getAllByText(/isso não prova rejeição\. Aguarde/)).toHaveLength(2);
+  // The code itself stays only beside the text, for support.
+  expect(screen.getAllByText(new RegExp(code)).map((el) => el.tagName)).toEqual(["CODE"]);
+});

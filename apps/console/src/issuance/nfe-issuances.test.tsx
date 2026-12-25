@@ -997,7 +997,7 @@ it("a faixa é de proprietário e administrador; a lista mostra protocolo e XML 
   fill("Justificativa", "Faixa rejeitada pelo autorizador");
   // Each invalid range marks its own field and never reaches the dialog.
   for (const [series, first, last, refused, why] of [
-    ["1000", "6", "8", "Série", "0 a 999"],
+    ["1000", "6", "8", "Série", "0 a 889"],
     ["1", "", "", "Número inicial", "a partir de 1"],
     ["1", "1.000", "", "Número inicial", "a partir de 1"],
     ["1", "6", "0", "Número final", "a partir de 1"],

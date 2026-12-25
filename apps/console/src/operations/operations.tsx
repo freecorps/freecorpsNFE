@@ -9,16 +9,11 @@ import { api } from "../../../../platform/convex/_generated/api";
 import type { Doc, Id } from "../../../../platform/convex/_generated/dataModel";
 import type { Organization } from "../organizations/organizations";
 import { integrationRecordMessage } from "../companies/company-context";
+import { nfeCodeLabel } from "../issuance/nfe-codes";
 import { formatDateTime, formatInteger, todayInBrasilia } from "../lib/format";
 import { useMinute } from "../lib/product-components";
 import { sampleValue } from "./metric-value";
-import {
-  actionLabel,
-  actionTitle,
-  actorLabel,
-  codeLabel,
-  UNTITLED_ACTION,
-} from "./operation-labels";
+import { actionLabel, actionTitle, actorLabel, UNTITLED_ACTION } from "./operation-labels";
 import { More } from "../lib/load-more";
 import {
   AUDIT_PAGE_SIZE,
@@ -653,7 +648,7 @@ function OperationControl({
                     term: "Situação",
                     value: (
                       <>
-                        {codeLabel(op.code)}{" "}
+                        {nfeCodeLabel(op.code)}{" "}
                         <span className="gestao-meta">
                           (código <code>{op.code}</code>)
                         </span>
@@ -782,7 +777,9 @@ function AuditItem({
           {last.environment === "production" ? (
             <> · Ambiente: {environmentNames.production}</>
           ) : null}
-          {last.code && title !== codeLabel(last.code) ? <> · {codeLabel(last.code)}</> : null}
+          {last.code && title !== nfeCodeLabel(last.code) ? (
+            <> · {nfeCodeLabel(last.code)}</>
+          ) : null}
           {last.status ? <> · HTTP {last.status}</> : null}
         </p>
         <div className="ops-audit__actions">

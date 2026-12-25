@@ -13,9 +13,8 @@ import {
   useFocusOnRequest,
   type FieldErrors,
 } from "../lib/field";
-import { formatBRL, formatDateTime } from "../lib/format";
+import { formatBrasiliaInstant, formatBRL, formatDateTime } from "../lib/format";
 import { useNow } from "../lib/product-components";
-import { codeLabel } from "../operations/operation-codes";
 import type { Organization } from "../organizations/organizations";
 import { Button } from "../ui/button";
 import { ConfirmDialog } from "../ui/dialog";
@@ -24,7 +23,8 @@ import { Callout, Card, DescriptionList, SkeletonBlock, StatusBadge } from "../u
 import { CursorPager, firstPage, type PageCursor } from "../ui/pagination";
 import { formatBytes } from "../billing/usage-format";
 import { NfeArtifactDownload } from "./nfe-artifact-download";
-import { refusedField, type NfeScope } from "./nfe-profile";
+import { nfeCodeLabel } from "./nfe-codes";
+import { nfeFieldMessages, refusedField, SERIES_HELP, type NfeScope } from "./nfe-profile";
 
 /**
  * Cancellation (110111) and voiding (inutilização) of the NF-e 55 in the console (#595). The
@@ -130,7 +130,7 @@ function validJustification(text: string) {
 
 /** The authority's own rejection reasons follow; the internal code is not for the user. */
 export const rejectionLabel = (code: string) =>
-  code === "NFE_AUTHORITY_REJECTED" ? "Recusado pelo autorizador:" : codeLabel(code);
+  code === "NFE_AUTHORITY_REJECTED" ? "Recusado pelo autorizador:" : nfeCodeLabel(code);
 
 /**
  * Opening a form unmounts its button, and closing it unmounts the form: without this the focus
@@ -369,7 +369,7 @@ const SERIES = "nfe-void-series",
 /** What the server would refuse in the range (`requestNfeVoiding`), as feedback on each field. */
 function rangeErrors(series: string, first: string, last: string): FieldErrors {
   const errors: FieldErrors = {};
-  if (!/^(?:0|[1-9]\d{0,2})$/.test(series.trim())) errors[SERIES] = "Informe a série, de 0 a 999.";
+  if (!/^(?:0|[1-9]\d{0,2})$/.test(series.trim())) errors[SERIES] = nfeFieldMessages.series;
   const from = integer(first),
     to = last.trim() ? integer(last) : from;
   if (!from) errors[FIRST] = "Informe um número inteiro a partir de 1.";
@@ -674,8 +674,8 @@ export function NfeCancellationCard({
           inTime ? (
             <p className="ui-help">
               O prazo de cancelamento termina em{" "}
-              <span className="ui-mono">{formatDateTime(deadline)}</span>, 24 horas depois da
-              autorização.
+              <span className="ui-mono">{formatBrasiliaInstant(deadline)}</span>, no horário de
+              Brasília, 24 horas depois da autorização.
             </p>
           ) : (
             <p className="ui-help">
@@ -1089,9 +1089,14 @@ export function NfeVoidings({
                 render: (errors, edited) => (
                   <div className="company-form-grid">
                     <div data-span={2}>
-                      <FormField id={SERIES} label="Série" error={errors[SERIES]}>
+                      <FormField
+                        id={SERIES}
+                        label="Série"
+                        help={SERIES_HELP}
+                        error={errors[SERIES]}
+                      >
                         <Input
-                          {...controlProps(SERIES, errors[SERIES])}
+                          {...controlProps(SERIES, errors[SERIES], SERIES_HELP)}
                           inputMode="numeric"
                           value={series}
                           onChange={(e) => {

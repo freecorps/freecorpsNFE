@@ -15,7 +15,6 @@ import {
   useCompanyChoice,
   type ConsoleCompany,
 } from "../companies/company-context";
-import { codeLabel } from "../operations/operation-codes";
 import type { Organization } from "../organizations/organizations";
 import { Button } from "../ui/button";
 import { DataTable, type Column } from "../ui/data-table";
@@ -33,6 +32,7 @@ import {
 } from "../ui/layout";
 import { CursorPager, firstPage, type PageCursor } from "../ui/pagination";
 import { NfeArtifactDownload } from "./nfe-artifact-download";
+import { nfeCodeLabel } from "./nfe-codes";
 import {
   NfeCancellationCard,
   NfeVoidingCard,
@@ -306,8 +306,10 @@ export function NfeIssuanceWork({
       />
     </>
   );
-  // Without a profile the API refuses every issuance: the setup comes first then.
-  const setupFirst = profile === null;
+  // Without a profile the API refuses every issuance: the setup comes first then, and stays there
+  // once saved, or the card would leave with its confirmation and the focus (#1256).
+  const [setupFirst, setSetupFirst] = useState(false);
+  if (profile === null && !setupFirst) setSetupFirst(true);
   return (
     <>
       {search.issuance ? (
@@ -353,23 +355,21 @@ export function NfeIssuanceWork({
                 }}
               />
             </Boundary>
-            {setupFirst ? null : (
-              <>
-                <Boundary resetKey={resetKey}>
-                  <NfeVoidings
-                    org={org}
-                    scope={scope}
-                    demonstration={demonstration}
-                    held={heldOnly}
-                    heldRequest={heldRequest}
-                    showAll={showAll}
-                    hidden={detail}
-                    onInterrupted={() => backRef.current?.focus({ preventScroll: true })}
-                  />
-                </Boundary>
-                {setup}
-              </>
+            {profile === null ? null : (
+              <Boundary resetKey={resetKey}>
+                <NfeVoidings
+                  org={org}
+                  scope={scope}
+                  demonstration={demonstration}
+                  held={heldOnly}
+                  heldRequest={heldRequest}
+                  showAll={showAll}
+                  hidden={detail}
+                  onInterrupted={() => backRef.current?.focus({ preventScroll: true })}
+                />
+              </Boundary>
             )}
+            {setupFirst ? null : setup}
           </div>
         </div>
       ) : null}
@@ -616,7 +616,7 @@ export function NfeIssuanceDetail({
         <span className="fiscal-key">
           <span>{operationLabels[view.operationState] ?? "Situação não reconhecida"}</span>
           {processing && view.code ? (
-            <span className="fiscal-note">{codeLabel(view.code)}</span>
+            <span className="fiscal-note">{nfeCodeLabel(view.code)}</span>
           ) : null}
           <code>{view.operationId}</code>
           <CopyButton value={view.operationId} label="Copiar referência" />
