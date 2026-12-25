@@ -1165,7 +1165,7 @@ it("o detalhe diz que o pedido está retido e leva até onde ele se resolve", ()
   expect(showHeld).toHaveBeenCalledOnce();
 });
 
-it("o cancelamento retido espera uma decisão, não o registro; em andamento e encerrado seguem iguais (#1301)", () => {
+it("o cancelamento retido não diz que aguarda o registro; em andamento e encerrado seguem iguais (#1301)", () => {
   const request = {
     id: "cancel-1",
     sequence: 1,
@@ -1199,17 +1199,31 @@ it("o cancelamento retido espera uma decisão, não o registro; em andamento e e
   for (const role of ["owner", "operator", "viewer"] as const) {
     show(role, {}, [decision]);
     expect(screen.getByText("Retido")).toBeTruthy();
-    expect(screen.getByText(/espera a decisão de um proprietário ou administrador/)).toBeTruthy();
+    expect(screen.getByText(/só um proprietário ou administrador encerra a retenção/)).toBeTruthy();
     expect(screen.queryByText("Em andamento")).toBeNull();
     expect(screen.queryByText(/aguarda o registro do evento/)).toBeNull();
     expect(!!screen.queryByRole("button", { name: "Encerrar a retenção" })).toBe(role === "owner");
     expect(screen.queryByRole("button", { name: "Cancelar esta NF-e" })).toBeNull();
   }
 
-  show("owner", {}, []);
-  expect(screen.getByText("Em andamento")).toBeTruthy();
-  expect(screen.getByText(/aguarda o registro do evento/)).toBeTruthy();
-  expect(screen.queryByText("Retido")).toBeNull();
+  // Reconciliando, ou com a última tentativa fora da retenção, segue retido.
+  for (const [when, orientation] of [
+    [{ paused: false }, /A operação ainda tenta reconciliar/],
+    [{ current: false }, /A última tentativa não terminou nesta retenção/],
+  ] as const) {
+    show("owner", {}, [{ ...decision, ...when }]);
+    expect(screen.getByText("Retido")).toBeTruthy();
+    expect(screen.getByText(orientation)).toBeTruthy();
+    expect(screen.queryByText(/aguarda o registro do evento/)).toBeNull();
+  }
+
+  // Sem retenção; e com a decisão já sem ela, quando o protocolo chegou e falta concluir.
+  for (const decisions of [[], [{ ...decision, hold: null, current: false }]]) {
+    show("owner", {}, decisions);
+    expect(screen.getByText("Em andamento")).toBeTruthy();
+    expect(screen.getByText(/aguarda o registro do evento/)).toBeTruthy();
+    expect(screen.queryByText("Retido")).toBeNull();
+  }
 
   // Encerrada, a decisão ainda traz a retenção que a motivou.
   const release = {
@@ -1223,7 +1237,7 @@ it("o cancelamento retido espera uma decisão, não o registro; em andamento e e
   ]);
   expect(screen.getByText("Encerrado por decisão")).toBeTruthy();
   expect(screen.queryByText("Retido")).toBeNull();
-  expect(screen.queryByText(/espera a decisão/)).toBeNull();
+  expect(screen.queryByText(/O pedido está retido/)).toBeNull();
 });
 
 it("a emissão da homologação oferece o cancelamento e diz quem registrou", () => {

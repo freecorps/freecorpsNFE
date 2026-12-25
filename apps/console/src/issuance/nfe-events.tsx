@@ -56,8 +56,11 @@ const EventState = ({
 }: {
   state: Cancellation["state"];
   code?: string | null;
-  /** Waiting for a person's decision, not for the authority (#1281). */
-  held?: boolean;
+  /**
+   * Waiting for a person's decision, not for the authority. Required, so that no request is shown
+   * without answering it: the voiding (#1281) and then the cancellation (#1301) did.
+   */
+  held: boolean;
 }) =>
   held ? (
     <StatusBadge tone="warning">Retido</StatusBadge>
@@ -663,7 +666,7 @@ export function NfeCancellationCard({
         {pending ? (
           <p className="ui-help">
             {held
-              ? "O pedido está retido e espera a decisão de um proprietário ou administrador. Enquanto isso, a NF-e continua autorizada aqui e não aceita outro pedido de cancelamento."
+              ? "O pedido está retido, e só um proprietário ou administrador encerra a retenção. Enquanto isso, a NF-e continua autorizada aqui e não aceita outro pedido de cancelamento."
               : "O pedido foi aceito e aguarda o registro do evento. A NF-e continua autorizada até lá."}
           </p>
         ) : null}
