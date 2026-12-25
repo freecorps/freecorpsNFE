@@ -112,6 +112,7 @@ function childScript(code: string, args: string[] = []) {
   return { child, exited: once(child, "close"), output: () => output };
 }
 const operationModule = pathToFileURL(resolve("scripts/lib/worktree/operation.mjs")).href;
+const installModule = pathToFileURL(resolve("scripts/lib/worktree/install.mjs")).href;
 const pathsModule = pathToFileURL(resolve("scripts/lib/worktree/paths.mjs")).href;
 function operationChild(root: string, command = "setup") {
   return childScript(
@@ -268,6 +269,28 @@ it("installDependencies marca o filho, registra-o enquanto roda e apaga o regist
     installDependencies(paths, { command: process.execPath, args: ["-e", script, record] }),
   ).rejects.toThrow("código 3");
   expect(existsSync(record)).toBe(false);
+}, 30000);
+
+it("a instalação não deixa o prepare esperar pela entrada do terminal", async () => {
+  const paths = fixture();
+  // Como o `vp config` do `prepare`: lê a entrada até alguém responder. Sai com
+  // 3 se a resposta do terminal chegou e com 0 se a entrada já veio encerrada.
+  const prepare = `process.stdin.once("data", () => process.exit(3));
+    process.stdin.once("end", () => process.exit(0));`;
+  const runner = childScript(
+    `
+    import { installDependencies } from ${JSON.stringify(installModule)};
+    import { worktreePaths } from ${JSON.stringify(pathsModule)};
+    await installDependencies(worktreePaths(process.argv[1]), {
+      command: process.execPath,
+      args: ["-e", process.argv[2]],
+    });
+  `,
+    [paths.root, prepare],
+  );
+  // A entrada fica aberta, como a do terminal do T3.
+  runner.child.stdin!.write("y\n");
+  expect((await runner.exited)[0], runner.output()).toBe(0);
 }, 30000);
 
 it("interrupção de dono real não vira sucesso nem recupera lock automaticamente", async () => {

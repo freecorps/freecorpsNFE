@@ -30,7 +30,8 @@ export function competingInstall(paths, env = process.env) {
 }
 
 /**
- * Roda `bun install --frozen-lockfile` e registra o filho. Se o T3 matar este
+ * Instala para `worktree install` e para o setup: roda
+ * `bun install --frozen-lockfile` e registra o filho. Se o T3 matar este
  * processo no meio, o filho pode sobreviver (no Windows, matar o pai não mata
  * a árvore); o registro deixa `worktree:cleanup` pará-lo antes de liberar o lock.
  */
@@ -41,7 +42,10 @@ export async function installDependencies(
   const child = spawnOwnedProcess(command, args, {
     cwd: paths.root,
     env: { ...process.env, [OWNED_INSTALL_ENV]: "1" },
-    stdio: "inherit",
+    // Sem entrada: o Bun não define `npm_lifecycle_event`, então o `vp config` do
+    // `prepare` não sabe que roda numa instalação e, com terminal, pergunta se
+    // instala os hooks e espera (#1224). Sem terminal, instala sem perguntar.
+    stdio: ["ignore", "inherit", "inherit"],
     windowsHide: true,
   });
   const exited = once(child, "exit");
