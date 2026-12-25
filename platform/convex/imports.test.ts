@@ -4,7 +4,13 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { it, expect, vi } from "vite-plus/test";
 import { internal, api } from "./_generated/api";
-import { person, usePlatformEnvironment } from "../../tests/helpers/platform";
+import {
+  membership,
+  person,
+  type PlatformTest,
+  signedIn,
+  usePlatformEnvironment,
+} from "../../tests/helpers/platform";
 import { hashApiKey } from "./lib/apiKeyCrypto";
 import { fixture as xmlFixture } from "../../tests/helpers/nfe-corpus";
 import {
@@ -12,6 +18,7 @@ import {
   deriveFiscalSituation,
   RULE_VERSION,
 } from "../../packages/fiscal-nfe/src/index";
+import { denialCode } from "./lib/organizationAccess";
 import { MAX_IMPORT_BYTES } from "./lib/importValues";
 import { LEASE_MS } from "./lib/operationValues";
 import type { Id } from "./_generated/dataModel";
@@ -79,6 +86,67 @@ it("isolates detail selectors by organization, company and file, without a proje
   await expect(
     operator.action(api.documentContentNode.importDetailRead, f.detailArgs),
   ).rejects.toThrow("NOT_FOUND");
+});
+
+it("sem sessão, sem e-mail confirmado ou de outra organização, o id de uma importação responde como inexistente (#1190)", async () => {
+  const f = await completedImport();
+  const { fileId } = f.detailArgs;
+  const other = await f.t.mutation(internal.testing.operationProof.prepare, {
+    keyHash: "other-oracle-key",
+    suffix: "other-oracle",
+  });
+  // A member whose e-mail is no longer confirmed: only the session check stands before the record.
+  const unverified = await signedIn(f.t, { emailVerified: false });
+  await membership(f.t, f.scope.organizationId, unverified.user, "owner");
+  const callers = {
+    UNAUTHENTICATED: f.t,
+    EMAIL_UNVERIFIED: unverified.client,
+    NOT_FOUND: await person(f.t, other.organizationId, "owner"),
+  };
+  const calls: Record<
+    string,
+    (client: Pick<PlatformTest, "query" | "mutation" | "action">) => Promise<unknown>
+  > = {
+    "contentRead.importDetailToken": (c) =>
+      c.query(api.contentRead.importDetailToken, f.detailArgs),
+    "contentRead.importHistoryToken": (c) =>
+      c.query(api.contentRead.importHistoryToken, { fileId }),
+    "documentContentNode.importDetailRead": (c) =>
+      c.action(api.documentContentNode.importDetailRead, f.detailArgs),
+    "documentContentNode.importHistoryRead": (c) =>
+      c.action(api.documentContentNode.importHistoryRead, { fileId }),
+    "importProcessing.reprocess": (c) =>
+      c.mutation(api.importProcessing.reprocess, { fileId, key: "oracle" }),
+    "imports.cancel": (c) => c.mutation(api.imports.cancel, { fileId }),
+    "imports.confirm": (c) => c.mutation(api.imports.confirm, { fileId }),
+    "imports.get": (c) => c.query(api.imports.get, { importId: f.batch.importId }),
+    "imports.upload": (c) => c.mutation(api.imports.upload, { fileId }),
+  };
+  const answers = async () => {
+    const found: Record<string, unknown> = {};
+    for (const [who, client] of Object.entries(callers))
+      for (const [name, call] of Object.entries(calls))
+        found[`${who} ${name}`] = await call(client).then(
+          () => "OK",
+          (error: unknown) => denialCode(error),
+        );
+    return found;
+  };
+  const expected = Object.fromEntries(
+    Object.keys(callers).flatMap((who) =>
+      Object.keys(calls).map((name) => [`${who} ${name}`, who]),
+    ),
+  );
+  const existing = await answers();
+  // The batch's own member still reads it, so the refusals above are about who asks.
+  expect(await calls["contentRead.importDetailToken"]!(f.owner)).toEqual(expect.any(String));
+  expect(await calls["documentContentNode.importHistoryRead"]!(f.owner)).toHaveLength(1);
+  await f.t.run(async (ctx) => {
+    await ctx.db.delete("importFiles", fileId);
+    await ctx.db.delete("imports", f.batch.importId);
+  });
+  expect(await answers()).toEqual(expected);
+  expect(existing).toEqual(expected);
 });
 
 it("API reserva, envia bytes privados, confirma e processa o mesmo conteúdo do pacote", async () => {

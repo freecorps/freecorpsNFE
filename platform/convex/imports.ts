@@ -52,7 +52,7 @@ import {
 } from "./lib/operationAccess";
 import { ensureConsoleProject } from "./lib/projectAccess";
 import { storageHash } from "./lib/importValues";
-import { requireMembership } from "./lib/organizationAccess";
+import { requireMembership, requireUser } from "./lib/organizationAccess";
 import { findCompany } from "./lib/companyAccess";
 import { deny } from "./lib/organizationAccess";
 import { hashApiKey } from "./lib/apiKeyCrypto";
@@ -266,9 +266,11 @@ export const get = query({
   },
   returns: importResult,
   handler: async (ctx, args) => {
+    // Before the read, as in `getFile`: a caller without a session learns nothing about the id.
+    const user = await requireUser(ctx);
     const batch = await ctx.db.get("imports", args.importId);
     if (!batch) return deny("NOT_FOUND");
-    await importAccess(ctx, batch, undefined, false);
+    await importAccess(ctx, batch, undefined, false, { user });
     if (
       args.expectedScope &&
       (batch.organizationId !== args.expectedScope.organizationId ||

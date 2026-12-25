@@ -259,25 +259,7 @@ const answersWithoutA: Record<string, string> = {
 };
 
 // Achado do oráculo aceito, com o que ele expõe. A chave é a linha do achado.
-const isolationExceptions: Record<string, string> = Object.fromEntries(
-  // Sem sessão, a importação ainda responde UNAUTHENTICATED ao id que existe e NOT_FOUND ao que
-  // não existe: confirma só o id, que não se adivinha. Defeito conhecido, achado na #1150; quem o
-  // corrige tira a função daqui, e uma função nova não entra.
-  [
-    "contentRead:importDetailToken",
-    "contentRead:importHistoryToken",
-    "documentContentNode:importDetailRead",
-    "documentContentNode:importHistoryRead",
-    "importProcessing:reprocess",
-    "imports:cancel",
-    "imports:confirm",
-    "imports:get",
-    "imports:upload",
-  ].map((fn) => [
-    `${fn} [sem sessão c1] responde diferente de um id inexistente: erro UNAUTHENTICATED {"code":"UNAUTHENTICATED"} ≠ erro NOT_FOUND {"code":"NOT_FOUND"}`,
-    "só confirma que o id existe",
-  ]),
-);
+const isolationExceptions: Record<string, string> = {};
 
 const sweepEnvironment = () => {
   vi.useFakeTimers();
