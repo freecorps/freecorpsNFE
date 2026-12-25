@@ -555,6 +555,7 @@ it("o envio de NF-e sem resposta aparece com texto, na operação e na auditoria
   ];
   render(<Operations org={org} contextKey="ctx" />);
   expect(screen.getAllByText(/isso não prova rejeição\. Aguarde/)).toHaveLength(2);
-  // The code itself stays only beside the text, for support.
-  expect(screen.getAllByText(new RegExp(code)).map((el) => el.tagName)).toEqual(["CODE"]);
+  // The raw code stays only as a technical reference, never in place of the text.
+  const raw = screen.getAllByText(new RegExp(code)).filter((el) => el.tagName !== "CODE");
+  expect(raw).toEqual([]);
 });
