@@ -1,5 +1,5 @@
 import { paginationOptsValidator, paginationResultValidator } from "convex/server";
-import { v } from "convex/values";
+import { v, type Infer } from "convex/values";
 import { internalMutation, internalQuery, mutation, type MutationCtx } from "./_generated/server";
 import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
@@ -18,7 +18,7 @@ import { requirePlatformEnvironment } from "./environment";
 import { FREECORPS_OPERATOR, operatorAndReason } from "./lib/issuanceGate";
 import { planFor } from "./lib/usageCore";
 import { planEnded } from "./lib/usageValues";
-import { cardBilling, overdueCheckouts, readableSession } from "./lib/billingCore";
+import { cardBilling, heldPayments, overdueCheckouts, readableSession } from "./lib/billingCore";
 import { billingConfig } from "./lib/billingStripe";
 import { activeTerm } from "./lib/planTerms";
 import { archiveStatus } from "./lib/coldArchiveCore";
@@ -96,10 +96,10 @@ export async function armPurge(
 }
 
 /**
- * The closure request every path shares: the owner in the console, the operator and Freecorps
- * after an idle notice (`sandboxClosure.close`) or on the 70th day of delinquency
- * (`delinquency.check`). Records `organization.closure-requested` with `actor` in the
- * organization's audit. The caller checks who may close and that no closure exists yet.
+ * The closure request every path shares: the owner in the console (`close`) and, only through
+ * `closeByFreecorps`, the operator, an idle notice and the 70th day of delinquency. Records
+ * `organization.closure-requested` with `actor` in the organization's audit. The caller checks
+ * who may close and that no closure exists yet.
  *
  * From `UNGUARDED_CLOSURE_FROM` on, every closure is the one without guard of ADR 0014, §4
  * (`withoutGuard`, #499): the owner's, the operator's and the Sandbox one keep their 30 days to
@@ -107,7 +107,7 @@ export async function armPurge(
  * window already ran before the closure (the Free idle for 12 months, the 70th day of
  * delinquency), so the purge starts now.
  */
-export async function requestClosure(
+async function requestClosure(
   ctx: MutationCtx,
   args: {
     organizationId: Id<"organizations">;
@@ -197,13 +197,13 @@ const LAST_CONFERENCE_WAIT = 24 * 60 * 60 * 1000;
 export const CHECKOUT_UNCONFIRMED = "CHECKOUT_UNCONFIRMED";
 
 /**
- * Whether the closure must wait for an expired Checkout nobody read at Stripe: it may have been
- * paid (#1269). Waiting also schedules the conference, which grants the plan or closes the row, so
+ * Whether a closure by Freecorps must wait for an expired Checkout nobody read at Stripe: it may
+ * have been paid (#1269). Waiting also schedules the conference, which grants the plan or closes the row, so
  * the caller must commit (return, not throw) and check again later. Called last, once nothing
  * else refuses the closure and in its transaction: a conference that records something meanwhile
  * writes the rows read here.
  */
-export async function awaitUnreadCheckout(ctx: MutationCtx, organizationId: Id<"organizations">) {
+async function awaitUnreadCheckout(ctx: MutationCtx, organizationId: Id<"organizations">) {
   const now = Date.now();
   // Only a test session under a live key is known to hold no money; a real one under a test key,
   // off or misconfigured billing cannot be read, and waits up to the limit.
@@ -239,6 +239,56 @@ export async function awaitUnreadCheckout(ctx: MutationCtx, organizationId: Id<"
     await ctx.db.patch("billingCheckouts", row._id, { closureWait: wait });
   await ctx.scheduler.runAfter(0, internal.billing.sync, { organizationId });
   return true;
+}
+
+/** What a closure by Freecorps answers while a payment waits for a person: nothing was closed. */
+export const HELD_PAYMENT = "HELD_PAYMENT";
+/** The operator reads this in the answer of the command, so it is in Portuguese. */
+const HELD_PAYMENT_RESOLUTION =
+  "Há pagamento esperando uma pessoa. Reembolse no painel do Stripe ou acerte o plano com usage:assignPlan, marque cada grantId com billing:resolveReview e repita este comando.";
+
+export const heldPayment = v.object({
+  grantId: v.id("billingGrants"),
+  code: v.union(v.string(), v.null()),
+  amountCents: v.number(),
+  createdAt: v.number(),
+});
+/** Why a closure by Freecorps closed nothing yet, for the operator who repeats it. */
+const closureWait = v.union(
+  v.object({
+    waiting: v.literal(HELD_PAYMENT),
+    payments: v.array(heldPayment),
+    resolution: v.string(),
+  }),
+  v.object({ waiting: v.literal(CHECKOUT_UNCONFIRMED) }),
+);
+
+/**
+ * The only closure Freecorps starts on its own: by the operator (`closeByOperator`), after an
+ * idle notice (`sandboxClosure.close`) or on the 70th day of delinquency (`delinquency.check`).
+ * It has no way back, so it waits while a payment is held for a person (#1291) or an expired
+ * Checkout was not read at Stripe (#1269). The caller checked everything that refuses it, in this
+ * transaction, and commits when it waits (returns, never throws). The owner's closure does not
+ * come here: ending is the owner's decision, and the payment records outlive the purge.
+ */
+export async function closeByFreecorps(
+  ctx: MutationCtx,
+  args: { organizationId: Id<"organizations">; requestedBy: string; exportWindowRan?: true },
+): Promise<Infer<typeof closureWait> | Awaited<ReturnType<typeof requestClosure>>> {
+  const held = await heldPayments(ctx, args.organizationId);
+  if (held.length)
+    return {
+      waiting: HELD_PAYMENT,
+      payments: held.map((grant) => ({
+        grantId: grant._id,
+        code: grant.code ?? null,
+        amountCents: grant.amountCents,
+        createdAt: grant.createdAt,
+      })),
+      resolution: HELD_PAYMENT_RESOLUTION,
+    };
+  if (await awaitUnreadCheckout(ctx, args.organizationId)) return { waiting: CHECKOUT_UNCONFIRMED };
+  return requestClosure(ctx, { ...args, actor: FREECORPS_OPERATOR });
 }
 
 // Companies and probe runs the operator check reads at most; above it the closure is refused.
@@ -357,15 +407,13 @@ async function operatorClosureRefusal(ctx: MutationCtx, organizationId: Id<"orga
  * The closure started by Freecorps for an organization nobody can log into (synthetic load-test leftovers,
  * test organizations). Same closure, windows, revocation and purge as `close`. It refuses the
  * organizations `operatorClosureRefusal` names, and only those: it is a safety net against
- * closing the wrong id, not proof that an organization has no customer behind it. With an expired
- * Checkout not read yet it answers `waiting` and closes nothing: the operator repeats it.
+ * closing the wrong id, not proof that an organization has no customer behind it. With a payment
+ * held for a person or an expired Checkout not read yet it answers `waiting` and closes nothing:
+ * the operator settles it, when it is the payment, and repeats.
  */
 export const closeByOperator = internalMutation({
   args: { organizationId: v.id("organizations"), actor: v.string(), reason: v.string() },
-  returns: v.union(
-    v.object({ exportUntil: v.number(), purgeBy: v.number() }),
-    v.object({ waiting: v.literal(CHECKOUT_UNCONFIRMED) }),
-  ),
+  returns: v.union(v.object({ exportUntil: v.number(), purgeBy: v.number() }), closureWait),
   handler: async (ctx, args) => {
     requirePlatformEnvironment();
     // A GitHub login: the closure row keeps no names or e-mails.
@@ -375,14 +423,12 @@ export const closeByOperator = internalMutation({
     if (await closureOf(ctx, organization._id)) return deny("ORGANIZATION_CLOSED");
     const refusal = await operatorClosureRefusal(ctx, organization._id);
     if (refusal) return deny(refusal);
-    if (await awaitUnreadCheckout(ctx, organization._id))
-      return { waiting: CHECKOUT_UNCONFIRMED } as const;
     // The customer's audit shows Freecorps, not the login (as in the issuance gate).
-    const closure = await requestClosure(ctx, {
+    const closure = await closeByFreecorps(ctx, {
       organizationId: organization._id,
       requestedBy: `operator:${operator}`,
-      actor: FREECORPS_OPERATOR,
     });
+    if ("waiting" in closure) return closure;
     // The reason stays only here and in the issue or PR that asked for it: the organization audit
     // has no free-text field and leaves with the purge; the closure row keeps no free text.
     console.info(

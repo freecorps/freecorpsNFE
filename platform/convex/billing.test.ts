@@ -3,7 +3,6 @@ import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { person, usePlatformEnvironment } from "../../tests/helpers/platform";
 import { activateCatalogPlan } from "./lib/planCore";
-import { requestClosure } from "./organizationClosure";
 import { CREATING_TTL, PROCESSING_TTL, conferenceOf } from "./lib/billingCore";
 import {
   OCT,
@@ -1039,14 +1038,13 @@ describe("ciclo da assinatura", () => {
     expect([...f.fake.state.sessions.values()]).toMatchObject([{ status: "complete" }]);
   });
 
-  const requestClose = (f: Fixture) =>
-    f.t.run((ctx) =>
-      requestClosure(ctx, {
-        organizationId: f.organizationId,
-        requestedBy: "member:synthetic",
-        actor: "synthetic",
-      }),
-    );
+  const requestClose = async (f: Fixture) => {
+    const { slug } = (await f.t.run((ctx) => ctx.db.get("organizations", f.organizationId)))!;
+    await f.owner.mutation(api.organizationClosure.close, {
+      organizationId: f.organizationId,
+      confirmation: slug,
+    });
+  };
   /** Runs what is scheduled for up to `wait` from now, not the purge at the end of the window. */
   const runDue = async (f: Fixture, wait = 1) => {
     vi.advanceTimersByTime(wait);

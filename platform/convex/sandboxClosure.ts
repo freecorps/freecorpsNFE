@@ -13,14 +13,14 @@ import { requirePlatformEnvironment } from "./environment";
 import { sendNoticeMail, STUCK_LIST } from "./archiveNotice";
 import { sandboxOnly } from "./fiscalGuard";
 import {
-  awaitUnreadCheckout,
   CHECKOUT_UNCONFIRMED,
+  closeByFreecorps,
+  HELD_PAYMENT,
+  heldPayment,
   paidPlanInForce,
-  requestClosure,
 } from "./organizationClosure";
 import { ARCHIVE_DAY, archiveGate, lastActivity } from "./lib/coldArchiveCore";
 import { archiveNoticeMailState } from "./lib/coldArchiveSchema";
-import { FREECORPS_OPERATOR } from "./lib/issuanceGate";
 import { closureOf, EXPORT_WINDOW } from "./lib/organizationClosure";
 import {
   audit,
@@ -50,7 +50,7 @@ import { brasiliaDate } from "./termsOfUseNotice";
  * - `sandbox` (ADR 0009, decision 2 of 29/10/2026): one that only ever had Sandbox, by the
  *   closure's own criterion (`sandboxOnly`), idle for 90 days, gets 30 days of notice. Then
  *   Freecorps closes it through the usual closure (D01 before 08/01/2027, without guard from
- *   then on, `requestClosure`), whose early purge removes its Sandbox
+ *   then on, `closeByFreecorps`), whose early purge removes its Sandbox
  *   data (`fiscalGuard:early`).
  * - `free_idle` (ADR 0014, §3; terms of use 1.5, section 9): one on Free with Production, idle for
  *   12 months, gets 60 days to export. Then Freecorps closes it without a new window and without
@@ -207,7 +207,8 @@ const cancelReason = {
  * The closure, by the deployment administrator, once `closeAt` passed. Rechecks everything in the
  * same transaction: still the same kind, no plan being paid, no closure yet and no activity since
  * the notice ("Manter ativa" counts). Otherwise the notice ends `cancelled` and nothing closes.
- * With an expired Checkout not read yet, the notice stays as it is, `waiting`, and this is repeated.
+ * With a payment held for a person or an expired Checkout not read yet, the notice stays as it
+ * is, `waiting`, and this is repeated once it is settled.
  * A `free_idle` notice closes without guard: its 60 days were the export window (ADR 0014, §4).
  * Repeating it after the notice ended changes nothing and returns how it ended.
  */
@@ -217,7 +218,10 @@ export const close = internalMutation({
     state: sandboxClosureState,
     cancelled: v.optional(sandboxClosureCancel),
     closureId: v.optional(v.id("organizationClosures")),
-    waiting: v.optional(v.literal(CHECKOUT_UNCONFIRMED)),
+    waiting: v.optional(v.union(v.literal(HELD_PAYMENT), v.literal(CHECKOUT_UNCONFIRMED))),
+    // With `HELD_PAYMENT`: what a person settles, and how.
+    payments: v.optional(v.array(heldPayment)),
+    resolution: v.optional(v.string()),
   }),
   handler: async (ctx, args) => {
     archiveGate();
@@ -237,17 +241,15 @@ export const close = internalMutation({
       await cancel(ctx, notice, cancelReason[refused]);
       return ended((await ctx.db.get("sandboxClosureNotices", notice._id))!);
     }
-    if (await awaitUnreadCheckout(ctx, notice.organizationId))
-      return { ...ended(notice), waiting: CHECKOUT_UNCONFIRMED } as const;
     // The same closure as the owner's, requested by Freecorps: the customer's audit shows
     // Freecorps; the closure row says why.
-    const closure = await requestClosure(ctx, {
+    const closure = await closeByFreecorps(ctx, {
       organizationId: notice.organizationId,
-      actor: FREECORPS_OPERATOR,
       ...(kind === "free_idle"
         ? { requestedBy: FREE_IDLE_CLOSURE_REQUESTER, exportWindowRan: true as const }
         : { requestedBy: SANDBOX_CLOSURE_REQUESTER }),
     });
+    if ("waiting" in closure) return { ...ended(notice), ...closure };
     await ctx.db.patch("sandboxClosureNotices", notice._id, {
       state: "closed",
       version: notice.version + 1,

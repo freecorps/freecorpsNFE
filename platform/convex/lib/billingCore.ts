@@ -44,6 +44,19 @@ export const UPGRADE_SWITCH_MARGIN = 72 * 60 * 60 * 1000;
 export const needsPerson = (grant: Pick<Doc<"billingGrants">, "state" | "code">) =>
   grant.state === "blocked" ||
   (grant.state === "applied" && grant.code === "RENEWAL_BELOW_UPGRADE");
+/**
+ * The payments that wait for a person (`needsPerson`) and nobody settled yet
+ * (`billing:resolveReview`): Freecorps closes no organization while one exists. Every invoice is
+ * read, not only the newest: a missed one would be deleted from sight with the organization.
+ */
+export async function heldPayments(ctx: QueryCtx, organizationId: Id<"organizations">) {
+  const held: Doc<"billingGrants">[] = [];
+  for await (const grant of ctx.db
+    .query("billingGrants")
+    .withIndex("by_organizationId", (q) => q.eq("organizationId", organizationId)))
+    if (needsPerson(grant) && grant.resolvedBy === undefined) held.push(grant);
+  return held;
+}
 /** A Checkout Session whose creation never answered is abandoned after this, never reused. */
 export const CREATING_TTL = 10 * 60 * 1000;
 /**

@@ -601,6 +601,26 @@ Stripe e a causa da falha antes do limite (prova:
 espera acaba no limite, contado da primeira"). O pedido do owner não espera:
 encerrar é decisão dele.
 
+### Pagamento retido e encerramento
+
+A Freecorps também não encerra a organização com um pagamento que espera uma
+pessoa: fatura `blocked`, ou `applied` com `RENEWAL_BELOW_UPGRADE`, sem
+`resolvedBy`, seja de quando for (#1291). `closeByOperator` e
+`sandboxClosure:close` respondem `waiting: "HELD_PAYMENT"`, com o `grantId`, o
+código e o valor de cada pagamento em `payments`, e não mudam nada;
+`delinquency:check` adia um dia e traz os `grantIds` no log. Essa espera não tem
+limite, porque só uma pessoa a resolve: reembolse no painel do Stripe ou acerte
+o plano com `usage:assignPlan`, marque cada um e repita o encerramento.
+
+```sh
+bunx convex run billing:resolveReview '{"grantId":"<id>","actor":"<login>"}' --deployment <deployment>
+```
+
+Marcar não reembolsa: faça o acerto antes. O pedido do owner não espera, e a
+fatura retida continua guardada depois do expurgo, na classe `commercial`, para
+o acerto (prova: `platform/convex/closureCheckout.test.ts` › "o pedido do owner
+não espera, e a cobrança fica guardada para uma pessoa resolver").
+
 ### Operador
 
 - `bunx convex run operatorSummary:billingOrganization '{"slug":"…"}'` (ou
