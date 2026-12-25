@@ -102,8 +102,12 @@ function menu() {
   details.addEventListener("keydown", (event) => {
     if (event.key === "Escape") close(true);
   });
+  // Only when another element takes the focus. Safari does not focus a tapped
+  // link: the summary loses the focus to nothing before the click, and closing
+  // there would hide the link and drop the click.
   details.addEventListener("focusout", (event) => {
-    if (!details.contains(event.relatedTarget as Node | null)) close(false);
+    const next = event.relatedTarget as Node | null;
+    if (next && !details.contains(next)) close(false);
   });
   document.addEventListener("pointerdown", (event) => {
     if (!details.contains(event.target as Node)) close(false);
