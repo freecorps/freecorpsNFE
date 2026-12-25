@@ -515,19 +515,35 @@ export function NfeNumbering({
 }) {
   const rows = useQuery(api.nfeIssuanceConsole.sequences, scope);
   const setStart = useMutation(api.nfeIssuanceConsole.setStart);
+  // `selected` is fixed by the choice or by the first digit typed, so a number never follows the
+  // default to another series; `lost` is the series that left while selected (#1254).
   const [selected, setSelected] = useState(""),
+    [lost, setLost] = useState(""),
     [start, setStartValue] = useState(""),
     [busy, setBusy] = useState(false),
+    [seriesError, setSeriesError] = useState(""),
     [fieldError, setFieldError] = useState(""),
     [feedback, setFeedback] = useState<{ error: boolean; text: string } | null>(null);
+  if (selected && rows && !rows.some((row) => row.series === selected && !row.locked)) {
+    setLost(selected);
+    setSelected("");
+    setStartValue("");
+    setFieldError("");
+    if (feedback?.error) setFeedback(null);
+  }
   const body = () => {
     if (rows === undefined) return <SkeletonBlock label="Carregando a numeração…" lines={2} />;
     const open = rows.filter((row) => !row.locked);
-    const target = open.find((row) => row.series === selected) ?? open[0];
+    const target = lost ? undefined : (open.find((row) => row.series === selected) ?? open[0]);
     async function submit(event: FormEvent<HTMLFormElement>) {
       event.preventDefault();
-      if (!target || busy) return;
+      if (busy) return;
       setFeedback(null);
+      if (!target) {
+        setSeriesError("Escolha a série.");
+        document.getElementById("nfe-start-series")?.focus();
+        return;
+      }
       const value = start.trim();
       if (!/^[1-9]\d{0,8}$/.test(value)) {
         setFieldError(value ? nfeFieldMessages.start : "Informe o número inicial da série.");
@@ -573,14 +589,29 @@ export function NfeNumbering({
               <li key={row.series}>
                 <p className="company-row__title">
                   Série {row.series} · Sandbox{" "}
-                  <StatusBadge tone={row.locked ? "warning" : "success"}>
-                    {row.locked ? "Numeração em uso" : "Número inicial livre"}
+                  <StatusBadge
+                    tone={row.next === null ? "danger" : row.locked ? "warning" : "success"}
+                  >
+                    {row.next === null
+                      ? "Série esgotada"
+                      : row.locked
+                        ? "Numeração em uso"
+                        : "Número inicial livre"}
                   </StatusBadge>
                 </p>
                 <p className="company-row__meta">
-                  Começa em {row.start} · próximo número {row.next}
+                  Começa em {row.start} ·{" "}
+                  {row.next === null
+                    ? "o último número possível já foi reservado"
+                    : `próximo número ${row.next}`}
                   {row.startSetAt ? ` · início definido em ${formatDateTime(row.startSetAt)}` : ""}
                 </p>
+                {row.next === null && !archived ? (
+                  <p className="ui-help">
+                    A API recusa novas emissões nesta série. Para continuar emitindo, escolha outra
+                    série no perfil NF-e.
+                  </p>
+                ) : null}
               </li>
             ))}
           </ul>
@@ -595,17 +626,37 @@ export function NfeNumbering({
           <p className="ui-help">
             Todas as séries já têm número reservado: o início não muda mais.
           </p>
-        ) : target ? (
+        ) : open.length > 0 ? (
           <form onSubmit={submit} aria-busy={busy} className="ui-form" noValidate>
+            {lost ? (
+              <Callout tone="warning" role="status">
+                <p>
+                  {rows.some((row) => row.series === lost)
+                    ? `A série ${lost} teve um número reservado, e o início dela não muda mais.`
+                    : `A série ${lost} saiu da numeração, porque o perfil NF-e mudou.`}{" "}
+                  Escolha a série e informe o número de novo.
+                </p>
+              </Callout>
+            ) : null}
             <div className="company-form-grid">
               <div data-span={2}>
-                <FormField id="nfe-start-series" label="Série">
+                <FormField id="nfe-start-series" label="Série" error={seriesError}>
                   <Select
-                    {...controlProps("nfe-start-series")}
-                    value={target.series}
+                    {...controlProps("nfe-start-series", seriesError)}
+                    value={target?.series ?? ""}
                     disabled={busy}
-                    onChange={(e) => setSelected(e.target.value)}
+                    onChange={(e) => {
+                      setSelected(e.target.value);
+                      setLost("");
+                      setSeriesError("");
+                      setFeedback(null);
+                    }}
                   >
+                    {target ? null : (
+                      <option value="" disabled>
+                        Escolha
+                      </option>
+                    )}
                     {open.map((row) => (
                       <option key={row.series} value={row.series}>
                         Série {row.series}
@@ -625,7 +676,10 @@ export function NfeNumbering({
                     {...controlProps("nfe-start-number", fieldError, help)}
                     className="ui-mono"
                     value={start}
-                    onChange={(e) => setStartValue(e.target.value)}
+                    onChange={(e) => {
+                      setStartValue(e.target.value);
+                      if (target) setSelected(target.series);
+                    }}
                     disabled={busy}
                     maxLength={9}
                     inputMode="numeric"

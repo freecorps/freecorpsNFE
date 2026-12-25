@@ -327,6 +327,91 @@ it("número inicial travado explica que não muda mais", async () => {
   expect(screen.getByRole("alert").textContent).toContain("o número inicial não muda mais");
 });
 
+/** One series of the numbering, free unless `over` says otherwise. */
+const sequence = (series: string, over: Record<string, unknown> = {}) => ({
+  environment: "sandbox",
+  series,
+  start: 1,
+  next: 1,
+  locked: false,
+  startSetAt: null,
+  ...over,
+});
+/** The company's screen with these series; `update` is the subscription answering again. */
+function numbering(...rows: unknown[]) {
+  const answer = (next: unknown[]) => {
+    state.queries["nfeIssuanceConsole:sequences"] = next;
+  };
+  // A new `scope` each time: the cards are memoized, and the mocked query is no subscription.
+  const ui = () => (
+    <NfeIssuanceWork
+      org={org}
+      company={company(true)}
+      scope={{ ...scope }}
+      search={{ company: "company" }}
+      change={vi.fn()}
+    />
+  );
+  answer(rows);
+  const { rerender } = render(ui());
+  return {
+    update: (...next: unknown[]) => {
+      answer(next);
+      rerender(ui());
+    },
+    series: () => screen.getByLabelText<HTMLSelectElement>("Série"),
+    number: () => screen.getByLabelText<HTMLInputElement>("Número inicial"),
+    submit: () =>
+      act(async () => {
+        fireEvent.click(screen.getByRole("button", { name: "Definir número inicial" }));
+      }),
+  };
+}
+
+it("série que trava durante a edição invalida o número digitado e pede nova escolha (#1254)", async () => {
+  const form = numbering(sequence("1"), sequence("2"));
+  fireEvent.change(form.number(), { target: { value: "500" } });
+  form.update(sequence("1", { next: 2, locked: true }), sequence("2"));
+  await form.submit();
+  expect(state.mutate).not.toHaveBeenCalled();
+  expect(form.series().value).toBe("");
+  expect(form.number().value).toBe("");
+  expect(screen.getByText(/A série 1 teve um número reservado/)).toBeTruthy();
+
+  fireEvent.change(form.series(), { target: { value: "2" } });
+  expect(screen.queryByText(/A série 1 teve um número reservado/)).toBeNull();
+  expect(form.number().value).toBe("");
+  fireEvent.change(form.number(), { target: { value: "70" } });
+  state.mutate.mockResolvedValueOnce({ series: "2", start: 70, changed: true });
+  await form.submit();
+  expect(state.mutate).toHaveBeenCalledExactlyOnceWith("nfeIssuanceConsole:setStart", {
+    organizationId: "org",
+    companyId: "company",
+    series: "2",
+    start: 70,
+  });
+});
+
+it("série livre que surge antes da editada não recebe o número digitado (#1254)", async () => {
+  const form = numbering(sequence("2"));
+  fireEvent.change(form.number(), { target: { value: "500" } });
+  form.update(sequence("1"), sequence("2"));
+  state.mutate.mockResolvedValueOnce({ series: "2", start: 500, changed: true });
+  await form.submit();
+  expect(state.mutate).toHaveBeenCalledWith(
+    "nfeIssuanceConsole:setStart",
+    expect.objectContaining({ series: "2", start: 500 }),
+  );
+});
+
+it("série esgotada aparece como esgotada, sem próximo número e com a saída (#1254)", () => {
+  numbering(sequence("1", { start: 999_999_999, next: null, locked: true }));
+  const row = screen.getByText(/^Série 1 · Sandbox/).closest("li")!;
+  expect(row.textContent).toContain("Série esgotada");
+  expect(row.textContent).toContain("escolha outra série no perfil NF-e");
+  expect(row.textContent).not.toContain("próximo número");
+});
+
 it("o detalhe mostra chave, protocolo, consulta, XML preservados e o documento publicado", () => {
   state.queries["nfeIssuanceConsole:detail"] = {
     ...issuance,

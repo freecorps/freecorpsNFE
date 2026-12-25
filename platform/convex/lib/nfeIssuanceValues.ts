@@ -364,7 +364,8 @@ export const nfeSequenceView = v.object({
   environment,
   series: v.string(),
   start: v.number(),
-  next: v.number(),
+  /** Null once the last number of the series was reserved: the next issuance is refused. */
+  next: v.union(v.number(), v.null()),
   locked: v.boolean(),
   startSetAt: v.union(v.number(), v.null()),
 });
