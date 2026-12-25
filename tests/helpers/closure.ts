@@ -733,6 +733,7 @@ export async function seedGuarded(f: Fixture, environment: "sandbox" | "producti
       organizationId,
       readAt: now,
       syncedAt: now,
+      unsettledInvoices: [],
     });
     await ctx.db.insert("billingCheckouts", {
       organizationId,

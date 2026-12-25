@@ -138,7 +138,8 @@ uma pelo id, por mais novas que haja na frente (#1318; prova:
 `platform/convex/billingUnsettledInvoices.test.ts` › "sem aviso, a conferência
 pesa todas as antigas pagas e deixa de lê-las"). A fatura só sai da lista
 pesada, anulada ou apagada no Stripe. A primeira conferência de uma conta sem
-essa lista lê o histórico uma vez, até 200 faturas.
+essa lista lê o histórico uma vez, até 200 faturas. A antiga lida pelo id não
+aparece no aviso de pagamento recusado da tela, que fala do plano de agora.
 
 ## Políticas decididas em 28/10/2026
 
@@ -595,7 +596,7 @@ incobrável, com a assinatura já cancelada, conferido em modo de teste em
 25/12/2026; por isso nem a fatura em aberto gravada na conta basta.
 
 Toda organização com Customer precisa de uma conferência iniciada nas últimas 2
-horas, sem evento do Stripe chegado depois dela e ainda por processar. Sem isso,
+horas, que tenha anotado as faturas pendentes, sem evento do Stripe chegado depois dela e ainda por processar. Sem isso,
 `delinquency:check`, `closeByOperator` e `sandboxClosure:close` não encerram e
 agendam a conferência. Paga, a fatura concede o plano ou fica bloqueada para uma
 pessoa; não paga, não segura nada: a inadimplência confere de novo em 30 minutos

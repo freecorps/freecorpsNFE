@@ -197,9 +197,11 @@ export async function unreadAccounts(
   const unread: Doc<"billingAccounts">[] = [];
   for (const account of accounts) {
     if (livemode !== null && account.livemode !== livemode) continue;
-    const { readAt } = await conferenceOf(ctx, account);
+    const { row, readAt } = await conferenceOf(ctx, account);
     if (
       readAt === undefined ||
+      // One recorded before #1318 may have stopped above an old invoice already paid.
+      !row?.unsettledInvoices ||
       readAt < now - CLOSURE_CONFERENCE_TTL ||
       (await eventSince(ctx, account.customerId, readAt))
     )
@@ -294,8 +296,8 @@ export const invoiceWeighed = async (ctx: QueryCtx, invoiceId: string) =>
 /**
  * The invoices of `billingConferences.unsettledInvoices` after one more read (#1318). One leaves only
  * by what never changes back: weighed, void or deleted at Stripe. So conferences that overlap may
- * record in any order without losing one; an older read may bring back a void one, which the next
- * conference drops again.
+ * record in any order without losing one; an older read may bring back one settled since, which the
+ * next conference drops again.
  */
 export async function unsettledAfter(
   ctx: QueryCtx,

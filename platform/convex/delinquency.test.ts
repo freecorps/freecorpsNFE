@@ -84,7 +84,13 @@ async function organization(
     // No Stripe here: its conference counts as always recent. The closure that waits for it is in
     // `closureCheckout.test.ts`.
     const readAt = now + 365 * DAY;
-    await ctx.db.insert("billingConferences", { accountId, organizationId, readAt, syncedAt: now });
+    await ctx.db.insert("billingConferences", {
+      accountId,
+      organizationId,
+      readAt,
+      syncedAt: now,
+      unsettledInvoices: [],
+    });
     return organizationId;
   });
 }

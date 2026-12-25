@@ -564,6 +564,18 @@ describe("Encerramento pela Freecorps com fatura que a conferência não leu (#1
     expect((await read(f)).closures).toBe(0);
   });
 
+  it("conferência recente de antes de as faturas pendentes serem anotadas não basta (#1318)", async () => {
+    const { f } = await openInvoice();
+    await sync(f);
+    await f.t.run(async (ctx) => {
+      const row = (await ctx.db.query("billingConferences").first())!;
+      await ctx.db.patch("billingConferences", row._id, { unsettledInvoices: undefined });
+    });
+    expect(await closeAsOperator(f)).toEqual(waiting);
+    await minutes(f);
+    expect(await closeAsOperator(f)).toMatchObject({ exportUntil: expect.any(Number) });
+  });
+
   it("inadimplência: fatura paga pelo link sem aviso não encerra", async () => {
     const { f, payByLink } = await openInvoice();
     payByLink();

@@ -7,7 +7,6 @@ import {
   cycleInvoice,
   deliver,
   fixture,
-  holdNextAnswer,
   processEvents,
   s,
   startCard,
@@ -99,6 +98,9 @@ describe("fatura antiga paga atrás de 20 mais novas já pesadas (#1318)", () =>
     await sync(f);
     expect((await charged(f)).slice(1)).toEqual([late(old[0]!), late(old[2]!)]);
     expect(await reads(f)).toEqual({ pages: 1, byId: [old[1]!.id] });
+    // Still open, but not what the notice on the screen is about.
+    const account = await f.t.run((ctx) => ctx.db.query("billingAccounts").first());
+    expect(account).not.toHaveProperty("openInvoice");
     pay(old[1]!);
     await sync(f);
     expect(await reads(f)).toEqual({ pages: 1, byId: [] });
@@ -126,9 +128,13 @@ describe("fatura antiga paga atrás de 20 mais novas já pesadas (#1318)", () =>
     expect(await reads(f)).toEqual({ pages: 1, byId: [] });
   });
 
-  it("o aviso com a fatura de outro cliente não a pesa nesta organização", async () => {
+  it("a fatura de outro cliente não é pesada nesta organização, nem pelo aviso nem pelo id anotado", async () => {
     const { f, event } = await buried();
-    const other = f.fake.invoice({ customer: "cus_other", amount_paid: 14900 });
+    const other: Json = f.fake.invoice({ customer: "cus_other", amount_paid: 14900 });
+    await f.t.run(async (ctx) => {
+      const row = (await ctx.db.query("billingConferences").first())!;
+      await ctx.db.patch("billingConferences", row._id, { unsettledInvoices: [String(other.id)] });
+    });
     await event(other);
     await processEvents(f);
     expect(await charged(f)).toHaveLength(1);
@@ -136,16 +142,23 @@ describe("fatura antiga paga atrás de 20 mais novas já pesadas (#1318)", () =>
 
   it("a em aberto vista só pela conferência ultrapassada continua sendo lida", async () => {
     const { f, customer, old } = await buried();
-    const open: Json = f.fake.invoice({ customer, status: "open", amount_paid: 0, amount_due: 1 });
-    newer(f, customer);
-    // Read by the older conference before the newer one weighs what is above it.
-    const { reading, release } = holdNextAnswer("/v1/subscriptions");
-    const older = sync(f);
-    await reading;
-    vi.setSystemTime(Date.now() + 1000);
+    // The older conference began, and its list of invoices only reaches Stripe after the newer one
+    // was recorded and other invoices were created: it alone lists the open one, and weighs what
+    // is above it.
+    const stripe = globalThis.fetch;
+    let open: Json = {};
+    let late = false;
+    vi.stubGlobal("fetch", async (input: string | URL, init?: RequestInit) => {
+      if (!late && new URL(String(input)).pathname === "/v1/invoices") {
+        late = true;
+        vi.setSystemTime(Date.now() + 1000);
+        await sync(f);
+        open = f.fake.invoice({ customer, status: "open", amount_paid: 0, amount_due: 1 });
+        newer(f, customer);
+      }
+      return stripe(input, init);
+    });
     await sync(f);
-    release();
-    await older;
     expect(new Set((await reads(f)).byId)).toEqual(new Set([old[0]!.id, open.id]));
   });
 

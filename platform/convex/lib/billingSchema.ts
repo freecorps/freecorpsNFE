@@ -114,7 +114,7 @@ export const billingTables = {
     /** When the last conference was recorded: "Última conferência com o Stripe". */
     syncedAt: v.number(),
     /**
-     * The invoices a conference read and could not settle yet, newest first (#1318): still payable,
+     * The invoices a conference read and could not settle yet (#1318): still payable,
      * or paid and not weighed. The next ones read each by its id, however many newer ones Stripe
      * lists before it. Absent until a conference has read the whole history once.
      */

@@ -1370,6 +1370,11 @@ export const reconcile = internalMutation({
     subscription: v.union(subscriptionFacts, v.null()),
     duplicates: v.boolean(),
     invoices: v.array(invoiceFacts),
+    /**
+     * The unsettled ones read by id, older than those (#1318). Weighed alike, but left out of
+     * `openInvoice`, whose notice is about the plan of now.
+     */
+    olderInvoices: v.array(invoiceFacts),
     /** Unsettled invoices Stripe no longer has: a draft somebody deleted. */
     deletedInvoices: v.array(v.string()),
     prices: pricesValue,
@@ -1408,8 +1413,9 @@ export const reconcile = internalMutation({
     const anchors = Object.fromEntries(
       args.anchors.map((item) => [item.subscriptionId, item.anchor]),
     );
+    const read = [...args.invoices, ...args.olderInvoices];
     // Oldest first, so a renewal never lands before the month it follows.
-    for (const invoice of [...args.invoices].reverse())
+    for (const invoice of [...read].reverse())
       await applyInvoice(
         ctx,
         first,
@@ -1435,9 +1441,7 @@ export const reconcile = internalMutation({
         session.status === "complete" &&
         row.expiresAt + PROCESSING_TTL > Date.now() &&
         !(session.invoiceId && (await invoiceWeighed(ctx, session.invoiceId))) &&
-        !args.invoices.some(
-          (invoice) => invoice.id === session.invoiceId && invoice.status === "void",
-        )
+        !read.some((invoice) => invoice.id === session.invoiceId && invoice.status === "void")
       )
         continue;
       // A finished session frees the slot for the next one. It grants nothing: every start,
@@ -1450,12 +1454,7 @@ export const reconcile = internalMutation({
     const account = (await ctx.db.get("billingAccounts", first._id))!;
     const last = await conferenceOf(ctx, account);
     const known = last.row?.unsettledInvoices;
-    const unsettledInvoices = await unsettledAfter(
-      ctx,
-      known ?? [],
-      args.invoices,
-      args.deletedInvoices,
-    );
+    const unsettledInvoices = await unsettledAfter(ctx, known ?? [], read, args.deletedInvoices);
     if (last.readAt !== undefined && args.readAt < last.readAt) {
       // It may be the only one that listed an open invoice: the newer read stops at the first page
       // with one weighed, which this one may just have weighed.
@@ -1623,6 +1622,7 @@ async function listInvoices(
   unsettled: readonly string[] | null,
 ) {
   const invoices: InvoiceFacts[] = [];
+  const older: InvoiceFacts[] = [];
   const deleted: string[] = [];
   let after: string | undefined;
   for (let page = 0; page < MAX_INVOICE_PAGES; page++) {
@@ -1654,13 +1654,13 @@ async function listInvoices(
       const invoice = readInvoice(
         await stripeApi(cfg, "GET", `/v1/invoices/${encodeURIComponent(id)}`),
       );
-      if (invoice) invoices.push(invoice);
+      if (invoice) older.push(invoice);
     } catch (error) {
       if (!(error instanceof StripeApiError && error.status === 404)) throw error;
       deleted.push(id);
     }
   }
-  return { invoices, deleted };
+  return { invoices, older, deleted };
 }
 export const weighedAny = internalQuery({
   args: { invoiceIds: v.array(v.string()) },
@@ -1744,7 +1744,7 @@ async function syncOnce(
       }),
     );
     const readAt = Date.now();
-    const [subscriptions, { invoices, deleted }] = await Promise.all([
+    const [subscriptions, { invoices, older, deleted }] = await Promise.all([
       stripeApi(cfg, "GET", "/v1/subscriptions", {
         customer: target.customerId,
         status: "all",
@@ -1753,7 +1753,9 @@ async function syncOnce(
       listInvoices(ctx, cfg, target.customerId, target.unsettledInvoices),
     ]);
     const listed = readSubscriptions(subscriptions, target.customerId).anchors;
-    const facts = invoices.filter((invoice) => invoice.customerId === target.customerId);
+    const ours = (invoice: InvoiceFacts) => invoice.customerId === target.customerId;
+    const facts = invoices.filter(ours);
+    const olderFacts = older.filter(ours);
     // The list holds at most 10 subscriptions, and one created while it was read (a Checkout
     // completing) may be missing: an invoice's own subscription is then read by its id, so its
     // anchor is known and the account records it as if listed (#1219). One that failed to load, or
@@ -1762,7 +1764,7 @@ async function syncOnce(
     // line matches: the paid invoice goes to review (`INVOICE_UNEXPECTED`) instead of waiting
     // forever.
     const missing = new Set(
-      facts.flatMap((invoice) =>
+      [...facts, ...olderFacts].flatMap((invoice) =>
         invoice.subscriptionId &&
         !listed.some((item) => item.subscriptionId === invoice.subscriptionId)
           ? [invoice.subscriptionId]
@@ -1810,6 +1812,7 @@ async function syncOnce(
       subscription: current,
       duplicates,
       invoices: facts,
+      olderInvoices: olderFacts,
       deletedInvoices: deleted,
       prices,
       annualPrices,
