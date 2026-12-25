@@ -1379,14 +1379,18 @@ describe("produção no site", () => {
     });
   });
 
-  // #1187: the Início counts the key by either capture's release, as the REST does.
+  /**
+   * #1187: `connections:*` serves both captures, each opened by its own release. The key step of
+   * the Início must agree with what the REST answers to that key in every state of the releases.
+   */
   it.each([
-    { scope: "connections:read", withdrawn: "done" },
-    { scope: "connections:write", withdrawn: "todo" },
+    { scope: "connections:read", withdrawn: true },
+    { scope: "connections:write", withdrawn: false },
   ] as const)(
-    "o Início conta a chave só com $scope pela liberação da NFS-e, como a REST",
+    "o Início conta a chave só com $scope quando a REST de uma das capturas a atende",
     async ({ scope, withdrawn }) => {
       const f = await hosted();
+      stub(site);
       await f.t.run((ctx) => ctx.db.patch("apiKeys", f.scope.keyId, { scopes: [scope] }));
       const grant = (await f.t.run((ctx) => ctx.db.query("projectCompanies").take(5))).find(
         (row) => row.projectId === f.scope.projectId,
@@ -1394,31 +1398,47 @@ describe("produção no site", () => {
       const allow = (scopes: Doc<"projectCompanies">["scopes"]) =>
         f.t.run((ctx) => ctx.db.patch("projectCompanies", grant._id, { scopes }));
       await allow([scope]);
-      const keyStep = async () => {
+      const counted = async () => {
         const { tasks } = await f.owner.client.query(api.consoleHome.summary, {
           organizationId: f.scope.organizationId,
           monthStart: Date.now() - HOUR,
           asOf: Date.now(),
           contextKey: "test",
         });
-        return tasks.integrate?.steps.find((step) => step.key === "key")?.state;
+        return tasks.integrate?.steps.find((step) => step.key === "key")?.state === "done";
       };
-      expect(await keyStep()).toBe("todo");
-      await f.enable();
-      expect(await keyStep()).toBe("done");
-      const call = f.t.mutation(internal.captureRest.dispatch, {
-        keyHash: f.keyHash,
-        environment: "production",
-        companyId: f.scope.companyId,
-        service: SERVICE,
-        ...(scope === "connections:write" ? { action: "activate" as const } : {}),
+      const answered = async (service: "nfe-distribution" | typeof SERVICE) => {
+        try {
+          await f.t.mutation(internal.captureRest.dispatch, {
+            keyHash: f.keyHash,
+            environment: "production",
+            companyId: f.scope.companyId,
+            service,
+            ...(scope === "connections:write" ? { action: "activate" as const } : {}),
+          });
+          return true;
+        } catch (error) {
+          expect(String(error)).toContain("NOT_FOUND");
+          return false;
+        }
+      };
+      const state = async () => ({
+        home: await counted(),
+        nfe: await answered("nfe-distribution"),
+        nfse: await answered(SERVICE),
       });
-      await expect(call).resolves.toEqual(expect.any(String));
+      expect(await state()).toEqual({ home: false, nfe: false, nfse: false });
+      await f.enable();
+      expect(await state()).toEqual({ home: true, nfe: false, nfse: true });
       await allow(["documents:read"]);
-      expect(await keyStep()).toBe("todo");
+      expect(await state()).toEqual({ home: false, nfe: false, nfse: false });
       await allow([scope]);
       await f.disable();
-      expect(await keyStep()).toBe(withdrawn);
+      expect(await state()).toEqual({ home: withdrawn, nfe: false, nfse: withdrawn });
+      await f.setRelease(true);
+      expect(await state()).toEqual({ home: true, nfe: true, nfse: withdrawn });
+      await f.setRelease(false);
+      expect(await state()).toEqual({ home: withdrawn, nfe: withdrawn, nfse: withdrawn });
     },
   );
 
