@@ -1079,8 +1079,9 @@ cuja entrega sobrevive à retirada da captura de NF-e
 ([WEBHOOKS.md](WEBHOOKS.md#eventos-e-identidade)).
 Bloquear uma empresa nunca liberada não emite nada.
 
-**Monitores.** Um monitor de `production` de empresa cuja captura foi
-retirada para na avaliação seguinte, e o painel diz por quê
+**Monitores.** Um monitor de `production` de empresa que ficou sem captura
+liberada, de NF-e ou de NFS-e, e nunca liberou a emissão para na avaliação
+seguinte, e o painel diz por quê
 ([OBSERVABILITY.md](OBSERVABILITY.md#monitores-e-alertas)).
 
 ## Execução fiscal manual da #50

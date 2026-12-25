@@ -103,7 +103,7 @@ const actions: Record<string, string> = {
   "document.event_received": "Evento do documento recebido",
   "import.completed": "Importação concluída",
   "connection.attention_required": "Captura precisa de atenção",
-  // Este e `capture.release_withdrawn` saem na retirada de qualquer captura, NF-e ou NFS-e.
+  // Este e `capture.release_withdrawn` valem para a captura de NF-e e para a de NFS-e.
   "connection.release_withdrawn": "Liberação da captura retirada",
   "connection.history_limited": "Perda de um trecho da captura confirmada",
   "proof.sealed": "Prova operacional registrada",

@@ -40,7 +40,7 @@ export const codes: Record<string, string> = {
   MANIFESTATION_ANSWER_UNREAD: "Resposta do fisco ainda não lida",
   MANIFESTATION_RESPONSE_INVALID: "Resposta do fisco ilegível",
   MANIFESTATION_CHECKED: "Resultado da ciência já conferido",
-  // A parada geral grava o mesmo código nas duas capturas; o novo aceite só existe na de NF-e.
+  // A parada geral de cada captura usa o mesmo código; o novo aceite só existe na de NF-e.
   CAPTURE_FISCAL_HALTED: "Captura parada pela Freecorps",
   CAPTURE_TERMS_PENDING: "Captura de NF-e aguardando o aceite dos novos termos",
   QUOTA_EXCEEDED: "Limite do plano atingido",
