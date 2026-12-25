@@ -269,15 +269,17 @@ it("a volta pelo link de cancelar não afirma nada sobre a cobrança nem consult
   expect(screen.getByRole("link", { name: "Ir para Uso e plano" })).toBeTruthy();
   expect(pay()).toBeTruthy();
   view.unmount();
-  // Paid, and held for the team: what is recorded is said.
+  // Paid, and held for the team, with another Checkout open: neither is offered beside the review.
   show({
     back: "cancelado",
     data: overview({
+      checkout: open,
       reviews: [{ source: "event", code: "AMOUNT_MISMATCH", amountCents: 14900, createdAt: 1 }],
     } as Partial<BillingOverview>),
   });
   expect(screen.getByText("Pagamento em análise pela equipe")).toBeTruthy();
   expect(screen.queryByRole("button", { name: "Pagar com cartão no Stripe" })).toBeNull();
+  expect(screen.queryByRole("link", { name: "Continuar no Stripe" })).toBeNull();
   expect(document.body.textContent).not.toMatch(claims);
   cleanup();
   // Nothing to sell now: the step still does not say that nothing was charged.

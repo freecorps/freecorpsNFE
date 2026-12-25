@@ -244,6 +244,19 @@ export function Hire({
         </div>
       </Page>
     );
+  // As while waiting: another payment is not offered here beside the one the team reviews.
+  if (left && paymentUnderReview(data))
+    return (
+      <Page>
+        <div className="hire">
+          {header(
+            `Contratação do ${name}`,
+            "A situação da cobrança e os planos disponíveis ficam em Uso e plano.",
+          )}
+          {underReview}
+        </div>
+      </Page>
+    );
   if (data.checkout && !paying)
     return (
       <Page>
@@ -265,20 +278,6 @@ export function Hire({
             ) : null}
             {usage}
           </div>
-        </div>
-      </Page>
-    );
-
-  // As while waiting: another payment is not offered here beside the one the team reviews.
-  if (left && paymentUnderReview(data))
-    return (
-      <Page>
-        <div className="hire">
-          {header(
-            `Contratação do ${name}`,
-            "A situação da cobrança e os planos disponíveis ficam em Uso e plano.",
-          )}
-          {underReview}
         </div>
       </Page>
     );
