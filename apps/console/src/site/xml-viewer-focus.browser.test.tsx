@@ -152,3 +152,41 @@ it.each([
   expect(screen.container.querySelector('[aria-live="polite"]')?.textContent).toMatch(said);
   await expect.element(after).toHaveFocus();
 });
+
+it("não puxa o foco de quem clicou num texto durante a espera", async () => {
+  const { last } = slowExample();
+  await using screen = await render(
+    <>
+      <XmlViewer />
+      <p>Texto do guia</p>
+    </>,
+  );
+  await focusExample(screen);
+  await userEvent.keyboard("{Enter}");
+  await expect.element(screen.getByText("Lendo o arquivo…")).toBeInTheDocument();
+  await screen.getByText("Texto do guia").click();
+  await expect.element(document.body).toHaveFocus();
+  last().resolve(new Response(demoXml));
+  await expect.element(screen.getByText(/^A NF-e \d+ foi aberta/)).toBeInTheDocument();
+  await expect.element(document.body).toHaveFocus();
+});
+
+it("leva o foco à nota nova quando o arquivo é solto com o foco na anterior", async () => {
+  await using screen = await render(<XmlViewer />);
+  const drop = () => {
+    const dataTransfer = new DataTransfer();
+    dataTransfer.items.add(new File([demoXml], "nota.xml", { type: "application/xml" }));
+    screen
+      .getByText(/^Escolha o XML da NF-e/)
+      .element()
+      .dispatchEvent(new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer }));
+  };
+  await expect.element(screen.getByLabelText("Escolher arquivo XML")).toBeEnabled();
+  drop();
+  const heading = screen.getByRole("heading", note);
+  await expect.element(heading).toHaveFocus();
+  const previous = heading.element();
+  drop();
+  await expect.poll(() => previous.isConnected).toBe(false);
+  await expect.element(heading).toHaveFocus();
+});

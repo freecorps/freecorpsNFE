@@ -1259,6 +1259,11 @@ figure.shiki button:hover {
   cursor: default;
   transform: none;
 }
+/* Durante a leitura o controle guarda o foco: a opacidade apagaria também o contorno (#1297). */
+.xml-viewer .pill[aria-disabled]:focus-visible,
+.xml-viewer .pill[aria-disabled]:has(+ .xml-viewer__input:focus-visible) {
+  opacity: 1;
+}
 .xml-viewer__input {
   position: absolute;
   width: 1px;

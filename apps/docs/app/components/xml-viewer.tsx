@@ -74,7 +74,9 @@ export function XmlViewer() {
     setState({ kind: "reading" });
     return (next: State) => {
       const now = document.activeElement;
-      const away = now !== null && now !== document.body && now !== from;
+      // No `body`, a pessoa saiu com um clique fora, a menos que o controle focado tenha sumido
+      // com a nota anterior.
+      const away = now !== from && (now !== document.body || from?.isConnected === true);
       setState(next.kind === "read" ? { ...next, away } : next);
     };
   }
