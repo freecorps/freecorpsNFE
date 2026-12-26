@@ -271,6 +271,9 @@ it("a leitura acha o código que o worker devolve e acusa o que não resolve (#1
       if (error === 4) return { kind: answer.code, code: "FROM_UNREAD_KIND" };
       const later = { kind: "transient", code: "FROM_FIRST" };
       later.code = "FROM_LATER";
+      let cast: { kind: string; code: string };
+      cast = { kind: "transient", code: "FROM_CAST" } as { kind: string; code: string };
+      cast["code"] = "FROM_CAST_LATER";
       return { kind: "uncertain", code: answer.code };
     }
     export const stop = internalMutation({
@@ -289,6 +292,8 @@ it("a leitura acha o código que o worker devolve e acusa o que não resolve (#1
     "FROM_UNREAD_KIND",
     "FROM_FIRST",
     "FROM_LATER",
+    "FROM_CAST",
+    "FROM_CAST_LATER",
     "FROM_CALLER",
     "FROM_STATE_VARIABLE",
   ]);

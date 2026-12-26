@@ -130,6 +130,15 @@ export function readBackend(files: string[], options: ts.CompilerOptions = {}) {
           name: node.left.name.text,
           value: node.right,
         });
+      else if (
+        ts.isElementAccessExpression(node.left) &&
+        ts.isIdentifier(node.left.expression) &&
+        ts.isStringLiteralLike(node.left.argumentExpression)
+      )
+        add(fields, symbolOf(node.left.expression), {
+          name: node.left.argumentExpression.text,
+          value: node.right,
+        });
       else if (ts.isObjectLiteralExpression(node.left))
         for (const property of node.left.properties) {
           const target = ts.isPropertyAssignment(property) ? property.initializer : property.name;
@@ -441,9 +450,20 @@ export function readBackend(files: string[], options: ts.CompilerOptions = {}) {
     )
     .flatMap((node) => {
       // `const saida = { … }; saida.code = …`: vale também o que se atribui depois.
-      const { parent } = node;
-      const named = ts.isVariableDeclaration(parent) && ts.isIdentifier(parent.name);
-      return field(named ? (parent.name as ts.Identifier) : node, "code") ?? [];
+      let whole: ts.Expression = node;
+      while (ts.isAsExpression(whole.parent) || ts.isSatisfiesExpression(whole.parent))
+        whole = whole.parent;
+      const { parent } = whole;
+      const name = ts.isVariableDeclaration(parent)
+        ? parent.name
+        : ts.isBinaryExpression(parent) && parent.right === whole
+          ? parent.left
+          : undefined;
+      const later = (name && fields.get(symbolOf(name)!)) ?? [];
+      return [
+        ...(field(node, "code") ?? []),
+        ...later.filter((write) => write.name === "code").flatMap(({ value }) => resolve(value)),
+      ];
     });
   const states = saved.flatMap((value) => field(value, "code") ?? []);
   return { audit, codes: [...outcomes, ...states] };
