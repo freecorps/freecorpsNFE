@@ -413,7 +413,8 @@ export function coversPayment(reversal: StripeReversal, paid: Money) {
  * what the invoice was paid. `part` needs every payment known and one not returned; anything else
  * is `unknown`: a link that did not come, a payment outside Stripe, another currency. The
  * `payments` list of an old `invoice.paid` may be cut, so it is never taken as complete. A
- * reversal recorded before the amount was read stands for its whole payment, or the whole charge.
+ * reversal recorded before the amount was read stands for its whole payment; without the payment's
+ * amount either, for the charge only if no other payment is known.
  */
 export function coverageOf(
   charge: StripeCharge,
@@ -429,7 +430,11 @@ export function coverageOf(
     const limit = paid?.currency === charge.currency ? minorOf(paid.amount) : undefined;
     const amounts = total.flatMap((r) =>
       r.amount === undefined
-        ? [limit ?? minorOf(charge.amount)]
+        ? limit !== undefined
+          ? [limit]
+          : payments.length === 1
+            ? [minorOf(charge.amount)]
+            : []
         : r.currency === charge.currency
           ? [minorOf(r.amount)]
           : [],
