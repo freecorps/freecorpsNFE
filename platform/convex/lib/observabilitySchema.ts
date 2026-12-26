@@ -149,9 +149,9 @@ export const observabilityTables = {
     metrics: v.array(metric),
     /**
      * Why the evaluation turned the monitor off by itself, for the panel (#422):
-     * `CAPTURE_RELEASE_WITHDRAWN` when production stopped being served because the company's
-     * fiscal capture was withdrawn, `ACCESS_REVOKED` for any other loss of access. Cleared when a
-     * manager configures the monitor again.
+     * `COMPANY_ARCHIVED`; `CAPTURE_RELEASE_WITHDRAWN` when production stopped being served because
+     * the company's captures were withdrawn and it never released the issuance; `ACCESS_REVOKED`
+     * for any other loss of access. Cleared when a manager configures the monitor again.
      */
     stopped: v.optional(v.object({ code: v.string(), at: v.number() })),
     createdAt: v.number(),

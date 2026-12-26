@@ -24,7 +24,7 @@ import {
 import { recordActorAccess } from "./accessRecords";
 import { addRestRead } from "./lib/restReadTotals";
 import { projectGrant } from "./lib/projectAccess";
-import { baseEnvironment, environmentServed } from "./lib/environmentAccess";
+import { environmentServed } from "./lib/environmentAccess";
 import { captureReleaseState } from "./lib/fiscalCaptureRelease";
 import { nfseCaptureReleaseState } from "./lib/nfseCaptureRelease";
 import { SWITCH_OFF, humanAccess, keyInForce } from "./lib/operationAccess";
@@ -578,10 +578,12 @@ export const evaluateMonitor = internalMutation({
     const grant = await projectGrant(ctx, monitor.projectId, monitor.companyId);
     const company = await ctx.db.get("companies", monitor.companyId);
     const archived = !!company && companyArchived(company);
+    const served =
+      !!company &&
+      !archived &&
+      (await environmentServed(ctx, company, monitor.environment, "observability"));
     if (
-      !company ||
-      archived ||
-      !(await environmentServed(ctx, company, monitor.environment, "observability")) ||
+      !served ||
       !owner ||
       owner.state !== "active" ||
       !["owner", "admin"].includes(owner.role) ||
@@ -590,16 +592,18 @@ export const evaluateMonitor = internalMutation({
       !grant?.active ||
       !grant.environments.includes(monitor.environment)
     ) {
-      // The panel says why the monitor stopped (#422): a production monitor of a company whose
-      // fiscal capture was withdrawn stops with the release, any other loss of access is revoked.
-      // Archiving comes first: it withdraws the release too, and that would hide the cause (#1040).
+      // The panel says why the monitor stopped (#422). Archiving comes first: it withdraws the
+      // releases too, and that would hide the cause (#1040). Then the withdrawn capture, only when
+      // Produção is no longer served to the company: the issuance alone still serves it, and what
+      // stopped the monitor was the owner, the project or the grant (#1244). When both happened,
+      // the capture prevails, because nobody can save the monitor before Produção is served again.
       const code = archived
         ? "COMPANY_ARCHIVED"
         : company &&
+            !served &&
             monitor.environment === "production" &&
-            baseEnvironment() === "sandbox" &&
-            (await captureReleaseState(ctx, company)) !== "released" &&
-            (await nfseCaptureReleaseState(ctx, company)) !== "released"
+            ((await captureReleaseState(ctx, company)) === "withdrawn" ||
+              (await nfseCaptureReleaseState(ctx, company)) === "withdrawn")
           ? "CAPTURE_RELEASE_WITHDRAWN"
           : "ACCESS_REVOKED";
       await stopMonitor(ctx, monitor, code, "system");

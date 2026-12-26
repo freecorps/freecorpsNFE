@@ -193,9 +193,9 @@ export function groupAuditRows(rows: AuditRow[]): AuditGroup[] {
 }
 /**
  * Why the evaluation turned a monitor off by itself (#422): it no longer stops in silence. A
- * production monitor stops when neither capture of the company, NF-e or NFS-e, is released, and any
- * monitor once its company is archived (#1040); any other loss of access (owner, project, grant) is
- * revoked. None comes back by itself.
+ * production monitor stops when the company's captures, NF-e and NFS-e, are withdrawn and it never
+ * released the issuance, and any monitor once its company is archived (#1040); any other loss of
+ * access (owner, project, grant) is revoked. None comes back by itself.
  */
 function MonitorStopped({
   stopped,

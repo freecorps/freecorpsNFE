@@ -158,7 +158,11 @@ responsável, projeto ou concessão desativa o monitor, e o painel diz por quê
 arquivamento para o monitor, sem esperar a avaliação, e o código vem antes dos
 outros, porque ele também retira a captura), `CAPTURE_RELEASE_WITHDRAWN` quando um
 monitor de `production` parou porque a empresa ficou sem captura liberada, de
-NF-e ou de NFS-e, e `ACCESS_REVOKED` nas demais perdas de acesso. O monitor não
+NF-e ou de NFS-e, e nunca liberou a emissão, e `ACCESS_REVOKED` nas demais
+perdas de acesso. Com a emissão liberada ao menos uma vez, Produção continua
+servida e a retirada da captura não para o monitor nem vira o motivo (#1244). Se
+a captura foi retirada e o acesso também se perdeu, prevalece a captura: sem
+Produção servida ninguém consegue salvar o monitor de novo. O monitor não
 volta sozinho; salvar a configuração de novo limpa o aviso, e em `production`
 isso exige uma das duas capturas liberada ou a emissão liberada ao menos uma
 vez. Sem elas, só dá para pausar um monitor sem mudar responsável, aviso nem

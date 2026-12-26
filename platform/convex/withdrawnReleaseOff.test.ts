@@ -446,3 +446,215 @@ describe("monitor com a captura retirada (#1040)", () => {
     ).rejects.toThrow("NOT_FOUND");
   });
 });
+
+describe("por que o monitor parou (#1244)", () => {
+  type Capture = "released" | "withdrawn";
+  type Releases = { nfe?: Capture; nfse?: Capture; issuance?: Capture | "cut" };
+  /** Leaves the company's three releases as asked; what is not named was never released. */
+  async function release(f: SiteFixture, { nfe, nfse, issuance }: Releases) {
+    await f.t.run(async (ctx) => {
+      for (const table of ["captureReleases", "nfseCaptureReleases", "issuanceGates"] as const)
+        for (const row of await ctx.db.query(table).collect()) await ctx.db.delete(table, row._id);
+    });
+    if (nfe) await f.setRelease(nfe === "released");
+    await f.t.run(async (ctx) => {
+      const common = {
+        organizationId: f.scope.organizationId,
+        companyId: f.scope.companyId,
+        actor: "member:synthetic",
+        reason: "Liberação sintética",
+        version: 1,
+        releasedBefore: true,
+        updatedAt: Date.now(),
+      };
+      if (nfse) {
+        const released = nfse === "released";
+        const eventId = await ctx.db.insert("nfseCaptureReleaseEvents", {
+          organizationId: common.organizationId,
+          companyId: common.companyId,
+          version: 1,
+          kind: released ? "console_release" : "console_withdraw",
+          previous: null,
+          released,
+          blocked: false,
+          minIntervalHours: 1,
+          reason: common.reason,
+          buildSha: null,
+          deployment: "",
+          createdAt: Date.now(),
+        });
+        await ctx.db.insert("nfseCaptureReleases", {
+          ...common,
+          released,
+          blocked: false,
+          minIntervalHours: 1,
+          eventId,
+        });
+      }
+      if (issuance)
+        await ctx.db.insert("issuanceGates", {
+          ...common,
+          production: issuance === "released",
+          blocked: issuance === "cut",
+        });
+    });
+  }
+  async function monitored(
+    releases: Releases,
+    environment: "sandbox" | "production" = "production",
+  ) {
+    // The fixture is prepared on the local profile, also from the second one of a test on.
+    vi.unstubAllEnvs();
+    stub(development);
+    const f = await siteFixture({ released: false });
+    stub({ FNFE_CAPTURE_NFSE_FISCAL: "enabled", FNFE_ISSUANCE_FISCAL: "enabled" });
+    await release(f, releases);
+    const owner = await person(f.t, f.scope.organizationId, "owner");
+    const responsible = await person(f.t, f.scope.organizationId, "admin");
+    const row = async () =>
+      (await f.t.run((ctx) => ctx.db.query("operationalMonitors").collect()))[0]!;
+    const save = async (enabled = true) =>
+      owner.mutation(api.observability.configure, {
+        organizationId: f.scope.organizationId,
+        projectId: f.scope.projectId,
+        companyId: f.scope.companyId,
+        environment,
+        ownerMembershipId: responsible.membershipId,
+        enabled,
+        notify: false,
+        thresholds: defaultThresholds,
+        expectedGeneration: (await row())?.generation ?? 0,
+      });
+    await save();
+    /** One evaluation; why it stopped the monitor, or null while it goes on. */
+    const evaluate = async () => {
+      const { _id: monitorId, generation } = await row();
+      await f.t.mutation(internal.observability.evaluate, { monitorId, generation });
+      const { enabled, stopped } = await row();
+      expect(enabled).toBe(stopped === undefined);
+      return stopped?.code ?? null;
+    };
+    const grant = await projectGrant(f.t, f.scope.projectId, f.scope.companyId);
+    /** Takes one of the accesses the monitor runs with away, or gives it back. */
+    const access = {
+      papel: (on: boolean) =>
+        f.t.run((ctx) =>
+          ctx.db.patch("memberships", responsible.membershipId, {
+            role: on ? "admin" : "operator",
+          }),
+        ),
+      projeto: (on: boolean) =>
+        f.t.run((ctx) =>
+          ctx.db.patch("projects", f.scope.projectId, { state: on ? "active" : "disabled" }),
+        ),
+      concessão: (on: boolean) =>
+        f.t.run((ctx) => ctx.db.patch("projectCompanies", grant._id, { active: on })),
+    };
+    return { f, save, evaluate, access, row };
+  }
+  const losses = ["papel", "projeto", "concessão"] as const;
+
+  // Production is still served by a release that holds, or by the issuance even after withdrawn.
+  it.each<[string, Releases, Releases]>([
+    ["só a emissão, sem nunca ter tido captura", { issuance: "released" }, {}],
+    [
+      "captura de NF-e retirada e emissão liberada",
+      { nfe: "released", issuance: "released" },
+      { nfe: "withdrawn", issuance: "released" },
+    ],
+    [
+      "captura de NFS-e retirada e emissão liberada",
+      { nfse: "released", issuance: "released" },
+      { nfse: "withdrawn", issuance: "released" },
+    ],
+    [
+      "as capturas e a emissão retiradas",
+      { nfe: "released", nfse: "released", issuance: "released" },
+      { nfe: "withdrawn", nfse: "withdrawn", issuance: "withdrawn" },
+    ],
+    [
+      "captura retirada e emissão cortada",
+      { nfe: "released", issuance: "released" },
+      { nfe: "withdrawn", issuance: "cut" },
+    ],
+    [
+      "captura de NF-e retirada e a de NFS-e liberada",
+      { nfe: "released", nfse: "released" },
+      { nfe: "withdrawn", nfse: "released" },
+    ],
+    [
+      "captura de NFS-e retirada e a de NF-e liberada",
+      { nfe: "released", nfse: "released" },
+      { nfe: "released", nfse: "withdrawn" },
+    ],
+  ])("%s: segue ativo, e só a perda de acesso o para", async (_, before, after) => {
+    for (const loss of losses) {
+      const m = await monitored(before);
+      if (Object.keys(after).length) await release(m.f, after);
+      expect(await m.evaluate(), loss).toBeNull();
+      await m.access[loss](false);
+      expect(await m.evaluate(), loss).toBe("ACCESS_REVOKED");
+      // Solving the cause does not turn it on by itself; saving does, and clears the reason.
+      await m.access[loss](true);
+      expect(await m.evaluate(), loss).toBe("ACCESS_REVOKED");
+      await m.save();
+      expect(await m.evaluate(), loss).toBeNull();
+    }
+  });
+
+  it.each<[string, Releases, Releases]>([
+    ["só a captura de NF-e", { nfe: "released" }, { nfe: "withdrawn" }],
+    ["só a captura de NFS-e", { nfse: "released" }, { nfse: "withdrawn" }],
+    [
+      "as duas capturas",
+      { nfe: "released", nfse: "released" },
+      { nfe: "withdrawn", nfse: "withdrawn" },
+    ],
+  ])("%s retirada, sem emissão: a captura é o motivo", async (_, before, after) => {
+    const m = await monitored(before);
+    await release(m.f, after);
+    expect(await m.evaluate()).toBe("CAPTURE_RELEASE_WITHDRAWN");
+    await expect(m.save()).rejects.toThrow("NOT_FOUND");
+    // Any of the three releases serves Produção again.
+    for (const reopened of [
+      { ...after, nfe: "released" },
+      { ...after, nfse: "released" },
+      { ...after, issuance: "released" },
+    ] satisfies Releases[]) {
+      await release(m.f, reopened);
+      await m.save();
+      expect(await m.evaluate()).toBeNull();
+      await release(m.f, after);
+      expect(await m.evaluate()).toBe("CAPTURE_RELEASE_WITHDRAWN");
+    }
+  });
+
+  it("captura retirada e acesso perdido juntos: a captura prevalece, e sem o acesso ele não volta", async () => {
+    for (const loss of losses) {
+      const m = await monitored({ nfe: "released" });
+      await release(m.f, { nfe: "withdrawn" });
+      await m.access[loss](false);
+      expect(await m.evaluate(), loss).toBe("CAPTURE_RELEASE_WITHDRAWN");
+      // Giving the access back is not enough.
+      await m.access[loss](true);
+      await expect(m.save(), loss).rejects.toThrow("NOT_FOUND");
+      // Nor is releasing the capture without the access: saving is refused or it stops again.
+      await release(m.f, { nfe: "released" });
+      await m.access[loss](false);
+      await m.save().catch(() => null);
+      await m.evaluate();
+      expect(await m.row(), loss).toMatchObject({ enabled: false });
+      await m.access[loss](true);
+      await m.save();
+      expect(await m.evaluate(), loss).toBeNull();
+    }
+  });
+
+  it("em Sandbox a retirada não para o monitor nem entra no motivo", async () => {
+    const m = await monitored({ nfe: "released", nfse: "released" }, "sandbox");
+    await release(m.f, { nfe: "withdrawn", nfse: "withdrawn" });
+    expect(await m.evaluate()).toBeNull();
+    await m.access.papel(false);
+    expect(await m.evaluate()).toBe("ACCESS_REVOKED");
+  });
+});
