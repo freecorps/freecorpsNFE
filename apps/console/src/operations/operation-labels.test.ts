@@ -138,6 +138,16 @@ it("a leitura acha a ação que chega por constante, função ou tipo, e acusa a
       alias(0, { action: "x.alias" });
       const rest = ["x.rest"] as [string];
       reassigned(0, ...rest);
+      function pause(ctx: unknown, code: string) {
+        recordAudit(ctx, { action: \`operation.\${code}\` });
+      }
+      pause(0, "PAUSED");
+      pause(0, args.code);
+      const paused = pause;
+      let step = "x.step";
+      declare const next: { step: string };
+      if (flag) ({ step } = next);
+      recordAudit(0, { action: step });
       certificateAudit(0, NEW, "authorized");
       certificateAudit(0, pick(true), "denied");
       certificateAudit(0, decision.audit, "denied");
@@ -151,6 +161,7 @@ it("a leitura acha a ação que chega por constante, função ou tipo, e acusa a
       "certificate.picked-production",
       "certificate.typed_one",
       "certificate.typed_two",
+      "operation.PAUSED",
       "x.base",
       "x.changed",
       "x.entry",
@@ -158,11 +169,14 @@ it("a leitura acha a ação que chega por constante, função ou tipo, e acusa a
       "x.reassigned",
       "x.reassigned-production",
       "x.spread",
+      "x.step",
     ]);
     expect(unreadable.map((line) => line.slice(0, line.indexOf(" em ")))).toEqual([
       "certificate.* (args.anything)",
       "* (reassigned(0, ...rest))",
       "*-production (reassigned(0, ...rest))",
+      "operation.* (pause)",
+      "* (next)",
       "* (recordAudit)",
     ]);
   } finally {

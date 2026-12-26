@@ -9,7 +9,7 @@ import { api } from "../../../../platform/convex/_generated/api";
 import type { Doc, Id } from "../../../../platform/convex/_generated/dataModel";
 import type { Organization } from "../organizations/organizations";
 import { integrationRecordMessage } from "../companies/company-context";
-import { auditedCode, nfeCodeLabel } from "../issuance/nfe-codes";
+import { auditedCode } from "../issuance/nfe-codes";
 import { formatDateTime, formatInteger, todayInBrasilia } from "../lib/format";
 import { useMinute } from "../lib/product-components";
 import { sampleValue } from "./metric-value";
@@ -19,6 +19,7 @@ import {
   actorLabel,
   auditCodeLabel,
   metricLabels,
+  operationCodeLabel,
   UNTITLED_ACTION,
 } from "./operation-labels";
 import { More } from "../lib/load-more";
@@ -647,7 +648,7 @@ function OperationControl({
                     term: "Situação",
                     value: (
                       <>
-                        {nfeCodeLabel(op.code)}{" "}
+                        {operationCodeLabel(op.code)}{" "}
                         <span className="gestao-meta">
                           (código <code>{op.code}</code>)
                         </span>

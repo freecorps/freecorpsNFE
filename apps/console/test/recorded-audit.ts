@@ -6,8 +6,11 @@ import ts from "typescript";
 export type Recorded = {
   value: string;
   at: string;
-  /** A expressão que a leitura não resolveu; `isCode` quando ela viaja num nome `code`. */
-  dynamic?: { text: string; isCode: boolean };
+  /**
+   * A expressão que a leitura não resolveu; `isCode` quando ela viaja num nome `code`, e `lost`
+   * quando é uma chamada que a leitura não segue, sem saber o que ela passa.
+   */
+  dynamic?: { text: string; isCode: boolean; lost?: boolean };
 };
 
 /** Arquivos de produção do Convex: sem testes, gerados nem provas sintéticas (`testing/`). */
@@ -56,6 +59,8 @@ export function recordedAudit(files: string[], options: ts.CompilerOptions = {})
   const calls = new Map<ts.Symbol, ts.CallExpression[]>();
   /** O que se atribui a cada variável ou parâmetro e, em `fields`, a `variável.campo`. */
   const assigned = new Map<ts.Symbol, ts.Expression[]>();
+  /** De onde a desestruturação tira a variável: `({ code } = passo)`. */
+  const taken = new Map<ts.Symbol, ts.Expression[]>();
   const fields = new Map<ts.Symbol, { name: string; value: ts.Expression }[]>();
   /** Identificadores fora de uma chamada direta, por nome: alias, callback, `modulo.funcao(...)`. */
   const loose = new Map<string, ts.Identifier[]>();
@@ -82,6 +87,11 @@ export function recordedAudit(files: string[], options: ts.CompilerOptions = {})
           name: node.left.name.text,
           value: node.right,
         });
+      else if (ts.isObjectLiteralExpression(node.left))
+        for (const property of node.left.properties) {
+          const target = ts.isPropertyAssignment(property) ? property.initializer : property.name;
+          if (target && ts.isIdentifier(target)) add(taken, symbolOf(target), node.right);
+        }
     } else if (
       ts.isIdentifier(node) &&
       !(ts.isCallExpression(node.parent) && node.parent.expression === node) &&
@@ -100,10 +110,10 @@ export function recordedAudit(files: string[], options: ts.CompilerOptions = {})
     const { line } = source.getLineAndCharacterOfPosition(node.getStart());
     return `${source.fileName}:${line + 1}`;
   };
-  const unread = (node: ts.Node, isCode = false): Recorded => ({
+  const unread = (node: ts.Node, isCode = false, lost = false): Recorded => ({
     value: "*",
     at: place(node),
-    dynamic: { text: node.getText(), isCode },
+    dynamic: { text: node.getText(), isCode, lost },
   });
   /** O argumento `at` de quem chama a função, e cada uso dela que não é uma chamada direta. */
   function argumentsOf(symbol: ts.Symbol | undefined, at: number) {
@@ -164,7 +174,10 @@ export function recordedAudit(files: string[], options: ts.CompilerOptions = {})
       // Em `x = `${x}-novo``, o `x` da direita é o que chegou antes.
       const written = () => {
         const before = new Map(seen).set(declaration, found);
-        return writes.flatMap((value) => resolve(value, before));
+        return [
+          ...writes.flatMap((value) => resolve(value, before)),
+          ...(taken.get(symbolOf(node)!) ?? []).map((source) => unread(source)),
+        ];
       };
       const writes = assigned.get(symbolOf(node)!) ?? [];
       if (ts.isParameter(declaration)) {
@@ -180,7 +193,7 @@ export function recordedAudit(files: string[], options: ts.CompilerOptions = {})
             const value = argument ?? declaration.initializer;
             return value ? resolve(value, next) : [];
           }),
-          ...lost.map((use) => unread(use)),
+          ...lost.map((use) => unread(use, false, true)),
         ];
         // Sem quem a chame, a reatribuição sozinha não diz o que chega.
         if (found.length) found = [...found, ...written()];
@@ -194,7 +207,9 @@ export function recordedAudit(files: string[], options: ts.CompilerOptions = {})
       (ts.isPropertyAccessExpression(node) && node.name.text === "code");
     if (!found.length) return [unread(node, isCode)];
     return found.map((item) =>
-      item.dynamic && isCode ? { ...item, dynamic: { ...item.dynamic, isCode } } : item,
+      item.dynamic && isCode && !item.dynamic.lost
+        ? { ...item, dynamic: { ...item.dynamic, isCode } }
+        : item,
     );
   }
 

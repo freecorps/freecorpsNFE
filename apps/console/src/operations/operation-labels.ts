@@ -169,6 +169,32 @@ const actions: Record<string, string> = {
   "manifestation.answered": "Resposta do fisco à Ciência da Operação guardada",
   "capture.interval_postponed": "Próxima consulta adiada pelo novo intervalo",
 };
+/**
+ * Códigos que só a auditoria e a investigação mostram. Ficam fora de `operation-codes.ts`, que a
+ * importação carrega em todo o console.
+ */
+const auditCodes: Record<string, string> = {
+  // Vale para a captura de NF-e e para a de NFS-e, como `capture.release_withdrawn`.
+  CAPTURE_RELEASE_WITHDRAWN: "Liberação da captura retirada",
+  CAPTURE_FISCAL_DENIED: "Captura sem liberação ou certificado válido",
+  CAPTURE_NOT_FOUND: "Captura não encontrada",
+  TRANSFERRED: "Captura recebida de outra organização",
+  FISCAL_PROOF_DENIED: "Consulta da prova fiscal não autorizada",
+  NSU_GAP: "Falta um trecho da sequência de documentos",
+  RECONCILING_GAP: "Recuperando um trecho que faltou",
+  HISTORY_LIMITED: "A fonte não tem mais uma parte dos registros",
+  SOURCE_CONSUMPTION_BLOCKED: "Receita bloqueou as consultas deste CNPJ por excesso",
+  SOURCE_CURSOR_UNKNOWN: "A fonte não disse até onde respondeu",
+  REPEATED_NSU: "A fonte repetiu documentos já recebidos",
+  SOURCE_CURSOR_REGRESSION: "A fonte respondeu a partir de um ponto anterior",
+  NSU_CONTENT_CONFLICT: "A fonte mudou o conteúdo de um registro já recebido",
+  MANIFESTATION_NOT_FOUND: "Pedido de ciência não encontrado",
+  MANIFESTATION_SUPERSEDED: "Pedido de ciência substituído por outro",
+  MANIFESTATION_SETTLED: "Ciência já tem resultado",
+  MANIFESTATION_TERMS_REQUIRED: "Termos da Ciência da Operação ainda não aceitos",
+  RATE_LIMITED: "Limite por minuto atingido",
+  EXPORT_FAILED: "Exportação falhou",
+};
 /** Etapas e desfechos de uma operação; o mesmo código aparece em `row.code`. */
 const operationSteps: Record<string, string> = {
   accepted: "Operação aceita",
@@ -267,7 +293,10 @@ export function actionTitle(action: string): string | undefined {
   // atenção da captura, do campo `code`. Um código ainda sem tradução aparece como está.
   if (family === "operation")
     return (
-      operationSteps[rest] ?? codes[rest] ?? (isCode(rest) ? "Operação mudou de estado" : undefined)
+      operationSteps[rest] ??
+      auditCodes[rest] ??
+      codes[rest] ??
+      (isCode(rest) ? "Operação mudou de estado" : undefined)
     );
   if (family === "capture" && isCode(rest)) return "Captura precisa de atenção";
   return undefined;
@@ -335,5 +364,7 @@ const familyCodes: Record<string, Record<string, string>> = {
 };
 /** O texto do código ao lado do título da ação, ou o próprio código quando não há tradução. */
 export function auditCodeLabel(action: string, code: string) {
-  return familyCodes[action.slice(0, action.indexOf("."))]?.[code] ?? nfeCodeLabel(code);
+  return familyCodes[action.slice(0, action.indexOf("."))]?.[code] ?? operationCodeLabel(code);
 }
+/** O texto do código em que a operação está. */
+export const operationCodeLabel = (code: string) => auditCodes[code] ?? nfeCodeLabel(code);
