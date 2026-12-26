@@ -229,7 +229,11 @@ describe("pedido em produção fiscal", () => {
     settle();
     fireEvent.click(within(again).getByRole("button", { name: "Revisar" }));
     fireEvent.change(screen.getByLabelText("Valor do serviço"), { target: { value: "1600,00" } });
-    expect((await openConfirmation(submit)).textContent).toMatch(/pode emitir uma segunda nota/);
+    const other = await openConfirmation(submit);
+    // In the description, which a screen reader reads as the dialog opens.
+    expect(document.getElementById(other.getAttribute("aria-describedby")!)!.textContent).toMatch(
+      /pode emitir uma segunda nota/,
+    );
     expect(state.mutate).toHaveBeenCalledTimes(1);
   });
 });

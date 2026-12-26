@@ -277,10 +277,10 @@ function DraftForm({
           profile.activities.length === 1 ? (profile.activities[0]!.description ?? "") : "",
       },
   );
-  const [errors, setErrors] = useState<FieldErrors>({});
+  const [fieldErrors, setErrors] = useState<FieldErrors>({});
   const [failure, setFailure] = useState<ReactNode>("");
-  /** The request the server refused, to which `failure` belongs; empty for a local check. */
-  const [refusedRequest, setRefusedRequest] = useState("");
+  /** The request to which `failure` and the marks on the fields belong. */
+  const [failedRequest, setFailedRequest] = useState("");
   // The fields the last check refused, for the summary at the top: each one a way to the field.
   const [refused, setRefused] = useState<Array<[field: string, id: string, label: string]>>([]);
   const [busy, setBusy] = useState(false);
@@ -296,6 +296,9 @@ function DraftForm({
   const payload = lost.length ? payloadOf(scope, inputOf(draft, profile)) : "";
   /** The data on screen repeats a lost request: sending it again does not issue twice. */
   const repeats = lost.includes(payload);
+  // Back to the data of a lost request, the failure of another one no longer describes it.
+  const outdated = repeats && failedRequest !== payload;
+  const errors = outdated ? {} : fieldErrors;
   /** A lost request had other data: this one is another invoice, not its resend. */
   const duplicates = lost.some((sent) => sent !== payload);
   // A correction may be sent as it opened: the lost answer alone is reason to ask before leaving.
@@ -350,7 +353,7 @@ function DraftForm({
     event.preventDefault();
     if (busy) return;
     setFailure("");
-    setRefusedRequest("");
+    setFailedRequest(payloadOf(scope, inputOf(draft, profile)));
     const found = validateDraft(draft, profile);
     setErrors(found);
     const invalid = targets.filter(([field]) => found[field]);
@@ -396,7 +399,7 @@ function DraftForm({
         return;
       }
       if (provesNotAccepted(error)) setLost(others);
-      setRefusedRequest(sent);
+      setFailedRequest(sent);
       const usage = usageErrorCode(error);
       if (isUsageCode(usage)) {
         setFailure(
@@ -424,8 +427,7 @@ function DraftForm({
     }
   }
 
-  // Back to the data of a lost request, the refusal of another one no longer describes it.
-  const reason = repeats && refusedRequest !== payload ? UNCONFIRMED_MESSAGE : failure;
+  const reason = outdated || (repeats && !failure) ? UNCONFIRMED_MESSAGE : failure;
   const warns = duplicates && !busy;
   const n = draft.national,
     f = draft.foreign;
@@ -513,7 +515,7 @@ function DraftForm({
           Todos os campos são obrigatórios, exceto os indicados como opcionais.
         </p>
       </div>
-      {refused.length && !busy ? (
+      {refused.length && !busy && !outdated ? (
         <Callout
           tone="danger"
           title={

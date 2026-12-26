@@ -186,15 +186,16 @@ describe("formulário de emissão", () => {
     state.queries["nfseProfiles:get"] = { ...profile(1), version: 1 };
     for (const answer of answers) state.mutate.mockRejectedValueOnce(answer);
     state.mutate.mockResolvedValueOnce({ reused: true, issuanceId: "i1" });
-    render(
+    const element = () => (
       <IssuanceForm
         contextKey="k"
         scope={scope}
         transport="simulated"
         onCreated={() => {}}
         onCancel={() => {}}
-      />,
+      />
     );
+    const { rerender } = render(element());
     fill();
     const form = screen.getByRole("button", { name: /Pedir emissão/ }).closest("form")!;
     const send = () =>
@@ -202,7 +203,7 @@ describe("formulário de emissão", () => {
         fireEvent.submit(form);
       });
     await send();
-    return send;
+    return Object.assign(send, { rerender: () => rerender(element()) });
   };
   const fillDescription = (value: string) =>
     fireEvent.change(screen.getByLabelText("Descrição do serviço"), { target: { value } });
@@ -268,13 +269,34 @@ describe("formulário de emissão", () => {
     ["CERTIFICATE_UNAVAILABLE", false],
     ["QUOTA_EXCEEDED", false],
   ])("reenvio recusado por %s: segue o aviso de segunda nota? %s (#1400)", async (code, warns) => {
-    // The server checks access and release before it looks for the first attempt; the certificate
-    // and the plan, only after not finding it.
+    // Access and release refuse even a request already accepted; the certificate and the plan are
+    // only checked when there is none.
     const send = await submitted(new Error("resposta perdida"), new ConvexError({ code }));
     await send();
     expect(reason()).toMatch(/^O servidor recusou o pedido/);
     fillDescription("Outra descrição");
     expect(screen.queryAllByText(/pode emitir uma segunda nota/)).toHaveLength(warns ? 1 : 0);
+  });
+
+  it("de volta aos dados sem resposta, some a falha dos outros dados (#1400)", async () => {
+    const send = await submitted(new Error("resposta perdida"));
+    fireEvent.change(screen.getByLabelText("CEP"), { target: { value: "123" } });
+    await send();
+    expect(screen.getByText("Confira 1 campo antes de pedir")).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("CEP"), { target: { value: national.postalCode } });
+    expect(screen.queryByText("Confira 1 campo antes de pedir")).toBeNull();
+    expect(screen.getByLabelText("CEP").getAttribute("aria-invalid")).toBeNull();
+    expect(reason()).toBe(uncertain);
+  });
+
+  it("o reenvio barrado pela tela diz o motivo, não a incerteza (#1400)", async () => {
+    const send = await submitted(new Error("resposta perdida"));
+    // The profile changed under the open form: the activity is no longer in it.
+    state.queries["nfseProfiles:get"] = { ...profile(1), activities: [], version: 2 };
+    send.rerender();
+    await send();
+    expect(state.mutate).toHaveBeenCalledTimes(1);
+    expect(reason()).toMatch(/^O pedido não foi enviado/);
   });
 
   it("o resumo de erros separa o campo do motivo com dois-pontos", async () => {

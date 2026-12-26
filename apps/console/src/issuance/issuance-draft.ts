@@ -425,9 +425,10 @@ export const UNCONFIRMED_MESSAGE =
   "Não foi possível confirmar o pedido. Confira sua conexão e envie de novo: a mesma tentativa não emite duas vezes.";
 /**
  * Whether a refusal proves that an earlier send of the same request was not accepted. The server
- * answers a known key before it checks the profile, the note, the certificate and the plan, so a
- * refusal by one of these does; session, access and the production release come before that, and
- * any other code is taken as saying nothing.
+ * answers a known key before it checks the profile, the certificate and the plan, so a refusal by
+ * one of these does, and so does one of the content, which would have been refused before too.
+ * Session, access and the production release refuse even a request already accepted, and any other
+ * code is taken as saying nothing.
  */
 export function provesNotAccepted(error: unknown) {
   const code = errorCode(error);
