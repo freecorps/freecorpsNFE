@@ -1,5 +1,5 @@
 {
-  "reviewedCommit": "e4f62302e6539f0022c35214bd5ceeb31e2ff315",
+  "reviewedCommit": "fa335ae8e60524f1d2a1244332021c028ee220a9",
   "functions": [
     {
       "file": "platform/convex/operations.ts",
@@ -143,7 +143,7 @@
       "file": "packages/fiscal-nfse/src/nacional.ts",
       "name": "fiscalAbsence",
       "actions": ["Act"],
-      "sha256": "fa110511f3166b5267531c9387a2ef7dc3c9bb9cc07832193c455a36d4aa3e77"
+      "sha256": "14d747746c60d3b36dde3abad181c9fc007462019bad4934a88b3caf13667bf6"
     },
     {
       "file": "platform/convex/issuanceProcessing.ts",
