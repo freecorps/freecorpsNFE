@@ -1,6 +1,15 @@
 {
   "name": "@freecorps/fiscal-core",
   "version": "0.1.0",
+  "description": "Validação de CPF e CNPJ, datas e cálculos com decimais exatos para documentos fiscais brasileiros em TypeScript.",
+  "keywords": [
+    "brasil",
+    "cnpj",
+    "cpf",
+    "decimal",
+    "fiscal",
+    "typescript"
+  ],
   "license": "SEE LICENSE IN LICENSING.md",
   "files": [
     "dist",

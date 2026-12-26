@@ -62,6 +62,8 @@ writeFileSync(
     {
       name: manifest.name,
       version: manifest.version,
+      description: manifest.description,
+      keywords: manifest.keywords,
       license: manifest.license,
       // A version not yet accepted stays private, so no tarball of it can be published.
       ...(acceptedVersion(manifest.name) === manifest.version

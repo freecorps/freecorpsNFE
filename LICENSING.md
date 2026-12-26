@@ -15,8 +15,9 @@ No npm estão `@freecorps/fiscal-core`, `@freecorps/fiscal-nfe` e
 manifests continuam `private: true`, inclusive `@freecorps/contracts`. O código
 está no repositório público https://github.com/freecorps/freecorpsNFE desde
 03/11/2026, sem o histórico anterior, que fica num repositório arquivado e
-privado. A única tag e release do GitHub são as do SDK 0.2.0, de 09/12/2026,
-autorizadas pelo mantenedor na #4; a 0.3.0 saiu só no npm.
+privado. As [releases do SDK no GitHub](https://github.com/freecorps/freecorpsNFE/releases)
+começaram na 0.2.0 (#4). A [0.3.0](https://github.com/freecorps/freecorpsNFE/releases/tag/freecorpsnfe-sdk-v0.3.0)
+foi publicada no GitHub em 26/12/2026, com [autorização na #659](https://github.com/freecorps/freecorpsNFE/issues/659#issuecomment-8094095382).
 
 A licença do projeto não concede direitos sobre dependências, schemas, dados,
 marcas ou software de infraestrutura. Um download público não comprova

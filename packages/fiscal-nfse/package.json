@@ -1,7 +1,16 @@
 {
   "name": "@freecorps/fiscal-nfse",
   "version": "0.1.0",
-  "description": "NFS-e issuing core: DPS, signature, events, PTAX, routing and the national adapter with injected transport",
+  "description": "Emissão de NFS-e no padrão nacional em TypeScript, com geração e assinatura da DPS, eventos e DANFSe.",
+  "keywords": [
+    "danfse",
+    "dps",
+    "nfs-e",
+    "nfse",
+    "nfse-nacional",
+    "nota-fiscal",
+    "typescript"
+  ],
   "license": "SEE LICENSE IN LICENSING.md",
   "files": [
     "dist",

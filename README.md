@@ -1,15 +1,27 @@
 # freecorpsNFE
 
-freecorpsNFE é infraestrutura fiscal para software brasileiro. Importa XML de
-NF-e modelo 55, guarda o arquivo original e entrega o documento normalizado
-pelo [console](https://nfe.freecorps.com.br/app), pela
-[API REST](docs/v1.0/API-REFERENCE.md) e pelo
-[SDK TypeScript](packages/sdk/README.md).
+**Emita NFS-e nacional e transforme XML de NF-e em dados para o seu sistema**
+com a [API REST](docs/v1.0/API-REFERENCE.md), o [SDK TypeScript](packages/sdk/README.md)
+ou o [Painel](https://nfe.freecorps.com.br/app).
 
-O serviço hospedado está em [nfe.freecorps.com.br](https://nfe.freecorps.com.br),
-com a API em `https://api.nfe.freecorps.com.br` e os guias em
-[nfe.freecorps.com.br/docs](https://nfe.freecorps.com.br/docs). Tudo que o
-usuário vê é em português do Brasil.
+[Ver um XML de exemplo sem cadastro](https://nfe.freecorps.com.br/docs/visualizar-xml-nfe) ·
+[Ler os guias](https://nfe.freecorps.com.br/docs) · [Instalar o SDK](#integrar-com-typescript)
+
+## Tente emitir uma NFS-e no sandbox em 5 minutos
+
+Com a [empresa declarada e o perfil de emissão configurado](https://nfe.freecorps.com.br/docs/emitir-nfse#requisitos),
+faça o teste pelo Painel, sem chave de API. A empresa de demonstração não emite.
+
+1. Abra **Emissões NFS-e** → **Nova emissão** e confira a empresa e o ambiente **Sandbox**.
+2. Informe o serviço, o valor e o tomador. Revise os dados e envie o pedido.
+3. Acompanhe a emissão. Quando o simulador autorizar, baixe o XML e o DANFSe em PDF.
+
+![Emissão simulada de NFS-e, do envio ao download após a autorização](docs/plataforma/nfse-sandbox.gif)
+
+O sandbox simula a resposta do fisco. A nota sai **sem validade fiscal**.
+Em [produção](https://nfe.freecorps.com.br/docs/emitir-nfse#producao), a emissão real tem validade fiscal.
+
+**Licença** — O SDK é MIT. A [Freecorps 1.0](LICENSE) permite uso interno da plataforma e do motor fiscal e exige autorização escrita para prestar serviços fiscais a terceiros, inclusive em um ERP.
 
 ## O que dá para fazer
 
@@ -25,10 +37,12 @@ usuário vê é em português do Brasil.
 Validação XML não comprova autorização fiscal. Os limites de cada recurso estão
 em [capacidades e limites](docs/v1.0/ACCEPTANCE.md#capacidades-e-limites).
 
-## Começar
+## Integrar com TypeScript
 
 Crie uma conta em [nfe.freecorps.com.br/signup](https://nfe.freecorps.com.br/signup),
-crie um projeto no console e gere uma API key. Depois instale o SDK:
+crie um projeto no Painel e conceda a ele acesso a uma empresa no sandbox
+com `companies:read`. Gere a chave de sandbox com esse mesmo escopo para
+listar empresas. Defina `FREECORPS_API_KEY` no servidor e instale o SDK.
 
 ```bash
 npm install @freecorps/freecorpsnfe-sdk

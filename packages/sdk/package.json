@@ -2,6 +2,17 @@
   "name": "@freecorps/freecorpsnfe-sdk",
   "version": "0.4.0",
   "private": true,
+  "description": "SDK TypeScript da Freecorps para emitir NFS-e, importar XML de NF-e, consultar documentos e verificar webhooks em Node.js.",
+  "keywords": [
+    "freecorps",
+    "nfe",
+    "nfse",
+    "nodejs",
+    "nota-fiscal",
+    "sdk",
+    "typescript",
+    "webhooks"
+  ],
   "license": "MIT",
   "type": "module",
   "exports": {
