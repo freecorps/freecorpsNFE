@@ -24,8 +24,13 @@ export const CELL_HEIGHT = 19;
 export const TITLE_HEIGHT = 10;
 export const LABEL_SIZE = 5.5;
 export const VALUE_SIZE = 7.5;
-/** Menor corpo aceito ao encolher um valor longo para caber no campo. */
-const MIN_SIZE = 4.5;
+/** Menor corpo de rótulo e de valor, o que o DANFE.md declara. */
+export const MIN_SIZE = 4.5;
+/**
+ * Linhas de um valor `whole`. Os 60 caracteres do leiaute, nas letras mais largas e com as palavras
+ * que mais desperdiçam linha, pedem 9 no campo da duplicata; só XML fora do XSD passa daqui.
+ */
+const MAX_WHOLE_LINES = 12;
 
 export interface Fonts {
   regular: PDFFont;
@@ -62,6 +67,13 @@ export function textWidth(text: string, font: PDFFont, size: number): number {
     total += width;
   }
   return total * size;
+}
+
+/** Maior corpo, de `size` até `MIN_SIZE`, em que `text` cabe numa linha de largura `room`. */
+export function fitSize(text: string, font: PDFFont, size: number, room: number): number {
+  const units = textWidth(text, font, 1);
+  while (size > MIN_SIZE && units * size > room) size -= 0.25;
+  return size;
 }
 
 /** Quebra em linhas que cabem em `width`, medindo com a fonte e o corpo dados. */
@@ -131,12 +143,65 @@ export interface Cell {
   weight?: number;
   align?: "left" | "right" | "center";
   bold?: boolean;
+  /** O valor não pode ser cortado: a linha de campos cresce no lugar das reticências. */
+  whole?: boolean;
+}
+
+/** Corpo de um rótulo em `room`: rótulo longo diminui para não invadir o campo vizinho. */
+const labelFit = (label: string, fonts: Fonts, room: number) =>
+  (room / fonts.bold.widthOfTextAtSize(label, 1)) * 0.98;
+
+/**
+ * Larguras dos campos: pelos pesos, salvo quando um rótulo não caberia no corpo mínimo. Esse campo
+ * recebe a largura de que o rótulo precisa, e os outros dividem o resto pelos pesos.
+ */
+function cellWidths(fonts: Fonts, width: number, cells: Cell[]): number[] {
+  const needs = cells.map(
+    (cell) => MIN_SIZE / labelFit(fonts.safe(cell.label), fonts, 1) + 2 * PAD,
+  );
+  const fixed = new Set<number>();
+  for (;;) {
+    let free = width;
+    let weights = 0;
+    cells.forEach((cell, i) => {
+      if (fixed.has(i)) free -= needs[i]!;
+      else weights += cell.weight ?? 1;
+    });
+    const widths = cells.map((cell, i) =>
+      fixed.has(i) ? needs[i]! : (free * (cell.weight ?? 1)) / weights,
+    );
+    const narrow = widths.findIndex((w, i) => !fixed.has(i) && w < needs[i]!);
+    if (narrow < 0) return widths;
+    fixed.add(narrow);
+  }
 }
 
 /**
- * Linha de campos com moldura. Um valor longo diminui de corpo até `MIN_SIZE`; se ainda não
- * couber, quebra em duas linhas, e a segunda termina em "…" se faltar espaço. Devolve a altura usada.
+ * Corpo e linhas do valor. Um valor longo diminui até `MIN_SIZE`; se ainda não couber, quebra em
+ * duas linhas (em quantas precisar, se `whole`), e a última termina em "…" se faltar espaço.
  */
+function valueLines(fonts: Fonts, cell: Cell, cellWidth: number) {
+  const font = cell.bold ? fonts.bold : fonts.regular;
+  const value = fonts.safe(cell.value);
+  const room = cellWidth - 2 * PAD;
+  const size = fitSize(value, font, VALUE_SIZE, room);
+  let lines = textWidth(value, font, size) > room ? wrap(value, font, size, room) : [value];
+  const limit = cell.whole ? MAX_WHOLE_LINES : 2;
+  if (lines.length > limit)
+    lines = [...lines.slice(0, limit - 1), ellipsize(lines[limit - 1]!, font, size, room)];
+  return { font, size, lines };
+}
+
+/** Altura de uma linha de campos: a padrão, mais o que um valor `whole` passar de duas linhas. */
+export function cellsHeight(fonts: Fonts, width: number, cells: Cell[]): number {
+  const widths = cellWidths(fonts, width, cells);
+  const lines = cells.map((cell, i) =>
+    cell.whole ? valueLines(fonts, cell, widths[i]!).lines.length : 1,
+  );
+  return CELL_HEIGHT + Math.max(0, Math.max(...lines) - 2) * (MIN_SIZE + 0.5);
+}
+
+/** Linha de campos com moldura. Devolve a altura usada. */
 export function drawCells(
   page: PDFPage,
   fonts: Fonts,
@@ -144,12 +209,12 @@ export function drawCells(
   top: number,
   width: number,
   cells: Cell[],
-  height = CELL_HEIGHT,
+  height = cellsHeight(fonts, width, cells),
 ) {
-  const total = cells.reduce((sum, cell) => sum + (cell.weight ?? 1), 0);
+  const widths = cellWidths(fonts, width, cells);
   let left = x;
-  for (const cell of cells) {
-    const w = (width * (cell.weight ?? 1)) / total;
+  cells.forEach((cell, i) => {
+    const w = widths[i]!;
     page.drawRectangle({
       x: left,
       y: top - height,
@@ -158,44 +223,29 @@ export function drawCells(
       borderColor: INK,
       borderWidth: FRAME,
     });
-    // Rótulo longo em campo estreito diminui de corpo para não invadir o vizinho.
     const label = fonts.safe(cell.label);
-    const labelSize = Math.min(
-      LABEL_SIZE,
-      ((w - 2 * PAD) / fonts.bold.widthOfTextAtSize(label, 1)) * 0.98,
-    );
     page.drawText(label, {
       x: left + PAD,
       y: top - 6.2,
-      size: labelSize,
+      size: Math.max(MIN_SIZE, Math.min(LABEL_SIZE, labelFit(label, fonts, w - 2 * PAD))),
       font: fonts.bold,
       color: LABEL,
     });
-    const font = cell.bold ? fonts.bold : fonts.regular;
-    const value = fonts.safe(cell.value);
-    let size = VALUE_SIZE;
-    const room = w - 2 * PAD;
-    // A Helvetica do pdf-lib soma os glifos e o kerning em unidades inteiras
-    // antes de aplicar a escala. Só o corpo muda entre tentativas.
-    const units = font.widthOfTextAtSize(value, 1000);
-    while (size > MIN_SIZE && units * (size / 1000) > room) size -= 0.25;
-    const valueWidth = units * (size / 1000);
-    let lines = valueWidth > room ? wrap(value, font, size, room) : [value];
-    // Último recurso, fora dos tamanhos máximos do leiaute: duas linhas e reticências.
-    if (lines.length > 2) lines = [lines[0]!, ellipsize(lines[1]!, font, size, room)];
+    const { font, size, lines } = valueLines(fonts, cell, w);
     lines.forEach((line, index) => {
-      const lineWidth = line === value ? valueWidth : font.widthOfTextAtSize(line, size);
+      const lineWidth = textWidth(line, font, size);
       const dx =
         cell.align === "right"
           ? w - PAD - lineWidth
           : cell.align === "center"
             ? (w - lineWidth) / 2
             : PAD;
-      const baseline = lines.length > 1 ? top - 12.5 - index * (size + 0.5) : top - height + 3.5;
+      const baseline =
+        lines.length > 1 ? top - 12.5 - index * (size + 0.5) : top - CELL_HEIGHT + 3.5;
       page.drawText(line, { x: left + dx, y: baseline, size, font, color: INK });
     });
     left += w;
-  }
+  });
   return height;
 }
 

@@ -15,7 +15,7 @@ import {
   renderDanfe,
 } from "./src/danfe";
 import { code128Bars, code128Widths } from "./src/danfe/code128";
-import { breakLines } from "./src/danfe/draw";
+import { MIN_SIZE, breakLines } from "./src/danfe/draw";
 import {
   assertCompleteDanfeLogo,
   deinterlacedPng,
@@ -79,6 +79,12 @@ async function render(name: string, xml: string, evidence?: Parameters<typeof re
   }
   expect(pages.flatMap((p) => p.outside).filter((item) => !WATERMARKS.has(item))).toEqual([]);
   expect(overlaps(pages)).toEqual([]);
+  // A marca, girada, começa embaixo à esquerda: com os quadros até o fim da folha, o começo cairia no rodapé.
+  const marks = pages.map((p) => p.boxes.filter((b) => WATERMARKS.has(b.str)));
+  expect(marks.flat().filter((b) => b.y < FOOTER_TOP)).toEqual([]);
+  // O menor corpo que o DANFE.md declara vale para todo texto, rótulo ou valor.
+  const small = pages.flatMap((p) => p.boxes).filter((b) => b.str.trim() && b.height < MIN_SIZE);
+  expect(small.map((b) => `${b.str} (${b.height})`)).toEqual([]);
   return { bytes, pages, text: pages.map((p) => p.text).join(" ") };
 }
 const xmlWith = (options: FixtureOptions) => nfeXml(options);
@@ -1624,5 +1630,244 @@ describe("NT 2026.010 v1.10 (#1344)", () => {
       expect(metadata!.originalSha256).toBe(createHash("sha256").update(xml).digest("hex"));
       expect((await render(name, xml)).text, name).toContain("SEM VALOR FISCAL");
     }
+  });
+});
+
+/** Os maiores valores e textos do leiaute 4.00 (XSD), que o quadro precisa mostrar inteiros. */
+describe("extremos do leiaute (#1404)", () => {
+  const logo = solidImage("png", 64, 64);
+  const LARGEST = "9999999999999.99";
+  const LARGEST_TEXT = "9.999.999.999.999,99";
+  type Texts = Pages[number]["boxes"];
+  const flat = (text: string) => text.replace(/\s+/g, "");
+
+  /** Cada item recebe a quantidade, o valor unitário e o total de `values`, em rodízio. */
+  const priced = (values: ReadonlyArray<readonly [string, string, string]>) => (xml: string) => {
+    let n = 0;
+    return xml.replace(
+      /<uCom>UN<\/uCom><qCom>[^<]*<\/qCom><vUnCom>[^<]*<\/vUnCom><vProd>[^<]*<\/vProd>/g,
+      () => {
+        const [quantity, unit, total] = values[n++ % values.length]!;
+        return `<uCom>WWWWWW</uCom><qCom>${quantity}</qCom><vUnCom>${unit}</vUnCom><vProd>${total}</vProd>`;
+      },
+    );
+  };
+  /** O texto está numa peça só e entre as divisórias da coluna, que o título delimita à direita. */
+  const inColumn = (boxes: Texts, text: string, title: string, previous: string) => {
+    const right = (name: string) => {
+      const box = boxes.find((b) => b.str === name)!;
+      return box.x + box.width + 2;
+    };
+    const found = boxes.filter((b) => b.str === text);
+    expect(found.length, `${title}: ${text}`).toBeGreaterThan(0);
+    for (const box of found) {
+      expect(box.x, text).toBeGreaterThanOrEqual(right(previous));
+      expect(box.x + box.width, text).toBeLessThanOrEqual(right(title));
+    }
+    return found;
+  };
+
+  it("valor unitário de três dígitos com dez casas sai numa linha, no corpo que couber", async () => {
+    const { pages } = await render(
+      "1404-valor-unitario",
+      xmlWith({ edit: priced([["2.0000", "150.0000000000", "300.00"]]) }),
+    );
+    const [value] = inColumn(pages[0]!.boxes, "150,0000000000", "VLR UNIT", "QTD / UN");
+    expect(value!.height).toBe(6.25);
+    // O que já cabia não muda de corpo.
+    expect(pages[0]!.boxes.find((b) => b.str === "2,0000")!.height).toBe(6.5);
+    expect(pages[0]!.boxes.find((b) => b.str === "300,00")!.height).toBe(6.5);
+  });
+
+  it.each([
+    { name: "sem-logo", options: {} },
+    { name: "com-logo", options: { logo } },
+  ])(
+    "quantidade, valor unitário e total máximos saem inteiros em todas as folhas ($name)",
+    async ({ name, options }) => {
+      const { pages } = await render(
+        `1404-itens-${name}`,
+        xmlWith({
+          items: 60,
+          rtc: true,
+          edit: priced([
+            ["99999999999.9999", "99999999999.9999999999", LARGEST],
+            ["1.0000", "150.0000000000", "150.00"],
+          ]),
+        }),
+        options,
+      );
+      expect(pages.length).toBeGreaterThan(1);
+      for (const { boxes } of pages) {
+        inColumn(boxes, "99.999.999.999,9999", "QTD / UN", "CST / CFOP");
+        inColumn(boxes, "99.999.999.999,9999999999", "VLR UNIT", "QTD / UN");
+        inColumn(boxes, LARGEST_TEXT, "VLR TOTAL", "VLR UNIT");
+        inColumn(boxes, "150,0000000000", "VLR UNIT", "QTD / UN");
+      }
+    },
+  );
+
+  it("a coluna do valor unitário só alarga na nota que precisa", async () => {
+    const left = async (unit: string) => {
+      const pages = await readPdfText(
+        await renderDanfe(xmlWith({ edit: priced([["1", unit, "1.00"]]) })),
+      );
+      return pages[0]!.boxes.find((b) => b.str === "CST / CFOP")!.x;
+    };
+    const usual = await left("50.0000000001");
+    expect(await left("9999999.9999999999")).toBe(usual);
+    expect(await left("99999999999.9999999999")).toBeCloseTo(usual - 10, 5);
+  });
+
+  /** Textos de 60 caracteres, o máximo do leiaute: largos, só dígitos e palavras que mais quebram. */
+  const LONG_TEXTS = [
+    (n: number) => `${"W".repeat(57)}${String(n).padStart(3, "0")}`,
+    (n: number) => `${"8".repeat(57)}${String(n).padStart(3, "0")}`,
+    (n: number) => `${`@ ${"@".repeat(12)} `.repeat(4).slice(0, 56)} ${String(n).padStart(3, "0")}`,
+  ];
+  const longText = (n: number) => LONG_TEXTS[n % LONG_TEXTS.length]!(n);
+  const longDuplicates = (xml: string) => {
+    let n = 0;
+    return xml.replace(/<nDup>[^<]*<\/nDup>/g, () => `<nDup>${longText(n++)}</nDup>`);
+  };
+  const longVolumes = (xml: string) => {
+    let n = 0;
+    return xml.replace(
+      /<esp>[^<]*<\/esp><marca>[^<]*<\/marca><nVol>[^<]*<\/nVol>/g,
+      () =>
+        `<esp>${longText(100 + n)}</esp><marca>${longText(200 + n)}</marca><nVol>${longText(300 + n++)}</nVol>`,
+    );
+  };
+
+  it.each([
+    { name: "sem-logo", options: {} },
+    { name: "com-logo", options: { logo } },
+  ])("número de duplicata de 60 caracteres sai inteiro em toda folha ($name)", async (test) => {
+    const { pages } = await render(
+      `1404-duplicatas-${test.name}`,
+      xmlWith({
+        duplicates: 90,
+        edit: (xml) =>
+          longDuplicates(xml).replace("<nFat>123</nFat>", `<nFat>${longText(2)}</nFat>`),
+      }),
+      test.options,
+    );
+    const printed = flat(pages.map((p) => p.text).join(""));
+    for (let n = 0; n < 90; n++) expect(printed, `${n}`).toContain(flat(longText(n)));
+    expect(printed).not.toContain("…");
+    expect(pages.length).toBeGreaterThan(2);
+  });
+
+  it("espécie, marca e numeração de volume de 60 caracteres saem inteiras", async () => {
+    const { pages } = await render("1404-volumes", xmlWith({ volumes: 60, edit: longVolumes }));
+    expect(pages.length).toBeGreaterThan(1);
+    const printed = flat(pages.map((p) => p.text).join(""));
+    for (let n = 0; n < 60; n++)
+      for (const base of [100, 200, 300])
+        expect(printed, `${base + n}`).toContain(flat(longText(base + n)));
+  });
+
+  /** ICMSTot com as tags opcionais de `optional`, na ordem do XSD, todas com o maior valor. */
+  const icmsTotals = (optional: readonly string[]) => (xml: string) => {
+    const tag = (name: string) => `<${name}>${LARGEST}</${name}>`;
+    const some = (...names: string[]) =>
+      names
+        .filter((name) => optional.includes(name))
+        .map(tag)
+        .join("");
+    return xml
+      .replace(
+        /<ICMSTot>.*<vProd>/,
+        `<ICMSTot>${tag("vBC")}${tag("vICMS")}<vICMSDeson>0.00</vICMSDeson>${some("vFCPUFDest", "vICMSUFDest")}` +
+          `${some("vFCP") || "<vFCP>0.00</vFCP>"}${tag("vBCST")}${tag("vST")}${some("vFCPST") || "<vFCPST>0.00</vFCPST>"}<vFCPSTRet>0.00</vFCPSTRet>` +
+          `${some("qBCMono", "vICMSMono", "qBCMonoReten", "vICMSMonoReten")}<vProd>`,
+      )
+      .replace("<vIPI>5.00</vIPI><vIPIDevol>", `${tag("vIPI")}<vIPIDevol>`);
+  };
+  const MONO = ["qBCMono", "vICMSMono", "qBCMonoReten", "vICMSMonoReten"];
+  const DIFAL = ["vFCPUFDest", "vICMSUFDest"];
+
+  it.each([
+    { name: "todas", optional: ["vFCP", "vFCPST", ...DIFAL, ...MONO] },
+    { name: "monofasico", optional: MONO },
+    { name: "difal", optional: DIFAL },
+    { name: "retencao", optional: MONO.slice(2) },
+  ])("totais do ICMS com o maior valor: rótulo e valor legíveis ($name)", async (test) => {
+    const { pages } = await render(
+      `1404-icms-${test.name}`,
+      xmlWith({ edit: icmsTotals(test.optional) }),
+    );
+    // O valor inteiro numa peça só; `render` confere o corpo mínimo e a sobreposição.
+    expect(pages[0]!.boxes.filter((b) => b.str === LARGEST_TEXT)).toHaveLength(
+      5 + test.optional.length,
+    );
+  });
+
+  it("todos os quadros da folha 1 com textos máximos ainda deixam espaço para o item", async () => {
+    const mono =
+      `<IBSCBSTot><vBCIBSCBS>0.00</vBCIBSCBS><gMono><vIBSMono>${LARGEST}</vIBSMono><vCBSMono>${LARGEST}</vCBSMono>` +
+      `<vIBSMonoReten>${LARGEST}</vIBSMonoReten><vCBSMonoReten>${LARGEST}</vCBSMonoReten><vIBSMonoRet>0.00</vIBSMonoRet><vCBSMonoRet>0.00</vCBSMonoRet></gMono></IBSCBSTot>`;
+    const { pages } = await render(
+      "1404-folha-cheia",
+      xmlWith({
+        tpAmb: "2",
+        protocol: null,
+        duplicates: 9,
+        volumes: 4,
+        issqn: true,
+        edit: (xml) =>
+          icmsTotals(["vFCP", "vFCPST", ...DIFAL, ...MONO])(longVolumes(longDuplicates(xml)))
+            .replace("</ISSQNtot>", `</ISSQNtot>${mono}`)
+            .replace("<nFat>123</nFat>", `<nFat>${longText(2)}</nFat>`),
+      }),
+      { logo, events: [eventXml(KEY, { tpAmb: "2" })], origin: "o".repeat(MAX_ORIGIN_LENGTH) },
+    );
+    expect(pages[0]!.text).toContain("COD-1 - PRODUTO SINTETICO 1");
+    const printed = flat(pages.map((p) => p.text).join(""));
+    for (let n = 0; n < 9; n++) expect(printed, `${n}`).toContain(flat(longText(n)));
+    for (let n = 0; n < 4; n++)
+      for (const base of [100, 200, 300])
+        expect(printed, `${base + n}`).toContain(flat(longText(base + n)));
+  });
+
+  it("a marca não desce ao rodapé quando os quadros ocupam quase toda a folha", async () => {
+    const { pages } = await render(
+      "1404-marca",
+      xmlWith({
+        tpAmb: "2",
+        items: 1,
+        rtc: true,
+        issqn: true,
+        duplicates: 6,
+        volumes: 2,
+        edit: icmsTotals(["vFCP", "vFCPST", ...DIFAL, ...MONO]),
+      }),
+    );
+    expect(pages[0]!.boxes.map((b) => b.str)).toContain("SEM VALOR FISCAL");
+  });
+
+  it("número fora do leiaute não derruba o DANFE", async () => {
+    const { text } = await render(
+      "1404-fora-do-leiaute",
+      xmlWith({
+        duplicates: 1,
+        edit: (xml) =>
+          priced([["1", "9".repeat(30), "1.00"]])(xml).replace(
+            /<nDup>[^<]*</,
+            `<nDup>${"W".repeat(5000)}<`,
+          ),
+      }),
+    );
+    expect(text).toContain("SEM VALOR FISCAL");
+  });
+
+  it("nome com pares que a fonte aproxima fica dentro do campo", async () => {
+    const { pages } = await render(
+      "1404-kerning",
+      xmlWith({ edit: (xml) => xml.replace("TRANSPORTADORA SINTETICA", "AV".repeat(20)) }),
+    );
+    const name = pages[0]!.boxes.find((b) => b.str.startsWith("AVAV"))!;
+    const next = pages[0]!.boxes.find((b) => b.str === "FRETE POR CONTA")!;
+    expect(name.x + name.width).toBeLessThanOrEqual(next.x - 2.5);
   });
 });

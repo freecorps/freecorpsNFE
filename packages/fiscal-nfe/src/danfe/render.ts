@@ -9,22 +9,24 @@ import { fail } from "../xml.js";
 import {
   ALERT,
   ALERT_FILL,
-  CELL_HEIGHT,
   CONTENT_WIDTH,
   FRAME,
   INK,
   LABEL,
+  MIN_SIZE,
   MUTED,
   PAGE,
   RULE,
   SHADE,
   STRIPE,
   TITLE_HEIGHT,
+  cellsHeight,
   drawBarcode,
   drawCells,
   drawTitle,
   ellipsize,
   encoder,
+  fitSize,
   textWidth,
   wrap,
   type Cell,
@@ -51,7 +53,7 @@ import { readNfeForDanfe, type DanfeData, type DanfeEvidence, type DanfeItem } f
  * evidências passarem a produzir outro PDF; serve de chave de cache para quem guarda o arquivo.
  * Um catálogo de XSD novo também a muda: a nota que ele passa a aceitar perde a marca.
  */
-export const DANFE_GENERATOR_VERSION = "9";
+export const DANFE_GENERATOR_VERSION = "10";
 
 const X = PAGE.margin;
 const TOP = PAGE.height - PAGE.margin;
@@ -101,8 +103,14 @@ const TP_EMIS: Record<string, string> = {
   "9": "contingência off-line da NFC-e",
 };
 
+interface Column {
+  title: string;
+  width: number;
+  align: "left" | "right";
+}
+
 /** Colunas do quadro de produtos no modelo retrato da NT 2026.010 (larguras em pontos). */
-const COLUMNS: Array<{ title: string; width: number; align: "left" | "right" }> = [
+const COLUMNS: Column[] = [
   { title: "DESCRIÇÃO DO PRODUTO / SERVIÇO", width: 165, align: "left" },
   { title: "CST / CFOP", width: 43, align: "left" },
   { title: "QTD / UN", width: 48, align: "right" },
@@ -113,7 +121,16 @@ const COLUMNS: Array<{ title: string; width: number; align: "left" | "right" }> 
   { title: "VALOR DOS TRIBUTOS", width: CONTENT_WIDTH - 492, align: "left" },
 ];
 
+const DESCRIPTION_COLUMN = 0;
 const CST_COLUMN = 1;
+const QUANTITY_COLUMN = 2;
+const UNIT_COLUMN = 3;
+const TOTAL_COLUMN = 4;
+/**
+ * Largura do valor unitário na nota em que algum não cabe na coluna do modelo nem no corpo mínimo
+ * (a partir de 10 milhões com dez casas). Comporta o maior do leiaute, 11 inteiros e 10 decimais.
+ */
+const WIDE_UNIT = 62;
 /**
  * Título da coluna do código de situação tributária. O MOC 7.0, Anexo II, item 3.2, prevê os pares
  * "CST" com "CFOP" e "CSOSN" com "CFOP". O segundo só vale quando todos os itens têm CSOSN; na
@@ -122,6 +139,24 @@ const CST_COLUMN = 1;
  */
 const cstTitle = (items: DanfeItem[]) =>
   items.every((item) => item.cstLabel === "CSOSN") ? "CSOSN/CFOP" : COLUMNS[CST_COLUMN]!.title;
+
+/**
+ * Colunas da nota, as mesmas em todas as folhas. O que o valor unitário ganha sai da descrição, a
+ * única coluna de texto corrido.
+ */
+function itemColumns(items: DanfeItem[], fonts: Fonts): Column[] {
+  const columns = COLUMNS.map((column) => ({ ...column }));
+  columns[CST_COLUMN]!.title = cstTitle(items);
+  const unit = columns[UNIT_COLUMN]!;
+  const room = unit.width - 2 * ITEM_PAD;
+  const fits = (item: DanfeItem) =>
+    textWidth(fonts.safe(formatDecimal(item.unitValue)), fonts.regular, MIN_SIZE) <= room;
+  if (!items.every(fits)) {
+    columns[DESCRIPTION_COLUMN]!.width -= WIDE_UNIT - unit.width;
+    unit.width = WIDE_UNIT;
+  }
+  return columns;
+}
 
 /** Textos das cinco primeiras colunas. */
 function plainCells(item: DanfeItem): string[][] {
@@ -206,21 +241,35 @@ function taxSlots(item: DanfeItem): TaxSlot[] {
   return slots;
 }
 
-type Row = string[][];
+interface Line {
+  text: string;
+  size: number;
+}
+type Row = Line[][];
 
-function itemRow(item: DanfeItem, fonts: Fonts): Row {
+function itemRow(item: DanfeItem, columns: Column[], fonts: Fonts): Row {
+  const { regular, safe } = fonts;
   // "CSOSN 0000" passa 0,4 pt da folga da direita; sem ceder metade dela, quebraria a linha.
-  const pads = (column: number) => (column === CST_COLUMN ? 1.5 : 2) * ITEM_PAD;
-  const fit = (text: string, column: number) =>
-    wrap(fonts.safe(text), fonts.regular, ITEM_SIZE, COLUMNS[column]!.width - pads(column));
-  const row: Row = plainCells(item).map((texts, c) => texts.flatMap((text) => fit(text, c)));
+  const room = (column: number) =>
+    columns[column]!.width - (column === CST_COLUMN ? 1.5 : 2) * ITEM_PAD;
+  const fit = (text: string, column: number, size = ITEM_SIZE): Line[] =>
+    wrap(safe(text), regular, size, room(column)).map((line) => ({ text: line, size }));
+  /** Número partido em duas linhas se lê como dois: diminui de corpo para sair inteiro. */
+  const number = (text: string, column: number) =>
+    fit(text, column, fitSize(safe(text), regular, ITEM_SIZE, room(column)));
+  const row: Row = plainCells(item).map((texts, c) =>
+    texts.flatMap((text, i) =>
+      i === 0 && c >= QUANTITY_COLUMN && c <= TOTAL_COLUMN ? number(text, c) : fit(text, c),
+    ),
+  );
+  const blank: Line = { text: "", size: ITEM_SIZE };
   const tax: Row = [[], [], []];
   for (const slot of taxSlots(item)) {
     const lines = slot.map((text, i) =>
-      (text ?? "").split("\n").flatMap((line) => fit(line, 5 + i)),
+      (text ?? "").split("\n").flatMap((line) => fit(line, TOTAL_COLUMN + 1 + i)),
     );
     const height = Math.max(...lines.map((l) => l.length));
-    lines.forEach((l, i) => tax[i]!.push(...l, ...Array<string>(height - l.length).fill("")));
+    lines.forEach((l, i) => tax[i]!.push(...l, ...Array<Line>(height - l.length).fill(blank)));
   }
   return [...row, ...tax];
 }
@@ -332,7 +381,7 @@ function chunk<T>(list: readonly T[], size: number): T[][] {
 function duplicateRows(data: DanfeData): Cell[][] {
   return chunk(data.installments, 3).map((group) =>
     [...group, ...Array<null>(3 - group.length).fill(null)].flatMap((dup): Cell[] => [
-      { label: "DUPLICATA", value: dup?.number ?? "", weight: 1 },
+      { label: "DUPLICATA", value: dup?.number ?? "", weight: 1, whole: true },
       {
         label: "VENCIMENTO",
         value: dup ? splitIsoDateTime(dup.due).date : "",
@@ -347,9 +396,9 @@ function duplicateRows(data: DanfeData): Cell[][] {
 function volumeRows(data: DanfeData): Cell[][] {
   return data.transport.volumes.map((vol): Cell[] => [
     { label: "QUANTIDADE", value: vol.quantity ?? "", weight: 1, align: "right" },
-    { label: "ESPÉCIE", value: vol.species ?? "", weight: 1.5 },
-    { label: "MARCA", value: vol.brand ?? "", weight: 1.5 },
-    { label: "NUMERAÇÃO", value: vol.numbering ?? "", weight: 1.5 },
+    { label: "ESPÉCIE", value: vol.species ?? "", weight: 1.5, whole: true },
+    { label: "MARCA", value: vol.brand ?? "", weight: 1.5, whole: true },
+    { label: "NUMERAÇÃO", value: vol.numbering ?? "", weight: 1.5, whole: true },
     {
       label: "PESO BRUTO",
       value: formatDecimal(vol.gross, { minScale: 3 }),
@@ -370,7 +419,8 @@ type Flow =
   | { title: string; kind: "text"; units: string[] }
   | { title: string; kind: "cells"; units: Cell[][] };
 
-const flowUnit = (flow: Flow) => (flow.kind === "text" ? TEXT_LINE : CELL_HEIGHT);
+const unitHeight = (unit: string | Cell[], fonts: Fonts) =>
+  typeof unit === "string" ? TEXT_LINE : cellsHeight(fonts, CONTENT_WIDTH, unit);
 const flowPadding = (flow: Flow) => (flow.kind === "text" ? 4 : 0);
 const overflow = (): never => fail("DANFE_LAYOUT_OVERFLOW");
 
@@ -438,7 +488,8 @@ export async function renderDanfe(
   );
   const bannerHeight = marks.length ? marks.length * 8.5 + 9 : 0;
 
-  const rows = data.items.map((item) => itemRow(item, fonts));
+  const columns = itemColumns(data.items, fonts);
+  const rows = data.items.map((item) => itemRow(item, columns, fonts));
   const additionalLines = additionalText(data)
     .split("\n")
     .flatMap((paragraph) => wrap(fonts.safe(paragraph), regular, 6.5, CONTENT_WIDTH * 0.7 - 4));
@@ -449,6 +500,40 @@ export async function renderDanfe(
     duplicates: FIRST_DUPLICATE_ROWS,
     volumes: FIRST_VOLUME_ROWS,
   };
+
+  // Altura dos quadros fixos: medida desenhando numa página descartável.
+  const scratch = await PDFDocument.create({ updateMetadata: false });
+  const scratchFonts: Fonts = {
+    regular: await scratch.embedFont(StandardFonts.Helvetica),
+    bold: await scratch.embedFont(StandardFonts.HelveticaBold),
+    safe: fonts.safe,
+  };
+  const probe = scratch.addPage([PAGE.width, PAGE.height]);
+  const draw = { data, marks, bannerHeight, duplicates, volumes, split, logo };
+  // A logo não muda a altura dos quadros, e a imagem é do documento final, não do descartável.
+  const measure = { ...draw, logo: null };
+  const nextBlocksBottom = drawHeaderBlocks(probe, scratchFonts, measure, TOP, 1, 1);
+
+  // Áreas úteis. Uma folha que não comporta nem as linhas mínimas recusa o documento em vez de
+  // paginar sem fim.
+  const minArea = MIN_ITEM_LINES * ITEM_LINE + 4;
+  const itemsAreaOfFirst = () =>
+    drawFirstPageBlocks(probe, scratchFonts, measure, 1, 1) -
+    ITEMS_TITLE -
+    TABLE_HEADER -
+    (FOOTER + ADDITIONAL_HEIGHT + 4);
+  let firstArea = itemsAreaOfFirst();
+  // Números longos de duplicata e textos longos de volume aumentam as linhas deles: as que tirariam
+  // da folha 1 o espaço dos itens vão para a continuação.
+  while (firstArea < minArea && split.duplicates + split.volumes > 0) {
+    if (split.duplicates > 0) split.duplicates--;
+    else split.volumes--;
+    firstArea = itemsAreaOfFirst();
+  }
+  const nextItemsArea = nextBlocksBottom - ITEMS_TITLE - TABLE_HEADER - (FOOTER + 4);
+  const nextFlowArea = nextBlocksBottom - (FOOTER + 4);
+  if (Math.min(firstArea, nextItemsArea) < minArea) overflow();
+
   const flows: Flow[] = [
     {
       title: "FATURA / DUPLICATAS (CONTINUAÇÃO)",
@@ -466,28 +551,6 @@ export async function renderDanfe(
       units: additionalLines.slice(firstCapacity),
     },
   ];
-
-  // Altura dos quadros fixos: medida desenhando numa página descartável.
-  const scratch = await PDFDocument.create({ updateMetadata: false });
-  const scratchFonts: Fonts = {
-    regular: await scratch.embedFont(StandardFonts.Helvetica),
-    bold: await scratch.embedFont(StandardFonts.HelveticaBold),
-    safe: fonts.safe,
-  };
-  const probe = scratch.addPage([PAGE.width, PAGE.height]);
-  const draw = { data, marks, bannerHeight, duplicates, volumes, split, logo };
-  // A logo não muda a altura dos quadros, e a imagem é do documento final, não do descartável.
-  const measure = { ...draw, logo: null };
-  const firstBlocksBottom = drawFirstPageBlocks(probe, scratchFonts, measure, 1, 1);
-  const nextBlocksBottom = drawHeaderBlocks(probe, scratchFonts, measure, TOP, 1, 1);
-
-  // Áreas úteis. Uma folha que não comporta nem as linhas mínimas recusa o documento em vez de
-  // paginar sem fim.
-  const firstArea =
-    firstBlocksBottom - ITEMS_TITLE - TABLE_HEADER - (FOOTER + ADDITIONAL_HEIGHT + 4);
-  const nextItemsArea = nextBlocksBottom - ITEMS_TITLE - TABLE_HEADER - (FOOTER + 4);
-  const nextFlowArea = nextBlocksBottom - (FOOTER + 4);
-  if (Math.min(firstArea, nextItemsArea) < MIN_ITEM_LINES * ITEM_LINE + 4) overflow();
 
   type Segment = { flow: Flow; units: Array<string | Cell[]> };
   const pages: Array<{ rows: Row[]; segments: Segment[] }> = [{ rows: [], segments: [] }];
@@ -524,7 +587,14 @@ export async function renderDanfe(
   for (const flow of flows) {
     let pending: Array<string | Cell[]> = flow.units;
     while (pending.length) {
-      const fit = Math.floor((room - TITLE_GAP - flowPadding(flow)) / flowUnit(flow));
+      const space = room - TITLE_GAP - flowPadding(flow);
+      let fit = 0;
+      let used = 0;
+      for (; fit < pending.length; fit++) {
+        const height = unitHeight(pending[fit]!, fonts);
+        if (used + height > space) break;
+        used += height;
+      }
       if (fit < 1) {
         if (fresh) overflow();
         newPage(nextFlowArea);
@@ -532,7 +602,7 @@ export async function renderDanfe(
       }
       const units = pending.slice(0, fit);
       pages.at(-1)!.segments.push({ flow, units });
-      room -= TITLE_GAP + flowPadding(flow) + units.length * flowUnit(flow);
+      room -= TITLE_GAP + flowPadding(flow) + used;
       fresh = false;
       pending = pending.slice(fit);
     }
@@ -550,14 +620,7 @@ export async function renderDanfe(
     let y = blocksBottom;
     // Sem seção depois dos itens, a tabela desce até o fim da área útil, como no formulário.
     if (plan.rows.length || sheet === 1)
-      y = drawItems(
-        page,
-        fonts,
-        y,
-        plan.rows,
-        cstTitle(data.items),
-        plan.segments.length ? null : areaBottom,
-      );
+      y = drawItems(page, fonts, y, plan.rows, columns, plan.segments.length ? null : areaBottom);
     for (const segment of plan.segments) {
       y -= 4;
       y -= drawTitle(page, fonts, X, y, segment.flow.title);
@@ -613,7 +676,8 @@ function drawWatermark(page: PDFPage, fonts: Fonts, text: string, centerY: numbe
   const width = fonts.bold.widthOfTextAtSize(text, size);
   page.drawText(text, {
     x: PAGE.width / 2 - (width / 2) * Math.cos(angle) + (size / 3) * Math.sin(angle),
-    y: centerY - (width / 2) * Math.sin(angle) - (size / 3) * Math.cos(angle),
+    // Com os quadros quase até o fim da folha, o centro da área é baixo e a marca começaria no rodapé ou fora dela.
+    y: Math.max(FOOTER, centerY - (width / 2) * Math.sin(angle) - (size / 3) * Math.cos(angle)),
     size,
     font: fonts.bold,
     color: ALERT,
@@ -631,7 +695,7 @@ function drawItems(
   fonts: Fonts,
   top: number,
   rows: Row[],
-  cst: string,
+  columns: Column[],
   bottom: number | null = null,
 ) {
   let y = top - 2;
@@ -645,8 +709,8 @@ function drawItems(
     color: SHADE,
   });
   let x = X;
-  for (const [index, column] of COLUMNS.entries()) {
-    const title = fonts.safe(index === CST_COLUMN ? cst : column.title);
+  for (const column of columns) {
+    const title = fonts.safe(column.title);
     const width = textWidth(title, fonts.bold, 5.5);
     page.drawText(title, {
       x: column.align === "right" ? x + column.width - ITEM_PAD - width : x + ITEM_PAD,
@@ -665,14 +729,14 @@ function drawItems(
       page.drawRectangle({ x: X, y: y - height, width: CONTENT_WIDTH, height, color: STRIPE });
     x = X;
     row.forEach((lines, c) => {
-      const column = COLUMNS[c]!;
-      lines.forEach((line, i) => {
-        if (!line) return;
-        const width = textWidth(line, fonts.regular, ITEM_SIZE);
-        page.drawText(line, {
+      const column = columns[c]!;
+      lines.forEach(({ text, size }, i) => {
+        if (!text) return;
+        const width = textWidth(text, fonts.regular, size);
+        page.drawText(text, {
           x: column.align === "right" ? x + column.width - ITEM_PAD - width : x + ITEM_PAD,
           y: y - 8 - i * ITEM_LINE,
-          size: ITEM_SIZE,
+          size,
           font: fonts.regular,
           color: INK,
         });
@@ -690,7 +754,7 @@ function drawItems(
   });
   const frameBottom = bottom !== null && bottom < y ? bottom : y;
   x = X;
-  for (const column of COLUMNS.slice(0, -1)) {
+  for (const column of columns.slice(0, -1)) {
     x += column.width;
     page.drawLine({
       start: { x, y: tableTop },
@@ -1038,7 +1102,7 @@ function drawFirstPageBlocks(
     const rows: Cell[][] = [];
     if (data.invoice)
       rows.push([
-        { label: "FATURA", value: data.invoice.number ?? "", weight: 1 },
+        { label: "FATURA", value: data.invoice.number ?? "", weight: 1, whole: true },
         money("VALOR ORIGINAL", data.invoice.original),
         money("DESCONTO", data.invoice.discount),
         money("VALOR LÍQUIDO", data.invoice.net),
