@@ -429,6 +429,9 @@ export function Billing({
   // An annual subscription that bought no term: its charge is still being read, or it was
   // blocked for the team. No paid months come from it.
   const termless = !!live?.annual && !data.subscriptionTerm;
+  // The plan in force is of this subscription's cycle: the Sandbox, a custom plan or an annual beside
+  // a monthly say nothing of the period it charged, which may be held for the team.
+  const paidPeriod = !!current && !!data.plan?.annual === !!live?.annual;
   // An annual charge only becomes a term when paid in the first month of its year.
   const owedText = owed
     ? `${price(owed.amountDueCents)} continua em aberto, e o Stripe ainda pode tentar de novo.${
@@ -449,7 +452,7 @@ export function Billing({
             message
           : termless
             ? `${message} A assinatura anual não cobra de novo.`
-            : data.plan
+            : paidPeriod
               ? `${message} O período pago continua até o fim.`
               : // Paid and held for the team: no period came from it.
                 message;
@@ -562,7 +565,7 @@ export function Billing({
                   ? live.annual
                     ? `${price(annual[charged])} em ${formatBrasiliaInstant(live.periodEnd)} (${tierNames[charged]} anual, 12 meses)`
                     : `${price(monthly[charged])} em ${formatBrasiliaInstant(live.periodEnd)} (${tierNames[charged]})`
-                  : live?.cancelAtPeriodEnd && live.periodEnd && data.plan
+                  : live?.cancelAtPeriodEnd && live.periodEnd && paidPeriod
                     ? `Nenhuma. O plano termina em ${formatBrasiliaInstant(live.periodEnd)}`
                     : "Nenhuma",
           },
@@ -774,7 +777,7 @@ export function Billing({
                       ? termless
                         ? "Sem multa. Esta assinatura anual não concedeu um plano anual: a cobrança está em confirmação ou em análise pela equipe, que decide o reembolso. A assinatura deixa de renovar. Os documentos continuam guardados."
                         : "Sem multa. Os meses pagos do plano anual continuam até o fim, sem reembolso. Para rescindir com reembolso, fale com o suporte. Os documentos continuam guardados."
-                      : `Sem multa. ${data.plan ? "O período pago continua até o fim" : "A assinatura deixa de renovar"}, sem reembolso proporcional. Os documentos continuam guardados.`
+                      : `Sem multa. ${paidPeriod ? "O período pago continua até o fim, sem reembolso proporcional." : "A assinatura deixa de renovar."} Os documentos continuam guardados.`
                   : pending?.kind === "renewal" && pending.change === "resume"
                     ? `${
                         live?.annual

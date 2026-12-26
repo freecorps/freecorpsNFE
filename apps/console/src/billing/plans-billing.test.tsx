@@ -430,11 +430,13 @@ it.each([
     expect(status()).toBe("Renovação cancelada. O período pago continua até o fim.");
     expect(nextCharge()).toContain("Nenhuma. O plano termina em 10/12/2026 às 09:00");
 
-    // Paid, but held for the team: no plan came from it, and none is announced.
-    if (!annual.annual) {
+    // Paid, but held for the team: no plan came from it, and none is announced, even with the
+    // Sandbox in force.
+    for (const plan of annual.annual ? [] : [null, { tier: "free" as const, endsAt: null }]) {
       update({
         ...settled,
         account: { ...settled.account!, openInvoice: null },
+        plan,
         reviews: [{ source: "grant", code: "QUOTA_EXCEEDED", amountCents: 14_900, createdAt: 1 }],
       });
       expect(status()).toBe("Renovação cancelada.");
@@ -444,6 +446,7 @@ it.each([
       update({
         ...held,
         account: { ...held.account!, openInvoice: null },
+        plan,
         reviews: [{ source: "grant", code: "QUOTA_EXCEEDED", amountCents: 14_900, createdAt: 1 }],
       });
       expect(ask("Cancelar renovação")).toContain("A assinatura deixa de renovar");
