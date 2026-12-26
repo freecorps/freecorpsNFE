@@ -50,7 +50,8 @@ import {
   referenceLabels,
   roundingLabels,
 } from "./exchange-rule";
-import { formatDateTime, formatRate, todayInBrasilia } from "../lib/format";
+import { formatDateTime, formatRate } from "../lib/format";
+import { useTodayInBrasilia } from "../lib/product-components";
 import { draftDifferences, hasDraft, useFormDraft, type DraftScope } from "../lib/form-drafts";
 import { DraftConflictNotice, DraftRecovered } from "../companies/draft-notices";
 import {
@@ -298,7 +299,7 @@ function ProfileForm({
   useEffect(() => {
     if (focus) focusField("nfse-municipality");
   }, [focus]);
-  const ibsCbs = ibsCbsNote(draft.opSimpNac, todayInBrasilia());
+  const ibsCbs = ibsCbsNote(draft.opSimpNac, useTodayInBrasilia());
   const set = <K extends keyof Draft>(key: K, value: Draft[K]) =>
     recovery.edit({ ...draft, [key]: value });
   const setActivity = (index: number, key: keyof Activity, value: string) =>

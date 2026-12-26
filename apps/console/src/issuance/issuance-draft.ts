@@ -420,14 +420,14 @@ export const serverMessages: Record<string, string> = {
   UNAUTHENTICATED: "Sua sessão terminou. Entre novamente para continuar.",
   ACCESS_DENIED: "Seu acesso mudou ou esta ação não está disponível para seu papel.",
 };
+/** The answer was lost: the server may have accepted the request, so it is not a refusal. */
+export const UNCONFIRMED_MESSAGE =
+  "Não foi possível confirmar o pedido. Confira sua conexão e envie de novo: a mesma tentativa não emite duas vezes.";
 /** Server rejection → message and, when the server points one, the field. */
 export function issuanceError(error: unknown): { message: string; field?: string } {
   const data: unknown = error instanceof ConvexError ? error.data : null;
   if (!data || typeof data !== "object" || !("code" in data))
-    return {
-      message:
-        "Não foi possível confirmar o pedido. Confira sua conexão e envie de novo: a mesma tentativa não emite duas vezes.",
-    };
+    return { message: UNCONFIRMED_MESSAGE };
   const code = String(data.code);
   const field = "field" in data && typeof data.field === "string" ? data.field : undefined;
   // The server's detail completes the texts of this area (the route, the profile) and an unknown

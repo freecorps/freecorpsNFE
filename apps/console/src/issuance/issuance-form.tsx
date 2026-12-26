@@ -5,11 +5,12 @@ import { useQuery } from "../lib/convex-query";
 import { nfseProfileArgs } from "../lib/page-queries";
 import { Link, useParams } from "@tanstack/react-router";
 import type { FunctionReturnType } from "convex/server";
-import { ConvexError } from "convex/values";
 import { isCalendarDate } from "../../../../packages/fiscal-nfse/src/dates";
 import type { RouteResult } from "../../../../packages/fiscal-nfse/src/route";
 import { api } from "../../../../platform/convex/_generated/api";
-import { formatCompetenceLong, formatIsoDate, todayInBrasilia } from "../lib/format";
+import { formatCompetenceLong, formatIsoDate } from "../lib/format";
+import { errorCode } from "../lib/errors";
+import { useTodayInBrasilia } from "../lib/product-components";
 import { Button, buttonClass } from "../ui/button";
 import { RadioCard } from "../ui/choice";
 import { Checkbox, Input as TextInput, Select, Textarea } from "../ui/form";
@@ -24,6 +25,7 @@ import {
   inputOf,
   issuanceError,
   invoiceDateUsed,
+  UNCONFIRMED_MESSAGE,
   rateAllowed,
   domesticIssRule,
   routeOf,
@@ -234,6 +236,11 @@ function Destination({
   );
 }
 
+const payloadOf = (scope: IssuanceScope, input: ReturnType<typeof inputOf>) =>
+  JSON.stringify({ scope, input });
+const duplicateNotice =
+  "Um envio com outros dados ficou sem resposta e pode ter sido aceito. Este pedido é outro e pode emitir uma segunda nota. Antes de enviar, confira a lista de emissões da empresa.";
+
 function DraftForm({
   scope,
   profile,
@@ -277,17 +284,23 @@ function DraftForm({
   // Field to focus once the form is enabled again; a counter so the same field refocuses.
   const [focus, setFocus] = useState<{ field: string; n: number } | null>(null);
   const reasonRef = useRef<HTMLParagraphElement>(null);
-  // One idempotency key per attempt: a double click or a resend of the same data after a lost
-  // answer reuses it, so the server returns the same issuance instead of issuing twice.
-  const attempt = useRef<{ key: string; payload: string } | null>(null);
-  /** Key of the attempt whose answer was lost: the server may have accepted it. */
-  const [unconfirmed, setUnconfirmed] = useState("");
+  // One idempotency key per request content: a double click or a resend of the same data after a
+  // lost answer reuses it, so the server returns the same issuance instead of issuing twice. Every
+  // key stays, so data changed, sent and changed back still repeats the first attempt.
+  const attempts = useRef(new Map<string, string>());
+  /** Requests whose answer was lost: the server may have accepted each of them. */
+  const [lost, setLost] = useState<string[]>([]);
+  const payload = lost.length ? payloadOf(scope, inputOf(draft, profile)) : "";
+  /** The data on screen repeats a lost request: sending it again does not issue twice. */
+  const repeats = lost.includes(payload);
+  /** A lost request had other data: this one is another invoice, not its resend. */
+  const duplicates = lost.some((sent) => sent !== payload);
   const guard = useLeaveGuard({
     value: draft,
-    sent: busy || !!unconfirmed,
+    sent: busy || lost.length > 0,
     description: busy
       ? "O pedido já foi enviado, e sair não o cancela. Se o servidor o aceitar, a emissão aparece na lista de emissões da empresa."
-      : unconfirmed
+      : lost.length
         ? "Um envio ficou sem resposta, e sair não o cancela. Antes de pedir de novo, confira na lista de emissões se ele foi aceito, para não emitir duas vezes."
         : "Os dados do pedido de emissão não ficam guardados. Ao sair, o que você preencheu se perde.",
     // "Nova emissão" of the palette opens this same form, without the company in the address.
@@ -303,7 +316,7 @@ function DraftForm({
     key: keyof Draft[M],
     value: string,
   ) => setDraft((current) => ({ ...current, [market]: { ...current[market], [key]: value } }));
-  const today = todayInBrasilia();
+  const today = useTodayInBrasilia();
   const simples = profile.opSimpNac !== 1;
   const showRate = draft.market === "domestic" && rateAllowed(draft, profile);
   const route = routeOf(draft, profile);
@@ -361,17 +374,22 @@ function DraftForm({
 
   async function send() {
     const input = inputOf(draft, profile);
-    const payload = JSON.stringify({ scope, input });
-    if (attempt.current?.payload !== payload)
-      attempt.current = { key: `console-${crypto.randomUUID()}`, payload };
-    const { key } = attempt.current;
+    const sent = payloadOf(scope, input);
+    const key = attempts.current.get(sent) ?? `console-${crypto.randomUUID()}`;
+    attempts.current.set(sent, key);
     setBusy(true);
     try {
       const result = await request({ ...scope, idempotencyKey: key, input });
       if (guard.finish(draft)) onCreated(result.issuanceId);
     } catch (error) {
-      if (!(error instanceof ConvexError)) setUnconfirmed(key);
-      else setUnconfirmed((lost) => (lost === key ? "" : lost));
+      const others = (current: string[]) => current.filter((one) => one !== sent);
+      if (!errorCode(error)) {
+        // No answer is not a refusal: the reason next to the button follows `lost`.
+        setLost((current) => [...others(current), sent]);
+        setFocus({ field: "", n: (focus?.n ?? 0) + 1 });
+        return;
+      }
+      setLost(others);
       const usage = usageErrorCode(error);
       if (isUsageCode(usage)) {
         setFailure(
@@ -388,7 +406,9 @@ function DraftForm({
       setFailure(
         label && generic
           ? `O servidor recusou o campo ${label}. ${message.slice(serverMessages.ISSUANCE_FIELD_INVALID!.length).trim() || "Confira o valor."}`
-          : `O servidor recusou o pedido. ${message}`,
+          : message.startsWith("O servidor recusou")
+            ? message
+            : `O servidor recusou o pedido. ${message}`,
       );
       if (field) setErrors({ [field]: generic ? "O servidor recusou este valor." : message });
       setFocus({ field: field ?? "", n: (focus?.n ?? 0) + 1 });
@@ -397,6 +417,7 @@ function DraftForm({
     }
   }
 
+  const reason = failure || (repeats ? UNCONFIRMED_MESSAGE : "");
   const n = draft.national,
     f = draft.foreign;
   const input = (
@@ -506,7 +527,7 @@ function DraftForm({
                   {label}
                 </a>
                 {errors[field] ? (
-                  <span className="fiscal-error-summary__why"> — {errors[field]}</span>
+                  <span className="fiscal-error-summary__why">: {errors[field]}</span>
                 ) : null}
               </li>
             ))}
@@ -1064,7 +1085,8 @@ function DraftForm({
             disabled={busy}
             aria-describedby={
               [
-                busy || failure ? "issuance-submit-reason" : "",
+                busy || reason ? "issuance-submit-reason" : "",
+                duplicates ? "issuance-duplicate" : "",
                 productionClosed ? "issuance-production-closed" : "",
               ]
                 .filter(Boolean)
@@ -1089,7 +1111,7 @@ function DraftForm({
             Aguardando o servidor aceitar o pedido. Enviar de novo repete a mesma tentativa, sem
             emitir duas vezes.
           </p>
-        ) : failure ? (
+        ) : reason ? (
           <p
             id="issuance-submit-reason"
             ref={reasonRef}
@@ -1098,8 +1120,15 @@ function DraftForm({
             role="alert"
           >
             <Icon name="danger" />
-            <span>{failure}</span>
+            <span>{reason}</span>
           </p>
+        ) : null}
+        {duplicates && !busy ? (
+          <div id="issuance-duplicate">
+            <Callout tone="warning" role="status">
+              <p>{duplicateNotice}</p>
+            </Callout>
+          </div>
         ) : null}
       </div>
       {guard.dialog}
@@ -1122,6 +1151,11 @@ function DraftForm({
             return "";
           }}
         >
+          {duplicates ? (
+            <Callout tone="warning">
+              <p>{duplicateNotice}</p>
+            </Callout>
+          ) : null}
           <ProductionSummary {...productionSummary(draft, route)} />
         </ConfirmDialog>
       )}

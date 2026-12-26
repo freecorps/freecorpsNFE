@@ -182,6 +182,114 @@ describe("formulário de emissão", () => {
     expect(keys[1]).not.toBe(keys[0]);
   });
 
+  const submitted = async (...answers: unknown[]) => {
+    state.queries["nfseProfiles:get"] = { ...profile(1), version: 1 };
+    for (const answer of answers) state.mutate.mockRejectedValueOnce(answer);
+    state.mutate.mockResolvedValueOnce({ reused: true, issuanceId: "i1" });
+    render(
+      <IssuanceForm
+        contextKey="k"
+        scope={scope}
+        transport="simulated"
+        onCreated={() => {}}
+        onCancel={() => {}}
+      />,
+    );
+    fill();
+    const form = screen.getByRole("button", { name: /Pedir emissão/ }).closest("form")!;
+    const send = () =>
+      act(async () => {
+        fireEvent.submit(form);
+      });
+    await send();
+    return send;
+  };
+  const fillDescription = (value: string) =>
+    fireEvent.change(screen.getByLabelText("Descrição do serviço"), { target: { value } });
+  const keys = () =>
+    state.mutate.mock.calls.map((call) => (call[1] as { idempotencyKey: string }).idempotencyKey);
+  const reason = () => document.getElementById("issuance-submit-reason")?.textContent;
+  const uncertain =
+    "Não foi possível confirmar o pedido. Confira sua conexão e envie de novo: a mesma tentativa não emite duas vezes.";
+
+  it("resposta perdida não vira recusa, e o reenvio repete a chave (#1400)", async () => {
+    const send = await submitted(new Error("resposta perdida"));
+    expect(reason()).toBe(uncertain);
+    expect(document.activeElement?.id).toBe("issuance-submit-reason");
+    await send();
+    expect(keys()).toHaveLength(2);
+    expect(keys()[1]).toBe(keys()[0]);
+  });
+
+  it("recusa com código diz uma vez que o servidor recusou, sem falar de conexão (#1400)", async () => {
+    const send = await submitted(
+      new ConvexError({ code: "CERTIFICATE_UNAVAILABLE" }),
+      new ConvexError({ code: "CODIGO_NOVO" }),
+    );
+    expect(reason()).toBe(
+      "O servidor recusou o pedido. A empresa não tem certificado A1 ativo e válido para este envio.",
+    );
+    await send();
+    expect(reason()).toBe(
+      "O servidor recusou o pedido (CODIGO_NOVO). Revise os dados e tente novamente.",
+    );
+    fillDescription("Outra descrição");
+    expect(screen.queryByText(/segunda nota/)).toBeNull();
+  });
+
+  it("mudar os dados depois da resposta perdida avisa da segunda nota; voltar a eles repete a chave (#1400)", async () => {
+    const send = await submitted(
+      new Error("resposta perdida"),
+      new ConvexError({ code: "CERTIFICATE_UNAVAILABLE" }),
+    );
+    fillDescription("Outra descrição");
+    // The promise of the same attempt no longer holds for what is on screen.
+    expect(reason()).toBeUndefined();
+    const notice = screen.getByText(/pode emitir uma segunda nota/);
+    expect(
+      screen.getByRole("button", { name: "Pedir emissão" }).getAttribute("aria-describedby"),
+    ).toBe(notice.closest("[id]")!.id);
+    await send();
+    // Refusing the second request says nothing about the first.
+    expect(screen.getByText(/pode emitir uma segunda nota/)).toBeTruthy();
+    fillDescription("Licença de uso");
+    expect(screen.queryByText(/segunda nota/)).toBeNull();
+    await send();
+    const [first, second, third] = keys();
+    expect(second).not.toBe(first);
+    expect(third).toBe(first);
+  });
+
+  it("o resumo de erros separa o campo do motivo com dois-pontos", async () => {
+    const send = await submitted(new ConvexError({ code: "RATE_LIMITED" }));
+    fireEvent.change(screen.getByLabelText("CEP"), { target: { value: "123" } });
+    await send();
+    expect(screen.getByRole("link", { name: "CEP" }).closest("li")!.textContent).toMatch(
+      /^CEP: \S/,
+    );
+  });
+
+  it("a ajuda da data vira o dia de Brasília com o formulário aberto (#1400)", () => {
+    vi.useFakeTimers();
+    // 23:58 of 08/10/2026 in Brasília.
+    vi.setSystemTime(Date.UTC(2026, 9, 9, 2, 58));
+    state.queries["nfseProfiles:get"] = { ...profile(1), version: 1 };
+    render(
+      <IssuanceForm
+        contextKey="k"
+        scope={scope}
+        transport="simulated"
+        onCreated={() => {}}
+        onCancel={() => {}}
+      />,
+    );
+    expect(screen.getByText("Data civil de Brasília, até 08/10/2026.")).toBeTruthy();
+    act(() => {
+      vi.advanceTimersByTime(3 * 60_000);
+    });
+    expect(screen.getByText("Data civil de Brasília, até 09/10/2026.")).toBeTruthy();
+  });
+
   it("mostra os tributos que a nota levará conforme a alíquota, a retenção e o mercado", () => {
     state.queries["nfseProfiles:get"] = {
       opSimpNac: 3,
