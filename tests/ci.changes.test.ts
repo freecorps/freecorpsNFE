@@ -257,7 +257,7 @@ it("drops every skipped task from the validate graph, and builds the SDK without
 
 it("collects every receipt but runs only the test areas without one, to the end (#343)", async () => {
   const areas = (tasks: Record<string, Task>) => tasks["ci:tests"]!.dependsOn;
-  const whole = (await tasksWith([])) as Record<string, Task & { cache?: unknown }>;
+  const whole = runTasks([], null, null, "linux") as Record<string, Task & { cache?: unknown }>;
   const every = areas(whole);
   expect(every).toEqual(
     expect.arrayContaining(["ci:test:platform", "ci:test:tooling", "ci:test:packages"]),
@@ -301,6 +301,19 @@ it("collects every receipt but runs only the test areas without one, to the end 
   expect(areas(affected)).not.toContain("ci:test:platform");
   expect(affected["ci:tests"]!.command).toBe(
     "node scripts/ci/ci.mjs collect-tests --skip packages",
+  );
+});
+
+it("runs the area that starts Git Bash without file tracking on Windows only (#1341)", () => {
+  // Vite Task's tracking crashes every MSYS process on Windows, Git hooks included.
+  const cached = (platform: NodeJS.Platform) =>
+    Object.entries(
+      runTasks([], null, null, platform) as Record<string, Task & { cache?: unknown }>,
+    ).flatMap(([name, { cache }]) => (/^(ci:)?test:/.test(name) && cache ? [name] : []));
+  const every = testProjects.flatMap(({ name }) => [`test:${name}`, `ci:test:${name}`]);
+  expect(cached("linux").sort()).toEqual([...every].sort());
+  expect(cached("win32").sort()).toEqual(
+    every.filter((task) => !task.endsWith("test:tooling")).sort(),
   );
 });
 

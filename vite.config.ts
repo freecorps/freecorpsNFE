@@ -120,6 +120,18 @@ function requestedProjects(argv: string[]) {
 }
 
 /**
+ * Áreas que iniciam o Git Bash (`worktree-hooks.test.ts` roda um hook de
+ * verdade) e, no Windows, rodam sem cache. O rastreamento de arquivos do Vite
+ * Task mapeia 4 GiB em cada processo filho, sobre a faixa em que a
+ * `msys-2.0.dll` mapeia a memória compartilhada em endereço fixo, e todo
+ * `sh.exe` ou `env.exe` cai ao iniciar com
+ * `MapViewOfFileEx ... Win32 error 487` (voidzero-dev/vite-task#830). Sem
+ * cache não há rastreamento. Sai ao atualizar o Vite+ para 1.8.0 ou mais novo,
+ * que traz a correção (#1341).
+ */
+const gitBashAreas = ["tooling"];
+
+/**
  * As tarefas do Vite Task. `skipped` são as tarefas que a PR pula no modo
  * `affected` do job Validate, que passa a lista em CI_VALIDATE_SKIP
  * (scripts/lib/ci-changes.mjs, optionalTasks); vazia, como no ci:local e no
@@ -129,7 +141,7 @@ function requestedProjects(argv: string[]) {
  * de `finished`, e as outras rodam até o fim mesmo quando uma reprova. `part` é a
  * metade do grafo que o job executa (CI_GRAPH_PART), ou `null` para o inteiro:
  * nela, `ci:areas` roda as áreas da metade, e quem junta os recibos é o job
- * Validate, não `ci:tests`. Exportada
+ * Validate, não `ci:tests`. `platform` decide o cache de `gitBashAreas`. Exportada
  * para tests/ci.changes.test.ts montar o grafo de cada lista sem recarregar a
  * configuração.
  */
@@ -137,7 +149,9 @@ export function runTasks(
   skipped: string[],
   finished: string[] | null = null,
   part: "tests" | "rest" | null = null,
+  platform: NodeJS.Platform = process.platform,
 ) {
+  const untraceable = (area: string) => platform === "win32" && gitBashAreas.includes(area);
   const skippedAreas = areasIn(skipped);
   const unlessSkipped = (tasks: string[]) => tasks.filter((task) => !skipped.includes(task));
   // Quem lê packages/sdk/dist espera ci:sdk, que o compila antes de provar. Sem
@@ -157,7 +171,7 @@ export function runTasks(
           command: areaCommand(name),
           // O Vitest grava a ordem dos testes em node_modules/.vite/vitest.
           // Os globs da área tornam um teste novo entrada (`areaInputs`).
-          cache: {
+          cache: !untraceable(name) && {
             input: [
               { auto: true },
               ...areaInputs(name),
@@ -287,7 +301,7 @@ export function runTasks(
           : {
               command: `node scripts/ci/ci.mjs test-area ${name}`,
               dependsOn: ["ci:packages"],
-              cache: {
+              cache: !untraceable(name) && {
                 input: [
                   { auto: true },
                   ...areaInputs(name),

@@ -444,6 +444,12 @@ scripts `.mjs`, `deploy/` e workflows rodam a suíte toda
 (`forceRerunTriggers`, com caminhos absolutos porque o `**` do Vitest não
 atravessa `.claude/worktrees/`).
 
+No Windows, `test:tooling` e `ci:test:tooling` rodam sempre, sem cache: o
+rastreamento de arquivos do Vite Task derruba todo processo do Git Bash, e um
+teste da área roda um hook do Git de verdade (`gitBashAreas` em
+`vite.config.ts`, #1341). Um teste que inicie `sh` em outra área precisa
+colocá-la na mesma lista.
+
 ### Rodar e escrever testes
 
 O que testar, em que camada e como provar uma correção estão em

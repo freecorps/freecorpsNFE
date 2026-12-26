@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join, posix, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { expect, it } from "vite-plus/test";
-import config from "../vite.config";
+import config, { runTasks } from "../vite.config";
 import { sanitizeReport } from "../scripts/lib/ci.mjs";
 import { subprocessEnvironment } from "../scripts/lib/subprocess-environment.mjs";
 import {
@@ -36,7 +36,9 @@ type Project = {
   setupFiles?: string[];
 };
 const projects = (config.test!.projects as Array<{ test: Project }>).map(({ test }) => test);
-const tasks = config.run!.tasks! as Record<
+// The graph of the CI, on Linux: on Windows `tooling` has no cache, which
+// tests/ci.changes.test.ts covers (#1341).
+const tasks = runTasks([], null, null, "linux") as Record<
   string,
   { command?: string; cache?: unknown; dependsOn?: string[] }
 >;
