@@ -6,6 +6,7 @@
  * lacuna ficar visível. `operation-labels.test.ts` confere que toda ação gravada pelo backend
  * tem título.
  */
+import { nfeCodeLabel } from "../issuance/nfe-codes";
 import { codeLabel, codes } from "./operation-codes";
 
 export { codeLabel };
@@ -121,7 +122,10 @@ const actions: Record<string, string> = {
   "certificate.nfse-transport": "Certificado usado na emissão NFS-e em homologação",
   "certificate.nfse-production": "Certificado usado na emissão NFS-e em produção",
   "certificate.transport": "Certificado usado na consulta da captura",
-  "certificate.capture-production": "Certificado usado na captura em produção",
+  "certificate.capture-production": "Certificado usado na captura de NF-e em produção",
+  "certificate.nfse-capture-production": "Certificado usado na captura de NFS-e em produção",
+  "certificate.manifest-production": "Certificado usado na Ciência da Operação em produção",
+  "certificate.nfe-transport": "Certificado usado na emissão NF-e em homologação",
   "certificate.nfse-probe": "Certificado testado na homologação da NFS-e",
   "certificate.nfse-probe-production": "Certificado testado na produção da NFS-e",
   "certificate.nfse-adhesion":
@@ -287,4 +291,49 @@ export function actorFallback(actor: string) {
 export function actorLabel(actor: string, name: string | undefined) {
   if (!name) return actorFallback(actor);
   return actor.startsWith("key:") ? `Chave de API “${name}”` : name;
+}
+/** A medida de um monitor, no cartão dele e no alerta que ela abre. */
+export const metricLabels = {
+  queue: "Atraso da fila",
+  lease: "Execuções interrompidas",
+  cursor: "Tempo desde a última captura",
+  source: "Falhas na última hora",
+  webhook: "Webhook pendente",
+  certificate: "Validade do certificado",
+};
+/**
+ * O resultado gravado com cada `certificate.*`. O que só repete o título da ação tem o mesmo
+ * texto dele, e a linha não o mostra duas vezes.
+ */
+const certificateResults: Record<string, string> = {
+  authorized: "Uso autorizado",
+  denied: "Uso recusado",
+  success: "Uso concluído",
+  failed: "Uso falhou",
+  stale: "Uso terminou depois de a operação, o acesso ou o certificado mudar",
+  registered: "Ciência registrada pelo fisco",
+  reserved: "Aguardando o arquivo",
+  active: "Certificado ativo",
+  replaced: "Certificado substituído",
+  expired: "Certificado expirado",
+  revoked: "Certificado revogado",
+  rewrapped: "Proteção do certificado renovada",
+  CERTIFICATE_INVALID: "Arquivo ou senha não abriu o certificado",
+  CERTIFICATE_IDENTITY: "CNPJ do certificado diferente do da empresa",
+  CERTIFICATE_PURPOSE: "Certificado sem o uso ou a chave exigidos",
+  CERTIFICATE_EXPIRED: "Certificado fora da validade",
+  CERTIFICATE_NOT_YET_VALID: "Validade do certificado ainda não começou",
+  CERTIFICATE_SUPERSEDED: "Substituído por um envio mais recente",
+  CERTIFICATE_UPLOAD_FAILED: "Envio não concluído",
+  CERTIFICATE_UPLOAD_TIMEOUT: "Envio não terminou a tempo",
+  CERTIFICATE_KEY_UNAVAILABLE: "Cofre de certificados indisponível",
+};
+/** Os códigos em minúsculas só têm sentido dentro da família da ação. */
+const familyCodes: Record<string, Record<string, string>> = {
+  certificate: certificateResults,
+  alert: metricLabels,
+};
+/** O texto do código ao lado do título da ação, ou o próprio código quando não há tradução. */
+export function auditCodeLabel(action: string, code: string) {
+  return familyCodes[action.slice(0, action.indexOf("."))]?.[code] ?? nfeCodeLabel(code);
 }

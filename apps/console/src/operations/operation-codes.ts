@@ -44,6 +44,16 @@ export const codes: Record<string, string> = {
   // A parada geral de cada captura usa o mesmo código; o novo aceite só existe na de NF-e.
   CAPTURE_FISCAL_HALTED: "Captura parada pela Freecorps",
   CAPTURE_TERMS_PENDING: "Captura de NF-e aguardando o aceite dos novos termos",
+  // Vale para a captura de NF-e e para a de NFS-e, como `capture.release_withdrawn`.
+  CAPTURE_RELEASE_WITHDRAWN: "Liberação da captura retirada",
+  CAPTURE_NOT_FOUND: "Captura não encontrada",
+  FISCAL_PROOF_DENIED: "Consulta da prova fiscal não autorizada",
+  REPEATED_NSU: "A fonte repetiu documentos já recebidos",
+  SOURCE_CURSOR_REGRESSION: "A fonte respondeu a partir de um ponto anterior",
+  NSU_CONTENT_CONFLICT: "A fonte mudou o conteúdo de um registro já recebido",
+  RESPONSE_TOO_LARGE: "Resposta acima do tamanho aceito",
+  RATE_LIMITED: "Limite por minuto atingido",
+  EXPORT_FAILED: "Exportação falhou",
   QUOTA_EXCEEDED: "Limite do plano atingido",
   PLAN_INACTIVE: "Plano fora da vigência",
   PLAN_REQUIRED: "Operação sem plano com cotas atribuídas",

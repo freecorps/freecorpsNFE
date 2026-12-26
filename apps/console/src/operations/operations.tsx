@@ -13,7 +13,14 @@ import { auditedCode, nfeCodeLabel } from "../issuance/nfe-codes";
 import { formatDateTime, formatInteger, todayInBrasilia } from "../lib/format";
 import { useMinute } from "../lib/product-components";
 import { sampleValue } from "./metric-value";
-import { actionLabel, actionTitle, actorLabel, UNTITLED_ACTION } from "./operation-labels";
+import {
+  actionLabel,
+  actionTitle,
+  actorLabel,
+  auditCodeLabel,
+  metricLabels,
+  UNTITLED_ACTION,
+} from "./operation-labels";
 import { More } from "../lib/load-more";
 import {
   AUDIT_PAGE_SIZE,
@@ -46,14 +53,6 @@ import {
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
-const labels = {
-  queue: "Atraso da fila",
-  lease: "Execuções interrompidas",
-  cursor: "Tempo desde a última captura",
-  source: "Falhas na última hora",
-  webhook: "Webhook pendente",
-  certificate: "Validade do certificado",
-};
 const guidance = {
   queue: "Confira a operação e a próxima tentativa. Pause ou retome pelo controle autorizado.",
   lease:
@@ -404,7 +403,7 @@ export function Operations({ org, contextKey }: { org: Organization; contextKey:
                       const value = sampleValue(sample, minute);
                       return (
                         <div key={sample.kind}>
-                          <dt>{labels[sample.kind]}</dt>
+                          <dt>{metricLabels[sample.kind]}</dt>
                           <dd>
                             {value === null
                               ? "Sem medição"
@@ -433,7 +432,7 @@ export function Operations({ org, contextKey }: { org: Organization; contextKey:
                     .map((a) => (
                       <Callout key={a._id} tone="warning">
                         <h4 className="gestao-callout-heading">
-                          {labels[a.kind]} · {monitorName(m)}
+                          {metricLabels[a.kind]} · {monitorName(m)}
                         </h4>
                         <p>
                           Aberto em {formatDateTime(a.openedAt)}. {guidance[a.kind]}
@@ -442,7 +441,7 @@ export function Operations({ org, contextKey }: { org: Organization; contextKey:
                           <InvestigateLink
                             org={org}
                             reference={a.target}
-                            about={`${labels[a.kind]} ${monitorRow(m)}`}
+                            about={`${metricLabels[a.kind]} ${monitorRow(m)}`}
                           />
                           <Link
                             className="ui-link"
@@ -521,7 +520,7 @@ export function Operations({ org, contextKey }: { org: Organization; contextKey:
                       <StatusBadge tone={n.transition === "open" ? "warning" : "success"}>
                         {n.transition === "open" ? "Alerta aberto" : "Alerta recuperado"}
                       </StatusBadge>
-                      {alert ? labels[alert.kind] : null}
+                      {alert ? metricLabels[alert.kind] : null}
                     </p>
                     <p className="gestao-meta">
                       <span className="gestao-time">{formatDateTime(n.createdAt)}</span> ·{" "}
@@ -752,6 +751,7 @@ function AuditItem({
   const detailsId = `audit-${first._id}`;
   const title = actionTitle(last.action);
   const code = auditedCode(last.action, last.code);
+  const codeText = code && auditCodeLabel(last.action, code);
   // A linha no nome dos controles: a mesma ação se repete na lista, a hora a distingue (#658).
   const about = `${title ?? last.action}, ${formatDateTime(last.createdAt)}`;
   return (
@@ -778,7 +778,7 @@ function AuditItem({
           {last.environment === "production" ? (
             <> · Ambiente: {environmentNames.production}</>
           ) : null}
-          {code && title !== nfeCodeLabel(code) ? <> · {nfeCodeLabel(code)}</> : null}
+          {codeText && title !== codeText ? <> · {codeText}</> : null}
           {last.status ? <> · HTTP {last.status}</> : null}
         </p>
         <div className="ops-audit__actions">
@@ -1146,9 +1146,9 @@ function ReadTotals({
   );
 }
 /** What one unit typed in an alert limit is worth: a count, a day or a minute. */
-const limitUnit = (kind: keyof typeof labels) =>
+const limitUnit = (kind: keyof typeof metricLabels) =>
   kind === "lease" || kind === "source" ? 1 : kind === "certificate" ? DAY : 60_000;
-const largestLimit = (kind: keyof typeof labels) =>
+const largestLimit = (kind: keyof typeof metricLabels) =>
   limitUnit(kind) === 1 ? 100 : (365 * DAY) / limitUnit(kind);
 function MonitorForm({
   org,
@@ -1205,7 +1205,7 @@ function MonitorForm({
       "monitor-company": "Selecione a empresa.",
       "monitor-owner": "Selecione o responsável.",
     };
-    for (const kind of Object.keys(labels) as Array<keyof typeof labels>)
+    for (const kind of Object.keys(metricLabels) as Array<keyof typeof metricLabels>)
       missing[`monitor-${kind}`] =
         `Informe um número inteiro de 1 a ${formatInteger(largestLimit(kind))}.`;
     if (fields.refuse(invalidFields(e.currentTarget, missing))) return;
@@ -1350,14 +1350,14 @@ function MonitorForm({
         <fieldset className="gestao-fieldset">
           <legend>Limites de alerta</legend>
           <div className="gestao-grid gestao-grid--thirds">
-            {Object.keys(labels).map((key) => {
-              const kind = key as keyof typeof labels;
+            {Object.keys(metricLabels).map((key) => {
+              const kind = key as keyof typeof metricLabels;
               const unit = limitUnit(kind);
               return (
                 <FormField
                   key={kind}
                   id={`monitor-${kind}`}
-                  label={`${labels[kind]} ${unit === 1 ? "(quantidade)" : unit === DAY ? "(dias)" : "(minutos)"}`}
+                  label={`${metricLabels[kind]} ${unit === 1 ? "(quantidade)" : unit === DAY ? "(dias)" : "(minutos)"}`}
                   error={fields.errors[`monitor-${kind}`]}
                 >
                   <Input
