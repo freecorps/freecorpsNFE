@@ -12,6 +12,7 @@ import {
   nfeLogoFields,
   nfeProfileFields,
   nfeProtocolFields,
+  nfeResendRejection,
   nfeTransport,
   rejectionItem,
 } from "./nfeIssuanceValues";
@@ -106,6 +107,11 @@ export const nfeIssuanceTables = {
      * which would let the same bytes leave again.
      */
     receipt: v.optional(v.string()),
+    /**
+     * The authority rejected a resend while the fate of an earlier submission is unknown (#1405).
+     * Once written nothing is sent again: the key decides, and the state stays `processing`.
+     */
+    resendRejection: v.optional(nfeResendRejection),
     protocol: v.optional(nfeProtocolFields),
     /** The protocol's decision, written with it; the checkpoint moves the state from it. */
     outcome: v.optional(v.union(v.literal("authorized"), v.literal("denied"))),

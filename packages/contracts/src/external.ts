@@ -1274,7 +1274,9 @@ export const nfeIssuance = object({
   }).nullable(),
   recoveredByConsult: z
     .boolean()
-    .describe("true quando a decisão veio da consulta pela chave, depois de uma resposta perdida."),
+    .describe(
+      "true quando a decisão veio de uma consulta ao autorizador, pela chave ou pelo recibo, e não da resposta do envio.",
+    ),
   documentId: id
     .nullable()
     .describe("Documento fiscal publicado do nfeProc autorizado; null até a publicação."),

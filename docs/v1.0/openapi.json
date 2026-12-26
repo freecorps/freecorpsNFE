@@ -43952,7 +43952,7 @@
                   },
                   "recoveredByConsult": {
                     "type": "boolean",
-                    "description": "true quando a decisão veio da consulta pela chave, depois de uma resposta perdida."
+                    "description": "true quando a decisão veio de uma consulta ao autorizador, pela chave ou pelo recibo, e não da resposta do envio."
                   },
                   "documentId": {
                     "anyOf": [
@@ -44453,7 +44453,7 @@
                   },
                   "recoveredByConsult": {
                     "type": "boolean",
-                    "description": "true quando a decisão veio da consulta pela chave, depois de uma resposta perdida."
+                    "description": "true quando a decisão veio de uma consulta ao autorizador, pela chave ou pelo recibo, e não da resposta do envio."
                   },
                   "documentId": {
                     "anyOf": [
@@ -45871,7 +45871,7 @@
                   },
                   "recoveredByConsult": {
                     "type": "boolean",
-                    "description": "true quando a decisão veio da consulta pela chave, depois de uma resposta perdida."
+                    "description": "true quando a decisão veio de uma consulta ao autorizador, pela chave ou pelo recibo, e não da resposta do envio."
                   },
                   "documentId": {
                     "anyOf": [
@@ -46371,7 +46371,7 @@
                     },
                     "recoveredByConsult": {
                       "type": "boolean",
-                      "description": "true quando a decisão veio da consulta pela chave, depois de uma resposta perdida."
+                      "description": "true quando a decisão veio de uma consulta ao autorizador, pela chave ou pelo recibo, e não da resposta do envio."
                     },
                     "documentId": {
                       "anyOf": [
@@ -46857,7 +46857,7 @@
               },
               "recoveredByConsult": {
                 "type": "boolean",
-                "description": "true quando a decisão veio da consulta pela chave, depois de uma resposta perdida."
+                "description": "true quando a decisão veio de uma consulta ao autorizador, pela chave ou pelo recibo, e não da resposta do envio."
               },
               "documentId": {
                 "anyOf": [
