@@ -116,13 +116,22 @@ sempre uma frase, nunca o código, e uma ação ainda sem título aparece como
 `operation-labels.test.ts` lê as ações nas chamadas das funções que gravam a
 trilha em `platform/convex`, as rotas do contrato e os eventos de webhook, e
 falha quando alguma fica sem título, também a que chega por constante, função
-ou tipo, ou quando não consegue ler o nome da ação. O código que ela resolve
-até a constante também precisa de texto; o que passa por um campo sem tipo
-literal (o estado salvo, uma decisão, o desfecho de um worker) fica fora da
-leitura e, sem texto, aparece como está. A trilha gravada não muda: a ação, o
-código, o ator e a referência aparecem crus em "Detalhes técnicos" de cada
-registro, e o filtro usa a ação. No passo da operação, o código mostrado é o da
-própria ação, também na linha anterior à #1335.
+ou tipo, ou quando não consegue ler o nome da ação. Ele lê do mesmo jeito os
+códigos: os da trilha, os do estado da operação e da captura e os que um worker
+devolve ou lança. Código novo sem texto falha, e o que a leitura não resolve
+também, salvo as expressões listadas no teste com o motivo.
+
+O texto do código vem da tela que já o explica (captura, emissão, webhook,
+importação), sem segunda versão. Ele conta só o que o código prova, sem dizer se
+a operação parou ou volta sozinha: o mesmo código pode adiar ou encerrar, e
+quem sabe é o estado. As famílias com número (`SOURCE_<cStat>`, `HTTP_<status>`
+e a resposta do fisco) mostram o número. Um código que nenhuma tabela conhece
+aparece como "Motivo ainda sem descrição no painel", com o código ao lado.
+
+A trilha gravada não muda: a ação, o ator e a referência aparecem crus em
+"Detalhes técnicos" de cada registro, com o código do próprio passo, e o filtro
+usa a ação. As linhas antigas da operação (até a #1335) e da captura (até a
+#1449) guardam em `code` o motivo do passo anterior; o painel não o mostra.
 
 Nomes vêm de `observability.names`, query de gestor que devolve só os atores,
 empresas e projetos que pertencem à organização pedida. Referência de outra

@@ -48,7 +48,9 @@ export async function stopProductionStream(
   if (!stream || stream.organizationId !== company.organizationId) return;
   if (stream.state !== "paused") {
     await pauseStream(ctx, stream, "CAPTURE_RELEASE_WITHDRAWN");
-    await captureAudit(ctx, stream, "release_withdrawn");
+    await captureAudit(ctx, stream, "release_withdrawn", "system", {
+      code: "CAPTURE_RELEASE_WITHDRAWN",
+    });
   } else if (withdrawn !== null)
     // Already paused (by the company, or since an earlier withdrawal): the event is still a new
     // fact of the stream, so its version moves and a receiver keeping the last version per
@@ -108,7 +110,7 @@ export async function stopCompanyCaptures(
   for (const stream of await companyStreams(ctx, company)) {
     if (stream.state === "paused") continue;
     await pauseStream(ctx, stream, "COMPANY_ARCHIVED");
-    await captureAudit(ctx, (await ctx.db.get("captureStreams", stream._id))!, "pause", actor);
+    await captureAudit(ctx, stream, "pause", actor, { code: "COMPANY_ARCHIVED" });
     paused++;
   }
   return paused;

@@ -20,6 +20,7 @@ import {
   persist,
   expireAndRerun,
   describeBatch,
+  captureTrail,
 } from "../../tests/helpers/captures";
 import { callsFrom, type Syscalls } from "../../tests/helpers/transactionLedger";
 import { laneSums } from "../../tests/helpers/capacityLanes";
@@ -285,6 +286,31 @@ it("cooldown survives manual sync, pause/resume and generic operation retry", as
   const input = (await f.t.mutation(internal.captureProcessing.prepare, newer))!;
   expect(input.waitUntil).toBe(until);
   expect(input.waitUntil).toBeGreaterThan(Date.now());
+});
+it("a trilha grava o código do próprio passo, não o que a captura tinha antes dele (#1449)", async () => {
+  const f = await fixture();
+  await f.command("activate");
+  const token = await claim(f);
+  await persist(f, token, distributionXml({ status: "656" }));
+  await f.t.mutation(internal.operations.checkpoint, token);
+  await f.t.mutation(internal.operations.publish, token);
+  let state = await f.command();
+  expect(state.state).toBe("attention");
+  state = await f.command("pause", state.version);
+  vi.setSystemTime(state.nextAllowedAt + 1);
+  state = await f.command("resume", state.version);
+  await f.t.mutation(internal.captureProcessing.prepare, await claim(f));
+  expect(await captureTrail(f.t)).toEqual([
+    ["activated", undefined],
+    ["resume", undefined],
+    ["query_started", undefined],
+    ["recovery_backoff", undefined],
+    ["checkpoint_committed", "SOURCE_CONSUMPTION_BLOCKED"],
+    ["SOURCE_CONSUMPTION_BLOCKED", "SOURCE_CONSUMPTION_BLOCKED"],
+    ["pause", "PAUSED_BY_USER"],
+    ["resume", undefined],
+    ["query_started", undefined],
+  ]);
 });
 it("recovers raw response after crash without another source call; old lease cannot commit", async () => {
   const f = await fixture();

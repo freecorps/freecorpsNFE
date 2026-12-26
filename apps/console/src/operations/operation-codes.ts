@@ -14,7 +14,6 @@ export const codes: Record<string, string> = {
   SOURCE_RESULT_UNCERTAIN: "Resultado da fonte incerto; será reconciliado",
   REGISTRY_RESULT_UNKNOWN: "Resultado da consulta cadastral incerto",
   RECONCILIATION_REQUIRED: "Pausada: precisa de reconciliação",
-  RECONCILIATION_UNAVAILABLE: "Reconciliação indisponível no momento",
   RECONCILIATION_INCOMPLETE: "Reconciliação incompleta",
   ATTEMPTS_EXHAUSTED: "Pausada: tentativas esgotadas",
   RECOVERY_BUDGET_EXHAUSTED: "Pausada: recuperações esgotadas",
@@ -22,13 +21,12 @@ export const codes: Record<string, string> = {
   EXECUTION_LOST: "Execução interrompida; será recuperada",
   ACCESS_REVOKED: "Interrompida por perda de acesso",
   FISCAL_TRANSPORT_DISABLED: "Transporte fiscal desligado neste ambiente",
-  ISSUANCE_TRANSPORT_DISABLED: "Transporte de emissão desligado neste ambiente",
+  ISSUANCE_TRANSPORT_DISABLED: "Emissão sem transporte fiscal liberado",
   CERTIFICATE_UNAVAILABLE: "Certificado indisponível",
   CERTIFICATE_CHANGED: "Certificado renovado; nova tentativa em instantes",
-  CERTIFICATE_TIMEOUT: "Certificado sem resposta a tempo",
+  CERTIFICATE_TIMEOUT: "Serviço do fisco sem resposta a tempo",
   SOURCE_HTTP_ERROR: "A fonte respondeu com erro",
-  SOURCE_RESPONSE_INVALID: "A fonte respondeu em formato inválido",
-  SOURCE_COOLDOWN: "Aguardando a janela da fonte",
+  SOURCE_COOLDOWN: "Aguardando o horário da próxima tentativa",
   MANIFESTATION_DISABLED: "Ciência da Operação desligada",
   MANIFESTATION_ATTEMPTS_EXHAUSTED: "Envios da ciência esgotados",
   MANIFESTATION_DEADLINE_PASSED: "Prazo da ciência terminou",
@@ -52,13 +50,16 @@ export const codes: Record<string, string> = {
   CAPACITY_INVENTORY_REQUIRED: "Inventário de capacidade pendente",
   ORGANIZATION_ARCHIVED: "Organização em arquivo econômico",
   COMPANY_ARCHIVED: "Empresa arquivada",
-  TASK_FAILED: "Falha definitiva da tarefa",
+  TASK_FAILED: "A tarefa falhou sem um motivo reconhecido",
   INVALID_FILE: "Arquivo inválido",
   DUPLICATE: "Documento já importado",
   NO_DOCUMENTS: "Nenhum documento novo na última consulta",
   CORRELATION_INCOMPLETE: "Evento sem operação vinculada",
   SWEEP_CONTINUES: "Aguardando o início dos reprocessamentos da página para ler a próxima",
 };
+/** A resposta que o fisco deu por número (`cStat`), para o número que nenhum texto explica. */
+export const authorityStatusText = (code: string) =>
+  /^\d{3}$/.test(code) ? `O fisco respondeu com o código ${code}` : undefined;
 /** Rótulo de um código de erro/estado, ou o próprio código quando não há tradução. */
 export function codeLabel(code: string) {
   return codes[code] ?? code;

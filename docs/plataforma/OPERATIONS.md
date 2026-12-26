@@ -218,6 +218,7 @@ ou encerrar essas operações.
 | success + response     | Persiste resposta limitada a 32 KiB; avança para checkpoint        |
 | transient + code       | Retenta com backoff, somente quando o adaptador comprova segurança |
 | uncertain + code       | Usa reconciliador; sem reconciliador, pausa                        |
+| wait + code            | Espera o horário pedido e devolve a tentativa                      |
 | absent + code          | Ausência observada mantém reconciliação; não libera execução       |
 | definitive + code      | Encerra com falha definitiva                                       |
 

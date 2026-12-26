@@ -150,7 +150,7 @@ export async function startCapture(
     });
     await captureAudit(ctx, existing, "transfer_released", actor);
     const transferred = (await ctx.db.get("captureStreams", existing._id))!;
-    await captureAudit(ctx, transferred, "transfer_received", actor);
+    await captureAudit(ctx, transferred, "transfer_received", actor, { code: "TRANSFERRED" });
     return captureView(ctx, transferred);
   }
   // A code with nothing to receive (no stream, or already this company's) is refused (#461):
@@ -233,7 +233,9 @@ export async function controlCapture(
       return captureView(ctx, stream);
     await startQuery(ctx, scope, stream, op, keyHash);
   }
-  await captureAudit(ctx, stream, action, actor);
+  await captureAudit(ctx, stream, action, actor, {
+    code: action === "pause" ? "PAUSED_BY_USER" : undefined,
+  });
   return captureView(ctx, (await ctx.db.get("captureStreams", stream._id))!);
 }
 /**
@@ -784,11 +786,8 @@ export const acceptGap = mutation({
       return deny("OPERATION_CONFLICT");
     const integration = (await originOf(ctx, stream)).kind === "integration";
     const parent = integration ? await integrationParent(ctx, stream, op) : null;
-    await captureAudit(ctx, stream, HISTORY_LIMITED, actor, undefined, {
-      from,
-      to,
-      confirmedVersion: expectedVersion,
-      reason,
+    await captureAudit(ctx, stream, HISTORY_LIMITED, actor, {
+      lost: { from, to, confirmedVersion: expectedVersion, reason },
     });
     const recovery = stream.recovery
       ? { ...stream.recovery, unavailableTo: undefined, probe: undefined }

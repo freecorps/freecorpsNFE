@@ -6,7 +6,7 @@ import { capturePlan, stubBuildSha } from "../../tests/helpers/platform";
 import { requirePlatformEnvironment } from "./environment";
 import type { FiscalProofPolicy } from "./lib/fiscalProof";
 import * as certificateRuntime from "./lib/certificateRuntime";
-import { fixture, claim } from "../../tests/helpers/captures";
+import { captureTrail, fixture, claim } from "../../tests/helpers/captures";
 
 /**
  * Homologation and fiscal production: transport opt-in, the validation target and the fiscal
@@ -255,6 +255,10 @@ it("successful fiscal production step pauses without a continuation", async () =
     state: "paused",
     code: "FISCAL_PROOF_STEP_COMPLETE",
   });
+  expect((await captureTrail(f.t)).at(-1)).toEqual([
+    "proof_step_complete",
+    "FISCAL_PROOF_STEP_COMPLETE",
+  ]);
   expect(await f.t.run((ctx) => ctx.db.query("operations").collect())).toHaveLength(1);
 });
 

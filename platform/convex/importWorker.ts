@@ -92,7 +92,7 @@ export const execute = internalAction({
       input.artifact.source === "distribution-xml" || parties.includes(input.company.cnpj);
     // The CT-e distribution (#542) answers for the CT-e actors: an NF-e inside one of its envelopes
     // is outside the service, and never takes the distribution's waiver above. The original stays.
-    let code = !doc
+    const code = !doc
       ? processed.checks.parsing.code
       : input.captureService === "cte-distribution"
         ? "XML_NAMESPACE_UNSUPPORTED"
@@ -118,10 +118,8 @@ export const execute = internalAction({
     if (
       Buffer.byteLength(result) > 128_000 ||
       itemData.some((item) => Buffer.byteLength(item) > 200_000)
-    ) {
-      code = "RESULT_TOO_LARGE";
-      return { kind: "definitive" as const, code };
-    }
+    )
+      return { kind: "definitive" as const, code: "RESULT_TOO_LARGE" };
     const staged = await ctx.runMutation(internal.importProcessing.stage, {
       ...claim,
       artifactId: input.artifact._id,

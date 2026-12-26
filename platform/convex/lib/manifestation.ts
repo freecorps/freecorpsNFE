@@ -120,11 +120,7 @@ export async function answeredSend(
  * own A1 and the access the operation runs under. `CERTIFICATE_CHANGED` is the one refusal that
  * passes by itself: the next claim pins the renewed A1.
  */
-export async function manifestRefusal(
-  ctx: MutationCtx,
-  op: Doc<"operations">,
-  now = Date.now(),
-): Promise<string | null> {
+export async function manifestRefusal(ctx: MutationCtx, op: Doc<"operations">, now = Date.now()) {
   if (!manifestProfile(op.environment)) return "MANIFESTATION_DISABLED";
   const member = op.sourceMembershipId
     ? await ctx.db.get("memberships", op.sourceMembershipId)

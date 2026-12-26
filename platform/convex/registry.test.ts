@@ -423,6 +423,35 @@ it("dois executores não duplicam a chamada ao mesmo CNPJ", async () => {
   expect(results.sort()).toEqual(["call", "wait"]);
   expect(await f.calls()).toHaveLength(1);
 });
+it("a consulta que encontra outra do mesmo CNPJ em curso espera e conclui (#1436)", async () => {
+  const f = await fixture();
+  const first = await f.reserve(),
+    second = await f.reserve();
+  const op = (await f.t.mutation(internal.operations.claim, {
+    operationId: first.operationId,
+    generation: 1,
+  }))!;
+  const claim = { operationId: op._id, generation: op.generation, fence: op.fence };
+  await f.t.mutation(internal.operations.beginEffect, claim);
+  await f.t.mutation(internal.registryStore.begin, { ...claim, cnpj });
+  await f.t.action(internal.operationWorker.run, {
+    operationId: second.operationId,
+    generation: 1,
+  });
+  const read = async () => (await f.t.run((ctx) => ctx.db.get("operations", second.operationId)))!;
+  const waiting = await read();
+  expect(waiting).toMatchObject({ state: "retry_wait", code: "REGISTRY_BUSY", uncertain: false });
+  expect(f.transport).not.toHaveBeenCalled();
+  const answer = await lookupOpenCnpj(cnpj, async () => Response.json(raw));
+  await f.t.mutation(internal.registryStore.complete, { ...claim, cnpj, ...answer });
+  vi.setSystemTime(waiting.nextAttemptAt);
+  await f.t.action(internal.operationWorker.run, {
+    operationId: second.operationId,
+    generation: waiting.generation,
+  });
+  expect((await read()).state).toBe("succeeded");
+  expect(await f.calls()).toHaveLength(1);
+});
 it("aplica só os campos confirmados, preserva origem/histórico e recusa versão antiga ou usuário sem gestão", async () => {
   const f = await fixture();
   await f.run();

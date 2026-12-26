@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen, within } from "@testing-librar
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { getFunctionName } from "convex/server";
 import { Operations, referenceFrom } from "./operations";
+import { actionTitle } from "./operation-labels";
 
 const state = vi.hoisted(() => ({
   navigate: vi.fn(),
@@ -531,7 +532,7 @@ it("a retomada que a empresa arquivada recusaria não é oferecida, e a que conc
 });
 
 /** The trail of one operation; before #1335 the server wrote in `code` the one before the step. */
-function operationTrail(rows: Array<{ action: string; code?: string }>) {
+function operationTrail(rows: Array<{ action: string; code?: string; status?: number }>) {
   state.search = { ref: "op1" };
   state.queries["observability:investigate"] = rows.map((row, i) => ({
     ...base,
@@ -596,7 +597,11 @@ it("a linha antiga da auditoria não mostra o motivo do passo anterior, em nenhu
     [uncertain, by, "TRANSPORT_UNCERTAIN"],
     ["Pausada por uma pessoa", by, "PAUSED_BY_USER"],
     ["Retomada solicitada", by, undefined],
-    ["Operação mudou de estado", `${by} · CODIGO_NOVO`, "CODIGO_NOVO"],
+    [
+      "Operação mudou de estado",
+      `${by} · Motivo ainda sem descrição no painel (código CODIGO_NOVO)`,
+      "CODIGO_NOVO",
+    ],
     ["Operação concluída", by, undefined],
   ]);
 });
@@ -610,7 +615,79 @@ it("a linha antiga e a nova do mesmo passo se agrupam, e a conclusão da Ciênci
   render(<Operations org={org} contextKey="ctx" />);
   expect(trailLines()).toEqual([
     [uncertain, by, "TRANSPORT_UNCERTAIN"],
-    ["Operação concluída", `${by} · 135`, "135"],
+    ["Operação concluída", `${by} · O fisco respondeu com o código 135`, "135"],
   ]);
   expect(screen.getByText(/^2 vezes/)).toBeTruthy();
+});
+
+it("o código que o worker devolveu aparece com texto na auditoria, com o número da família (#1436)", () => {
+  operationTrail([
+    { action: "operation.BATCH_UNAVAILABLE", code: "BATCH_UNAVAILABLE" },
+    { action: "capture.SOURCE_472", code: "SOURCE_472" },
+    { action: "operation.596", code: "596" },
+    { action: "webhook.attempt", code: "HTTP_500", status: 500 },
+    { action: "webhook.attempt", code: "NETWORK_ERROR" },
+  ]);
+  render(<Operations org={org} contextKey="ctx" />);
+  expect(trailLines()).toEqual([
+    [
+      "Operação mudou de estado",
+      `${by} · Uma resposta da fonte guardada pela captura não pôde ser lida de novo`,
+      "BATCH_UNAVAILABLE",
+    ],
+    ["Captura precisa de atenção", `${by} · A fonte recusou a consulta (código 472)`, "SOURCE_472"],
+    ["Operação mudou de estado", `${by} · O fisco respondeu com o código 596`, "596"],
+    [actionTitle("webhook.attempt"), `${by} · Falhou (HTTP 500)`, "HTTP_500"],
+    [actionTitle("webhook.attempt"), `${by} · Sem resposta do destino`, "NETWORK_ERROR"],
+  ]);
+});
+
+it("a Situação da operação mostra o texto do código, e o desconhecido continua visível (#1436)", () => {
+  const situation = (code: string) => {
+    state.queries["observability:operation"] = {
+      id: "op1",
+      state: "failed",
+      attempts: 1,
+      nextAttemptAt: null,
+      code,
+      uncertain: false,
+      generation: 1,
+      resumeRefused: false,
+    };
+    const { unmount } = render(<Operations org={org} contextKey="ctx" />);
+    const text = screen.getByText("Situação").nextElementSibling!.textContent;
+    unmount();
+    return text;
+  };
+  operationTrail([{ action: "operation.accepted" }]);
+  expect(situation("REGISTRY_RESTRICTED")).toBe(
+    "A consulta cadastral deste CNPJ está bloqueada (código REGISTRY_RESTRICTED)",
+  );
+  expect(situation("CODIGO_NOVO")).toBe(
+    "Motivo ainda sem descrição no painel (código CODIGO_NOVO)",
+  );
+});
+
+it("a linha antiga da captura não mostra o motivo que ela tinha antes do passo (#1449)", () => {
+  operationTrail([
+    { action: "capture.pause", code: "SOURCE_CONSUMPTION_BLOCKED" },
+    { action: "capture.pause", code: "PAUSED_BY_USER" },
+    { action: "capture.resume", code: "PAUSED_BY_USER" },
+    { action: "capture.release_withdrawn", code: "NO_DOCUMENTS" },
+    { action: "capture.query_started", code: "RECONCILING_GAP" },
+    { action: "capture.checkpoint_committed", code: "NO_DOCUMENTS" },
+  ]);
+  render(<Operations org={org} contextKey="ctx" />);
+  expect(trailLines()).toEqual([
+    ["Captura pausada", by, undefined],
+    ["Captura pausada", `${by} · Pausada por uma pessoa`, "PAUSED_BY_USER"],
+    ["Captura retomada", by, undefined],
+    ["Liberação da captura retirada", by, undefined],
+    ["Consulta da captura iniciada", by, undefined],
+    [
+      "Captura avançou o ponto de leitura",
+      `${by} · Nenhum documento novo na última consulta`,
+      "NO_DOCUMENTS",
+    ],
+  ]);
 });

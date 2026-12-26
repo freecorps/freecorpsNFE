@@ -19,7 +19,8 @@ export async function runRegistry(
   };
   const decision = await ctx.runMutation(internal.registryStore.begin, claim);
   if (decision === "wait")
-    return { kind: "absent", code: "REGISTRY_BUSY", notBefore: Date.now() + 15_000 };
+    // Nothing left: another operation is asking. `absent` only answers a reconciliation.
+    return { kind: "wait", code: "REGISTRY_BUSY", notBefore: Date.now() + 15_000 };
   if (decision === "restricted") return { kind: "definitive", code: "REGISTRY_RESTRICTED" };
   if (decision === "denied" || decision === "unknown")
     return {
