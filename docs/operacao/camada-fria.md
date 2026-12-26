@@ -114,7 +114,9 @@ nos planos de 12 meses, as de organização com retenção legal ou run da ADR
 0009 e as que ainda não podem passar (por exemplo, sem o ano de lock
 confirmado). A nota emitida pela plataforma nunca esfria e fica fora do
 intervalo lido (prova: `platform/convex/coldTier.test.ts` › "goes over no
-emitted note: the received one behind a page of them moves in the first").
+emitted note: the received one behind a page of them moves in the first"). A
+exceção é a nota capturada que esfriou antes de a emissão dela concluir (#1346):
+ela já está fria, e a varredura só termina a passagem que uma versão nova reabrir.
 
 A varredura seguinte começa um dia depois do fim da anterior. O atraso, do fim
 da janela quente até a nota ser reclamada, depende da janela. Na de 12 meses,

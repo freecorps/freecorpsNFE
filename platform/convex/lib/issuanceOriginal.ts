@@ -1,6 +1,19 @@
+import { v, type Infer } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
+import { originalSource } from "./documentValues";
 import { insertOriginal } from "./originalStore";
+
+/** A document the capture created for a note the site issued, and the originals to read (#1346). */
+export const capturedNote = v.object({
+  documentId: v.id("fiscalDocuments"),
+  accessKey: v.string(),
+  dpsId: v.string(),
+  originals: v.array(
+    v.object({ artifactId: v.id("documentArtifacts"), source: v.union(originalSource, v.null()) }),
+  ),
+});
+export type CapturedNote = Infer<typeof capturedNote>;
 
 /** The preserved XML of an issuance of one kind; the cancellation event is one per cancellation. */
 export async function artifactOf(

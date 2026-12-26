@@ -1393,6 +1393,9 @@ describe("cold XML originals (ADR 0010, decision 8)", () => {
     // The original stays cold; the new version takes the note back to the sweep.
     expect((await f.artifact()).objectKey).toBeDefined();
     expect((await f.note()).coldState).toBe("moving");
+    // Also when the site had issued it and the document only then became emitted (#1346): the
+    // passage ends, instead of holding the organization out of the archive.
+    await f.t.run((ctx) => ctx.db.patch("fiscalDocuments", f.doc._id, { direction: "emitted" }));
     await f.sweep(14);
     expect((await f.note()).coldState).toBe("cold");
   });

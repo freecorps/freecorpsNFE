@@ -5,12 +5,15 @@ import {
   NfseError,
   buildCancelEvent,
   buildDps,
+  dpsIdOf,
   dpsUrl,
   gunzipB64,
   gzipB64,
   isNfseTargetId,
   nacional,
   nfseUrl,
+  parseNfse,
+  parseNfseEvent,
   previousDay,
   ptaxForReference,
   resolveEndpoint,
@@ -35,6 +38,8 @@ import { countedCall } from "./lib/authorityRecord";
 import { withCertificate } from "./lib/certificateRuntime";
 import { certificateRequest } from "./lib/certificateTransport";
 import { certificateTlsPem } from "./lib/certificateValidation";
+import { readOriginal } from "./lib/documentOriginalRead";
+import { capturedNote, type CapturedNote } from "./lib/issuanceOriginal";
 import { dpsInputOf, type FrozenSnapshot } from "./lib/issuanceDps";
 import { exchangeRuleOf, ptaxReferenceDate } from "./lib/issuanceExchange";
 import { VER_APLIC } from "./lib/issuanceValues";
@@ -424,6 +429,39 @@ async function settleIssue(ctx: ActionCtx, claim: Claim, io: Io, result: IssueOu
     } satisfies Outcome;
   return { kind: result.kind, code: result.code } satisfies Outcome;
 }
+
+/**
+ * Whether a captured original is of this note: the NFS-e with its key that embeds the DPS sent, or
+ * an event of its key. The company and the environment are the document's own.
+ */
+function sameNote(xml: string, { accessKey, dpsId }: CapturedNote) {
+  const nfse = parseNfse(xml, "");
+  if (nfse.ok) return nfse.document.key === accessKey && dpsIdOf(xml) === dpsId;
+  const event = parseNfseEvent(xml);
+  return event.ok && event.document.key === accessKey;
+}
+/**
+ * Before the checkpoint of an issuance: the capture may have created the note's document while the
+ * issuance waited, after a timeout or a pause (#1346). Read here because a mutation cannot open the
+ * originals. An original of another note leaves the document as it is, and `checkpointIssue`
+ * refuses it with `DOCUMENT_CONFLICT`.
+ */
+export const adoptCaptured = internalAction({
+  args: { ...claimFields, note: capturedNote },
+  returns: v.null(),
+  handler: async (ctx, { note, ...claim }): Promise<null> => {
+    for (const { source } of note.originals) {
+      const bytes = source && (await readOriginal(ctx.storage, source));
+      if (!bytes || sha256HexSync(bytes) !== source.sha256) return null;
+      if (!sameNote(new TextDecoder().decode(bytes), note)) return null;
+    }
+    await ctx.runMutation(internal.issuanceProcessing.adoptCaptured, {
+      ...claim,
+      artifactIds: note.originals.map((row) => row.artifactId),
+    });
+    return null;
+  },
+});
 
 async function runIssue(ctx: ActionCtx, claim: Claim): Promise<Outcome> {
   const prep = await ctx.runMutation(internal.issuanceProcessing.prepareIssue, claim);

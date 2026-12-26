@@ -23,8 +23,9 @@ import {
   nfseDocumentTask,
   rejectionItem,
 } from "./lib/issuanceValues";
+import { originalSourceOf } from "./lib/documentOriginalRead";
 import { PROCESSOR_VERSION } from "./lib/importValues";
-import { artifactOf, insertIssuedOriginal } from "./lib/issuanceOriginal";
+import { artifactOf, capturedNote, insertIssuedOriginal } from "./lib/issuanceOriginal";
 import { linkOriginal } from "./lib/originalStore";
 import { recordAudit } from "./lib/operationalAudit";
 import {
@@ -478,6 +479,83 @@ async function rejectIssuance(
   await issuanceWebhook(ctx, issuance._id, "issuance.rejected", "rejected", found.op._id);
 }
 
+const documentOfKey = (ctx: MutationCtx, issuance: Doc<"issuances">, accessKey: string) =>
+  ctx.db
+    .query("fiscalDocuments")
+    .withIndex("by_organizationId_companyId_environment_model_fiscalKey", (q) =>
+      q
+        .eq("organizationId", issuance.organizationId)
+        .eq("companyId", issuance.companyId)
+        .eq("environment", issuance.environment)
+        .eq("model", "nfse")
+        .eq("fiscalKey", accessKey),
+    )
+    .unique();
+/** A captured note keeps a few originals: the invoice, again in another NSU, and its events. */
+const MAX_CAPTURED_ORIGINALS = 100;
+/**
+ * The document the capture created for this note before the issuance published it (#1346), with
+ * the originals that must prove it is the same note. Null when there is none, when the document is
+ * already emitted, or when an original did not come from the ADN: `checkpointIssue` refuses that.
+ */
+async function capturedDocument(ctx: MutationCtx, claim: Claim) {
+  const found = await claimed(ctx, claim);
+  const accessKey = found?.issuance.accessKey;
+  if (!found || found.issuance.state !== "processing" || !accessKey) return null;
+  const document = await documentOfKey(ctx, found.issuance, accessKey);
+  if (!document || document.direction === "emitted") return null;
+  const originals = await ctx.db
+    .query("documentArtifacts")
+    .withIndex("by_documentId", (q) => q.eq("documentId", document._id))
+    .take(MAX_CAPTURED_ORIGINALS + 1);
+  if (
+    originals.length === 0 ||
+    originals.length > MAX_CAPTURED_ORIGINALS ||
+    originals.some((row) => row.source !== "distribution-xml")
+  )
+    return null;
+  return { document, originals, accessKey, dpsId: found.issuance.dpsId };
+}
+export const capturedBefore = internalMutation({
+  args: claimFields,
+  returns: v.union(v.null(), capturedNote),
+  handler: async (ctx, claim) => {
+    const captured = await capturedDocument(ctx, claim);
+    return (
+      captured && {
+        documentId: captured.document._id,
+        accessKey: captured.accessKey,
+        dpsId: captured.dpsId,
+        originals: captured.originals.map((row) => ({
+          artifactId: row._id,
+          source: originalSourceOf(row),
+        })),
+      }
+    );
+  },
+});
+/**
+ * Marks the captured document as emitted once `issuanceWorker.adoptCaptured` read every original
+ * and found the note of this issuance. `artifactIds` are the originals it read: one captured
+ * meanwhile was not, so nothing is written and the next recovery reads them all again.
+ */
+export const adoptCaptured = internalMutation({
+  args: { ...claimFields, artifactIds: v.array(v.id("documentArtifacts")) },
+  returns: v.null(),
+  handler: async (ctx, { artifactIds, ...claim }) => {
+    const captured = await capturedDocument(ctx, claim);
+    if (!captured || captured.originals.some((row) => !artifactIds.includes(row._id))) return null;
+    await patchFiscal(
+      ctx,
+      "fiscalDocuments",
+      captured.document._id,
+      { direction: "emitted" },
+      false,
+    );
+    return null;
+  },
+});
+
 /**
  * Publishes the authorization: the emitted fiscal document, the usage unit and the history.
  * Runs inside `operations.checkpoint` with the operation's fence; idempotent.
@@ -494,17 +572,8 @@ export const checkpointIssue = internalMutation({
     if (issuance.state !== "processing" || !issuance.accessKey)
       throw new Error("ISSUANCE_NOT_AUTHORIZED");
     const accessKey = issuance.accessKey;
-    const existing = await ctx.db
-      .query("fiscalDocuments")
-      .withIndex("by_organizationId_companyId_environment_model_fiscalKey", (q) =>
-        q
-          .eq("organizationId", issuance.organizationId)
-          .eq("companyId", issuance.companyId)
-          .eq("environment", issuance.environment)
-          .eq("model", "nfse")
-          .eq("fiscalKey", accessKey),
-      )
-      .unique();
+    const existing = await documentOfKey(ctx, issuance, accessKey);
+    // One the capture created is emitted by now (`adoptCaptured`), unless it is not this note.
     if (existing && existing.direction !== "emitted") throw new Error("DOCUMENT_CONFLICT");
     const now = Date.now();
     const documentId =
