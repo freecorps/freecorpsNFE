@@ -187,9 +187,11 @@ Com a camada fria ligada, só a janela quente do plano volta ao armazenamento
 de arquivos; as notas mais antigas voltam com todas as linhas e com o
 conteúdo e o original no bucket frio, pela passagem da camada fria
 ([camada-fria.md](camada-fria.md#na-reidratação)). O executor nunca recebe
-credencial do bucket frio. Rodar `rehydrate` de novo retoma o lote em curso.
-O executor para com `ARCHIVE_REHYDRATE_COLD_STALLED` depois de várias
-tentativas do mesmo lote e com `ARCHIVE_REHYDRATE_COLD_TIMEOUT` sem resposta.
+credencial do bucket frio. O executor para com
+`ARCHIVE_REHYDRATE_COLD_STALLED` depois de várias tentativas do mesmo lote na
+mesma execução e com `ARCHIVE_REHYDRATE_COLD_TIMEOUT` sem resposta. Rodar
+`rehydrate` de novo retoma o lote em curso, com novas tentativas: se parar
+outra vez, o bucket continua falhando.
 
 ### IDs anteriores na REST
 

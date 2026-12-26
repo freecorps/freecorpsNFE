@@ -1191,10 +1191,10 @@ const originPair = (row) => ({
  * `REHYDRATE_COLD_BATCH_BYTES` is the default budget of one batch (`coldBatchMiB` in the plan's
  * configuration), raised to the largest note when one note alone is bigger; the admission counts
  * the largest batch on top of the hot files. `COLD_BATCH_NOTES` is the server's own bound per
- * batch (`lib/coldArchiveRehydration.ts`). A batch claimed `COLD_ATTEMPTS` times without moving
- * stops the run (`ARCHIVE_REHYDRATE_COLD_STALLED`), and so does one whose passage does not end
- * within `COLD_POLLS` waits of `COLD_POLL_MS` (`ARCHIVE_REHYDRATE_COLD_TIMEOUT`); running again
- * resumes the same batch.
+ * batch (`lib/coldArchiveRehydration.ts`). A batch claimed `COLD_ATTEMPTS` times in this execution
+ * without moving stops it (`ARCHIVE_REHYDRATE_COLD_STALLED`), and so does one whose passage does
+ * not end within `COLD_POLLS` waits of `COLD_POLL_MS` (`ARCHIVE_REHYDRATE_COLD_TIMEOUT`); running
+ * again resumes the same batch with as many attempts.
  */
 export const REHYDRATE_COLD_BATCH_BYTES = 64 * 1024 ** 2;
 export const COLD_BATCH_NOTES = 16;
@@ -1628,7 +1628,10 @@ async function rehydrateCold({ source, fence, cold, metadata, entries, upload, s
     }
   };
   const drain = async () => {
-    let attempt = 0,
+    // The server's `attempt` counts every claim of the batch, those of earlier executions too; the
+    // limit counts from the first one this execution waits for (#1397).
+    let first,
+      attempt = 0,
       polls = 0;
     for (;;) {
       const step = await call("coldStep", fence());
@@ -1646,7 +1649,8 @@ async function rehydrateCold({ source, fence, cold, metadata, entries, upload, s
         attempt = step.attempt;
         polls = 0;
       }
-      if (attempt > COLD_ATTEMPTS) throw new Error("ARCHIVE_REHYDRATE_COLD_STALLED");
+      first ??= attempt;
+      if (attempt - first >= COLD_ATTEMPTS) throw new Error("ARCHIVE_REHYDRATE_COLD_STALLED");
       if (++polls > COLD_POLLS) throw new Error("ARCHIVE_REHYDRATE_COLD_TIMEOUT");
       await sleep(COLD_POLL_MS);
     }
