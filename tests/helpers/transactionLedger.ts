@@ -132,8 +132,9 @@ function syscallsOf(t: Instance, base: Syscalls) {
 /**
  * Whether the call being made comes from `t`'s database, asked synchronously inside a wrapper of
  * `installed`, the global it replaces. Every wrapper of that global needs it: the global serves
- * all the databases of the process (#1193, #1243). A wrapper a ledger may nest over exposes
- * `installed`'s `asyncSyscall` through a getter, which keeps the identity.
+ * all the databases of the process (#1193, #1243). A wrapper that is not a ledger exposes
+ * `installed`'s `asyncSyscall` through a getter, so a ledger over it still tells the databases
+ * apart, as long as no other ledger is below the wrapper.
  */
 export function callsFrom(t: Instance, installed: Syscalls) {
   const base = bases.get(installed) ?? installed;
