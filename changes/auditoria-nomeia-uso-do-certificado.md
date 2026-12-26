@@ -1,0 +1,1 @@
+- A auditoria diz para que o certificado foi usado também na captura de NFS-e, na Ciência da Operação e na emissão de NF-e em homologação, e mostra em português o resultado do uso, a retirada da liberação da captura e a medida do alerta, no lugar do código (#1245).
