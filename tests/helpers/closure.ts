@@ -28,7 +28,10 @@ export async function fixture() {
   return f;
 }
 export type Fixture = Awaited<ReturnType<typeof fixture>>;
-/** Runs the jobs that are due now, including the continuations they schedule. */
+/**
+ * Runs the jobs that are due now, including the continuations they schedule, and the deadlines above
+ * 2^31 ms, which fake timers clamp to 1 ms (`settleNow` leaves those pending).
+ */
 export async function settle(f: { t: Pick<Fixture["t"], "finishInProgressScheduledFunctions"> }) {
   for (let i = 0; i < 40; i++) {
     vi.advanceTimersByTime(1);
