@@ -157,7 +157,7 @@ it("o Sandbox sem fonte diz por que não houve consulta, sem sugerir sucesso", (
     stream({
       state: "attention",
       code: "FISCAL_TRANSPORT_DISABLED",
-      operationState: "paused",
+      operationState: "failed",
       nextAllowedAt: 0,
       lastAttemptAt: null,
       lastSuccessAt: null,

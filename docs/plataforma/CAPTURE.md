@@ -877,9 +877,9 @@ executa vai para `attention` com o código da pausa e emite um
 única por versão do stream: um dispatch atrasado ou o watchdog da tentativa
 pausada não emitem outro evento. Só a operação que o stream está executando,
 e só com o stream ativo, muda o stream. No sandbox e no alvo da #50 nada
-muda: o painel já deriva a atenção da operação pausada. A falta de transporte
-não é pausa: a operação falha com `FISCAL_TRANSPORT_DISABLED`, e o stream,
-também o de `sandbox`, entra em atenção e emite o evento. Numa captura
+muda: o painel já deriva a atenção da operação pausada. No Sandbox do site,
+a falta de transporte não é pausa: a operação falha com
+`FISCAL_TRANSPORT_DISABLED`, e o stream entra em atenção e emite o evento. Numa captura
 iniciada no console, que não tem destinos de webhook, o evento fica na
 outbox e o aviso chega pelo painel.
 
