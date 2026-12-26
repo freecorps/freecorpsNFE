@@ -383,8 +383,8 @@ setup ou sync do mesmo worktree está em andamento. `bun run dev` repassa
 SIGINT, SIGTERM e SIGHUP à sessão, então parar só o processo de topo também
 encerra Convex e Vite.
 
-Em Linux e macOS, setup, cleanup, `remove`, `prune` e `bun run worktree reap`
-também encerram a sessão de dev que um worktree apagado deixou rodando, e
+Em Linux e macOS, setup, cleanup, a remoção de um worktree e
+`bun run worktree reap` também encerram a sessão de dev que um worktree apagado deixou rodando, e
 dizem quais processos pararam: o backend com `--local-storage` naquele
 worktree, os executores Node do Convex, o que roda com o Node privado de
 `.convex/runtime` e o Vite de `vp dev`. O diretório atual num worktree apagado

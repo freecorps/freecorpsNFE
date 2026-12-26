@@ -58,13 +58,13 @@ function devSessionProcess({ executable, cwd, argv }) {
       : null;
   }
   if (basename(command) === "node") {
-    // O backend chama o executor de `node`, sem caminho.
+    // No macOS o executável pode chegar só como `node`; aí resta o diretório.
     if (
       basename(script) === "local.cjs" &&
       argv.includes("--ipc-path") &&
       argv.includes("--tempdir")
     )
-      return { kind: "executor Node do Convex", path: cwd || executable };
+      return { kind: "executor Node do Convex", path: isAbsolute(executable) ? executable : cwd };
     if (displayPath(script).endsWith("/node_modules/.bin/vp") && argv[2] === "dev")
       return { kind: "Vite", path: script };
   }
@@ -75,11 +75,12 @@ function devSessionProcess({ executable, cwd, argv }) {
 }
 
 /**
- * O worktree de `path` foi apagado. O diretório pode existir mesmo assim: o Vite
- * vivo recria `apps/console/.vite` nele. Um `.git` ou `package.json` entre
+ * O worktree de `path` foi apagado: `path` sumiu e nada ali é um checkout. O
+ * diretório pode existir, porque o Vite vivo recria `apps/console/.vite`. Um `.git` ou `package.json` entre
  * `path` e o worktree indica um checkout em uso, inclusive num nível abaixo.
  */
 function worktreeIsGone(path, worktree, exists) {
+  if (exists(path)) return false;
   for (let dir = resolve(path); dir.length >= worktree.length; dir = dirname(dir)) {
     if (exists(join(dir, ".git")) || exists(join(dir, "package.json"))) return false;
     if (dir === dirname(dir)) break;
@@ -97,7 +98,10 @@ export function findOrphanedProcesses(processes, parents, exists = existsSync) {
     if (entry.pid === process.pid || entry.pid === process.ppid) continue;
     const found = devSessionProcess(entry);
     const worktree = found && owningWorktree(found.path, parents);
-    if (worktree && worktreeIsGone(found.path, worktree, exists))
+    if (!worktree || !worktreeIsGone(found.path, worktree, exists)) continue;
+    // Depois de um `git worktree move` os argumentos citam o caminho antigo, mas
+    // o diretório atual acompanha a mudança.
+    if (!entry.cwd || owningWorktree(entry.cwd, parents) === worktree)
       orphans.push({ pid: entry.pid, worktree, kind: found.kind });
   }
   return orphans;

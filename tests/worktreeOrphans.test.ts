@@ -140,6 +140,25 @@ describe("worktree orphan detection", () => {
     }
   });
 
+  it("spares a session whose worktree moved, or whose files are still there", () => {
+    const moved = session(gone).map((entry) => ({ ...entry, cwd: join(alive, "platform") }));
+    const exists = (path: unknown) => path === join(alive, ".git");
+    expect(findOrphanedProcesses(moved, parents, exists)).toEqual([]);
+    // Pasta sem Git em uso, como o estado do Convex de outro projeto.
+    expect(findOrphanedProcesses([session(gone)[1]], parents, (x) => x === storage(gone))).toEqual(
+      [],
+    );
+  });
+
+  it("spares the executor of another Node and a backend path that cannot be read whole", () => {
+    const cut = storage(p("/work/freecorpsNFE-worktrees/a --b"));
+    const processes = [
+      row(301, gone, "/usr/bin/node", "node", ...executor),
+      row(302, "", backend, ...`${backend} --local-storage ${cut}`.split(" ")),
+    ];
+    expect(findOrphanedProcesses(processes, parents, () => false)).toEqual([]);
+  });
+
   it("never flags the current process", () => {
     const node = privateNode(gone);
     const processes = [row(process.pid, gone, node, node)];
