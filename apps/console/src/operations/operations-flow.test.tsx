@@ -530,8 +530,8 @@ it("a retomada que a empresa arquivada recusaria não é oferecida, e a que conc
   }
 });
 
-/** The trail of one NF-e operation, as the server writes it: `code` is the one before the step. */
-function nfeTrail(rows: Array<{ action: string; code?: string }>) {
+/** The trail of one operation; before #1335 the server wrote in `code` the one before the step. */
+function operationTrail(rows: Array<{ action: string; code?: string }>) {
   state.search = { ref: "op1" };
   state.queries["observability:investigate"] = rows.map((row, i) => ({
     ...base,
@@ -543,7 +543,7 @@ function nfeTrail(rows: Array<{ action: string; code?: string }>) {
 }
 it("o envio de NF-e sem resposta aparece com texto, na operação e na auditoria (#1256)", () => {
   const code = "NFE_SUBMIT_TIMEOUT";
-  nfeTrail([{ action: `operation.${code}` }]);
+  operationTrail([{ action: `operation.${code}` }]);
   state.queries["observability:operation"] = {
     id: "op1",
     state: "reconciling",
@@ -562,7 +562,7 @@ it("o envio de NF-e sem resposta aparece com texto, na operação e na auditoria
 });
 
 it("a auditoria não atribui a um passo o código do passo anterior da NF-e (#1256)", () => {
-  nfeTrail([
+  operationTrail([
     { action: "operation.NFE_AUTHORITY_REJECTED", code: "NFE_SUBMIT_TIMEOUT" },
     { action: "operation.PAUSED_BY_USER", code: "NFE_AUTHORITY_UNAVAILABLE" },
     { action: "nfe_voiding.released", code: "NFE_VOIDING_CONFLICT" },
@@ -572,4 +572,45 @@ it("a auditoria não atribui a um passo o código do passo anterior da NF-e (#12
   expect(screen.getByText(/O autorizador recusou o pedido/)).toBeTruthy();
   expect(screen.getByText(/O GTIN de um item é inválido/)).toBeTruthy();
   expect(screen.queryByText(/não prova rejeição|tenta de novo sozinha|retida/)).toBeNull();
+});
+
+/** What each line of the trail says beside its title, and the code in its technical details. */
+const trailLines = () =>
+  [...document.querySelector(".ops-audit")!.children].map((line) => [
+    line.querySelector(".gestao-row__title")!.textContent,
+    line.querySelector(".ops-audit__line .gestao-meta")!.textContent,
+    line.querySelectorAll(".ops-audit__details p code")[2]?.textContent,
+  ]);
+const by = "Por Sistema (automático)";
+const uncertain = "Resultado do envio incerto; será reconciliado";
+it("a linha antiga da auditoria não mostra o motivo do passo anterior, em nenhuma operação (#1335)", () => {
+  operationTrail([
+    { action: "operation.TRANSPORT_UNCERTAIN" },
+    { action: "operation.PAUSED_BY_USER", code: "TRANSPORT_UNCERTAIN" },
+    { action: "operation.retry_requested", code: "PAUSED_BY_USER" },
+    { action: "operation.CODIGO_NOVO", code: "MANUAL_RETRY" },
+    { action: "operation.succeeded", code: "EXECUTION_LOST" },
+  ]);
+  render(<Operations org={org} contextKey="ctx" />);
+  expect(trailLines()).toEqual([
+    [uncertain, by, "TRANSPORT_UNCERTAIN"],
+    ["Pausada por uma pessoa", by, "PAUSED_BY_USER"],
+    ["Retomada solicitada", by, undefined],
+    ["Operação mudou de estado", `${by} · CODIGO_NOVO`, "CODIGO_NOVO"],
+    ["Operação concluída", by, undefined],
+  ]);
+});
+
+it("a linha antiga e a nova do mesmo passo se agrupam, e a conclusão da Ciência guarda o cStat (#1335)", () => {
+  operationTrail([
+    { action: "operation.TRANSPORT_UNCERTAIN", code: "EXECUTION_LOST" },
+    { action: "operation.TRANSPORT_UNCERTAIN", code: "TRANSPORT_UNCERTAIN" },
+    { action: "operation.succeeded", code: "135" },
+  ]);
+  render(<Operations org={org} contextKey="ctx" />);
+  expect(trailLines()).toEqual([
+    [uncertain, by, "TRANSPORT_UNCERTAIN"],
+    ["Operação concluída", `${by} · 135`, "135"],
+  ]);
+  expect(screen.getByText(/^2 vezes/)).toBeTruthy();
 });

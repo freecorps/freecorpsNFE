@@ -148,11 +148,19 @@ async function insertContinuation(
   return id;
 }
 export type Claim = { [K in keyof typeof claimFields]: Infer<(typeof claimFields)[K]> };
+const ownCode = (step: string) => (/^[A-Z0-9_]+$/.test(step) ? step : undefined);
+/**
+ * One step of the operation in the audit. Its `code` is the step's own, which names the step, never
+ * `op.code`: callers hold the operation as it was before the step, and the reason of the step
+ * before is on that step's line (#1335). A step without a code (`accepted`, `retry_requested`)
+ * records none, unless the caller has one, as the end of an awareness does.
+ */
 export async function auditOperation(
   ctx: MutationCtx,
   op: Doc<"operations">,
   action: string,
   actor = "system",
+  code = ownCode(action),
 ) {
   await recordAudit(ctx, {
     organizationId: op.organizationId,
@@ -163,7 +171,7 @@ export async function auditOperation(
     action: `operation.${action}`,
     target: op._id,
     operationId: op._id,
-    code: op.code,
+    code,
   });
   await ctx.db.insert("operationAudit", {
     operationId: op._id,
@@ -494,7 +502,7 @@ export async function endManifestOperation(
     updatedAt: Date.now(),
   });
   if (op.workId) await pools[op.task.workload].cancel(ctx, op.workId as WorkId);
-  await auditOperation(ctx, { ...op, code }, state === "succeeded" ? "succeeded" : code, actor);
+  await auditOperation(ctx, op, state === "succeeded" ? "succeeded" : code, actor, code);
 }
 /**
  * Ends a paused operation by a person's decision about its domain (the release of a held NF-e
@@ -518,7 +526,7 @@ export async function endPausedOperation(
     code,
     updatedAt: Date.now(),
   });
-  await auditOperation(ctx, { ...op, code }, code, actor);
+  await auditOperation(ctx, op, code, actor);
 }
 /**
  * Pause of an attempt that the caller proves sent nothing: a gate, the usage limit, the vault or

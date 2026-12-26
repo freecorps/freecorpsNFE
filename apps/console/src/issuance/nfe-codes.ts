@@ -115,13 +115,3 @@ export const nfeCodeLabel = (code: string) => nfeCodes[code] ?? codeLabel(code);
  */
 export const refusalReasons = <T extends { message: string }>(rejections: T[]) =>
   rejections.filter(({ message }) => !nfeCodes[message]);
-
-/**
- * The code a line of the audit explains. A step of the operation is named after its own code and
- * carries the one from before it, and the release of a hold carries the hold it ended: neither
- * text describes the line.
- */
-export function auditedCode(action: string, code: string | undefined) {
-  if (action.startsWith("operation.NFE_")) return action.slice("operation.".length);
-  return code?.startsWith("NFE_") && /^operation\.|released$/.test(action) ? undefined : code;
-}

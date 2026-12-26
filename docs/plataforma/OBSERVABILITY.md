@@ -91,7 +91,9 @@ Uma referência de correlação inexistente ou fora do escopo é ignorada, sem
 cancelar a alteração do domínio nem vincular dados de outro cliente; se nenhum
 vínculo for válido, o evento conserva auditoria sem operationId e com código
 CORRELATION_INCOMPLETE, e o log contém apenas o eventId, sem a referência
-inválida. As auditorias anteriores à consulta unificada continuam nos módulos
+inválida. Na linha `operation.<passo>`, `code` é o do próprio passo; a gravada
+antes da #1335 traz o do passo anterior e não foi reescrita, então leia o passo
+na ação. As auditorias anteriores à consulta unificada continuam nos módulos
 de origem, sem backfill implícito.
 
 A busca aceita requestId, operationId, eventId ou alvo, sempre dentro da
@@ -117,9 +119,10 @@ falha quando alguma fica sem título, também a que chega por constante, funçã
 ou tipo, ou quando não consegue ler o nome da ação. O código que ela resolve
 até a constante também precisa de texto; o que passa por um campo sem tipo
 literal (o estado salvo, uma decisão, o desfecho de um worker) fica fora da
-leitura e, sem texto, aparece como está. A trilha gravada não muda: o código
-bruto, o ator e a referência continuam em "Detalhes técnicos" de cada registro
-e no filtro por ação.
+leitura e, sem texto, aparece como está. A trilha gravada não muda: a ação, o
+código, o ator e a referência aparecem crus em "Detalhes técnicos" de cada
+registro, e o filtro usa a ação. No passo da operação, o código mostrado é o da
+própria ação, também na linha anterior à #1335.
 
 Nomes vêm de `observability.names`, query de gestor que devolve só os atores,
 empresas e projetos que pertencem à organização pedida. Referência de outra

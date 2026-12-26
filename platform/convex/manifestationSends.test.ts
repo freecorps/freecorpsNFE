@@ -96,6 +96,10 @@ describe("desfecho de um envio", () => {
       const id = await ask(f);
       const done = await runToEnd(f, id);
       expect(done).toMatchObject({ state: "succeeded", code: status, uncertain: false });
+      const trail = await f.t.run((ctx) => ctx.db.query("operationalAudit").collect());
+      expect(
+        trail.filter((r) => r.operationId === id && r.action === "operation.succeeded"),
+      ).toMatchObject([{ code: status }]);
       expect(await outcome(f)).toMatchObject({
         state: "registered",
         code: status,

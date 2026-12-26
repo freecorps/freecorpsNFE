@@ -289,8 +289,8 @@ export function actionTitle(action: string): string | undefined {
   const family = action.slice(0, dot),
     rest = action.slice(dot + 1);
   if (family === "http") return restRoutes[rest];
-  // O motivo aparece ao lado na linha: o da NF-e sai da própria ação (`auditedCode`), e o da
-  // atenção da captura, do campo `code`. Um código ainda sem tradução aparece como está.
+  // O motivo aparece ao lado na linha: o da operação sai da própria ação (`stepCode`), e o
+  // da atenção da captura, do campo `code`. Um código ainda sem tradução aparece como está.
   if (family === "operation")
     return (
       operationSteps[rest] ??
@@ -365,6 +365,27 @@ const familyCodes: Record<string, Record<string, string>> = {
 /** O texto do código ao lado do título da ação, ou o próprio código quando não há tradução. */
 export function auditCodeLabel(action: string, code: string) {
   return familyCodes[action.slice(0, action.indexOf("."))]?.[code] ?? operationCodeLabel(code);
+}
+const STEP = "operation.";
+/**
+ * O código do próprio passo da operação, que está no nome dele. As linhas gravadas antes da #1335
+ * trazem em `code` o do passo anterior, então o campo só vale na conclusão da Ciência, que guarda
+ * ali a resposta do fisco (`cStat`). As outras ações usam o campo como está.
+ */
+export function stepCode(action: string, code: string | undefined) {
+  if (!action.startsWith(STEP)) return code;
+  const step = action.slice(STEP.length);
+  if (isCode(step)) return step;
+  return step === "succeeded" && /^\d{3}$/.test(code ?? "") ? code : undefined;
+}
+/**
+ * O código que a linha explica em texto. A liberação de uma retenção da NF-e guarda o código da
+ * retenção que ela encerrou, que não descreve a linha.
+ */
+export function auditedCode(action: string, code: string | undefined) {
+  return code?.startsWith("NFE_") && action.endsWith("released")
+    ? undefined
+    : stepCode(action, code);
 }
 /** O texto do código em que a operação está. */
 export const operationCodeLabel = (code: string) => auditCodes[code] ?? nfeCodeLabel(code);
