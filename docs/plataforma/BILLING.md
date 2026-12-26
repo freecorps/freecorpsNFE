@@ -99,6 +99,21 @@ gravado (#1251)"). Conferido em modo de teste em 25/12/2026, com relógio de
 teste, no mensal e no anual (a retomada, só no mensal). A exceção é a mensal
 [substituída por um anual](#mensalidade-recusada-e-anual).
 
+### Cancelar logo depois do aniversário
+
+No aniversário o Stripe já abre o período novo, com a fatura em rascunho, e só
+a cobra cerca de uma hora depois. Cancelar a renovação nesse intervalo vale
+para o período seguinte: a fatura é cobrada do mesmo jeito. A conta guarda essa
+cobrança em `pendingRenewal`, e a tela a mostra, sem dizer que nada será
+cobrado (#1415; prova: `platform/convex/billingRenewalPending.test.ts` ›
+"cancelada a renovação com a fatura %s, a conta diz que ela ainda vem").
+Conferido em modo de teste em 26/12/2026, com relógio de teste: cancelada a
+renovação no intervalo, o cartão bom foi cobrado e o ruim, recusado.
+
+O rascunho não pode ser anulado. Pago um anual nesse intervalo, a mensalidade
+ainda é cobrada: se passar, fica retida; se for recusada, a conferência
+[a anula](#mensalidade-recusada-e-anual).
+
 ### Troca de plano na renovação do mensal
 
 `renewalTier` é a intenção gravada antes de falar com o Stripe; a próxima

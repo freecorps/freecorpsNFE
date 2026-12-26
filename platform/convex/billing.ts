@@ -41,7 +41,12 @@ import { recordPlatformError } from "./lib/platformErrorReport";
 import { planFor } from "./lib/usageCore";
 import { nextMark, planEnded } from "./lib/usageValues";
 import { periodKey, quotaPeriod } from "./lib/quotaPeriod";
-import { billingOpenInvoice, billingSubscription, checkoutKind } from "./lib/billingSchema";
+import {
+  billingOpenInvoice,
+  billingPendingRenewal,
+  billingSubscription,
+  checkoutKind,
+} from "./lib/billingSchema";
 import {
   ANNUAL_CYCLE,
   ANNUAL_PRICE_LOOKUP_KEYS,
@@ -60,6 +65,7 @@ import {
   refusedMonthly,
   stripeApi,
   subscriptionFacts,
+  untriedRenewal,
   type AnnualPrices,
   type BillingConfig,
   type CatalogPrices,
@@ -189,6 +195,7 @@ export const overview = query({
         openInvoice: v.union(billingOpenInvoice, v.null()),
         /** The refused renewal of the monthly the annual in force replaced, void at Stripe (#1414). */
         voidedRenewalCents: v.union(v.number(), v.null()),
+        pendingRenewal: v.union(billingPendingRenewal, v.null()),
         syncedAt: v.union(v.number(), v.null()),
         syncError: v.union(v.string(), v.null()),
       }),
@@ -348,6 +355,7 @@ export const overview = query({
             subscription: account.subscription ?? null,
             openInvoice: account.openInvoice ?? null,
             voidedRenewalCents: annualBlocked ? (account.voidedRenewalCents ?? null) : null,
+            pendingRenewal: account.pendingRenewal ?? null,
             syncedAt: (await conferenceOf(ctx, account)).syncedAt ?? null,
             syncError: account.syncError ?? null,
           }
@@ -1530,6 +1538,7 @@ export const reconcile = internalMutation({
     const open = args.invoices.find(
       (invoice) => invoice.status === "open" && invoice.attempted && invoice.amountDue > 0,
     );
+    const untried = args.invoices.find(untriedRenewal);
     const now = Date.now();
     // Told as void only once Stripe says so, whoever voided it (#1414).
     const { openInvoice: owed, voidedRenewalCents: told } = account;
@@ -1587,6 +1596,14 @@ export const reconcile = internalMutation({
           }
         : {}),
       ...(voidedRenewalCents !== undefined ? { voidedRenewalCents } : {}),
+      ...(untried
+        ? {
+            pendingRenewal: {
+              amountDueCents: untried.amountDue,
+              current: untried.subscriptionId === sub?.id,
+            },
+          }
+        : {}),
       ...(args.duplicates ? { syncError: "SUBSCRIPTION_DUPLICATE" } : {}),
       // Dropped only when the whole conference succeeds (`syncSucceeded`): a price switch that
       // fails after this still counts as the next failure in a row.

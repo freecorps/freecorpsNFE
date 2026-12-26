@@ -1,0 +1,1 @@
+- Quem cancela a renovação logo depois do aniversário do plano agora vê que a cobrança do período que acabou de começar ainda será feita, com o valor. Antes, a tela dizia que não haveria próxima cobrança (#1415).

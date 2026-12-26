@@ -444,6 +444,16 @@ export const refusedMonthly = (
   invoice.lines.length > 0 &&
   invoice.lines.every((line) => pricedTier(prices, annual, line.priceId)?.cycle === "monthly");
 
+/**
+ * Whether `invoice` is a renewal Stripe will still charge for the first time: it stays a draft for
+ * about an hour after the anniversary, and cancelling the renewal does not stop it (#1415).
+ */
+export const untriedRenewal = (invoice: InvoiceFacts) =>
+  (invoice.status === "draft" || invoice.status === "open") &&
+  !invoice.attempted &&
+  invoice.amountDue > 0 &&
+  invoice.billingReason === "subscription_cycle";
+
 export type GrantDecision =
   /** A month of the subscription's `anchor` (ADR 0012, invariant 6): `[startsAt, endsAt)`. */
   | { kind: "grant"; tier: PaidTier; startsAt: number; endsAt: number; anchor: number }

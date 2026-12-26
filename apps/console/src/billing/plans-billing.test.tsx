@@ -69,6 +69,7 @@ const subscribed = (patch: Partial<NonNullable<BillingOverview["account"]>> = {}
       },
       openInvoice: null,
       voidedRenewalCents: null,
+      pendingRenewal: null,
       syncedAt: Date.UTC(2026, 9, 10, 12),
       syncError: null,
       ...patch,
@@ -466,6 +467,74 @@ it.each([
     expect(screen.getByText("Pagamento recusado")).toBeTruthy();
   },
 );
+
+it.each([
+  { cycle: "mensal", annual: {}, cents: 14_900, amount: /R\$\s149,00/, refund: true },
+  {
+    cycle: "anual",
+    annual: { annual: true as const },
+    cents: 149_000,
+    amount: /R\$\s1\.490,00/,
+    refund: false,
+  },
+])(
+  "logo após o aniversário do $cycle, cancelar diz que a cobrança do novo período ainda vem (#1415)",
+  async ({ annual, cents, amount, refund }) => {
+    const started = (cancelAtPeriodEnd = false): BillingOverview => {
+      const data = refused({ ...annual, status: "active", cancelAtPeriodEnd });
+      return {
+        ...data,
+        annualEnabled: true,
+        account: {
+          ...data.account!,
+          openInvoice: null,
+          pendingRenewal: { amountDueCents: cents, current: true },
+        },
+      };
+    };
+    state.data = started();
+    const { rerender } = show();
+    expect(nextCharge()).toMatch(amount);
+    expect(nextCharge()).toContain("o Stripe ainda vai cobrar");
+    const dialog = ask("Cancelar renovação");
+    expect(dialog).toContain("cancelar agora não evita a cobrança");
+    expect(dialog).toMatch(amount);
+    expect(dialog).toContain("até 10/12/2026 às 09:00");
+    expect(dialog.includes("Não há reembolso proporcional")).toBe(refund);
+    await confirmAsked();
+    state.data = started(true);
+    rerender(<PlanBilling org={{ ...owner }} contextKey="test" />);
+    expect(screen.getByRole("status").textContent).toMatch(
+      /^Renovação cancelada\. Isso não evita a cobrança de/,
+    );
+    expect(nextCharge()).toContain("Depois dela, nenhuma: a renovação está cancelada.");
+    // Not taken for a monthly an annual replaced: it can still be resumed, and no other is sold.
+    expect(screen.getByRole("button", { name: "Retomar renovação" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Assinar Intermediário no cartão" })).toBeNull();
+    if (!annual.annual) {
+      const annualDialog = ask("Assinar Intermediário anual no cartão");
+      expect(annualDialog).toMatch(/ainda vai cobrar a mensalidade de R\$\s149,00/);
+      expect(annualDialog).toContain("fica em análise pela equipe");
+    }
+  },
+);
+
+it("pago o anual com a mensalidade do novo mês ainda por cobrar, a tela avisa que ela vem (#1415)", () => {
+  const signed = subscribed().account!;
+  state.data = overview({
+    plan: { tier: "intermediate", endsAt: DEC_10, annual: true },
+    subscriptionTerm: true,
+    annualBlocked: true,
+    account: {
+      ...signed,
+      subscription: { ...signed.subscription!, annual: true },
+      pendingRenewal: { amountDueCents: 14_900, current: false },
+    },
+  });
+  const { container } = show();
+  expect(container.textContent).toMatch(/ainda pode cobrar a mensalidade de R\$\s149,00/);
+  expect(nextCharge()).toMatch(/R\$\s1\.490,00 em/);
+});
 
 it("com a mensalidade recusada, assinar o anual avisa da anulação antes, e a tela só a afirma depois do Stripe (#1414)", () => {
   const promise = /confirmado o pagamento do anual, pedimos ao Stripe que anule essa fatura/;

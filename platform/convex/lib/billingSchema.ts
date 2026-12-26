@@ -22,6 +22,14 @@ export const billingOpenInvoice = v.object({
   monthly: v.optional(v.literal(true)),
 });
 /**
+ * The renewal of the period that began, which Stripe has not tried to charge yet and will, even with
+ * the renewal cancelled since (#1415). `current`: of the subscription in the account.
+ */
+export const billingPendingRenewal = v.object({
+  amountDueCents: v.number(),
+  current: v.boolean(),
+});
+/**
  * A closure by Freecorps waiting for Stripe to say whether something was paid
  * (`awaitUnreadPayment`): since when, which starts the limit, and the last conference, asked past
  * it. `readable`: the key of then could read this row at Stripe.
@@ -75,6 +83,7 @@ export const billingTables = {
      * its monthly (#1414). Only for the screen; it goes when no annual is in force.
      */
     voidedRenewalCents: v.optional(v.number()),
+    pendingRenewal: v.optional(billingPendingRenewal),
     /**
      * Legacy, written before #600: the marks of the last conference now live in
      * `billingConferences`, so a conference that changes nothing leaves this row alone. Still read
