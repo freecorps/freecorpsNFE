@@ -7,6 +7,8 @@ import { COM_EXT_DEFAULTS, buildDps, type DpsInput, type SignerKeys } from "../s
 
 export const PRESTADOR_CNPJ = "11222333000181";
 export const TOMADOR_CNPJ = "11444777000161";
+/** CNPJ alfanumérico fictício: raiz do exemplo da Receita (12.ABC.345) com a ordem 0001. */
+export const LETTERED_CNPJ = "12ABC345000188";
 
 let keys: SignerKeys | undefined;
 export function signerKeys(): SignerKeys {
@@ -134,10 +136,19 @@ export const exportInput: DpsInput = {
  * valores são fictícios; nada aqui foi autorizado.
  */
 export const CHAVE = "35503082112223330001810000000000000042260800000001";
-export function nfseXml(dps: DpsInput, emit = `<CNPJ>${dps.prest.cnpj}</CNPJ><IM>12345</IM>`) {
+/**
+ * Chave sintética no leiaute do `TSIdNFSe`: município, ambiente gerador, tipo de inscrição, o CNPJ
+ * com letras nas posições 10 a 23, número, ano e mês, código e dígito verificador.
+ */
+export const LETTERED_CHAVE = `355030822${LETTERED_CNPJ}000000000004226080000000012`;
+export function nfseXml(
+  dps: DpsInput,
+  emit = `<CNPJ>${dps.prest.cnpj}</CNPJ><IM>12345</IM>`,
+  key = CHAVE,
+) {
   return (
     `<?xml version="1.0" encoding="UTF-8"?>` +
-    `<NFSe xmlns="http://www.sped.fazenda.gov.br/nfse" versao="1.01"><infNFSe Id="NFS${CHAVE}">` +
+    `<NFSe xmlns="http://www.sped.fazenda.gov.br/nfse" versao="1.01"><infNFSe Id="NFS${key}">` +
     `<xLocEmi>São Paulo</xLocEmi><nNFSe>42</nNFSe><cStat>100</cStat>` +
     `<dhProc>2026-08-29T10:00:05-03:00</dhProc>` +
     `<emit>${emit}<xNome>Prestador Sintético Ltda</xNome></emit>` +
@@ -151,7 +162,13 @@ export function nfseXml(dps: DpsInput, emit = `<CNPJ>${dps.prest.cnpj}</CNPJ><IM
  * `infEvento` que o ADN devolveria. Sem assinatura e sem validade.
  */
 export function eventXml(
-  options: { key?: string; group?: string; sequence?: string; registeredAt?: string } = {},
+  options: {
+    key?: string;
+    author?: string;
+    group?: string;
+    sequence?: string;
+    registeredAt?: string;
+  } = {},
 ) {
   const key = options.key ?? CHAVE;
   const group =
@@ -167,7 +184,7 @@ export function eventXml(
     `<dhProc>${options.registeredAt ?? "2026-08-30T09:00:02-03:00"}</dhProc><nDFSe>7</nDFSe>` +
     `<pedRegEvento versao="1.00"><infPedReg Id="PRE${key}${type}"><tpAmb>2</tpAmb>` +
     `<verAplic>freecorpsNFE/1</verAplic><dhEvento>2026-08-30T09:00:00-03:00</dhEvento>` +
-    `<CNPJAutor>${PRESTADOR_CNPJ}</CNPJAutor><chNFSe>${key}</chNFSe>${group}</infPedReg>` +
+    `<CNPJAutor>${options.author ?? PRESTADOR_CNPJ}</CNPJAutor><chNFSe>${key}</chNFSe>${group}</infPedReg>` +
     `</pedRegEvento></infEvento></evento>`
   );
 }

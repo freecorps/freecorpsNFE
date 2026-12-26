@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { getFunctionName } from "convex/server";
 import { ConvexError } from "convex/values";
 import { StripeConnections } from "./stripe";
-import { EventList } from "./stripe-events";
+import { EventList, eventCodeText } from "./stripe-events";
 import { SetupGuide } from "./stripe-setup";
 import type { Connection, StripeEvent } from "./stripe-shared";
 
@@ -776,4 +776,14 @@ describe("empresa arquivada (#1040)", () => {
       cleanup();
     }
   });
+});
+
+it("o evento recusado por CNPJ com letras diz o motivo, não só o código (#1374)", () => {
+  for (const [code, whose] of [
+    ["ISSUANCE_ISSUER_CNPJ_UNSUPPORTED", "o da empresa"],
+    ["ISSUANCE_TAKER_CNPJ_UNSUPPORTED", "o do cliente"],
+  ] as const) {
+    expect(eventCodeText(code)).toContain("só aceita CNPJ numérico");
+    expect(eventCodeText(code)).toContain(whose);
+  }
 });

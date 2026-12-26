@@ -32,6 +32,7 @@ import {
   stopMessage,
   type CaptureAction,
 } from "./lib/captureMessages";
+import { redactedError } from "./lib/chainGuard";
 import { originOf } from "./lib/operationAccess";
 import { baseEnvironment } from "./lib/environmentAccess";
 import {
@@ -128,14 +129,6 @@ const EVALUATION_LIMITS = {
   documentsWritten: 50,
   functionsScheduled: 20,
 };
-/** The error of a failed run for the log: one bounded line, with any CNPJ-shaped digits masked. */
-function redactedError(thrown: unknown) {
-  const message = thrown instanceof Error ? `${thrown.name}: ${thrown.message}` : String(thrown);
-  return message
-    .replace(/\d{2}\.?\d{3}\.?\d{3}\/?\d{4}-?\d{2}/g, "[cnpj]")
-    .replace(/\s+/g, " ")
-    .slice(0, 300);
-}
 
 /**
  * The evaluation of one run of `check`, called only by it as a subtransaction: `stop` when the

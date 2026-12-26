@@ -12,10 +12,11 @@ import { DOMParser } from "@xmldom/xmldom";
 import { isCalendarDate, isDateTime } from "./dates.js";
 import { NFSE_NS } from "./dps.js";
 import { NfseError, fail } from "./errors.js";
+import { NFSE_KEY, isXmlCnpj } from "./key.js";
 import { wellFormed } from "./schema.js";
 
 /** Versão do leitor, gravada em cada versão de documento que ele produz. */
-export const NFSE_PARSER_VERSION = "nfse-nacional-parser/2";
+export const NFSE_PARSER_VERSION = "nfse-nacional-parser/3";
 
 /**
  * O que o leitor aceita montar em memória. A maior NFS-e que o XSD de produção (v1.01-20260209)
@@ -166,7 +167,7 @@ function party(scope: El | null): NfseParty | null {
     cpf = own(scope, "CPF");
   // Escolha no XSD: com os dois, ficar com um seria adivinhar de quem é a nota.
   if (cnpj && cpf) return refuse("CPF");
-  if (cnpj && /^\d{14}$/.test(cnpj))
+  if (cnpj && isXmlCnpj(cnpj))
     return { kind: "CNPJ", document: cnpj, name: own(scope, "xNome"), stateRegistration: null };
   if (cpf && /^\d{11}$/.test(cpf))
     return { kind: "CPF", document: cpf, name: own(scope, "xNome"), stateRegistration: null };
@@ -211,7 +212,8 @@ function parseRoot(bytes: Uint8Array | string): El | NfseXmlRefusal {
 function readNfse(root: El, cnpj: string): ParsedNfse {
   const inf = child(root, "infNFSe");
   const infDps = path(inf, "DPS", "infDPS");
-  const key = /^NFS(\d{50})$/.exec(inf?.getAttribute("Id") ?? "")?.[1];
+  const id = inf?.getAttribute("Id") ?? "";
+  const key = id.startsWith("NFS") ? id.slice(3) : "";
   const tpAmb = own(infDps, "tpAmb");
   const emit = child(inf, "emit"),
     prest = child(infDps, "prest"),
@@ -237,7 +239,7 @@ function readNfse(root: El, cnpj: string): ParsedNfse {
     description: own(infDps, "serv", "cServ", "xDescServ"),
   };
   if (
-    !key ||
+    !NFSE_KEY.test(key) ||
     (tpAmb !== "1" && tpAmb !== "2") ||
     !issuer ||
     Object.values(fields).some((value) => value === null) ||
@@ -306,7 +308,7 @@ function readEvent(root: El): ParsedNfseEvent {
     cpf = own(request, "CPFAutor");
   if (cnpj && cpf) return refuse("CPFAutor");
   const author: NfseParty | null =
-    cnpj && /^\d{14}$/.test(cnpj)
+    cnpj && isXmlCnpj(cnpj)
       ? { kind: "CNPJ", document: cnpj, name: null, stateRegistration: null }
       : cpf && /^\d{11}$/.test(cpf)
         ? { kind: "CPF", document: cpf, name: null, stateRegistration: null }
@@ -324,11 +326,11 @@ function readEvent(root: El): ParsedNfseEvent {
     !author ||
     (environment !== "1" && environment !== "2") ||
     Object.values(fields).some((value) => value === null) ||
-    !/^\d{50}$/.test(fields.key!) ||
+    !NFSE_KEY.test(fields.key!) ||
     !/^\d{1,3}$/.test(fields.sequence!) ||
     !isDateTime(fields.occurredAt!) ||
     !isDateTime(fields.registeredAt!) ||
-    (replacementKey !== null && !/^\d{50}$/.test(replacementKey))
+    (replacementKey !== null && !NFSE_KEY.test(replacementKey))
   )
     return { ok: false, code: "NFSE_EVENT_INVALID" };
   const code = own(group, "cMotivo"),

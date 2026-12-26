@@ -493,7 +493,7 @@ function listFilters(search: Search) {
     )
   )
     errors[KEY_FIELD] =
-      "Use a chave de 44 caracteres da NF-e, a chave de 50 dígitos da NFS-e nacional ou a identidade da NFS-e importada, que começa com nfse:. A chave pode ter espaços e pontuação.";
+      "Use a chave de 44 caracteres da NF-e, a chave de 50 caracteres da NFS-e nacional ou a identidade da NFS-e importada, que começa com nfse:. A chave pode ter espaços e pontuação.";
   if (from !== undefined && !Number.isFinite(from)) errors[FROM_FIELD] = INCOMPLETE_DATE;
   if (to !== undefined && !Number.isFinite(to)) errors[TO_FIELD] = INCOMPLETE_DATE;
   else if (to !== undefined && to < (from ?? 0))

@@ -281,6 +281,34 @@ describe("NFS-e emitida em documents/1", () => {
     expect(after).toEqual({ artifacts: 1, operations: 2, versions: 1 });
   });
 
+  it("o emitente com letras no CNPJ emite, reconcilia, publica e cancela no sandbox (#1374)", async () => {
+    const t = platformTest();
+    const f = await issuer(t);
+    const cnpj = "12ABC345000188";
+    await t.run((ctx) => ctx.db.patch("companies", f.scope.companyId, { cnpj }));
+    // The answer is lost and the first consultation misses: the key comes from the reconciliation.
+    const asked = await ask(f, " [simular:duplicada]");
+    expect((await drive(t, asked.operationId)).state).toBe("succeeded");
+    const { issuance, artifact } = await authorized(f, asked.issuanceId);
+    const key = issuance.accessKey!;
+    expect(issuance.dpsId.slice(11, 25)).toBe(cnpj);
+    expect(key).toMatch(/^35478092212ABC345000188\d{27}$/);
+    expect((await drive(t, artifact.processingOperationId!)).state).toBe("succeeded");
+    await project(t, issuance.documentId!);
+    const { event, documentId } = await cancel(f, issuance);
+    expect((await drive(t, event.processingOperationId!)).state).toBe("succeeded");
+    await project(t, documentId);
+    const list = await f.call(`/v1/documents?companyId=${f.scope.companyId}&key=${key}`);
+    expect(routes.listDocuments.output.parse(await list.json()).data.page).toMatchObject([
+      { id: documentId, key, companyRole: "issuer", fiscalStatus: "cancelled" },
+    ]);
+    const read = await f.call(`/v1/issuances/${issuance._id}?companyId=${f.scope.companyId}`);
+    expect(routes.getIssuance.output.parse(await read.json()).data).toMatchObject({
+      state: "cancelled",
+      accessKey: key,
+    });
+  });
+
   it("a emissão traz documentId na REST e nos webhooks só depois de o documento ser publicado (#1042)", async () => {
     const t = platformTest();
     const f = await issuer(t);

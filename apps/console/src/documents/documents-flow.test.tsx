@@ -224,12 +224,18 @@ describe("identidade no filtro (#1360)", () => {
   const nfe = "35261011222333000181550010000000071000000079";
   const alphanumeric = "352610AB222333000181550010000000071000000079";
   const national = "35503082211222333000181000000000000726100000000712";
+  const lettered = "35503082212ABC345000188000000000004226080000000012";
   const abrasf = "nfse:3550308:11222333000181:nf-e.a%2Fb:7";
   it.each([
     ["NF-e em grupos de quatro", nfe.replace(/(.{4})(?=.)/g, "$1 "), nfe],
     ["NF-e com pontuação", `${nfe.slice(0, 20)}-${nfe.slice(20, 30)}.${nfe.slice(30)}`, nfe],
     ["NF-e alfanumérica em minúsculas", alphanumeric.toLowerCase(), alphanumeric],
     ["NFS-e nacional em grupos", national.replace(/(.{5})(?=.)/g, "$1 "), national],
+    [
+      "NFS-e nacional alfanumérica em minúsculas",
+      lettered.toLowerCase().replace(/(.{4})(?=.)/g, "$1 "),
+      lettered,
+    ],
     ["NFS-e ABRASF, intacta", ` ${abrasf} `, abrasf],
   ])("%s", (_name, typed, key) => {
     render(<Documents org={org} contextKey="test" />);
@@ -245,7 +251,7 @@ describe("identidade no filtro (#1360)", () => {
     apply("3526 1011");
     const field = screen.getByRole("textbox", {
       name: "Identidade do documento",
-      description: /chave de 44 caracteres da NF-e.*50 dígitos.*nfse:/,
+      description: /chave de 44 caracteres da NF-e.*50 caracteres.*nfse:/,
     });
     expect(field.getAttribute("aria-invalid")).toBe("true");
     expect(document.activeElement).toBe(field);

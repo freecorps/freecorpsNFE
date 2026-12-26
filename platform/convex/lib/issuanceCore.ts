@@ -1,6 +1,7 @@
 import { decimal, multiply, normalizeCnpj, quantize, validCpf } from "@freecorps/fiscal-core";
 import {
   buildDpsId,
+  cnpjFitsLayout,
   dhBrasilia,
   hojeBrasilia,
   ibsCbsRequirement,
@@ -43,7 +44,9 @@ import {
   SNAPSHOT_VERSION,
   cancelEventTask,
   cancelTask,
+  dpsLayoutOf,
   issueTask,
+  tpAmbOf,
   type IssuanceInput,
   type IssuanceListView,
   type IssuanceView,
@@ -272,6 +275,11 @@ export const ISSUANCE_BLOCKERS = {
     refusal: "NFSE_PROFILE_REQUIRED",
     message: "A empresa não tem perfil NFS-e. Cadastre-o no painel antes de emitir.",
   },
+  ISSUER_CNPJ_UNSUPPORTED: {
+    refusal: "ISSUANCE_ISSUER_CNPJ_UNSUPPORTED",
+    message:
+      "O leiaute da NFS-e deste ambiente ainda só aceita CNPJ numérico, e o da empresa tem letras.",
+  },
   MUNICIPALITY_NOT_ADHERENT: {
     refusal: "NFSE_ROUTE_UNSUPPORTED",
     message:
@@ -346,6 +354,10 @@ export function issuerRefusals(
     ...(profile ? [] : (["PROFILE_MISSING"] as const)),
   ];
 }
+
+/** Whether the layout of the note's route takes the CNPJ, asked before a number is reserved. */
+export const cnpjFitsRoute = (cnpj: string, target: string, transport: TransportMode) =>
+  cnpjFitsLayout(cnpj, dpsLayoutOf(target, tpAmbOf(transport)));
 
 /**
  * The company's active A1 for a real transport, pinned by id and version, or why there is none
@@ -830,6 +842,15 @@ export function buildSnapshot(args: {
       reason: route.code,
       message: route.message,
     });
+  if (!cnpjFitsRoute(company.cnpj, route.target, args.transport))
+    deny("ISSUANCE_ISSUER_CNPJ_UNSUPPORTED");
+  const { taker } = request;
+  if (
+    taker.kind === "national" &&
+    taker.documentType === "CNPJ" &&
+    !cnpjFitsRoute(taker.document, route.target, args.transport)
+  )
+    invalid("ISSUANCE_TAKER_CNPJ_UNSUPPORTED", "taker.document");
   const campinas = route.target === "campinas-adn";
   const ibsCbsGroup = ibsCbsGroupOf({
     simples,
@@ -892,7 +913,7 @@ export function buildSnapshot(args: {
     version: SNAPSHOT_VERSION,
     acceptedAt: args.now,
     environment: args.environment,
-    tpAmb: args.transport === "producao" ? (1 as const) : (2 as const),
+    tpAmb: tpAmbOf(args.transport),
     transport: args.transport,
     target: route.target,
     route: { ruleId: route.ruleId, source: route.source },

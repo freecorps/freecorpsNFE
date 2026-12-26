@@ -13,6 +13,7 @@
  * pelo status: um 404 sem esse código pode ser rota ou proxy.
  */
 import { diagnose, type ResponseDiagnostic } from "./nacional.js";
+import { DPS_ID, NFSE_KEY } from "./key.js";
 import { gunzipB64, type NfseHttpResponse } from "./transport.js";
 
 /**
@@ -20,7 +21,8 @@ import { gunzipB64, type NfseHttpResponse } from "./transport.js";
  * de contribuintes lido em 18/12/2026 (`cnpjConsulta`, `cpfConsulta` e `lote`,
  * todos opcionais); sem `cnpjConsulta`, o ADN de produção respondeu 400
  * `REJEICAO` sem itens de erro. O `tipoNSU` do fórum NFS-e Brasil não existe
- * no contrato.
+ * no contrato. O CNPJ consultado segue só numérico: o ADN de produção usa o
+ * leiaute que só tem dígitos, e nenhuma fonte diz que `cnpjConsulta` aceita letras.
  */
 export function distributionPath(nsu: number, options: { cnpj?: string; lote?: boolean } = {}) {
   if (!Number.isSafeInteger(nsu) || nsu < 0) throw new RangeError("NSU inválido");
@@ -35,7 +37,7 @@ export function distributionPath(nsu: number, options: { cnpj?: string; lote?: b
 
 export interface DistributedDocument {
   nsu: number;
-  /** 50 dígitos; null quando a entrada não trouxe chave legível. */
+  /** 50 posições; null quando a entrada não trouxe chave legível. */
   accessKey: string | null;
   documentType: string | null;
   eventType: string | null;
@@ -152,7 +154,7 @@ function documentOf(entry: unknown): DistributedDocument | null {
   // `Number(null)` daria 0: NSU ausente não é o início da fila.
   if (rawNsu === null || !/^\d{1,15}$/.test(rawNsu)) return null;
   const nsu = Number(rawNsu);
-  const key = /^(?:NFS)?(\d{50})$/.exec(text(field(item, "ChaveAcesso")) ?? "");
+  const key = (text(field(item, "ChaveAcesso")) ?? "").replace(/^NFS/, "");
   const payload = text(field(item, "ArquivoXml"));
   let xml: string | null = null;
   let xmlError: DistributedDocument["xmlError"] = payload ? null : "XML_MISSING";
@@ -170,7 +172,7 @@ function documentOf(entry: unknown): DistributedDocument | null {
   const generated = text(field(item, "DataHoraGeracao"));
   return {
     nsu,
-    accessKey: key ? key[1]! : null,
+    accessKey: NFSE_KEY.test(key) ? key : null,
     documentType: code("TipoDocumento"),
     eventType: code("TipoEvento"),
     generatedAt:
@@ -245,13 +247,14 @@ export function rolesOf(xml: string, cnpj: string): ("emit" | "prest" | "toma" |
     const group = new RegExp(
       `<(?:[\\w.-]+:)?${role}\\b[^>]*>([\\s\\S]*?)</(?:[\\w.-]+:)?${role}>`,
     ).exec(xml)?.[1];
-    const found = group && /<(?:[\w.-]+:)?CNPJ>(\d{14})</.exec(group)?.[1];
+    const found = group && /<(?:[\w.-]+:)?CNPJ>([0-9A-Z]{14})</.exec(group)?.[1];
     if (found === cnpj) roles.push(role);
   }
   return roles;
 }
 
-/** Id da DPS (`DPS` + 42 dígitos) que originou a NFS-e, lido do `infDPS`; null fora dele. */
+/** Id da DPS (`DPS` + 42 posições) que originou a NFS-e, lido do `infDPS`; null fora dele. */
 export function dpsIdOf(xml: string): string | null {
-  return /<(?:[\w.-]+:)?infDPS\b[^>]*\sId=["'](DPS\d{42})["']/.exec(xml)?.[1] ?? null;
+  const id = /<(?:[\w.-]+:)?infDPS\b[^>]*\sId=["'](DPS[0-9A-Z]{42})["']/.exec(xml)?.[1];
+  return id && DPS_ID.test(id) ? id : null;
 }

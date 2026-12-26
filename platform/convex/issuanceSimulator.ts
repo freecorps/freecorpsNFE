@@ -29,18 +29,19 @@ import { claimFields } from "./lib/operationValues";
  */
 const marker = (text: string, name: string) => text.toLowerCase().includes(`[simular:${name}]`);
 
-function checkDigit(digits: string) {
+/** Module 11 over the ASCII code minus 48, the rule the XSD gives a key with letters. */
+function checkDigit(body: string) {
   let sum = 0,
     weight = 2;
-  for (let i = digits.length - 1; i >= 0; i--) {
-    sum += Number(digits[i]) * weight;
+  for (let i = body.length - 1; i >= 0; i--) {
+    sum += (body.charCodeAt(i) - 48) * weight;
     weight = weight === 9 ? 2 : weight + 1;
   }
   const rest = sum % 11;
   return rest < 2 ? "0" : String(11 - rest);
 }
 /**
- * Access key of 50 digits with the layout of the national key: municipality (7), environment
+ * Access key of 50 positions with the layout of the national key: municipality (7), environment
  * (1), registration type (1), CNPJ (14), invoice number (13), year and month (4), code (9) and a
  * check digit. Deterministic for the DPS.
  */
@@ -244,7 +245,7 @@ export const exchange = internalMutation({
       }
       return state?.accessKey ? json(200, { chaveAcesso: state.accessKey }) : absent();
     }
-    const nfse = /^\/nfse\/(\d{50})(\/eventos)?$/.exec(path);
+    const nfse = /^\/nfse\/([0-9A-Z]{50})(\/eventos)?$/.exec(path);
     // Before the platform records the key (recovery), the issuance only knows its own DPS.
     const key = nfse?.[1];
     const state = key ? await stateOf(ctx, op, issuance.dpsId) : null;

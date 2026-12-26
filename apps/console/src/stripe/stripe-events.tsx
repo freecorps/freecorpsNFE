@@ -136,6 +136,10 @@ const eventCodes: Record<string, string> = {
     "A nota ainda está em processamento: o cancelamento é pedido assim que ela for autorizada.",
   ISSUANCE_REJECTED: "O fisco rejeitou a nota desta cobrança: não há nota a cancelar.",
   ALREADY_CANCELLED: "A nota desta cobrança já estava cancelada.",
+  ISSUANCE_ISSUER_CNPJ_UNSUPPORTED:
+    "A NFS-e deste ambiente ainda só aceita CNPJ numérico, e o da empresa tem letras: a nota não foi pedida.",
+  ISSUANCE_TAKER_CNPJ_UNSUPPORTED:
+    "A NFS-e deste ambiente ainda só aceita CNPJ numérico, e o do cliente tem letras: a nota não foi pedida.",
 };
 const missingLabels: Record<string, string> = {
   name: "nome",

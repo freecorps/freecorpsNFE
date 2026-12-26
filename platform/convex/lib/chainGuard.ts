@@ -44,7 +44,7 @@ export function redactedError(thrown: unknown) {
   const message = thrown instanceof Error ? thrown.message : String(thrown);
   const cut = message.search(/["'`{[]/);
   return `${name}: ${cut < 0 ? message : message.slice(0, cut)}`
-    .replace(/\d{2}\.?\d{3}\.?\d{3}\/?\d{4}-?\d{2}/g, "[cnpj]")
+    .replace(/[0-9A-Z]{2}\.?[0-9A-Z]{3}\.?[0-9A-Z]{3}\/?[0-9A-Z]{4}-?\d{2}/g, "[cnpj]")
     .replace(/\d{11,}/g, "[digits]")
     .replace(/\s+/g, " ")
     .trim()

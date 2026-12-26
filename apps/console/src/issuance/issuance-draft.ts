@@ -392,6 +392,10 @@ export const serverMessages: Record<string, string> = {
   ISSUANCE_EXPORT_TAKER_REQUIRED: "A exportação exige tomador no exterior.",
   ISSUANCE_EXPORT_CURRENCY_REQUIRED: "A exportação é faturada em moeda estrangeira.",
   ISSUANCE_EXPORT_IBSCBS_UNSUPPORTED: "A plataforma ainda não emite esta exportação.",
+  ISSUANCE_ISSUER_CNPJ_UNSUPPORTED:
+    "A NFS-e deste ambiente ainda só aceita CNPJ numérico, e o da empresa tem letras. Nada foi enviado.",
+  ISSUANCE_TAKER_CNPJ_UNSUPPORTED:
+    "A NFS-e deste ambiente ainda só aceita CNPJ numérico, e o do tomador tem letras. Nada foi enviado.",
   ISSUANCE_CURRENCY_INVALID: "O mercado interno usa reais (BRL).",
   ISSUANCE_CURRENCY_UNSUPPORTED: "Moeda não suportada. Use BRL, USD, CAD, EUR ou GBP.",
   ISSUANCE_AMOUNT_INVALID: "Informe um valor maior que zero, com até duas casas decimais.",

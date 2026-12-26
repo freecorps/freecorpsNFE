@@ -439,7 +439,7 @@ describe("consultByDps", () => {
     );
   });
 
-  it("aceita a chave como Id da NFS-e (NFS + 50 dígitos) e devolve só os dígitos", async () => {
+  it("aceita a chave como Id da NFS-e (NFS + 50 posições) e devolve só a chave", async () => {
     const { transport } = recorder({
       status: 200,
       body: JSON.stringify({ chaveAcesso: `NFS${CHAVE}` }),
@@ -745,7 +745,7 @@ describe("consultEvents", () => {
   it("recusa chave fora do formato antes de qualquer pedido", async () => {
     const { requests, transport } = recorder();
     await expect(nacional.consultEvents("123", { transport, target: SEFIN })).rejects.toThrow(
-      "50 dígitos",
+      "50 posições",
     );
     expect(requests).toHaveLength(0);
   });

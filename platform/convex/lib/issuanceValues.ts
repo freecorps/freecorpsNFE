@@ -1,3 +1,5 @@
+import type { DpsLayout } from "@freecorps/fiscal-nfse";
+import { DPS_LAYOUT_DEFAULT } from "@freecorps/fiscal-nfse/pure";
 import { v, type Infer } from "convex/values";
 import { exchangeQuote, exchangeReference, exchangeRounding } from "./nfseProfileValues";
 import { environment } from "./projectValues";
@@ -110,6 +112,20 @@ export const transportMode = v.union(
   v.literal("producao"),
 );
 export type TransportMode = Infer<typeof transportMode>;
+/** The `tpAmb` of the DPS: only real production is 1; the simulator stands for the restricted one. */
+export const tpAmbOf = (transport: TransportMode) =>
+  transport === "producao" ? (1 as const) : (2 as const);
+
+/**
+ * The XSD the DPS and the events of a note follow. The Sefin's produção restrita runs the NT 009
+ * layout since 2026-10-20 and refused the production one with E1235 on 2026-11-02 (#197); its
+ * package was republished on 2026-11-24 (indDest out of IBSCBS, vFatura in comExt). Production and
+ * the IMA keep the v1.01-20260209 layout until the Portal NFS-e publishes otherwise for them (it
+ * still did on 2026-12-06). What a layout refuses at acceptance (`cnpjFitsLayout`, #1374) follows
+ * from here: changing the layout of production is changing this function.
+ */
+export const dpsLayoutOf = (target: string, tpAmb: 1 | 2): DpsLayout =>
+  target !== "campinas-adn" && tpAmb === 2 ? "nfse-1.01-prodrest-20261124" : DPS_LAYOUT_DEFAULT;
 
 const nationalTaker = v.object({
   kind: v.literal("national"),

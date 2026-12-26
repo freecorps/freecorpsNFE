@@ -20,6 +20,7 @@ import { normalizeCnpj } from "@freecorps/fiscal-core";
 import { isCalendarDate } from "./dates.js";
 import { fail } from "./errors.js";
 import { fixed, money } from "./decimal.js";
+import { NFSE_KEY } from "./key.js";
 import { PIS_COFINS_CST, PIS_COFINS_RETENTION } from "./pisCofins.js";
 import { el, opt, type XmlNode } from "./xml.js";
 
@@ -39,6 +40,17 @@ export const DPS_VERSAO = "1.01";
 export const DPS_LAYOUTS = ["nfse-1.01-20260209", "nfse-1.01-prodrest-20261124"] as const;
 export type DpsLayout = (typeof DPS_LAYOUTS)[number];
 export const DPS_LAYOUT_DEFAULT: DpsLayout = "nfse-1.01-20260209";
+/**
+ * Se o `TSCNPJ` do leiaute admite o CNPJ alfanumérico. Leiaute novo exige a sua linha, e um teste
+ * confere cada uma no XSD: quem monta pergunta aqui antes de aceitar o pedido (#1374).
+ */
+const ALPHANUMERIC_CNPJ: Readonly<Record<DpsLayout, boolean>> = {
+  "nfse-1.01-20260209": false,
+  "nfse-1.01-prodrest-20261124": true,
+};
+/** Se um CNPJ válido cabe no leiaute. */
+export const cnpjFitsLayout = (value: string, layout: DpsLayout) =>
+  ALPHANUMERIC_CNPJ[layout] || /^\d{14}$/.test(value);
 const TP_INSC_CNPJ = "2";
 
 /** Tomador nacional (endereço em <endNac>). */
@@ -242,6 +254,11 @@ export const VER_APLIC_MAX = 20;
 const cnpj = (value: string, field: string) =>
   normalizeCnpj(value) === value ? value : fail("DPS_FIELD_INVALID", `${field} não é CNPJ válido.`);
 
+const accessKey = (value: string) =>
+  NFSE_KEY.test(value)
+    ? value
+    : fail("DPS_FIELD_INVALID", "subst.chSubstda deve ser uma chave de 50 posições.");
+
 const DH_EMI = /^(\d{4}-\d{2}-\d{2})T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$/;
 
 /** "DPS" + cLocEmi(7) + tpInsc(1) + CNPJ(14) + serie(5) + nDPS(15) = 45 caracteres. */
@@ -378,7 +395,7 @@ export function assembleDps(input: DpsInput): BuiltXml {
       el("cLocEmi", input.cLocEmi),
       input.subst &&
         el("subst", [
-          el("chSubstda", digits(input.subst.chSubstda, 50, "subst.chSubstda")),
+          el("chSubstda", accessKey(input.subst.chSubstda)),
           el("cMotivo", input.subst.cMotivo),
           opt("xMotivo", input.subst.xMotivo),
         ]),

@@ -16,6 +16,7 @@ import { activePlanRefusal, productionPlanMissing, requireProductionPlan } from 
 import { termsOfUseRefusal } from "./lib/termsOfUse";
 import {
   buildSnapshot,
+  cnpjFitsRoute,
   municipalReadingsFor,
   dpsIdOf,
   hasSimulationMarker,
@@ -430,6 +431,11 @@ export async function issuanceReadiness(
       ? (["PLAN_WITHOUT_PRODUCTION"] as const)
       : []),
     ...issuerRefusals(company, profile),
+    // `buildSnapshot`, after the route. In production every target has one layout, so a profile
+    // without a single target answers too.
+    ...(profile && !cnpjFitsRoute(company.cnpj, target ?? PRODUCTION_TARGET, transport)
+      ? (["ISSUER_CNPJ_UNSUPPORTED"] as const)
+      : []),
     // `requireMunicipalAdhesion`, after the route and before the certificate; only when every
     // activity of the profile goes to the same target, so the answer holds for any activityCode.
     ...(profile &&

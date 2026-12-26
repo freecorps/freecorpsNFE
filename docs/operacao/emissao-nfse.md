@@ -369,8 +369,9 @@ artifact do run.
    v1.01-20260209; a produção restrita passou ao leiaute da NT 009 e recusa o
    anterior com E1235. Antes da primeira liberação, confira na Documentação
    Atual do Portal NFS-e qual pacote de XSD vale para a produção; se for o da
-   NT 009, a DPS de `tpAmb` 1 passa a esse leiaute (`layout` em
-   `platform/convex/lib/issuanceDps.ts`, com o XSD fixado em
+   NT 009, a DPS de `tpAmb` 1 passa a esse leiaute (`dpsLayoutOf` em
+   `platform/convex/lib/issuanceValues.ts`, que leva junto o cancelamento e o
+   aceite do [CNPJ alfanumérico](../plataforma/ISSUANCE.md#cnpj-alfanumérico), com o XSD fixado em
    `packages/fiscal-nfse`) numa PR própria, antes da primeira nota real.
 
 ### Proteções do GitHub

@@ -14,10 +14,11 @@ export const documentModels = ["55", "57", "65", "67", "nfse"] as const;
 /** The stored NFS-e key, at most 128 characters: `external.ts` and the projection share it. */
 export const nfseKeyPattern = /^nfse:[0-9]{7}:[0-9]{14}:[A-Za-z0-9.%_-]*:[0-9]{1,15}$/;
 /**
- * The access key of the national NFS-e (ADR 0018, §5): 50 digits, as the issuance stores it. The
- * alphanumeric CNPJ of NT 009 is not accepted yet; the capture aligns it before reading such XML.
+ * The access key of the national NFS-e (ADR 0018, §5): 50 positions, as the issuance stores it.
+ * Letters only in the issuer's CNPJ, positions 10 to 21 (`TSIdNFSe` of NT 009, #1374). The SDK
+ * takes this file without `fiscal-nfse`, so it is a copy of `NFSE_KEY`, pinned by a test there.
  */
-export const nfseNationalKeyPattern = /^[0-9]{50}$/;
+export const nfseNationalKeyPattern = /^[0-9]{8}(?:[0-9]{13}|2[0-9A-Z]{12})[0-9]{29}$/;
 /** Role of the company in a national NFS-e, read from the XML (ADR 0018, §5). */
 export const nfseCompanyRoles = ["issuer", "taker", "intermediary"] as const;
 export type NfseCompanyRole = (typeof nfseCompanyRoles)[number];

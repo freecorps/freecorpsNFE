@@ -42,7 +42,7 @@ export type DocumentModel = z.infer<typeof documentModel>;
  * in positions 21 and 22 (#540). Index lookups by key ask here, never assume 55.
  */
 export function documentModelOfKey(key: string): DocumentModel {
-  // The national NFS-e key (ADR 0018) has 50 digits; its positions 21 and 22 are not a model.
+  // The national NFS-e key (ADR 0018) has 50 positions; its positions 21 and 22 are not a model.
   if (key.startsWith("nfse:") || nfseNationalKeyPattern.test(key)) return "nfse";
   const model = key.slice(20, 22);
   // CT-e 57 and CT-e OS 67 carry the model in the same positions (#560).
