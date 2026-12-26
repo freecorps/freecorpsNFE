@@ -527,3 +527,55 @@ it("a recount after a transfer counts each batch in the organization that record
   }
   expect(await stock(other.scope.organizationId)).toEqual(destination);
 });
+
+// #1416: what the panel says of a Sandbox capture without a plan (`captureMessages`, PLAN_REQUIRED).
+it.each(["nfe-distribution", "nfse-distribution"] as const)(
+  "sem plano no Sandbox, o plano Sandbox não retoma a captura, e a retomada volta a consultar (%s)",
+  async (service) => {
+    const f = await fixture();
+    const { organizationId, companyId } = f.scope;
+    const scope = { organizationId, companyId, environment: "sandbox" as const, service };
+    const owner = await human(f.t, organizationId, "owner");
+    // The fixture's member and the owner: the two the Sandbox plan takes.
+    await f.t.run((ctx) => ctx.db.patch("organizations", organizationId, { memberCount: 2 }));
+    await owner.client.mutation(api.captures.activate, scope);
+    await f.t.mutation(internal.plans.configure, {
+      enabled: true,
+      expectedVersion: 0,
+      filesBytes: 1000 * 2 ** 30,
+      databaseBytes: 100 * 2 ** 30,
+      freeMonthlyCents: 100_000,
+      admissionsUntil: Date.now() + 86_400_000,
+      evidence: "synthetic-sandbox-plan",
+    });
+    const read = async () => (await owner.client.query(api.captures.get, scope))!;
+    /** The worker's admission of the current query: its input, or `null` when it stops. */
+    const admit = async () => {
+      const operationId = (await read()).operationId!;
+      const op = (await f.t.run((ctx) => ctx.db.get("operations", operationId)))!;
+      const { generation, fence } = (await f.t.mutation(internal.operations.claim, {
+        operationId,
+        generation: op.generation,
+      }))!;
+      const token = { operationId, generation, fence };
+      await f.t.mutation(internal.operations.beginEffect, token);
+      return f.t.mutation(internal.captureProcessing.prepare, token);
+    };
+    expect(await admit()).toBeNull();
+    const stopped = { state: "attention", code: "PLAN_REQUIRED" };
+    expect(await read()).toMatchObject(stopped);
+
+    await owner.client.mutation(api.plans.claimFree, { organizationId });
+    // The plan resumes only Produção.
+    const scheduled = await f.t.run((ctx) => ctx.db.system.query("_scheduled_functions").collect());
+    expect(scheduled.filter((job) => job.name.includes("resumeEligible"))).toEqual([]);
+    expect(await read()).toMatchObject(stopped);
+    await owner.client.mutation(api.captures.control, {
+      ...scope,
+      action: "resume",
+      expectedVersion: (await read()).version,
+    });
+    expect(await admit()).not.toBeNull();
+    expect(await read()).toMatchObject({ state: "active", code: null });
+  },
+);

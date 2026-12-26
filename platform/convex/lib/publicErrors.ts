@@ -221,7 +221,7 @@ const aliases: Record<
     code: "SCOPE_DENIED",
     status: 403,
     message:
-      "Esta operação exige um plano atribuído com cotas explícitas. A Produção exige um plano pago; o plano Sandbox só inclui o Sandbox. Um proprietário ou administrador contrata o plano no painel, em Uso e plano.",
+      "Esta operação exige um plano atribuído com cotas explícitas. No Sandbox, o plano Sandbox serve, e o proprietário o ativa, se disponível; a Produção exige um plano pago. Um proprietário ou administrador contrata o plano no painel, em Uso e plano.",
   },
   // Added after the contract's 6.0.0: the public enum stays as it was, and the REST answer is the
   // route refusal it already documents, with a message of its own (ISSUANCE.md, Grupo IBSCBS).

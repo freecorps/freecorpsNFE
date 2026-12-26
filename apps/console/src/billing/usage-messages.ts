@@ -15,7 +15,7 @@ const quota = "Esta operação atingiu o limite do plano. Seus documentos contin
 const inactive =
   "O plano está fora da vigência. A leitura e a exportação autorizadas continuam disponíveis.";
 const required =
-  "Esta operação exige um plano atribuído à organização, com cotas explícitas. A Produção exige um plano pago, como o Essencial: o plano Sandbox só inclui o Sandbox.";
+  "Esta operação exige um plano atribuído à organização, com cotas explícitas. No Sandbox, o plano Sandbox, sem custo, serve; a Produção exige um plano pago, como o Essencial.";
 const inventory =
   "O inventário de capacidade está pendente. Solicite a conferência à Freecorps antes de novas entradas.";
 // #586: past the effect of new terms of use, the organization creates no new command until an owner
@@ -28,21 +28,21 @@ const messages: Record<UsageAudience | "unknown", Record<string, string>> = {
     PLAN_INACTIVE: `${inactive} Renove ou contrate o plano em Organização › Uso e plano. No Personalizado, fale com o suporte.`,
     CAPACITY_INVENTORY_REQUIRED: inventory,
     TERMS_OF_USE_REQUIRED: terms,
-    PLAN_REQUIRED: `${required} Contrate o plano em Organização › Uso e plano.`,
+    PLAN_REQUIRED: `${required} Em Organização › Uso e plano, o proprietário ativa o Sandbox, se disponível, e proprietários e administradores contratam um plano pago.`,
   },
   member: {
     QUOTA_EXCEEDED: `${quota} Fale com um gestor da organização (proprietário ou administrador) para mudar o plano.`,
     PLAN_INACTIVE: `${inactive} Fale com um gestor da organização (proprietário ou administrador) para renovar ou contratar o plano.`,
     CAPACITY_INVENTORY_REQUIRED: inventory,
     TERMS_OF_USE_REQUIRED: terms,
-    PLAN_REQUIRED: `${required} Fale com um gestor da organização (proprietário ou administrador) para contratar o plano.`,
+    PLAN_REQUIRED: `${required} Fale com um gestor da organização (proprietário ou administrador) para contratar um plano pago, ou com o proprietário para ativar o Sandbox.`,
   },
   unknown: {
     QUOTA_EXCEEDED: `${quota} Proprietários e administradores cuidam do plano em Uso e plano; se você não é gestor, fale com um deles.`,
     PLAN_INACTIVE: `${inactive} Proprietários e administradores cuidam do plano em Uso e plano; se você não é gestor, fale com um deles.`,
     CAPACITY_INVENTORY_REQUIRED: inventory,
     TERMS_OF_USE_REQUIRED: terms,
-    PLAN_REQUIRED: `${required} Proprietários e administradores contratam o plano em Uso e plano; se você não é gestor, fale com um deles.`,
+    PLAN_REQUIRED: `${required} Em Uso e plano, o proprietário ativa o Sandbox, se disponível, e proprietários e administradores contratam um plano pago; se você não é gestor, fale com um deles.`,
   },
 };
 /** Público da orientação a partir das capacidades do contexto da organização. */

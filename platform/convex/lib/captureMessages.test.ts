@@ -306,6 +306,28 @@ describe("mensagens da captura (#432)", () => {
         /^Um proprietário ou administrador .*contrata o plano em Uso e plano/,
       );
   });
+  it.each(["nfe-distribution", "nfse-distribution"])(
+    "sem plano no Sandbox, o plano Sandbox serve e a captura se retoma depois (#1416; %s)",
+    (service) => {
+      const sandbox = captureMessage("PLAN_REQUIRED", false, "queries", service)!;
+      const refusal = captureFailureText("PLAN_REQUIRED", false, service)!;
+      for (const said of [`${sandbox.reason} ${sandbox.todo}`, refusal]) {
+        expect(said).not.toMatch(/exige um plano pago|volta sozinha/);
+        expect(said).toMatch(/plano Sandbox, sem custo, serve/);
+        // Only the owner activates the Sandbox plan (`plans.claimFree`).
+        expect(said).toMatch(/O Proprietário ativa o plano Sandbox em Uso e plano/);
+      }
+      expect(sandbox.todo).toMatch(/Depois, retome a captura\.$/);
+      // On an integration's capture, the plan is the person's and the resume, the integration's.
+      const origin = { kind: "integration", integration: "ERP Serra" } as const;
+      expect(forOrigin(sandbox, origin, service).todo).toMatch(
+        /^O Proprietário ativa o plano Sandbox em Uso e plano.* O projeto “ERP Serra” precisa retomar a captura/,
+      );
+      const production = captureMessage("PLAN_REQUIRED", true, "queries", service)!;
+      expect(production.reason).toMatch(/exige um plano pago/);
+      expect(production.todo).toMatch(/volta sozinha/);
+    },
+  );
   it("cada código diz o que resolve a causa, de acordo com o que fazer", () => {
     const actions: Record<string, string> = {
       NO_DOCUMENTS: "none",

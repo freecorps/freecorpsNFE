@@ -23,3 +23,8 @@ it.each(["QUOTA_EXCEEDED", "PLAN_INACTIVE", "PLAN_REQUIRED"])(
     );
   },
 );
+it("PLAN_REQUIRED diz qual plano serve em cada ambiente (#1416)", () => {
+  expect(publicError(new ConvexError({ code: "PLAN_REQUIRED" })).error.message).toMatch(
+    /No Sandbox, o plano Sandbox serve, e o proprietário o ativa, se disponível; a Produção exige um plano pago\./,
+  );
+});

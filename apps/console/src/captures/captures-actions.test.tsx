@@ -134,6 +134,22 @@ function focusedFailure() {
   return notice;
 }
 
+// #1416: without a plan, the Sandbox asks for the Sandbox plan and a resume.
+describe("sem plano no Sandbox", () => {
+  it.each([
+    ["operador", operator],
+    ["administrador", manager],
+  ])("o plano Sandbox serve, e a captura se retoma depois (%s)", (_, org) => {
+    sandbox(stream({ state: "attention", code: "PLAN_REQUIRED" }), org);
+    const todo = screen.getByText("O que fazer:").closest("p")!;
+    expect(todo.textContent).toMatch(/O Proprietário ativa o plano Sandbox em Uso e plano/);
+    expect(todo.textContent).toMatch(/Depois, retome a captura\.$/);
+    expect(todo.parentElement!.textContent).toMatch(/o plano Sandbox, sem custo, serve/);
+    expect(document.body.textContent).not.toMatch(/volta sozinha|Esta captura exige um plano pago/);
+    expect(screen.getByRole("button", { name: "Retomar captura" })).toBeTruthy();
+  });
+});
+
 describe("pausar", () => {
   it("pede confirmação antes de pausar e só então chama o servidor", async () => {
     state.mutate.mockResolvedValue({});
