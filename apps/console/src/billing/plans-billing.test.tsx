@@ -487,7 +487,9 @@ it("com a mensalidade recusada, assinar o anual avisa da anulação antes, e a t
   };
   // Before: said beside the refused charge and in the confirmation of the annual.
   expect(show1414({}).textContent).toMatch(promise);
-  expect(ask("Assinar Intermediário anual no cartão")).toMatch(promise);
+  const asked = ask("Assinar Intermediário anual no cartão");
+  expect(asked).toMatch(promise);
+  expect(asked).toContain("Cobrada antes do pagamento do anual, ela paga o mês atual");
   // Nothing is promised of another invoice, nor with the annual off sale.
   expect(show1414({}, false).textContent).not.toMatch(promise);
   expect(ask("Assinar Intermediário anual no cartão")).not.toMatch(/anule|anula/);

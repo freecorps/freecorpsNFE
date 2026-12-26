@@ -259,7 +259,7 @@ export function cardState(data: BillingOverview) {
 export function refusedMonthlyHelp(data: BillingOverview) {
   const owed = data.account?.openInvoice;
   if (!owed?.monthly || data.annualBlocked) return null;
-  return `Se você assinar o anual, não precisa pagar a mensalidade recusada de ${price(owed.amountDueCents)}: confirmado o pagamento do anual, pedimos ao Stripe que anule essa fatura. Até a anulação, ele ainda pode cobrá-la; se cobrar com o anual já pago, o pagamento fica em análise pela equipe.`;
+  return `Se você assinar o anual, não precisa pagar a mensalidade recusada de ${price(owed.amountDueCents)}: confirmado o pagamento do anual, pedimos ao Stripe que anule essa fatura. Até a anulação, ele ainda pode cobrá-la. Cobrada antes do pagamento do anual, ela paga o mês atual, que o anual substitui sem desconto; cobrada depois, o pagamento fica em análise pela equipe.`;
 }
 
 /**

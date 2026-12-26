@@ -414,15 +414,21 @@ decidiu assim em 26/12/2026, com aviso na tela antes de assinar (#1414).
   não anula nada. Anular não tem volta, por isso `refusedMonthly` exige que a
   própria fatura prove ser a renovação recusada de uma mensal do catálogo, sem
   nada recebido; na dúvida, ela fica como está.
-- **O dinheiro que entrou antes fica retido.** O Stripe recusa anular fatura
-  paga, e o pagamento fica `ANNUAL_TERM_ACTIVE`, sem reembolso automático. Por
-  isso as faturas são pesadas na ordem em que foram pagas, não na de criação:
+- **Cobrada antes do anual, a mensalidade concede o mês**, que o anual substitui
+  sem desconto, como qualquer mensal em vigor. A tela diz isso antes de assinar.
+- **Cobrada depois do anual, o dinheiro fica retido.** O Stripe recusa anular
+  fatura paga, e o pagamento fica `ANNUAL_TERM_ACTIVE`, sem reembolso
+  automático. Por isso as faturas são pesadas na ordem em que foram pagas, não na de criação:
   a mensalidade, mais antiga, viraria um mês que o anual descarta (prova:
-  `platform/convex/billingReplacedInvoice.test.ts` › "paga depois do anual e
+  `platform/convex/billingReplacedInvoice.test.ts` › "paga depois do anual (%s) e
   lida na mesma conferência, fica retida em vez de virar um mês já
   substituído").
 - **Falha.** A conferência se repete até o Stripe responder, sem desfazer o
-  anual nem segurar o resto do trabalho dela. A chamada vai sem chave de
+  anual nem segurar o resto do trabalho dela: a ação que a pessoa pediu termina
+  como certa, e o erro aparece em `syncRetry` de
+  `operatorSummary:billingOrganization` (prova:
+  `platform/convex/billingReplacedInvoice.test.ts` › "sem permissão para anular,
+  as ações da pessoa continuam valendo, e a anulação espera a chave"). A chamada vai sem chave de
   idempotência: anular de novo não faz nada, e a chave repetiria por um dia uma
   recusa cuja causa, como a permissão, já foi corrigida.
 - **Tela.** Só diz que a fatura foi anulada depois de ler isso no Stripe. Até
@@ -836,8 +842,8 @@ Configuração parcial ou inválida derruba as funções de cobrança com
 indisponível. A chave restrita precisa de escrita em Customers, Checkout
 Sessions, Subscriptions, Invoices e Customer Portal, e leitura de Prices e
 Charges. Sem a escrita em Invoices, a mensalidade recusada
-[não é anulada](#mensalidade-recusada-e-anual), e a conferência se repete com
-erro. Ela não lê Webhook Endpoints: a conferência abaixo usa outra chave.
+[não é anulada](#mensalidade-recusada-e-anual), e a conferência se repete até a
+permissão existir. Ela não lê Webhook Endpoints: a conferência abaixo usa outra chave.
 
 No painel do Stripe, no modo de teste e no `live`, antes de ligar:
 

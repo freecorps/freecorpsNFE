@@ -1434,9 +1434,14 @@ export const reconcile = internalMutation({
     const read = [...args.invoices, ...args.olderInvoices];
     // In the order they were paid, as when each notice is read on time: a refused month charged
     // after the annual that replaced it is older, but its money must be held, not turned into a
-    // month the annual then discards (#1414). Paid together, the oldest first, so a renewal never
-    // lands before the month it follows. The unpaid ones buy nothing yet.
-    for (const invoice of [...read].reverse().sort((a, b) => (a.paidAt ?? 0) - (b.paidAt ?? 0)))
+    // month the annual then discards (#1414). In the same second, a renewal goes last, for the same
+    // reason, and the oldest of two first, so it never lands before the month it follows. The
+    // unpaid ones buy nothing yet.
+    const order = (invoice: InvoiceFacts) =>
+      invoice.paidAt === null
+        ? 0
+        : invoice.paidAt + (invoice.billingReason === "subscription_cycle" ? 1 : 0);
+    for (const invoice of [...read].reverse().sort((a, b) => order(a) - order(b)))
       await applyInvoice(
         ctx,
         first,
@@ -1745,7 +1750,7 @@ export const weighedAny = internalQuery({
 /**
  * One whole conference; once it succeeds, the retries and the failed events it covers end. One
  * overtaken by a newer read did not do the whole work (the price switch is the newer one's), so it
- * leaves the retries as they are. A failure is thrown and nothing here repeats it: only the callers
+ * leaves the retries as they are. So does one that could not void a replaced invoice. A failure is thrown and nothing here repeats it: only the callers
  * that schedule their own repetition (`sync`, `processEvent`) call this one, the others `syncAsked`.
  */
 async function syncOrganization(
@@ -1754,7 +1759,7 @@ async function syncOrganization(
   cfg: BillingConfig,
 ) {
   const readAt = await syncOnce(ctx, organizationId, cfg);
-  if (readAt === "stale") return;
+  if (typeof readAt !== "number") return;
   await ctx.runMutation(internal.billing.syncSucceeded, {
     organizationId,
     livemode: cfg.livemode,
@@ -1814,14 +1819,19 @@ async function voidInvoice(cfg: BillingConfig, invoiceId: string) {
     if ((await stripeApi(cfg, "GET", path)).status === "open") throw error;
   }
 }
-/** Answers when the last read of the subscriptions and invoices began, or that it was overtaken. */
+/**
+ * Answers when the last read of the subscriptions and invoices began, or why the work is not whole:
+ * overtaken (`stale`), or Stripe did not void a replaced invoice (`unvoided`), already scheduled to
+ * be tried again.
+ */
 async function syncOnce(
   ctx: Pick<ActionCtx, "runQuery" | "runMutation">,
   organizationId: Id<"organizations">,
   cfg: BillingConfig,
-): Promise<number | "stale"> {
+): Promise<number | "stale" | "unvoided"> {
   let readAt = Date.now();
-  for (let round = 0; round < 2; round++) {
+  let rounds = 2;
+  for (let round = 0; round < rounds; round++) {
     const target = await ctx.runQuery(internal.billing.syncTarget, {
       organizationId,
       livemode: cfg.livemode,
@@ -1954,8 +1964,8 @@ async function syncOnce(
       await stripeApi(cfg, "POST", `/v1/subscriptions/${encodeURIComponent(sub.id)}`, {
         cancel_at_period_end: true,
       });
-    // One Stripe did not void holds back nothing else: the conference fails at the end, repeats and
-    // tries it again. The annual was already granted.
+    // One Stripe did not void holds back nothing else, nor what a person asked for: the annual was
+    // already granted, and the conference is repeated until the void is done (`retrySync`).
     let settled = 0;
     let unvoided: StripeApiError | undefined;
     for (const invoice of annualPaid ? refused : [])
@@ -1966,10 +1976,19 @@ async function syncOnce(
         if (!(error instanceof StripeApiError)) throw error;
         unvoided = error;
       }
+    // Read once more to record what was voided, in the second round too: no event may ask for it.
+    if (settled) rounds = Math.min(3, round + 2);
+    if (unvoided) {
+      console.error("billing.voidInvoice", unvoided.message);
+      await ctx.runMutation(internal.billing.retrySync, {
+        organizationId,
+        livemode: cfg.livemode,
+        code: unvoided.message,
+      });
+    }
+    // Overtaken, it is still the only one that knows of the void.
     if (change === "stale") {
-      if (unvoided) throw unvoided;
-      // Overtaken, it is the only one that knows of the void: it reads once more to record it.
-      if (settled && round === 0) continue;
+      if (settled && round + 1 < rounds) continue;
       return change;
     }
     if (change === "unpriced") throw new StripeApiError(0, "PRICE_MISMATCH");
@@ -1990,7 +2009,7 @@ async function syncOnce(
         },
         change.key,
       );
-    if (unvoided) throw unvoided;
+    if (unvoided) return "unvoided";
   }
   return readAt;
 }

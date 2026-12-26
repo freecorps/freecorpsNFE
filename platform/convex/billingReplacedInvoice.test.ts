@@ -229,16 +229,22 @@ describe("fatura mensal recusada depois de pago o anual (#1414)", () => {
     expect(await f.plan()).toMatchObject({ termId: expect.any(String) });
   });
 
-  it("paga depois do anual e lida na mesma conferência, fica retida em vez de virar um mês já substituído", async () => {
-    const { f, customer, refused } = await refusedMonthly();
-    payAnnual(f, customer);
-    vi.setSystemTime(Date.now() + DAY);
-    pay(refused);
-    await sync(f);
-    expect(voids(f)).toEqual([]);
-    expect(await grants(f)).toContainEqual(held(refused));
-    expect(await f.plan()).toMatchObject({ termId: expect.any(String) });
-  });
+  it.each([
+    ["um dia", DAY],
+    ["no mesmo segundo", 0],
+  ])(
+    "paga depois do anual (%s) e lida na mesma conferência, fica retida em vez de virar um mês já substituído",
+    async (_, later) => {
+      const { f, customer, refused } = await refusedMonthly();
+      payAnnual(f, customer);
+      vi.setSystemTime(Date.now() + later);
+      pay(refused);
+      await sync(f);
+      expect(voids(f)).toEqual([]);
+      expect(await grants(f)).toContainEqual(held(refused));
+      expect(await f.plan()).toMatchObject({ termId: expect.any(String) });
+    },
+  );
 
   it("paga antes do anual, a mensalidade concede o mês, e nada é anulado", async () => {
     const { f, customer, refused } = await refusedMonthly();
@@ -270,6 +276,13 @@ describe("fatura mensal recusada depois de pago o anual (#1414)", () => {
       { ...annualCycleInvoice(customer, sub.id, NOV_10 + DAY), ...open },
       { ...cycle, ...open, customer: "cus_other" },
     ].map((fields) => f.fake.invoice(fields));
+    // The other customer's is read too, as if an earlier conference had noted its id.
+    await f.t.run(async (ctx) => {
+      const row = (await ctx.db.query("billingConferences").first())!;
+      await ctx.db.patch("billingConferences", row._id, {
+        unsettledInvoices: [String(refused.id), String(others.at(-1)!.id)],
+      });
+    });
     const before = others.map((invoice) => invoice.status);
     await sync(f);
     expect(voids(f)).toEqual([refused.id]);
@@ -291,7 +304,65 @@ describe("fatura mensal recusada depois de pago o anual (#1414)", () => {
     });
     await sync(f);
     expect(voids(f)).toEqual([refused.id]);
-    expect((await f.billing()).account?.openInvoice).toBeNull();
+    expect((await f.billing()).account).toMatchObject({
+      openInvoice: null,
+      voidedRenewalCents: 14900,
+    });
+  });
+
+  it("sem permissão para anular, as ações da pessoa continuam valendo, e a anulação espera a chave", async () => {
+    const { f, customer, refused } = await refusedMonthly();
+    const { sub } = payAnnual(f, customer);
+    const stripe = globalThis.fetch;
+    let allowed = false;
+    vi.stubGlobal("fetch", async (input: string | URL, init?: RequestInit) =>
+      !allowed && String(input).endsWith("/void")
+        ? Response.json({ error: { type: "invalid_request_error" } }, { status: 403 })
+        : stripe(input, init),
+    );
+    const args = { organizationId: f.organizationId };
+    await f.owner.action(api.billing.refresh, args);
+    await f.owner.action(api.billing.changeRenewal, { ...args, change: "cancel" });
+    expect(sub.cancel_at_period_end).toBe(true);
+    expect(refused.status).toBe("open");
+    expect(await f.plan()).toMatchObject({ termId: expect.any(String) });
+    const retry = () =>
+      f.t.run(async (ctx) => (await ctx.db.query("billingAccounts").first())!.syncRetry);
+    // One chain only, however many conferences met the refusal.
+    expect(await retry()).toMatchObject({
+      code: "STRIPE_403_invalid_request_error",
+      attempts: 1,
+    });
+    allowed = true;
+    vi.advanceTimersByTime(60_000);
+    await f.t.finishInProgressScheduledFunctions();
+    expect(refused.status).toBe("void");
+    expect(await retry()).toBeNull();
+  });
+
+  it("anulada já na segunda leitura da conferência, a anulação também é registrada", async () => {
+    const { f, customer, monthly, refused } = await refusedMonthly({ cancel: false });
+    // Stripe charges the annual while the first reading sends the price of the renewal.
+    await f.t.run(async (ctx) => {
+      const account = (await ctx.db.query("billingAccounts").first())!;
+      await ctx.db.patch("billingAccounts", account._id, { renewalTier: "essential" });
+    });
+    const stripe = globalThis.fetch;
+    let paid = false;
+    vi.stubGlobal("fetch", async (input: string | URL, init?: RequestInit) => {
+      const response = await stripe(input, init);
+      if (!paid && init?.method === "POST" && String(input).endsWith(monthly.id)) {
+        paid = true;
+        payAnnual(f, customer);
+      }
+      return response;
+    });
+    await sync(f);
+    expect(voids(f)).toEqual([refused.id]);
+    expect((await f.billing()).account).toMatchObject({
+      openInvoice: null,
+      voidedRenewalCents: 14900,
+    });
   });
 
   it("organização encerrada antes de o anual ser lido: o pagamento fica retido, e nada é anulado", async () => {
