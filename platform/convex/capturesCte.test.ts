@@ -479,12 +479,16 @@ it("a resumption reaches every stopped event of the company and environment, and
   const [, osOp] = await envelopeOps(f);
   await runImport(f, osOp!);
   const { _id, _creationTime, ...held } = await runImport(f, eventOp);
-  // More stopped events than a page reads, and one of the other environment.
+  // More stopped events than a page reads, and one of the other environment and of another company.
   const others = await f.t.run(async (ctx) => {
     const same = [];
     for (let n = 0; n < 45; n++) same.push(await ctx.db.insert("operations", held));
+    const company = (await ctx.db.get("companies", f.scope.companyId))!;
+    const { _id: _company, _creationTime: _created, ...fields } = company;
+    const companyId = await ctx.db.insert("companies", { ...fields, cnpj: "00000000000191" });
     return {
       same,
+      company: await ctx.db.insert("operations", { ...held, companyId }),
       production: await ctx.db.insert("operations", { ...held, environment: "production" }),
     };
   });
@@ -498,6 +502,7 @@ it("a resumption reaches every stopped event of the company and environment, and
   for (const id of others.same)
     expect(await read(id)).toMatchObject({ state: "retry_wait", code: "DOCUMENT_PENDING" });
   expect(await read(others.production)).toMatchObject({ code: "DOCUMENT_PAUSED" });
+  expect(await read(others.company)).toMatchObject({ code: "DOCUMENT_PAUSED" });
   expect(await read(eventOp)).toMatchObject({ state: "paused", code: "PAUSED_BY_USER" });
 });
 

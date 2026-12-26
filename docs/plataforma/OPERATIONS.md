@@ -225,7 +225,8 @@ ou encerrar essas operações.
 A espera sem horário, por outra operação que está pausada, para a operação em
 `paused` nos mesmos termos do `wait`, sem gastar tentativa nem contar falha
 (`waitOperation` com `notBefore` nulo). Ela volta à fila sozinha quando a outra
-é retomada, salvo se uma pessoa a pausar antes. Só o evento de CT-e capturado a usa
+é retomada, salvo se `POST /v1/operations/:id/pause` a pausar antes; o painel só oferece
+retomá-la. Só o evento de CT-e capturado a usa
 ([CAPTURE.md](CAPTURE.md#captura-de-ct-e-no-sandbox-542)).
 
 Falha transitória e ausência observada pelo reconciliador preservam a incerteza.

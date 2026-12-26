@@ -1193,7 +1193,7 @@ export const operationDocs: { [K in RouteName]: RouteDoc<K> } = {
   pauseOperation: {
     summary: "Pausar operação",
     description:
-      "Pausa a operação na geração informada em `expectedGeneration` e avança a geração. Outra geração, ou operação já em `succeeded` ou `failed`, responde `OPERATION_CONFLICT`; pausar uma operação já pausada não muda nada.",
+      "Pausa a operação na geração informada em `expectedGeneration` e avança a geração. Outra geração, ou operação já em `succeeded` ou `failed`, responde `OPERATION_CONFLICT`; pausar uma operação já pausada não muda nada, salvo em `DOCUMENT_PAUSED`: o evento que voltaria sozinho com o documento passa a `PAUSED_BY_USER` e avança a geração.",
     example: {
       request: {
         path: { operationId: ids.operation },
