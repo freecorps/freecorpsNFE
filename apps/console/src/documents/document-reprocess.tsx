@@ -39,7 +39,7 @@ export function Reprocess({
     <div className="fiscal-action">
       <Button
         loading={busy}
-        loadingLabel="Pedindo…"
+        loadingLabel="Pedindo o reprocessamento…"
         disabled={Boolean(operationId) && !terminal}
         onClick={() => {
           const requestKey = terminal ? crypto.randomUUID() : key;

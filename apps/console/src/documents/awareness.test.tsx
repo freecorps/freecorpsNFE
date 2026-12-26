@@ -192,7 +192,7 @@ describe("Ciência da Operação na página da nota (#590)", () => {
     });
     show(view({ manifestation: refused, refusal: "MANIFESTATION_STATUS_PENDING" }));
     expect(screen.getByText(/O prazo terminou/)).toBeDefined();
-    expect(screen.getByText(/em reconstrução/)).toBeDefined();
+    expect(screen.getByText(/ainda não terminou/)).toBeDefined();
     cleanup();
     // Checking what was already sent and fetching the XML do not depend on the deadline.
     const manifestation = asked({ outcome: { state: "uncertain", code: null }, checkAt: 0 });

@@ -377,7 +377,7 @@ it("pede uma só reconstrução no clique duplo, mostra a espera e aceita outra 
   fireEvent.click(button);
   fireEvent.click(button);
   expect(state.mutate).toHaveBeenCalledTimes(1);
-  expect(button.textContent).toBe("Pedindo…");
+  expect(button.textContent).toBe("Pedindo a reconstrução da situação…");
   expect(button.getAttribute("aria-busy")).toBe("true");
   await act(async () => fail(new Error("response lost")));
   expect(screen.getByRole("alert").textContent).toContain(
@@ -385,7 +385,10 @@ it("pede uma só reconstrução no clique duplo, mostra a espera e aceita outra 
   );
   // Still pending on the server: asking again is allowed and replaces the one in progress.
   expect(screen.getByText(/Já há uma reconstrução em andamento/)).toBeTruthy();
-  await act(async () => fireEvent.click(button));
+  await act(async () => fireEvent.click(button, { detail: 1 }));
+  expect(state.mutate).toHaveBeenCalledTimes(2);
+  // The answer was faster than the double click: its second click still asks for nothing.
+  await act(async () => fireEvent.click(button, { detail: 2 }));
   expect(state.mutate).toHaveBeenCalledTimes(2);
   expect(screen.queryByRole("alert")).toBeNull();
   expect(button.disabled).toBe(false);

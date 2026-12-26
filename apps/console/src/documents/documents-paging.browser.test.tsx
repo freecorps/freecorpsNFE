@@ -1,9 +1,12 @@
-import { describe, expect, it } from "vite-plus/test";
-import { userEvent } from "vite-plus/test/browser";
+import { afterEach, describe, expect, it } from "vite-plus/test";
+import { page, userEvent } from "vite-plus/test/browser";
 import { api } from "../../../../platform/convex/_generated/api";
 import { FakeConvex, render, type Rendered } from "../../test/render";
 import { FixedProductEnvironment } from "../lib/product-environment";
 import { Documents } from "./documents";
+
+const { innerWidth: width, innerHeight: height } = window;
+afterEach(() => page.viewport(width, height));
 
 const org = {
   id: "org",
@@ -324,4 +327,40 @@ describe("página da lista no endereço (#1360)", () => {
     expect(search(screen)).toMatchObject({ page: 2 });
     expect(search(screen)).not.toHaveProperty("aba", "json");
   });
+});
+
+it("o clique duplo na reconstrução pede uma só e não alcança o botão vizinho (#1361)", async () => {
+  // Wide enough for the two actions to share a row, where a narrower button moves the next one.
+  await page.viewport(1440, 900);
+  const convex = server();
+  convex.answer(api.documents.canProcess, true);
+  convex.answer(api.documents.canReprocess, true);
+  convex.answer(api.contentRead.documentDetailToken, "token");
+  convex.handle(api.documentContentNode.documentDetailRead, () => ({
+    contractVersion: "documents/1",
+    model: "55",
+    summary: { ...row(1), projectionState: "pending" },
+    payload: {
+      kind: "event",
+      type: "110111",
+      sequence: 1,
+      occurredAt: "2026-10-03T09:00:00-03:00",
+      description: "Cancelamento",
+      author: { kind: "CNPJ", document: "11222333000181" },
+    },
+    version: { id: "version", source: "imported-xml", sha256: "ab".repeat(32) },
+    previousFiscalSituation: null,
+    fiscalSituation: null,
+  }));
+  // The server does not answer: the button is still waiting when the second click lands.
+  convex.handle(api.documents.rebuild, () => new Promise(() => {}));
+  await using screen = await render(documents, { convex, path: `${path}&document=document-1` });
+  await screen.getByRole("button", { name: "Reconstruir a situação pelos originais" }).dblClick();
+  const waiting = screen.getByRole("button", { name: "Pedindo a reconstrução da situação…" });
+  await expect.element(waiting).toBeDisabled();
+  // Opening the document also records its reading; only the actions on it matter here.
+  const asked = convex.calls
+    .map(({ name }) => name)
+    .filter((name) => name.startsWith("documents:"));
+  expect(asked).toEqual(["documents:rebuild"]);
 });

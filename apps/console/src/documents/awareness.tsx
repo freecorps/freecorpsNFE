@@ -76,7 +76,7 @@ const awarenessMessages: Readonly<Record<string, string>> = {
   MANIFESTATION_NOT_AUTHORIZED:
     "A nota está cancelada, denegada ou com situação em conflito, e por isso não aceita a ciência.",
   MANIFESTATION_STATUS_PENDING:
-    "A situação da nota está em reconstrução. Aguarde alguns instantes.",
+    "A reconstrução da situação da nota ainda não terminou. Tente de novo em alguns instantes.",
   MANIFESTATION_ATTEMPTS_EXHAUSTED:
     "Os envios deste pedido terminaram sem o fisco registrar a ciência.",
   MANIFESTATION_XML_NOT_RELEASED: "O XML completo só pode ser buscado depois da ciência.",

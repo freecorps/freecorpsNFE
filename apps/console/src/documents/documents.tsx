@@ -1259,11 +1259,14 @@ function DocumentDetail({
             <div className="fiscal-action">
               <Button
                 loading={rebuilding.busy}
-                loadingLabel="Pedindo…"
+                loadingLabel="Pedindo a reconstrução da situação…"
                 aria-describedby={rebuildPending ? "document-rebuild-pending" : undefined}
-                onClick={() =>
-                  void rebuilding.run(() => rebuild({ ...scope, documentId: detail.summary.id }))
-                }
+                onClick={(event) => {
+                  // The second click of a double click may land after a fast answer freed the
+                  // button; the server replaces the pending rebuild instead of deduplicating.
+                  if (event.detail > 1) return;
+                  void rebuilding.run(() => rebuild({ ...scope, documentId: detail.summary.id }));
+                }}
               >
                 Reconstruir a situação pelos originais
               </Button>
@@ -2033,7 +2036,7 @@ function DocumentData({ detail }: { detail: Detail }) {
             ))}
             <p className="fiscal-note">
               Os códigos aparecem como foram declarados, e a situação fiscal não muda. Referência:{" "}
-              {data.purpose.inconsistencies.length > 1 ? "regras" : "regra"}{" "}
+              {plural(data.purpose.inconsistencies.length, "regra", "regras")}{" "}
               {data.purpose.inconsistencies.join(", ")} da NT 2025.002.
             </p>
           </Callout>
