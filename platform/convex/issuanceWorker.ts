@@ -5,7 +5,6 @@ import {
   NfseError,
   buildCancelEvent,
   buildDps,
-  dpsIdOf,
   dpsUrl,
   gunzipB64,
   gzipB64,
@@ -436,30 +435,29 @@ async function settleIssue(ctx: ActionCtx, claim: Claim, io: Io, result: IssueOu
  */
 function sameNote(xml: string, { accessKey, dpsId }: CapturedNote) {
   const nfse = parseNfse(xml, "");
-  if (nfse.ok) return nfse.document.key === accessKey && dpsIdOf(xml) === dpsId;
+  if (nfse.ok) return nfse.document.key === accessKey && nfse.dpsId === dpsId;
   const event = parseNfseEvent(xml);
   return event.ok && event.document.key === accessKey;
 }
 /**
- * Before the checkpoint of an issuance: the capture may have created the note's document while the
+ * The checkpoint of an issuance whose document already exists: the capture may have created the note's document while the
  * issuance waited, after a timeout or a pause (#1346). Read here because a mutation cannot open the
- * originals. An original of another note leaves the document as it is, and `checkpointIssue`
- * refuses it with `DOCUMENT_CONFLICT`.
+ * originals. True when the checkpoint is done; an original of another note leaves everything as it
+ * is, and the ordinary checkpoint refuses it with `DOCUMENT_CONFLICT`.
  */
 export const adoptCaptured = internalAction({
   args: { ...claimFields, note: capturedNote },
-  returns: v.null(),
-  handler: async (ctx, { note, ...claim }): Promise<null> => {
+  returns: v.boolean(),
+  handler: async (ctx, { note, ...claim }): Promise<boolean> => {
     for (const { source } of note.originals) {
       const bytes = source && (await readOriginal(ctx.storage, source));
-      if (!bytes || sha256HexSync(bytes) !== source.sha256) return null;
-      if (!sameNote(new TextDecoder().decode(bytes), note)) return null;
+      if (!bytes || sha256HexSync(bytes) !== source.sha256) return false;
+      if (!sameNote(new TextDecoder().decode(bytes), note)) return false;
     }
-    await ctx.runMutation(internal.issuanceProcessing.adoptCaptured, {
+    return ctx.runMutation(internal.issuanceProcessing.adoptCaptured, {
       ...claim,
       artifactIds: note.originals.map((row) => row.artifactId),
     });
-    return null;
   },
 });
 

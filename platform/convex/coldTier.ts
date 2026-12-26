@@ -265,9 +265,10 @@ function sweepCursor(phase: number, cursor: string | null) {
  * One page of the sweep. Phase 0 takes back stale claims; phase 1 reads the hot notes older than
  * the shortest window (3 months), oldest first, so a sweep goes over each of them once. An emitted
  * note never goes cold and is outside phase 1; one captured, moved and only then emitted (#1346)
- * is in phase 0, which ends the passage of the version that reopened it. A note whose organization keeps it hot, or that
- * cannot move yet, is left as it is and read again by the next sweep: at one page a minute, that
- * sets how late the passage runs (docs/operacao/camada-fria.md, "Ritmo e atraso").
+ * is in phase 0, which ends the passage of the version that reopened it. A note whose organization
+ * keeps it hot, or that cannot move yet, is left as it is and read again by the next sweep: at one
+ * page a minute, that sets how late the passage runs (docs/operacao/camada-fria.md, "Ritmo e
+ * atraso").
  */
 export const step = internalMutation({
   args: { generation: v.number(), phase: v.number(), cursor: v.union(v.string(), v.null()) },

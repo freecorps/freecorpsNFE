@@ -56,6 +56,8 @@ export type ParsedNfse =
       tpAmb: "1" | "2";
       /** Papéis do CNPJ consultado, na ordem emitente, tomador, intermediário. */
       roles: NfseRole[];
+      /** `Id` do `infDPS` que a nota traz: qual DPS a originou. Fora do payload publicado. */
+      dpsId: string | null;
     }
   | { ok: false; code: NfseXmlRefusal | "XML_NAMESPACE_UNSUPPORTED" | "NFSE_INVALID" };
 
@@ -226,6 +228,7 @@ function readNfse(root: El, cnpj: string): ParsedNfse {
     ok: true,
     tpAmb,
     roles,
+    dpsId: infDps?.getAttribute("Id") || null,
     document: {
       kind: "service-invoice",
       key,

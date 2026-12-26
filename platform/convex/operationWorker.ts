@@ -34,14 +34,14 @@ export const run = internalAction({
     }
     if (op.stage !== "checkpoint") {
       // Here and not in the executor: an issuance resumed with its answer stored never runs it.
-      if (op.task.name === issueTask.name) {
-        const note: CapturedNote | null = await ctx.runMutation(
-          internal.issuanceProcessing.capturedBefore,
-          claim,
-        );
-        if (note) await ctx.runAction(internal.issuanceWorker.adoptCaptured, { ...claim, note });
-      }
-      const saved: boolean = await ctx.runMutation(internal.operations.checkpoint, claim);
+      const note: CapturedNote | null =
+        op.task.name === issueTask.name
+          ? await ctx.runMutation(internal.issuanceProcessing.capturedBefore, claim)
+          : null;
+      const saved: boolean =
+        (note !== null &&
+          (await ctx.runAction(internal.issuanceWorker.adoptCaptured, { ...claim, note }))) ||
+        (await ctx.runMutation(internal.operations.checkpoint, claim));
       if (!saved) return null;
     }
     await ctx.runMutation(internal.operations.publish, claim);

@@ -136,6 +136,10 @@ consulta mantendo a deduplicação e confere a regra da consulta em si.
   `manifestationSends.test.ts`. Nos ramos dela em `claim`, `pauseOperation` e
   `certificateUse.complete` nada muda para as outras tarefas, que o modelo
   continua descrevendo.
+- **Nota capturada antes da emissão** (#1346): entre `RecordOutcome` e
+  `Checkpoint`, `operationWorker.run` lê os originais do documento que a
+  captura criou. A leitura não chama o fisco nem muda o protocolo; se falha, é
+  `Crash`, e se recusa, segue o `Checkpoint` de sempre.
 - **Fora do modelo**: o desfecho `wait` (`waitOperation`, nada enviado, não
   gasta orçamento; excluído para a exploração terminar), `markSubmitted`
   bloqueado (vira `uncertain` sem envio), `onSucceeded`, checkpoint do
@@ -154,7 +158,7 @@ consulta mantendo a deduplicação e confere a regra da consulta em si.
 | `Land` | a fonte externa aplicando a requisição |
 | `RecordOutcome` | `operations.recordOutcome` (com `retryOperation`) |
 | `Abandon` | `abandonBeforeEffect`; na emissão, por `issuanceProcessing.pauseRevoked` |
-| `Checkpoint`, `Publish` | `operations.checkpoint`, `operations.publish` |
+| `Checkpoint`, `Publish` | `operations.checkpoint`, `operations.publish`; na emissão cuja nota a captura já recebeu (#1346), `issuanceProcessing.adoptCaptured`, que chama `operations.checkpoint` na própria transação |
 | `Crash` | a action do worker que lança ou some |
 | `LeaseExpire` | o relógio passando de `leaseUntil` |
 | `Recover` | `recover`, por `recoverOne`, `recoverBatch` (varredura) e `onComplete` |

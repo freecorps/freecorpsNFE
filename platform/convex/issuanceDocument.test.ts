@@ -1067,7 +1067,8 @@ describe("nota capturada do ADN antes de a emissão publicar o documento (#1346)
     expect((await drive(t, asked.operationId)).state).toBe("succeeded");
     const { issuance, artifact } = await authorized(f, asked.issuanceId);
     const publication = await drive(t, artifact.processingOperationId!);
-    expect(JSON.parse(publication.response!).code).toBe("DUPLICATE");
+    const { code, versionId } = JSON.parse(publication.response!);
+    expect(code).toBe("IMPORTED");
     // A replay of the checkpoint writes nothing else.
     await t.mutation(internal.issuanceProcessing.checkpointIssue, {
       operationId: asked.operationId,
@@ -1080,7 +1081,7 @@ describe("nota capturada do ADN antes de a emissão publicar o documento (#1346)
       expect.objectContaining({
         _id: before.documents[0]!._id,
         direction: "emitted",
-        publishedVersionId: before.documents[0]!.publishedVersionId,
+        publishedVersionId: versionId,
         completeness: 2,
       }),
     ]);
@@ -1093,7 +1094,20 @@ describe("nota capturada do ADN antes de a emissão publicar o documento (#1346)
     expect(after.authorizations).toBe(1);
     // The capture counted the note once; the issuance counts only its own unit.
     expect(after.usage).toEqual(["documents:1", "issuances:1"]);
-    expect(after.webhooks).toEqual(["document.received", "issuance.authorized"]);
+    // `document.updated`: what the API says of the note changed, now of the platform's issuance.
+    expect(after.webhooks).toEqual([
+      "document.received",
+      "document.updated",
+      "issuance.authorized",
+    ]);
+    const listed = async (source: string) => {
+      const { companyId } = f.scope;
+      const page = await f.call(`/v1/documents?companyId=${companyId}&source=${source}`);
+      return routes.listDocuments.output.parse(await page.json()).data.page.map((row) => row.id);
+    };
+    await project(t, issuance.documentId!);
+    expect(await listed("issued-xml")).toEqual([issuance.documentId]);
+    expect(await listed("distribution-xml")).toEqual([]);
   });
 
   it("captura ainda sem publicar, ou só o evento da nota: um documento, contado e avisado uma vez", async () => {
@@ -1140,6 +1154,18 @@ describe("nota capturada do ADN antes de a emissão publicar o documento (#1346)
             ),
           },
         ]),
+    ],
+    [
+      "outra DPS, com a enviada num comentário",
+      (f: Issuer, xml: string) => {
+        const id = /<infDPS Id="(DPS\d{42})"/.exec(xml)![1]!;
+        const other = id.slice(0, -1) + ((Number(id.at(-1)) + 1) % 10);
+        const forged = xml
+          .replace(`<infDPS Id="${id}"`, `<infDPS Id="${other}"`)
+          .replace("<infNFSe", `<!--<infDPS Id="${id}">--><infNFSe`);
+        expect(forged).toContain(other);
+        return capture(f, [{ xml: forged }]);
+      },
     ],
     [
       "original que não veio da fila do ADN",
@@ -1194,12 +1220,21 @@ describe("nota capturada do ADN antes de a emissão publicar o documento (#1346)
     const adopt = (artifactIds: Id<"documentArtifacts">[], as = claim) =>
       t.mutation(internal.issuanceProcessing.adoptCaptured, { ...as, artifactIds });
     const [original] = (await state(f)).originals;
-    await adopt([]);
+    expect(await adopt([])).toBe(false);
     // Nor under a claim that is no longer the current one.
-    await adopt([original!._id], { ...claim, fence: fence - 1 });
+    expect(await adopt([original!._id], { ...claim, fence: fence - 1 })).toBe(false);
+    // Nor once the key that asked was revoked: no half of the change stays.
+    const key = (await t.run((ctx) => ctx.db.query("apiKeys").first()))!;
+    await t.run((ctx) => ctx.db.patch("apiKeys", key._id, { revokedAt: Date.now() }));
+    expect(await adopt([original!._id])).toBe(false);
+    expect(await state(f)).toMatchObject({ authorizations: 0 });
     expect((await state(f)).documents[0]!.direction).toBeUndefined();
-    await adopt([original!._id]);
-    expect((await state(f)).documents[0]!.direction).toBe("emitted");
+    await t.run((ctx) => ctx.db.patch("apiKeys", key._id, { revokedAt: null }));
+    expect(await adopt([original!._id])).toBe(true);
+    expect(await state(f)).toMatchObject({
+      authorizations: 1,
+      documents: [{ direction: "emitted" }],
+    });
   });
 
   it("a nota de outra empresa com a mesma chave não é tocada", async () => {

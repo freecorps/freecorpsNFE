@@ -514,7 +514,7 @@ async function capturedDocument(ctx: MutationCtx, claim: Claim) {
     originals.some((row) => row.source !== "distribution-xml")
   )
     return null;
-  return { document, originals, accessKey, dpsId: found.issuance.dpsId };
+  return { op: found.op, document, originals, accessKey, dpsId: found.issuance.dpsId };
 }
 export const capturedBefore = internalMutation({
   args: claimFields,
@@ -535,16 +535,23 @@ export const capturedBefore = internalMutation({
   },
 });
 /**
- * Marks the captured document as emitted once `issuanceWorker.adoptCaptured` read every original
- * and found the note of this issuance. `artifactIds` are the originals it read: one captured
- * meanwhile was not, so nothing is written and the next recovery reads them all again.
+ * The operation's checkpoint over the captured document, once `issuanceWorker.adoptCaptured` read
+ * every original and found the note of this issuance: the document becomes emitted in the same
+ * transaction that authorizes the issuance, or nothing is written. `artifactIds` are the originals
+ * it read: one captured meanwhile was not, and the next recovery reads them all again.
  */
 export const adoptCaptured = internalMutation({
   args: { ...claimFields, artifactIds: v.array(v.id("documentArtifacts")) },
-  returns: v.null(),
-  handler: async (ctx, { artifactIds, ...claim }) => {
+  returns: v.boolean(),
+  handler: async (ctx, { artifactIds, ...claim }): Promise<boolean> => {
     const captured = await capturedDocument(ctx, claim);
-    if (!captured || captured.originals.some((row) => !artifactIds.includes(row._id))) return null;
+    if (
+      !captured ||
+      captured.originals.some((row) => !artifactIds.includes(row._id)) ||
+      captured.op.stage !== "response" ||
+      !(await executionAllowed(ctx, captured.op))
+    )
+      return false;
     await patchFiscal(
       ctx,
       "fiscalDocuments",
@@ -552,7 +559,10 @@ export const adoptCaptured = internalMutation({
       { direction: "emitted" },
       false,
     );
-    return null;
+    const saved: boolean = await ctx.runMutation(internal.operations.checkpoint, claim);
+    // Thrown, not returned: the mark above must not outlive a checkpoint that wrote nothing.
+    if (!saved) throw new Error("ISSUANCE_CHANGED");
+    return true;
   },
 });
 
@@ -573,7 +583,7 @@ export const checkpointIssue = internalMutation({
       throw new Error("ISSUANCE_NOT_AUTHORIZED");
     const accessKey = issuance.accessKey;
     const existing = await documentOfKey(ctx, issuance, accessKey);
-    // One the capture created is emitted by now (`adoptCaptured`), unless it is not this note.
+    // `adoptCaptured` marks one the capture created, after proving that it is this note.
     if (existing && existing.direction !== "emitted") throw new Error("DOCUMENT_CONFLICT");
     const now = Date.now();
     const documentId =
