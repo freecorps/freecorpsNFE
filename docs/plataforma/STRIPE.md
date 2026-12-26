@@ -308,6 +308,15 @@ O que os códigos não dizem sozinhos:
 - Com a nota ainda em processamento, o cancelamento espera a autorização
   (`CANCEL_WAITING`). Recusado o cancelamento, a nota segue válida até alguém
   cancelá-la pela emissão.
+- A linha grava só o que o reembolso fez (`CANCEL_REQUESTED`). O desfecho é lido
+  do último cancelamento da nota, também do que uma pessoa pediu pela DPS, e
+  aparece como confirmado, rejeitado, não enviado, em reconciliação, parado
+  ou sem desfecho (#1351). A rejeição só responde às linhas que pediram o
+  cancelamento: a sugestão continua valendo (prova:
+  `platform/convex/stripe.test.ts` › "rejeitado pelo fisco traz o motivo; o novo
+  pedido feito pela DPS vale nas duas linhas").
+- O reembolso ou a disputa que chega com um cancelamento da nota em andamento
+  não pede outro, nem quando a conexão perdeu a permissão de cancelar.
 
 ### Fatura com mais de um pagamento
 

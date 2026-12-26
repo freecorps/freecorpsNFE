@@ -1,9 +1,12 @@
 import { useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
+import { organizationCapabilities } from "@freecorps/contracts/organizations";
 import { useMutation } from "convex/react";
 import { usePaginatedQuery } from "../lib/convex-query";
 import { api } from "../../../../platform/convex/_generated/api";
 import type { Organization } from "../organizations/organizations";
+import { nfseCodeText } from "../issuance/nfse-codes";
+import { Rejections } from "../issuance/rejections";
 import { Feedback } from "../projects/project-sections";
 import { useAsyncAction } from "../lib/async-action";
 import { formatDateTime, formatDecimal, formatMoney } from "../lib/format";
@@ -60,6 +63,21 @@ const refundActions: Record<NonNullable<StripeEvent["refundAction"]>, [Tone, str
   requested: ["info", "Cancelamento pedido"],
   failed: ["danger", "Cancelamento falhou"],
 };
+type Cancellation = NonNullable<StripeEvent["cancellation"]>;
+/** The outcome of the cancellation, read from the NFS-e: it replaces what the row recorded (#1351). */
+function cancellationBadge({ state, sent, operation }: Cancellation): [Tone, string] {
+  if (state === "registered") return ["success", "Cancelamento confirmado"];
+  if (state === "rejected")
+    return ["danger", sent ? "Cancelamento rejeitado" : "Cancelamento não enviado"];
+  if (stopped(operation))
+    return ["warning", operation?.uncertain ? "Cancelamento sem desfecho" : "Cancelamento parado"];
+  return operation?.uncertain
+    ? ["warning", "Cancelamento em reconciliação"]
+    : ["info", "Cancelamento pedido"];
+}
+/** Nothing moves it until someone does: not a failure either. */
+const stopped = (operation: Cancellation["operation"]) =>
+  operation?.state === "paused" || operation?.state === "failed";
 /** A value from a newer platform shows as itself instead of breaking the list. */
 function badgeOf<K extends string>(map: Record<K, [Tone, string]>, value: string): [Tone, string] {
   return (map as Record<string, [Tone, string]>)[value] ?? ["neutral", value];
@@ -135,6 +153,93 @@ function chargeAmount(amount: string, currency: string) {
 export function eventCodeText(code: string) {
   return eventCodes[code] ?? errorMessages[code] ?? `A plataforma recusou o pedido (${code}).`;
 }
+
+function CancellationOutcome({
+  org,
+  outcome,
+  sandbox,
+}: {
+  org: Organization;
+  outcome: Cancellation;
+  sandbox: boolean;
+}) {
+  const { state, sent, code, operation } = outcome;
+  const { operateDocuments, manageOrganization } = organizationCapabilities(org.role);
+  if (state === "registered")
+    return <Callout tone="success">O cancelamento da nota foi registrado.</Callout>;
+  if (state === "rejected") {
+    const reason = code && code !== "ADN_REJECTED" ? nfseCodeText(code) : undefined;
+    return (
+      <Callout
+        tone="danger"
+        title={
+          sent
+            ? `${sandbox ? "O simulador" : "O fisco"} rejeitou o cancelamento.`
+            : "O pedido de cancelamento foi encerrado sem ir ao fisco."
+        }
+      >
+        {code ? (
+          <p>
+            {reason ? `${reason}. ` : ""}
+            <code>{code}</code>
+          </p>
+        ) : null}
+        <Rejections items={outcome.rejections} />
+        <p>
+          A nota segue válida. Resolvido o motivo,{" "}
+          {operateDocuments ? CANCEL_BY_HAND : ASK_TO_CANCEL}
+        </p>
+      </Callout>
+    );
+  }
+  if (operation && stopped(operation))
+    return (
+      <Callout
+        tone="warning"
+        title={
+          operation.uncertain
+            ? "As tentativas pararam sem confirmar o cancelamento: a nota pode estar cancelada ou não."
+            : "O pedido de cancelamento parou antes de ser registrado: a nota segue válida."
+        }
+      >
+        <p>
+          {operation.state === "failed" ? null : operation.byIntegration ? (
+            <>
+              Quem cuida da integração retoma pela API, com uma chave deste projeto que possa
+              cancelar: <code>POST /v1/operations/{operation.id}/retry</code>, com o{" "}
+              <code>expectedGeneration</code> lido da operação.{" "}
+            </>
+          ) : manageOrganization ? (
+            <>
+              <Link
+                className="ui-link ui-link--action"
+                to="/app/$organizationSlug/operations"
+                params={{ organizationSlug: org.slug }}
+                search={{ ref: operation.id }}
+              >
+                Retomar em Operação e suporte
+              </Link>
+              .{" "}
+            </>
+          ) : (
+            "Um Administrador ou Proprietário retoma em Operação e suporte. "
+          )}
+          {operation.state === "failed" ? "Procure" : "Se a retomada for recusada, procure"} o
+          suporte com a operação <code>{operation.id}</code>.
+        </p>
+      </Callout>
+    );
+  return (
+    <Callout tone={operation?.uncertain ? "warning" : "info"}>
+      {operation?.uncertain
+        ? "A resposta ao pedido de cancelamento não chegou. A plataforma confere sozinha; não peça outro."
+        : "O cancelamento da nota foi pedido e ainda não teve resposta."}
+    </Callout>
+  );
+}
+const CANCEL_BY_HAND = "abra a DPS acima e cancele por ela.";
+const ASK_TO_CANCEL =
+  "um Operador, Administrador ou Proprietário com acesso à empresa pode cancelar pela DPS.";
 
 export function EventList({
   org,
@@ -235,7 +340,17 @@ function EventRow({
   const [tone, label] = badgeOf(eventStates, e.state);
   const customer = e.charge?.customer;
   const rejected = e.state === "issued" && e.issuance?.state === "rejected" && !e.reversed;
-  const cancelFailed = e.state === "refund" && e.refundAction === "failed";
+  // Absent from a platform of before #1351: the row then shows what it recorded.
+  const outcome = e.cancellation ?? null;
+  const cancelFailed = e.state === "refund" && e.refundAction === "failed" && !outcome;
+  // The refund's row tells it all; the charge's, only what waits for a person.
+  const tells =
+    e.state === "refund" || outcome?.state === "rejected" || stopped(outcome?.operation ?? null);
+  const mark = outcome
+    ? cancellationBadge(outcome)
+    : e.refundAction
+      ? badgeOf(refundActions, e.refundAction)
+      : null;
   // Held by the connection's product scope: only an explicit retry vouches for the charge (#745).
   const scopeHeld = e.state === "failed" && Boolean(e.code?.startsWith("STRIPE_SCOPE_"));
   const canComplete =
@@ -255,11 +370,7 @@ function EventRow({
         <p className="gestao-row__title">
           <span>{eventTypeLabels[e.type] ?? e.type}</span>
           <StatusBadge tone={tone}>{label}</StatusBadge>
-          {e.refundAction ? (
-            <StatusBadge tone={badgeOf(refundActions, e.refundAction)[0]}>
-              {badgeOf(refundActions, e.refundAction)[1]}
-            </StatusBadge>
-          ) : null}
+          {mark ? <StatusBadge tone={mark[0]}>{mark[1]}</StatusBadge> : null}
           {e.livemode ? null : <StatusBadge tone="neutral">Modo de teste</StatusBadge>}
         </p>
         <div className="ui-actions">
@@ -315,11 +426,22 @@ function EventRow({
           de DPS foi gasto.
         </Callout>
       ) : null}
-      {e.code ? (
+      {outcome && tells ? (
+        <CancellationOutcome
+          org={org}
+          outcome={outcome}
+          sandbox={connection.environment === "sandbox"}
+        />
+      ) : e.code ? (
         <Callout tone={e.state === "failed" || cancelFailed ? "danger" : "info"}>
           {isUsageCode(e.code) ? <UsageGuidance code={e.code} org={org} /> : eventCodeText(e.code)}{" "}
           <code>{e.code}</code>
-          {cancelFailed ? <> A nota segue válida: abra a DPS acima e cancele por ela.</> : null}
+          {cancelFailed ? (
+            <>
+              {" A nota segue válida: "}
+              {organizationCapabilities(org.role).operateDocuments ? CANCEL_BY_HAND : ASK_TO_CANCEL}
+            </>
+          ) : null}
         </Callout>
       ) : null}
       {rejected ? (

@@ -56,11 +56,18 @@ import {
   scopeOf,
   type ChargeReading,
 } from "./lib/stripeEvent";
-import { MAX_CHARGE_ROWS, refundActionOf, reversalCode } from "./lib/stripeReversal";
+import {
+  MAX_CHARGE_ROWS,
+  cancellationInProgress,
+  cancellationOutcome,
+  refundActionOf,
+  reversalCode,
+} from "./lib/stripeReversal";
 import {
   MAX_CONNECTIONS,
   MAX_SCOPE_PRODUCTS,
   connectionView,
+  stripeCancellation,
   stripeCharge,
   stripeConnectionConfig,
   stripeEventState,
@@ -558,6 +565,7 @@ const eventView = v.object({
     v.null(),
   ),
   refundAction: v.union(stripeRefundAction, v.null()),
+  cancellation: v.union(stripeCancellation, v.null()),
   /** A full refund or lost dispute reached this charge: it is never issued again. */
   reversed: v.boolean(),
   receivedAt: v.number(),
@@ -620,6 +628,7 @@ export const listEvents = query({
                 }
               : null,
             refundAction: e.refundAction ?? null,
+            cancellation: await cancellationOutcome(ctx, e, issuance),
             reversed: Boolean(e.charge && e.refundEventId),
             receivedAt: e.receivedAt,
             updatedAt: e.updatedAt,
@@ -1214,7 +1223,11 @@ async function settleReversal(
   const allowed =
     (reversal.amount !== undefined || !!own?.paid) &&
     others.every((p) => p.rows.some((e) => e.refundPolicy === "cancel"));
-  let code = reversalCode(coverage === "all" && allowed ? policy : "notify", issuance?.state);
+  let code = reversalCode(
+    coverage === "all" && allowed ? policy : "notify",
+    issuance?.state,
+    coverage === "all" && (await cancellationInProgress(ctx, issuance)),
+  );
   if (coverage === "unknown" && code === "CANCEL_SUGGESTED") code = "CANCEL_UNCONFIRMED";
   const eventId = await write(code, link);
   // Settled now, the doubt of the earlier ones is over: each returned its part.
@@ -1591,9 +1604,14 @@ export const cancelEvent = internalMutation({
     if (!connection) return null;
     const now = Date.now();
     const charged = await chargeRowOf(ctx, event);
-    // The NFS-e may have changed since the reversal arrived: only an authorized one is cancelled.
+    // The NFS-e may have changed since the reversal arrived: only an authorized one is cancelled,
+    // and only once.
     const issuance = await ctx.db.get("issuances", event.issuanceId);
-    const code = reversalCode("cancel", issuance?.state);
+    const code = reversalCode(
+      "cancel",
+      issuance?.state,
+      await cancellationInProgress(ctx, issuance),
+    );
     if (code !== "CANCEL_QUEUED") {
       await ctx.db.patch("stripeEvents", event._id, { code, updatedAt: now });
       if (charged && code !== "ALREADY_CANCELLED")

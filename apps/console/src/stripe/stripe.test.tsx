@@ -546,6 +546,123 @@ describe("eventos recebidos", () => {
     expect(screen.queryByText(/Sem validade fiscal/)).toBeNull();
     expect(screen.getByText("Autorizada")).toBeTruthy();
   });
+
+  describe("desfecho do cancelamento por reembolso (#1351)", () => {
+    const refunded = {
+      ...pending,
+      type: "charge.refunded",
+      state: "refund",
+      code: "CANCEL_REQUESTED",
+      charge: null,
+      missing: [],
+      issuance: { ...issuance, state: "authorized", code: null },
+    };
+    const outcome = (fields: object) => ({
+      state: "processing",
+      sent: true,
+      operation: null,
+      code: null,
+      rejections: [],
+      ...fields,
+    });
+    const running = (state: string, uncertain: boolean, byIntegration = true) =>
+      outcome({ operation: { id: "op1", state, uncertain, byIntegration } });
+    const row = (cancellation: unknown, as: Props["org"] = org, fields: object = {}) => {
+      cleanup();
+      page([{ ...refunded, cancellation, ...fields }], as);
+      return screen.getByRole("link", { name: /DPS 1-7/ }).closest("li")!.textContent!;
+    };
+
+    it.each([
+      ["pedido", running("queued", false), "Cancelamento pedido", /ainda não teve resposta/],
+      [
+        "confirmado",
+        outcome({ state: "registered" }),
+        "Cancelamento confirmado",
+        /cancelamento da nota foi registrado/,
+      ],
+      [
+        "sem resposta",
+        running("reconciling", true),
+        "Cancelamento em reconciliação",
+        /plataforma confere sozinha; não peça outro/,
+      ],
+      [
+        "tentando de novo depois de um envio sem resposta",
+        running("running", true),
+        "Cancelamento em reconciliação",
+        /não peça outro/,
+      ],
+      [
+        "parado antes de sair",
+        running("paused", false),
+        "Cancelamento parado",
+        /nota segue válida.*Se a retomada for recusada, procure o suporte com a operação op1/,
+      ],
+      [
+        "pausado",
+        running("paused", true),
+        "Cancelamento sem desfecho",
+        /pode estar cancelada ou não.*retoma pela API.*POST \/v1\/operations\/op1\/retry.*expectedGeneration/,
+      ],
+      [
+        "pausado, pedido por uma pessoa",
+        running("paused", true, false),
+        "Cancelamento sem desfecho",
+        /Retomar em Operação e suporte/,
+      ],
+      [
+        "rejeitado",
+        outcome({
+          state: "rejected",
+          code: "ADN_REJECTED",
+          rejections: [{ code: "E0840", message: "Prazo de cancelamento vencido." }],
+        }),
+        "Cancelamento rejeitado",
+        /O simulador rejeitou o cancelamento\..*E0840 Prazo de cancelamento vencido\..*nota segue válida.*abra a DPS/,
+      ],
+      [
+        "encerrado sem transporte",
+        outcome({ state: "rejected", sent: false, code: "ISSUANCE_TRANSPORT_DISABLED" }),
+        "Cancelamento não enviado",
+        /sem ir ao fisco.*sem transporte fiscal liberado.*Resolvido o motivo, abra a DPS/,
+      ],
+      ["gravado pela plataforma anterior", undefined, "", /foi pedido ao fisco/],
+    ])("%s", (_, cancellation, badge, text) => {
+      const shown = row(cancellation);
+      expect(shown).toContain(badge);
+      expect(shown).toMatch(text);
+      expect(shown).not.toContain("Cancelamento falhou");
+    });
+
+    it("o pedido recusado deixa de mandar cancelar depois que a nota foi cancelada", () => {
+      const failed = { refundAction: "failed", code: "SCOPE_DENIED" };
+      expect(row(null, org, failed)).toMatch(/Cancelamento falhou.*abra a DPS acima e cancele/);
+      const settled = row(outcome({ state: "registered" }), org, failed);
+      expect(settled).toContain("Cancelamento confirmado");
+      expect(settled).not.toMatch(/Cancelamento falhou|cancele/);
+    });
+
+    it("quem não opera documentos lê quem pode agir, sem a ação que o servidor recusa", () => {
+      const viewer = { ...org, role: "viewer" } as Props["org"];
+      for (const shown of [
+        row(outcome({ state: "rejected", code: "ADN_REJECTED" }), viewer),
+        row(running("paused", true, false), viewer),
+        row(null, viewer, { refundAction: "failed", code: "SCOPE_DENIED" }),
+      ]) {
+        expect(shown).toMatch(/um (operador, )?administrador ou proprietário/i);
+        expect(shown).not.toMatch(/abra a DPS|Retomar em/);
+      }
+      // Operação e suporte opens only for owners and admins; the operator still cancels.
+      const operator = { ...org, role: "operator" } as Props["org"];
+      expect(row(running("paused", true, false), operator)).toMatch(
+        /Um Administrador ou Proprietário retoma/,
+      );
+      expect(row(outcome({ state: "rejected", code: "ADN_REJECTED" }), operator)).toMatch(
+        /abra a DPS acima/,
+      );
+    });
+  });
 });
 
 it("outra situação dos eventos, já em cache, não herda o pedido da anterior (#1027)", () => {

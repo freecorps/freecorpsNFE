@@ -1,4 +1,5 @@
 import { v, type Infer } from "convex/values";
+import { cancellationState, rejectionItem } from "./issuanceValues";
 
 /**
  * Stripe connection (ADR 0006): a project's Stripe webhook endpoint that turns paid charges into
@@ -89,6 +90,29 @@ export const stripeRefundAction = v.union(
   v.literal("requested"),
   v.literal("failed"),
 );
+
+/**
+ * The NFS-e's last cancellation, as an event row shows it. `sent`: it may have reached the tax
+ * authority. `operation`, only while in progress: `uncertain` when a send may have taken effect;
+ * `byIntegration` when the connection asked, which people cannot resume in the console
+ * (`requireConsoleRecord`).
+ */
+export const stripeCancellation = v.object({
+  state: cancellationState,
+  sent: v.boolean(),
+  operation: v.union(
+    v.object({
+      id: v.id("operations"),
+      state: v.string(),
+      uncertain: v.boolean(),
+      byIntegration: v.boolean(),
+    }),
+    v.null(),
+  ),
+  code: v.union(v.string(), v.null()),
+  rejections: v.array(rejectionItem),
+});
+export type StripeCancellation = Infer<typeof stripeCancellation>;
 
 export const stripeTaxId = v.object({ type: v.string(), value: v.string() });
 /** Customer as Stripe saw it at payment time. Every field is optional on the Stripe side. */
