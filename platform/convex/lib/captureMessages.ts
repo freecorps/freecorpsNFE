@@ -67,6 +67,7 @@ const AGAIN_OR_SUPPORT = { todo: `Retome a captura. ${AGAIN}`, afterResume: AGAI
  */
 const SANDBOX_PLAN =
   "O Proprietário ativa o plano Sandbox em Uso e plano, se disponível; um plano pago também serve.";
+const INVENTORY = "Solicite a conferência do inventário à Freecorps e espere ela terminar.";
 const MANAGERS = "Somente Proprietário ou Administrador pode fazer isso.";
 
 const isNfse = (service: string | undefined) => service === "nfse-distribution";
@@ -357,7 +358,16 @@ function messages(
     CAPACITY_INVENTORY_REQUIRED: {
       action: "usage",
       reason: "O inventário de capacidade da organização está pendente.",
-      todo: "Solicite a conferência à Freecorps. A captura volta a ser avaliada após o inventário.",
+      // Only Produção is checked again when the count ends (`resumeOrganizationCaptures`, #1443).
+      ...(production
+        ? {
+            todo: "Solicite a conferência à Freecorps. A captura volta a ser avaliada após o inventário.",
+          }
+        : {
+            todo: `${INVENTORY} Depois, retome a captura.`,
+            beforeResume: INVENTORY,
+            actionTodo: `${INVENTORY} Depois, tente novamente.`,
+          }),
     },
     CAPTURE_INACTIVE: {
       action: "resume",

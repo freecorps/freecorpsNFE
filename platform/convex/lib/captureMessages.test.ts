@@ -330,6 +330,27 @@ describe("mensagens da captura (#432)", () => {
       expect(production.todo).toMatch(/volta sozinha/);
     },
   );
+  it.each(["nfe-distribution", "nfse-distribution"])(
+    "inventário pendente no Sandbox pede a retomada depois da conferência (#1443; %s)",
+    (service) => {
+      const code = "CAPACITY_INVENTORY_REQUIRED";
+      const sandbox = captureMessage(code, false, "queries", service)!;
+      const refusal = captureFailureText(code, false, service)!;
+      const origin = { kind: "integration", integration: "ERP Serra" } as const;
+      const integration = forOrigin(sandbox, origin, service).todo!;
+      // `resumeOrganizationCaptures` only reads Produção.
+      for (const said of [sandbox.todo!, refusal, integration]) {
+        expect(said).toMatch(/Solicite a conferência do inventário à Freecorps/);
+        expect(said).not.toMatch(/volta a ser avaliada|volta sozinha/);
+      }
+      expect(sandbox.todo).toMatch(/Depois, retome a captura\.$/);
+      expect(refusal).toMatch(/Depois, tente novamente\.$/);
+      expect(integration).toMatch(/O projeto “ERP Serra” precisa retomar a captura/);
+      const production = captureMessage(code, true, "queries", service)!;
+      expect(production.todo).toMatch(/volta a ser avaliada após o inventário/);
+      expect(forOrigin(production, origin, service)).toBe(production);
+    },
+  );
   it("cada código diz o que resolve a causa, de acordo com o que fazer", () => {
     const actions: Record<string, string> = {
       NO_DOCUMENTS: "none",
