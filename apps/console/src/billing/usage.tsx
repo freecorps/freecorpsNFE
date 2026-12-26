@@ -466,7 +466,7 @@ function Metric({
           {full ? (
             <p className="gestao-metric__warning" role="status">
               Limite atingido em {environmentNames[environment]}. Novas operações deste ambiente que
-              consomem esta unidade aguardam disponibilidade ou revisão do plano. O outro ambiente
+              consomem esta unidade aguardam disponibilidade ou mudança de plano. O outro ambiente
               segue com o próprio saldo.
             </p>
           ) : null}

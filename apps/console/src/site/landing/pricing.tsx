@@ -7,7 +7,7 @@ import { Arrow } from "./shell.tsx";
 // page never shows a price or quota the platform does not have. The catalog and
 // the annual term are on in production since 09/12/2026 (docs/plataforma/BILLING.md):
 // the plan is chosen at the signup and paid in the contracting step right after the organization is created, so the call leads to the
-// signup. Support response times stay out until they are measured.
+// signup. Support is no row: it does not vary by plan (docs/plataforma/BILLING.md).
 
 const integer = new Intl.NumberFormat("pt-BR");
 /**
@@ -37,7 +37,6 @@ type Column = {
   members: number;
   projects: number;
   concurrency: number;
-  support: string;
 };
 
 const columns: Column[] = [
@@ -54,7 +53,6 @@ const columns: Column[] = [
     members: essential.capacity.members,
     projects: essential.capacity.projects,
     concurrency: essential.concurrency,
-    support: "Documentação",
   },
   {
     id: "intermediario",
@@ -67,7 +65,6 @@ const columns: Column[] = [
     members: intermediate.capacity.members,
     projects: intermediate.capacity.projects,
     concurrency: intermediate.concurrency,
-    support: "E-mail",
   },
   {
     id: "grande",
@@ -80,7 +77,6 @@ const columns: Column[] = [
     members: large.capacity.members,
     projects: large.capacity.projects,
     concurrency: large.concurrency,
-    support: "E-mail prioritário",
   },
 ];
 
@@ -90,7 +86,6 @@ const rows: { label: string; value: (column: Column) => string }[] = [
   { label: "Projetos de integração", value: (c) => integer.format(c.projects) },
   { label: "Importações por mês no sandbox", value: (c) => c.volume },
   { label: "Operações simultâneas", value: (c) => integer.format(c.concurrency) },
-  { label: "Suporte", value: (c) => c.support },
 ];
 
 export function Pricing() {

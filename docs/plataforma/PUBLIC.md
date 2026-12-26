@@ -301,8 +301,9 @@ O painel e o cartão Personalizado da landing usam o endereço de
 
 A página só repete condições registradas (ambientes, termos, planos) e liga
 para os preços em `/#planos` sem repeti-los. A primeira resposta é "respondemos
-assim que possível, sem prazo garantido": não há SLA nem nível de suporte por
-plano. Os limites técnicos ficam em `contrato#limites`.
+assim que possível, sem prazo garantido", para todas as organizações: não há SLA
+nem nível de suporte por plano, e a tabela de planos da landing não cita
+suporte. Os limites técnicos ficam em `contrato#limites`.
 
 O pedido de ajuda leva `code`, `requestId`, `Idempotency-Key` quando houver,
 ids devolvidos, ambiente e horário, e pede para não enviar XML, certificado,

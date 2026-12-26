@@ -156,7 +156,7 @@ aba Captura da empresa e no Início do painel.
 - `CAPTURE_FISCAL_DENIED`: a ativação ou o certificado A1 da empresa deixou de valer antes da consulta, e nada foi enviado à Receita. Confira a captura fiscal e o certificado da empresa e retome.
 - `CERTIFICATE_UNAVAILABLE`: a empresa não tem A1 próprio válido. Envie ou renove o A1. A captura volta sozinha quando o certificado é ativado.
 - `PLAN_REQUIRED`: a organização não tem plano com cotas de consultas (ou notas, no Essencial) e bytes para Produção, ou está só no plano Sandbox. Um Proprietário ou Administrador [ativa o plano](/docs/ajuda#planos) em <Ui>Uso e plano</Ui>, e a ativação rearma a captura.
-- `PLAN_INACTIVE`: o plano está fora da vigência. Um Proprietário ou Administrador confere o plano em <Ui>Uso e plano</Ui> e o renova ou ativa outro.
+- `PLAN_INACTIVE`: o plano está fora da vigência. Um Proprietário ou Administrador confere o plano em <Ui>Uso e plano</Ui> e o renova ou ativa outro. No Personalizado, a renovação é pelo canal de [Como pedir ajuda](/docs/ajuda#pedir-ajuda).
 - `QUOTA_EXCEEDED`: a cota de capturas, de notas novas (no Essencial) ou de bytes do plano em Produção foi atingida. A captura volta sozinha quando houver saldo e plano elegível. Cada consulta precisa de 18 MiB disponíveis para a reserva temporária; só os bytes efetivamente recebidos ficam contabilizados.
 - `CAPTURE_RELEASE_WITHDRAWN`: a captura fiscal foi desativada, pela empresa ou pela Freecorps. Ative de novo a captura fiscal no painel e retome.
 - `CAPTURE_FISCAL_HALTED`: a Freecorps parou por um tempo a captura fiscal de todas as empresas, e o `state` continua `active`. Nada a fazer: a captura volta sozinha, sem gastar cota durante a parada.

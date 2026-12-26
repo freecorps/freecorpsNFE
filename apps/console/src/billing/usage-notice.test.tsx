@@ -9,6 +9,7 @@ import { getFunctionName } from "convex/server";
 import { ConvexError } from "convex/values";
 import { ImportFlow } from "../imports/imports";
 import type { Organization } from "../organizations/organizations";
+import { UsageGuidance, usageMessages } from "./usage-errors";
 
 const state = vi.hoisted(() => ({
   // The sandbox deployment, confirmed: the fiscal screens wait for it before any query.
@@ -82,6 +83,39 @@ function expectNotice(notice: Element, manager: boolean) {
   }
 }
 
+// #1290: a manager changes or renews the plan in Uso e plano, without asking Freecorps.
+describe("quem resolve a cota e a vigência", () => {
+  it.each([
+    [
+      "QUOTA_EXCEEDED",
+      /Confira o consumo e, se preciso, mude o plano/,
+      /para mudar o plano/,
+      /atingiu o limite do plano/,
+    ],
+    [
+      "PLAN_INACTIVE",
+      /Renove ou contrate/,
+      /para renovar ou contratar o plano/,
+      /fora da vigência/,
+    ],
+  ])("%s orienta cada papel", (code, asManager, asMember, neutral) => {
+    for (const [manager, action] of [
+      [true, asManager],
+      [false, asMember],
+    ] as const) {
+      const { container, unmount } = render(<UsageGuidance code={code} org={orgAs(manager)} />);
+      expectNotice(container, manager);
+      expect(container.textContent).toMatch(action);
+      expect(container.textContent).not.toMatch(/Freecorps/);
+      // The checkout refuses the Personalizado, whose way out is the support (billing.ts).
+      expect(/No Personalizado, fale com o suporte\./.test(container.textContent)).toBe(manager);
+      unmount();
+    }
+    expect(usageMessages[code]).toMatch(neutral);
+    expect(usageMessages[code]).toMatch(/administradores cuidam do plano em Uso e plano/);
+    expect(usageMessages[code]).toMatch(/se você não é gestor, fale com um deles/);
+  });
+});
 describe("importação", () => {
   const scope = {
     organizationId: "org",

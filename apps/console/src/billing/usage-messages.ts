@@ -24,22 +24,22 @@ const terms =
   "A organização ainda não aceitou os termos de uso em vigor e não cria operações novas. A leitura e a exportação autorizadas continuam disponíveis. Um proprietário aceita os termos no aviso no topo da organização.";
 const messages: Record<UsageAudience | "unknown", Record<string, string>> = {
   manager: {
-    QUOTA_EXCEEDED: `${quota} Confira o consumo em Organização › Uso e plano e peça a revisão do plano à Freecorps.`,
-    PLAN_INACTIVE: `${inactive} Confira a vigência em Organização › Uso e plano e peça a revisão do plano à Freecorps.`,
+    QUOTA_EXCEEDED: `${quota} Confira o consumo e, se preciso, mude o plano em Organização › Uso e plano. No Personalizado, fale com o suporte.`,
+    PLAN_INACTIVE: `${inactive} Renove ou contrate o plano em Organização › Uso e plano. No Personalizado, fale com o suporte.`,
     CAPACITY_INVENTORY_REQUIRED: inventory,
     TERMS_OF_USE_REQUIRED: terms,
     PLAN_REQUIRED: `${required} Contrate o plano em Organização › Uso e plano.`,
   },
   member: {
-    QUOTA_EXCEEDED: `${quota} Fale com um gestor da organização (proprietário ou administrador) para revisar o plano.`,
-    PLAN_INACTIVE: `${inactive} Fale com um gestor da organização (proprietário ou administrador) para revisar o plano.`,
+    QUOTA_EXCEEDED: `${quota} Fale com um gestor da organização (proprietário ou administrador) para mudar o plano.`,
+    PLAN_INACTIVE: `${inactive} Fale com um gestor da organização (proprietário ou administrador) para renovar ou contratar o plano.`,
     CAPACITY_INVENTORY_REQUIRED: inventory,
     TERMS_OF_USE_REQUIRED: terms,
     PLAN_REQUIRED: `${required} Fale com um gestor da organização (proprietário ou administrador) para contratar o plano.`,
   },
   unknown: {
-    QUOTA_EXCEEDED: `${quota} Proprietários e administradores acompanham o consumo em Uso e plano; se você não é gestor, fale com um deles para revisar o plano.`,
-    PLAN_INACTIVE: `${inactive} Proprietários e administradores acompanham a vigência em Uso e plano; se você não é gestor, fale com um deles para revisar o plano.`,
+    QUOTA_EXCEEDED: `${quota} Proprietários e administradores cuidam do plano em Uso e plano; se você não é gestor, fale com um deles.`,
+    PLAN_INACTIVE: `${inactive} Proprietários e administradores cuidam do plano em Uso e plano; se você não é gestor, fale com um deles.`,
     CAPACITY_INVENTORY_REQUIRED: inventory,
     TERMS_OF_USE_REQUIRED: terms,
     PLAN_REQUIRED: `${required} Proprietários e administradores contratam o plano em Uso e plano; se você não é gestor, fale com um deles.`,

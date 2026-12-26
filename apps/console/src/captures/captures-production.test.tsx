@@ -271,7 +271,7 @@ describe("captura em produção", () => {
     expect(within(production).getAllByText("Captura precisa de atenção")).toHaveLength(1);
     expect(
       within(production).getByText(
-        /Cotas mensais renovam no próximo período; estoque ocupado exige revisão/,
+        /Cotas mensais renovam no próximo período; estoque ocupado exige mudança de plano/,
       ),
     ).toBeTruthy();
     expect(
