@@ -1550,7 +1550,7 @@ export const operationDocs: { [K in RouteName]: RouteDoc<K> } = {
   createWebhookEndpoint: {
     summary: "Criar destino",
     description:
-      "Cria o destino HTTPS que recebe os eventos escolhidos. O `secret` de assinatura não aparece em nenhuma consulta: guarde-o no cofre do receptor. Aceita `Idempotency-Key` opcional, de 8 a 128 caracteres alfanuméricos, `_` ou `-`: repetir o mesmo pedido com a mesma chave devolve o mesmo destino e o mesmo segredo; sem a chave, cada pedido cria outro destino. Depois de rotacionar o segredo ou excluir o destino, a repetição responde `ENDPOINT_CHANGED`. Endereço recusado responde `INVALID_REQUEST` com `field: url`.",
+      "Cria o destino HTTPS que recebe os eventos escolhidos. Além de `webhooks:manage`, a chave precisa do escopo de cada evento. O `secret` de assinatura não aparece em nenhuma consulta: guarde-o no cofre do receptor. Aceita `Idempotency-Key` opcional, de 8 a 128 caracteres alfanuméricos, `_` ou `-`: repetir o mesmo pedido com a mesma chave devolve o mesmo destino e o mesmo segredo; sem a chave, cada pedido cria outro destino. Depois de rotacionar o segredo ou excluir o destino, a repetição responde `ENDPOINT_CHANGED`. Endereço recusado responde `INVALID_REQUEST` com `field: url`.",
     example: {
       request: { path: none, query: none, body: { companyId: v.companyId, ...endpointFields } },
       response: ok({ endpoint, secret: fictitiousSecret }),
@@ -1559,7 +1559,7 @@ export const operationDocs: { [K in RouteName]: RouteDoc<K> } = {
   editWebhookEndpoint: {
     summary: "Editar destino",
     description:
-      "Troca nome, URL, eventos e `active` do destino. `expectedVersion` é a versão lida; outra versão responde `ENDPOINT_CHANGED`. O segredo não muda; para trocá-lo, use `rotateWebhookSecret`.",
+      "Troca nome, URL, eventos e `active` do destino. `expectedVersion` é a versão lida; outra versão responde `ENDPOINT_CHANGED`. Além de `webhooks:manage`, a chave precisa do escopo de cada evento, salvo para deixar o destino desativado sem trocar os eventos. O segredo não muda; para trocá-lo, use `rotateWebhookSecret`.",
     example: {
       request: {
         path: { endpointId: ids.endpoint },
