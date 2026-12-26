@@ -629,6 +629,21 @@ describe("por que o monitor parou (#1244)", () => {
     }
   });
 
+  it.each([
+    ["nfe", "FNFE_CAPTURE_FISCAL"],
+    ["nfse", "FNFE_CAPTURE_NFSE_FISCAL"],
+  ])("o corte geral da captura (%s) só é o motivo sem a emissão", async (capture, variable) => {
+    const only = await monitored({ [capture]: "released" });
+    stub({ [variable]: undefined });
+    expect(await only.evaluate()).toBe("CAPTURE_RELEASE_WITHDRAWN");
+    // The issuance still serves Produção, whatever the variable of the capture says.
+    const m = await monitored({ [capture]: "released", issuance: "released" });
+    stub({ [variable]: undefined });
+    expect(await m.evaluate()).toBeNull();
+    await m.access.papel(false);
+    expect(await m.evaluate()).toBe("ACCESS_REVOKED");
+  });
+
   it("captura retirada e acesso perdido juntos: a captura prevalece, e sem o acesso ele não volta", async () => {
     for (const loss of losses) {
       const m = await monitored({ nfe: "released" });
@@ -641,7 +656,7 @@ describe("por que o monitor parou (#1244)", () => {
       // Nor is releasing the capture without the access: saving is refused or it stops again.
       await release(m.f, { nfe: "released" });
       await m.access[loss](false);
-      await m.save().catch(() => null);
+      await m.save().catch((error) => expect(String(error), loss).toContain("NOT_FOUND"));
       await m.evaluate();
       expect(await m.row(), loss).toMatchObject({ enabled: false });
       await m.access[loss](true);

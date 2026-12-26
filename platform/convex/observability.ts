@@ -596,7 +596,7 @@ export const evaluateMonitor = internalMutation({
       // releases too, and that would hide the cause (#1040). Then the withdrawn capture, only when
       // Produção is no longer served to the company: the issuance alone still serves it, and what
       // stopped the monitor was the owner, the project or the grant (#1244). When both happened,
-      // the capture prevails, because nobody can save the monitor before Produção is served again.
+      // the capture prevails, because the monitor cannot be turned on before Produção is served again.
       const code = archived
         ? "COMPANY_ARCHIVED"
         : company &&
