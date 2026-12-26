@@ -83,11 +83,12 @@ function pageMetadata(html: string, origin: string | null, path: string) {
     .replace("</head>", `${tags.join("")}</head>`);
 }
 
-// One Offer per plan and cycle of the landing's table (#1304). `price` is the whole charge, as
-// Google reads it; `referenceQuantity` says what it covers, one month or one year (UN/CEFACT
-// codes MON and ANN), so the yearly total never reads as a monthly price. The Sandbox is left
-// out: schema.org writes a free offer as price 0, which would announce the product, Production
-// included, as free. Personalizado has no price to announce.
+// One Offer per plan and cycle of the landing's table (#1304). `price` is the whole charge, the
+// property Google asks for; the name and `referenceQuantity` say what it covers, one month or
+// one year (UN/CEFACT codes MON and ANN), so the yearly total is not taken for a monthly price.
+// The Sandbox is left out by choice: schema.org has no rule for it, and Google reads an offer of
+// price 0 as an app available without payment, while Production starts at the Essencial.
+// Personalizado has no price to announce.
 function planOffers(origin: string) {
   return planColumns.flatMap(({ name, monthlyCents, annualCents }) =>
     [

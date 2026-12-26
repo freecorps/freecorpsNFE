@@ -20,8 +20,8 @@ export const decimalReais = (cents: number) =>
  * re-exports @freecorps/contracts, which vite.config.ts cannot load when it renders the page.
  */
 const reais = (cents: number) => {
-  const [reais, centavos] = decimalReais(cents).split(".");
-  return `R$ ${integer.format(Number(reais))}${centavos === "00" ? "" : `,${centavos}`}`;
+  const [whole, centavos] = decimalReais(cents).split(".");
+  return `R$ ${integer.format(Number(whole))}${centavos === "00" ? "" : `,${centavos}`}`;
 };
 
 // The Sandbox plan (`free`) is no column: it is the free test every account starts in, said in

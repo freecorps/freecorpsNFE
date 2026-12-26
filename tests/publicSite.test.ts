@@ -266,13 +266,16 @@ describe("distribuição pública estática", () => {
   // #1304: the offers for search engines and the table for people never tell different prices.
   describe("ofertas dos planos no schema.org da landing", () => {
     type Offer = {
+      "@type": string;
       name: string;
+      url: string;
       price: string;
       priceCurrency: string;
       priceSpecification: {
+        "@type": string;
         price: string;
         priceCurrency: string;
-        referenceQuantity: { value: number; unitCode: string };
+        referenceQuantity: { "@type": string; value: number; unitCode: string };
       };
     };
     const brl = (price: string) => {
@@ -302,7 +305,15 @@ describe("distribuição pública estática", () => {
       const period: Record<string, string> = { MON: "por mês", ANN: "por ano" };
       const announced = offers.map((offer) => {
         const { referenceQuantity, ...specification } = offer.priceSpecification;
-        expect(specification).toMatchObject({ price: offer.price, priceCurrency: "BRL" });
+        expect(offer["@type"]).toBe("Offer");
+        expect(offer.url).toBe("https://fiscal.example/#planos");
+        expect(page.querySelector("#planos .price-plan")).not.toBeNull();
+        expect(specification).toEqual({
+          "@type": "UnitPriceSpecification",
+          price: offer.price,
+          priceCurrency: "BRL",
+        });
+        expect(referenceQuantity["@type"]).toBe("QuantitativeValue");
         expect(offer.priceCurrency).toBe("BRL");
         expect(offer.price).toMatch(/^\d+\.\d{2}$/);
         expect(referenceQuantity.value).toBe(1);
@@ -334,21 +345,27 @@ describe("distribuição pública estática", () => {
       vi.doMock("../platform/convex/lib/planCatalog", async (importOriginal) => {
         const original =
           await importOriginal<typeof import("../platform/convex/lib/planCatalog")>();
-        const { essential } = original.PLATFORM_PLANS;
+        const { essential, intermediate, large } = original.PLATFORM_PLANS;
         return {
           ...original,
           PLATFORM_PLANS: {
             ...original.PLATFORM_PLANS,
             essential: { ...essential, name: "Novo", monthlyCents: 5, annualCents: 123456789 },
+            intermediate: { ...intermediate, monthlyCents: 20001, annualCents: 200010 },
+            large: { ...large, monthlyCents: 30000, annualCents: 300090 },
           },
         };
       });
       try {
         const { announced, table } = await published();
         expect(announced).toEqual(table);
-        expect(announced.slice(0, 2)).toEqual([
+        expect(announced).toEqual([
           "Novo (mensal): R$ 0,05 por mês",
           "Novo (anual): R$ 1.234.567,89 por ano",
+          "Intermediário (mensal): R$ 200,01 por mês",
+          "Intermediário (anual): R$ 2.000,10 por ano",
+          "Grande (mensal): R$ 300 por mês",
+          "Grande (anual): R$ 3.000,90 por ano",
         ]);
       } finally {
         vi.doUnmock("../platform/convex/lib/planCatalog");
