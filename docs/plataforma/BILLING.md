@@ -96,7 +96,25 @@ tela mostra a cobrança em aberto no lugar dele (#1251; prova:
 `apps/console/src/billing/plans-billing.test.tsx` › "cancelar a renovação do
 $cycle em atraso diz que a cobrança recusada continua, e a tela segue o que foi
 gravado (#1251)"). Conferido em modo de teste em 25/12/2026, com relógio de
-teste, no mensal e no anual (a retomada, só no mensal).
+teste, no mensal e no anual (a retomada, só no mensal). A exceção é a mensal
+[substituída por um anual](#mensalidade-recusada-e-anual).
+
+### Cancelar logo depois do aniversário
+
+No aniversário o Stripe já abre o período novo, com a fatura em rascunho, e só
+a cobra cerca de uma hora depois. Cancelar a renovação nesse intervalo vale
+para o período seguinte: a fatura é cobrada do mesmo jeito. A conta guarda essa
+cobrança em `pendingRenewal`, e a tela a mostra, sem dizer que nada será
+cobrado (#1415; prova: `platform/convex/billingRenewalPending.test.ts` ›
+"cancelada a renovação com a fatura %s, a conta diz que ela ainda vem").
+Conferido em modo de teste em 26/12/2026, com relógio de teste: cancelada a
+renovação no intervalo, o cartão bom foi cobrado e o ruim, recusado. Encerrada a
+assinatura na hora, o rascunho fica lá e nunca é cobrado, por isso só conta o de
+uma assinatura viva.
+
+O rascunho não pode ser anulado. Pago um anual nesse intervalo, a mensalidade
+ainda é cobrada: se passar, fica retida; se for recusada, a conferência
+[a anula](#mensalidade-recusada-e-anual).
 
 ### Troca de plano na renovação do mensal
 
@@ -402,6 +420,47 @@ Checkout pedidos ao mesmo tempo nunca seguem os dois"):
   mensal (`cancel_at_period_end`) quando há um termo do cartão em vigor, porque
   o anual já a substituiu e cada fatura dela ficaria `blocked` com o dinheiro
   recebido.
+
+#### Mensalidade recusada e anual
+
+Pago o anual, a conferência anula no Stripe a renovação recusada da mensal,
+para a próxima tentativa não cobrar um mês que ficaria `blocked`. O mantenedor
+decidiu assim em 26/12/2026, com aviso na tela antes de assinar (#1414).
+
+- **Só com o termo concedido.** Anual aberto, vencido ou retido para a equipe
+  não anula nada. Anular não tem volta, por isso `refusedMonthly` exige que a
+  própria fatura prove ser a renovação recusada de uma mensal do catálogo, sem
+  nada recebido; na dúvida, ela fica como está.
+- **Cobrada antes do anual, a mensalidade concede o mês**, que o anual do mesmo
+  plano ou de um maior substitui sem desconto, como qualquer mensal em vigor. A
+  tela diz isso antes de assinar. Um anual menor, já aberto no Checkout e pago
+  depois dela, fica retido (`PLAN_UNAVAILABLE`).
+- **Cobrada depois do anual, o dinheiro fica retido.** O Stripe recusa anular
+  fatura paga, e o pagamento fica `ANNUAL_TERM_ACTIVE`, sem reembolso
+  automático. Por isso as faturas são pesadas na ordem em que foram pagas, não
+  na de criação: a mensalidade, mais antiga, viraria um mês que o anual descarta
+  (prova: `platform/convex/billingReplacedInvoice.test.ts` › "paga depois do
+  anual (%s) e lida na mesma conferência, fica retida em vez de virar um mês já
+  substituído").
+- **Falha.** A conferência se repete até o Stripe responder, sem desfazer o
+  anual nem segurar o resto do trabalho dela: a ação que a pessoa pediu termina
+  como certa, e o erro aparece em `syncRetry` de
+  `operatorSummary:billingOrganization` (prova:
+  `platform/convex/billingReplacedInvoice.test.ts` › "sem permissão para anular,
+  as ações da pessoa continuam valendo, e a anulação espera a chave"). A chamada
+  vai sem chave de idempotência: anular de novo não faz nada, e a chave
+  repetiria por um dia uma recusa cuja causa, como a permissão, já foi corrigida.
+- **Tela.** Só diz que a fatura foi anulada depois de ler isso no Stripe. Até
+  lá, não oferece o link de pagamento.
+
+Conferido em modo de teste em 26/12/2026, com relógio de teste: anulada, a
+fatura perde a próxima tentativa e não aceita pagamento, a mensal volta de
+`past_due` para `active` até o fim do período, e nada é cobrado depois, mesmo
+com um cartão bom. Fatura em rascunho, paga ou já anulada responde 400. O
+rascunho vira cobrança cerca de uma hora depois do aniversário; se for recusada,
+a conferência desse aviso a anula.
+
+#### Duas mensais que renovam
 
 Duas mensais que renovam não têm essa regra: a conta fica com
 `SUBSCRIPTION_DUPLICATE`, nenhum alerta chega ao operador, e a tela manda a
@@ -752,9 +811,9 @@ são resolvidos. Pelo id do Stripe, a saída não vai para issue nem PR.
 
 - `bunx convex run operatorSummary:billingOrganization '{"slug":"…"}'` (ou
   `organizationId`) mostra a cobrança de uma organização: plano em vigor,
-  contas, assinatura, fatura em aberto, Checkouts, faturas pesadas e eventos,
-  sem ids do Stripe nem URL de pagamento. A saída pode ir para um comentário de
-  issue.
+  contas, assinatura, fatura em aberto, anulada ou por cobrar, Checkouts,
+  faturas pesadas e eventos, sem ids do Stripe nem URL de pagamento. A saída
+  pode ir para um comentário de issue.
 - `operatorSummary:heldPayments` lista os pagamentos que esperam uma pessoa, em
   todas as organizações ([pagamento retido](#pagamento-retido-e-encerramento)).
 - `billing:failedEvents` lista os eventos `failed`. Os sem organização (o
@@ -800,8 +859,10 @@ Variáveis do deployment Convex, as duas juntas ou nenhuma:
 Configuração parcial ou inválida derruba as funções de cobrança com
 `Invalid platform configuration: STRIPE_BILLING`; a tela trata como cartão
 indisponível. A chave restrita precisa de escrita em Customers, Checkout
-Sessions, Subscriptions e Customer Portal, e leitura de Prices, Invoices e
-Charges. Ela não lê Webhook Endpoints: a conferência abaixo usa outra chave.
+Sessions, Subscriptions, Invoices e Customer Portal, e leitura de Prices e
+Charges. Sem a escrita em Invoices, a mensalidade recusada
+[não é anulada](#mensalidade-recusada-e-anual), e a conferência se repete até a
+permissão existir. Ela não lê Webhook Endpoints: a conferência abaixo usa outra chave.
 
 No painel do Stripe, no modo de teste e no `live`, antes de ligar:
 

@@ -5,6 +5,7 @@ import { requirePlatformEnvironment } from "./environment";
 import { freecorpsTarget } from "./issuanceFiscal";
 import { certificateHead } from "./lib/certificateAccess";
 import { allHeldPayments } from "./lib/billingCore";
+import { billingPendingRenewal } from "./lib/billingSchema";
 import { closureState } from "./lib/closureSchema";
 import { closureOf } from "./lib/organizationClosure";
 import { planFor } from "./lib/usageCore";
@@ -572,8 +573,17 @@ export const billingOrganization = internalQuery({
         ),
         openInvoice: v.union(
           v.null(),
-          v.object({ amountDueCents: v.number(), hasUrl: v.boolean() }),
+          v.object({
+            amountDueCents: v.number(),
+            hasUrl: v.boolean(),
+            /** The refused renewal of a monthly: voided once an annual is paid (#1414). */
+            monthly: v.boolean(),
+          }),
         ),
+        /** Voided at Stripe because an annual replaced its monthly (#1414). */
+        voidedRenewalCents: v.union(v.number(), v.null()),
+        /** Still to be charged for the first time, even with the renewal cancelled (#1415). */
+        pendingRenewal: v.union(billingPendingRenewal, v.null()),
         syncError: v.union(v.string(), v.null()),
         syncRetry: v.union(
           v.null(),
@@ -705,8 +715,11 @@ export const billingOrganization = internalQuery({
           ? {
               amountDueCents: account.openInvoice.amountDueCents,
               hasUrl: account.openInvoice.url !== null,
+              monthly: account.openInvoice.monthly === true,
             }
           : null,
+        voidedRenewalCents: account.voidedRenewalCents ?? null,
+        pendingRenewal: account.pendingRenewal ?? null,
         syncError: account.syncError ?? null,
         syncRetry: account.syncRetry
           ? {

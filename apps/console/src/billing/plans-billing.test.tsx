@@ -68,6 +68,8 @@ const subscribed = (patch: Partial<NonNullable<BillingOverview["account"]>> = {}
         periodEnd: NOV_10,
       },
       openInvoice: null,
+      voidedRenewalCents: null,
+      pendingRenewal: null,
       syncedAt: Date.UTC(2026, 9, 10, 12),
       syncError: null,
       ...patch,
@@ -465,6 +467,154 @@ it.each([
     expect(screen.getByText("Pagamento recusado")).toBeTruthy();
   },
 );
+
+it.each([
+  { cycle: "mensal", annual: {}, cents: 14_900, amount: /R\$\s149,00/, refund: true },
+  {
+    cycle: "anual",
+    annual: { annual: true as const },
+    cents: 149_000,
+    amount: /R\$\s1\.490,00/,
+    refund: false,
+  },
+])(
+  "logo após o aniversário do $cycle, cancelar diz que a cobrança do novo período ainda vem (#1415)",
+  async ({ annual, cents, amount, refund }) => {
+    const started = (cancelAtPeriodEnd = false): BillingOverview => {
+      const data = refused({ ...annual, status: "active", cancelAtPeriodEnd });
+      return {
+        ...data,
+        annualEnabled: true,
+        account: {
+          ...data.account!,
+          openInvoice: null,
+          pendingRenewal: { amountDueCents: cents, current: true },
+        },
+      };
+    };
+    state.data = started();
+    const { rerender } = show();
+    expect(nextCharge()).toMatch(amount);
+    expect(nextCharge()).toContain("o Stripe ainda vai cobrar");
+    const dialog = ask("Cancelar renovação");
+    expect(dialog).toContain("cancelar agora não evita a cobrança");
+    expect(dialog).toMatch(amount);
+    expect(dialog).toContain("até 10/12/2026 às 09:00");
+    expect(dialog.includes("Não há reembolso proporcional")).toBe(refund);
+    await confirmAsked();
+    state.data = started(true);
+    rerender(<PlanBilling org={{ ...owner }} contextKey="test" />);
+    expect(screen.getByRole("status").textContent).toMatch(
+      /^Renovação cancelada\. Isso não evita a cobrança de/,
+    );
+    expect(nextCharge()).toContain("Depois dela, nenhuma: a renovação está cancelada.");
+    // Not taken for a monthly an annual replaced: it can still be resumed, and no other is sold.
+    expect(screen.getByRole("button", { name: "Retomar renovação" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Assinar Intermediário no cartão" })).toBeNull();
+    if (!annual.annual) {
+      const annualDialog = ask("Assinar Intermediário anual no cartão");
+      expect(annualDialog).toMatch(/ainda vai cobrar a mensalidade de R\$\s149,00/);
+      expect(annualDialog).toContain("o substitui sem desconto: para aproveitar o mês pago");
+      expect(annualDialog).toContain("fica em análise pela equipe");
+    }
+  },
+);
+
+it("pago o anual com a mensalidade do novo mês ainda por cobrar, a tela avisa que ela vem (#1415)", () => {
+  const signed = subscribed().account!;
+  state.data = overview({
+    plan: { tier: "intermediate", endsAt: DEC_10, annual: true },
+    subscriptionTerm: true,
+    annualBlocked: true,
+    account: {
+      ...signed,
+      subscription: { ...signed.subscription!, annual: true },
+      pendingRenewal: { amountDueCents: 14_900, current: false },
+    },
+  });
+  const { container } = show();
+  expect(container.textContent).toMatch(/ainda pode cobrar a mensalidade de R\$\s149,00/);
+  expect(nextCharge()).toMatch(/^Próxima cobrançaR\$\s149,00 .*Depois dela: R\$\s1\.490,00 em/);
+  // Neither the annual cancelled right after nor one not granted hides it.
+  const data = state.data as BillingOverview;
+  const cancelled = { ...data.account!.subscription!, cancelAtPeriodEnd: true };
+  for (const [patch, after] of [
+    [{ account: { ...data.account!, subscription: cancelled } }, "nenhuma. O plano termina em"],
+    [{ plan: null, subscriptionTerm: false, annualBlocked: false }, "nenhuma enquanto a cobrança"],
+  ] as const) {
+    cleanup();
+    state.data = { ...data, ...patch };
+    const text = show().container.textContent;
+    expect(nextCharge()).toMatch(/^Próxima cobrançaR\$\s149,00/);
+    expect(nextCharge()).toContain(`Depois dela: ${after}`);
+    expect(text).toMatch(/ainda pode cobrar a mensalidade de R\$\s149,00/);
+    expect(text.includes("O plano anual a substituiu")).toBe(!("annualBlocked" in patch));
+  }
+});
+
+it("com a mensalidade recusada, assinar o anual avisa da anulação antes, e a tela só a afirma depois do Stripe (#1414)", () => {
+  const promise = /confirmado o pagamento do anual, pedimos ao Stripe que anule essa fatura/;
+  const url = "https://invoice.stripe.com/i/2";
+  const invoice = { id: "in_2", amountDueCents: 14_900, url };
+  const owing = refused({ cancelAtPeriodEnd: true });
+  const show1414 = (patch: Partial<BillingOverview>, monthly = true) => {
+    cleanup();
+    state.data = {
+      ...owing,
+      annualEnabled: true,
+      account: {
+        ...owing.account!,
+        openInvoice: { ...invoice, ...(monthly ? { monthly: true as const } : {}) },
+      },
+      ...patch,
+    };
+    return show().container;
+  };
+  // Before: said beside the refused charge and in the confirmation of the annual.
+  expect(show1414({}).textContent).toMatch(promise);
+  const asked = ask("Assinar Intermediário anual no cartão");
+  expect(asked).toMatch(promise);
+  expect(asked).toContain("Cobrada antes do pagamento do anual, ela paga o mês atual");
+  // Nothing is promised of another invoice, nor with the annual off sale.
+  expect(show1414({}, false).textContent).not.toMatch(promise);
+  expect(ask("Assinar Intermediário anual no cartão")).not.toMatch(/anule|anula/);
+  expect(show1414({ annualEnabled: false }).textContent).not.toMatch(promise);
+
+  // Paid, and not void yet: neither a promise nor a link to pay what would buy nothing.
+  const signed = subscribed().account!;
+  const annualSub = { ...signed.subscription!, id: "sub_2", annual: true as const };
+  const paid = { plan: owing.plan, subscriptionTerm: true, annualBlocked: true };
+  const waiting = show1414({
+    ...paid,
+    account: { ...signed, subscription: annualSub, openInvoice: { ...invoice, monthly: true } },
+  });
+  expect(waiting.textContent).toContain("ainda não confirmou a anulação dessa fatura");
+  expect(waiting.textContent).not.toContain("anulada no Stripe");
+  expect(screen.queryByRole("link", { name: "Pagar fatura no Stripe" })).toBeNull();
+  // Stripe may still charge it, whatever became of the annual.
+  for (const [annual, cancelAtPeriodEnd, after] of [
+    [paid, false, /R\$\s1\.490,00 em/],
+    [paid, true, /nenhuma$/],
+    [{}, false, /nenhuma enquanto a cobrança anual/],
+  ] as const) {
+    show1414({
+      ...annual,
+      account: {
+        ...signed,
+        subscription: { ...annualSub, cancelAtPeriodEnd },
+        openInvoice: { ...invoice, monthly: true },
+      },
+    });
+    expect(nextCharge()).toMatch(/^Próxima cobrançaR\$\s149,00 da mensalidade recusada/);
+    expect(nextCharge()).toMatch(after);
+  }
+  const done = show1414({
+    ...paid,
+    account: { ...signed, subscription: annualSub, voidedRenewalCents: 14_900 },
+  });
+  expect(done.textContent).toMatch(/Mensalidade recusadaR\$\s149,00, anulada no Stripe/);
+  expect(done.textContent).not.toContain("ainda não confirmou");
+});
 
 it("a fatura aberta de uma assinatura anterior não vira a próxima cobrança da que está em dia (#1251)", () => {
   state.data = subscribed({ openInvoice: { id: "in_old", amountDueCents: 5_000, url: null } });

@@ -330,6 +330,8 @@ it("aberta direto pelo endereço com um pagamento em análise, explica a espera 
         periodEnd: NOV_10,
       },
       openInvoice: null,
+      voidedRenewalCents: null,
+      pendingRenewal: null,
       syncedAt: null,
       syncError: null,
     },
@@ -356,6 +358,29 @@ it("aberta direto pelo endereço com um pagamento em análise, explica a espera 
   show({ data: { ...active, paymentHeld: false, settledWithoutPlan: true } });
   expect(screen.getByRole("heading", { name: "A assinatura anterior ainda renova" })).toBeTruthy();
   expect(document.body.textContent).toContain("use antes “Cancelar renovação”");
+});
+
+it("com a mensalidade recusada de uma assinatura encerrada, só o anual avisa da anulação (#1414)", () => {
+  const data = overview({
+    annualEnabled: true,
+    account: {
+      renewalTier: "intermediate",
+      subscription: null,
+      openInvoice: { id: "in_1", amountDueCents: 14_900, url: null, monthly: true },
+      voidedRenewalCents: null,
+      pendingRenewal: null,
+      syncedAt: null,
+      syncError: null,
+    },
+  });
+  for (const cycle of ["monthly", "annual"] as const) {
+    show({ data, cycle });
+    expect(screen.getByRole("button", { name: "Pagar com cartão no Stripe" })).toBeTruthy();
+    expect(/pedimos ao Stripe que anule/.test(document.body.textContent)).toBe(cycle === "annual");
+    // Stripe gave up on it: neither charged again nor a month to buy.
+    expect(document.body.textContent).not.toContain("ainda pode cobrá-la");
+    cleanup();
+  }
 });
 
 it("sem cartão, com plano pago ou com um pagamento aberto, não oferece outro Checkout", () => {

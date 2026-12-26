@@ -422,6 +422,41 @@ export function anchorYear(anchor: number | undefined, start: number, end: numbe
   );
 }
 
+/**
+ * Whether `invoice` is a monthly renewal Stripe tried to charge and is still owed, with nothing
+ * received: the only kind voided when a paid annual replaces the monthly (#1414). Voiding has no
+ * way back, so the invoice must say all of it, and any other is left alone: a renewal of a
+ * subscription that is not annual, every line of it at a verified monthly price.
+ */
+export const refusedMonthly = (
+  invoice: InvoiceFacts,
+  prices: CatalogPrices,
+  annual: AnnualPrices,
+  annualSubscriptions: readonly string[],
+) =>
+  invoice.status === "open" &&
+  invoice.attempted &&
+  invoice.amountDue > 0 &&
+  invoice.amountPaid === 0 &&
+  invoice.billingReason === "subscription_cycle" &&
+  invoice.subscriptionId !== null &&
+  !annualSubscriptions.includes(invoice.subscriptionId) &&
+  invoice.lines.length > 0 &&
+  invoice.lines.every((line) => pricedTier(prices, annual, line.priceId)?.cycle === "monthly");
+
+/**
+ * Whether `invoice` is a renewal Stripe will still charge for the first time: it stays a draft for
+ * about an hour after the anniversary, and cancelling the renewal does not stop it (#1415). Ending
+ * the subscription at once does, and leaves the draft there: only one of `live` counts.
+ */
+export const untriedRenewal = (invoice: InvoiceFacts, live: string[]) =>
+  invoice.subscriptionId !== null &&
+  live.includes(invoice.subscriptionId) &&
+  (invoice.status === "draft" || invoice.status === "open") &&
+  !invoice.attempted &&
+  invoice.amountDue > 0 &&
+  invoice.billingReason === "subscription_cycle";
+
 export type GrantDecision =
   /** A month of the subscription's `anchor` (ADR 0012, invariant 6): `[startsAt, endsAt)`. */
   | { kind: "grant"; tier: PaidTier; startsAt: number; endsAt: number; anchor: number }

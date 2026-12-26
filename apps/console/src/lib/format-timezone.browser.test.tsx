@@ -113,6 +113,8 @@ it("a cobrança mostra a conferência com o Stripe e a validade do link no horá
           renewalTier: "intermediate",
           subscription: null,
           openInvoice: null,
+          voidedRenewalCents: null,
+          pendingRenewal: null,
           syncedAt: midnightUtc,
           syncError: null,
         },

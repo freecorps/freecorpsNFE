@@ -41,7 +41,12 @@ import { recordPlatformError } from "./lib/platformErrorReport";
 import { planFor } from "./lib/usageCore";
 import { nextMark, planEnded } from "./lib/usageValues";
 import { periodKey, quotaPeriod } from "./lib/quotaPeriod";
-import { billingOpenInvoice, billingSubscription, checkoutKind } from "./lib/billingSchema";
+import {
+  billingOpenInvoice,
+  billingPendingRenewal,
+  billingSubscription,
+  checkoutKind,
+} from "./lib/billingSchema";
 import {
   ANNUAL_CYCLE,
   ANNUAL_PRICE_LOOKUP_KEYS,
@@ -57,8 +62,10 @@ import {
   readInvoices,
   readPortalSession,
   readSubscriptions,
+  refusedMonthly,
   stripeApi,
   subscriptionFacts,
+  untriedRenewal,
   type AnnualPrices,
   type BillingConfig,
   type CatalogPrices,
@@ -186,6 +193,9 @@ export const overview = query({
         renewalTier: v.union(paidTier, v.null()),
         subscription: v.union(billingSubscription, v.null()),
         openInvoice: v.union(billingOpenInvoice, v.null()),
+        /** The refused renewal of the monthly the annual in force replaced, void at Stripe (#1414). */
+        voidedRenewalCents: v.union(v.number(), v.null()),
+        pendingRenewal: v.union(billingPendingRenewal, v.null()),
         syncedAt: v.union(v.number(), v.null()),
         syncError: v.union(v.string(), v.null()),
       }),
@@ -344,6 +354,8 @@ export const overview = query({
             renewalTier: account.renewalTier ?? null,
             subscription: account.subscription ?? null,
             openInvoice: account.openInvoice ?? null,
+            voidedRenewalCents: annualBlocked ? (account.voidedRenewalCents ?? null) : null,
+            pendingRenewal: account.pendingRenewal ?? null,
             syncedAt: (await conferenceOf(ctx, account)).syncedAt ?? null,
             syncError: account.syncError ?? null,
           }
@@ -1394,6 +1406,8 @@ export const reconcile = internalMutation({
     prices: pricesValue,
     annualPrices: pricesValue.partial(),
     annualSubscriptions: v.array(v.string()),
+    /** The subscriptions of the customer that have not ended. */
+    liveSubscriptions: v.array(v.string()),
     /** The `billing_cycle_anchor` of each subscription of the customer, in ms (invariant 6). */
     anchors: v.array(v.object({ subscriptionId: v.string(), anchor: v.number() })),
     sessions: v.array(
@@ -1428,8 +1442,16 @@ export const reconcile = internalMutation({
       args.anchors.map((item) => [item.subscriptionId, item.anchor]),
     );
     const read = [...args.invoices, ...args.olderInvoices];
-    // Oldest first, so a renewal never lands before the month it follows.
-    for (const invoice of [...read].reverse())
+    // In the order they were paid, as when each notice is read on time: a refused month charged
+    // after the annual that replaced it is older, but its money must be held, not turned into a
+    // month the annual then discards (#1414). In the same second, a renewal goes last, for the same
+    // reason, and the oldest of two first, so it never lands before the month it follows. The
+    // unpaid ones buy nothing yet.
+    const order = (invoice: InvoiceFacts) =>
+      invoice.paidAt === null
+        ? 0
+        : invoice.paidAt + (invoice.billingReason === "subscription_cycle" ? 1 : 0);
+    for (const invoice of [...read].reverse().sort((a, b) => order(a) - order(b)))
       await applyInvoice(
         ctx,
         first,
@@ -1518,7 +1540,20 @@ export const reconcile = internalMutation({
     const open = args.invoices.find(
       (invoice) => invoice.status === "open" && invoice.attempted && invoice.amountDue > 0,
     );
+    const untried = args.invoices.find((invoice) =>
+      untriedRenewal(invoice, args.liveSubscriptions),
+    );
     const now = Date.now();
+    // Told as void only once Stripe says so, whoever voided it (#1414).
+    const { openInvoice: owed, voidedRenewalCents: told } = account;
+    const voided =
+      owed?.monthly && read.some((invoice) => invoice.id === owed.id && invoice.status === "void")
+        ? owed.amountDueCents
+        : told;
+    const voidedRenewalCents =
+      voided !== undefined && (await termsInForce(ctx, args.organizationId, now)).length
+        ? voided
+        : undefined;
     // Every conference leaves its marks; only one that changed what Stripe says rewrites the
     // account, so the mutations reading it do not collide with a conference that confirmed it (#600).
     if (last.row)
@@ -1553,7 +1588,25 @@ export const reconcile = internalMutation({
           }
         : {}),
       ...(open
-        ? { openInvoice: { id: open.id, amountDueCents: open.amountDue, url: open.hostedUrl } }
+        ? {
+            openInvoice: {
+              id: open.id,
+              amountDueCents: open.amountDue,
+              url: open.hostedUrl,
+              ...(refusedMonthly(open, args.prices, args.annualPrices, args.annualSubscriptions)
+                ? { monthly: true as const }
+                : {}),
+            },
+          }
+        : {}),
+      ...(voidedRenewalCents !== undefined ? { voidedRenewalCents } : {}),
+      ...(untried
+        ? {
+            pendingRenewal: {
+              amountDueCents: untried.amountDue,
+              current: untried.subscriptionId === sub?.id,
+            },
+          }
         : {}),
       ...(args.duplicates ? { syncError: "SUBSCRIPTION_DUPLICATE" } : {}),
       // Dropped only when the whole conference succeeds (`syncSucceeded`): a price switch that
@@ -1718,7 +1771,7 @@ export const weighedAny = internalQuery({
 /**
  * One whole conference; once it succeeds, the retries and the failed events it covers end. One
  * overtaken by a newer read did not do the whole work (the price switch is the newer one's), so it
- * leaves the retries as they are. A failure is thrown and nothing here repeats it: only the callers
+ * leaves the retries as they are; so does one that could not void a replaced invoice. A failure is thrown and nothing here repeats it: only the callers
  * that schedule their own repetition (`sync`, `processEvent`) call this one, the others `syncAsked`.
  */
 async function syncOrganization(
@@ -1727,7 +1780,7 @@ async function syncOrganization(
   cfg: BillingConfig,
 ) {
   const readAt = await syncOnce(ctx, organizationId, cfg);
-  if (readAt === "stale") return;
+  if (typeof readAt !== "number") return;
   await ctx.runMutation(internal.billing.syncSucceeded, {
     organizationId,
     livemode: cfg.livemode,
@@ -1772,14 +1825,35 @@ async function syncStopped(
     console.error(`billing.${action}.sync`, error.message);
   }
 }
-/** Answers when the last read of the subscriptions and invoices began, or that it was overtaken. */
+/**
+ * Voids a refused monthly renewal (`refusedMonthly`) an annual replaced, so Stripe stops trying it
+ * (#1414). Without an idempotency key: Stripe voids only an open invoice, so a repeat does nothing,
+ * and a key would replay a refusal after its cause is gone. Refused because it was paid or voided
+ * meanwhile, it is settled: the caller reads it again, and money received waits for a person.
+ */
+async function voidInvoice(cfg: BillingConfig, invoiceId: string) {
+  const path = `/v1/invoices/${encodeURIComponent(invoiceId)}`;
+  try {
+    await stripeApi(cfg, "POST", `${path}/void`);
+  } catch (error) {
+    if (!(error instanceof StripeApiError && error.definitive)) throw error;
+    if ((await stripeApi(cfg, "GET", path)).status === "open") throw error;
+  }
+}
+/**
+ * Answers when the last read of the subscriptions and invoices began, or why the work is not whole:
+ * overtaken (`stale`), or Stripe did not void a replaced invoice (`unvoided`), already scheduled to
+ * be tried again.
+ */
 async function syncOnce(
   ctx: Pick<ActionCtx, "runQuery" | "runMutation">,
   organizationId: Id<"organizations">,
   cfg: BillingConfig,
-): Promise<number | "stale"> {
+): Promise<number | "stale" | "unvoided"> {
   let readAt = Date.now();
-  for (let round = 0; round < 2; round++) {
+  let rounds = 2;
+  let left: "unvoided" | null = null;
+  for (let round = 0; round < rounds; round++) {
     const target = await ctx.runQuery(internal.billing.syncTarget, {
       organizationId,
       livemode: cfg.livemode,
@@ -1884,6 +1958,7 @@ async function syncOnce(
       prices,
       annualPrices,
       annualSubscriptions: annualIds,
+      liveSubscriptions: live.map((sub) => sub.id),
       anchors: [...anchors, ...gone],
       sessions,
     });
@@ -1899,18 +1974,49 @@ async function syncOnce(
         !sub.cancelAtPeriodEnd &&
         sub.status !== "incomplete",
     );
-    const replaced =
-      monthlies.length > 0 &&
-      (await ctx.runQuery(internal.billing.cardTermInForce, { organizationId, asOf: Date.now() }))
-        ? monthlies
-        : [];
+    // Its refused renewal is voided for the same reason (#1414), and only then: an annual not paid,
+    // expired or held for a person brings no term.
+    const refused = [...facts, ...olderFacts].filter((invoice) =>
+      refusedMonthly(invoice, prices, annualPrices, annualIds),
+    );
+    const annualPaid =
+      monthlies.length + refused.length > 0 &&
+      (await ctx.runQuery(internal.billing.cardTermInForce, { organizationId, asOf: Date.now() }));
+    const replaced = annualPaid ? monthlies : [];
     for (const sub of replaced)
       await stripeApi(cfg, "POST", `/v1/subscriptions/${encodeURIComponent(sub.id)}`, {
         cancel_at_period_end: true,
       });
-    if (change === "stale") return change;
+    // One Stripe did not void holds back nothing else, nor what a person asked for: the annual was
+    // already granted, and the conference is repeated until the void is done (`retrySync`).
+    let settled = 0;
+    let unvoided: StripeApiError | undefined;
+    for (const invoice of annualPaid ? refused : [])
+      try {
+        await voidInvoice(cfg, invoice.id);
+        settled++;
+      } catch (error) {
+        if (!(error instanceof StripeApiError)) throw error;
+        unvoided = error;
+      }
+    // Read once more to record what was voided, in the second round too: no event may ask for it.
+    if (settled) rounds = Math.min(3, round + 2);
+    left = unvoided ? "unvoided" : null;
+    if (unvoided) {
+      console.error("billing.voidInvoice", unvoided.message);
+      await ctx.runMutation(internal.billing.retrySync, {
+        organizationId,
+        livemode: cfg.livemode,
+        code: unvoided.message,
+      });
+    }
+    // Overtaken, it is still the only one that knows of the void.
+    if (change === "stale") {
+      if (settled && round + 1 < rounds) continue;
+      return change;
+    }
     if (change === "unpriced") throw new StripeApiError(0, "PRICE_MISMATCH");
-    if (!change && !replaced.length) return readAt;
+    if (!change && !replaced.length && !settled) return left ?? readAt;
     // Without proration: the period already paid keeps its plan, the next one bills the new
     // price. Both cycles say so explicitly: same interval, same anchor, so the renewal stays on
     // the anniversary of the signing (ADR 0012).
@@ -1928,7 +2034,7 @@ async function syncOnce(
         change.key,
       );
   }
-  return readAt;
+  return left ?? readAt;
 }
 /** Whether a term bought by a card subscription is in force or scheduled at `asOf`. */
 export const cardTermInForce = internalQuery({
