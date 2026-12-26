@@ -178,6 +178,24 @@ describe("fila no sandbox", () => {
     expect((await f.command()).checkpoint).toBe(nsu(0));
   });
 
+  it("no sandbox do site para antes da cota e da janela, em atenção (#1357)", async () => {
+    const f = await sandbox();
+    vi.unstubAllEnvs();
+    // Both switches of the capture on: they open production only, never the sandbox.
+    stub(nfseSite);
+    await f.step();
+    await f.resume();
+    expect(await f.t.run((ctx) => ctx.db.get("captureStreams", f.view.id))).toMatchObject({
+      state: "attention",
+      code: "FISCAL_TRANSPORT_DISABLED",
+      nextAllowedAt: 0,
+    });
+    expect(await usageOf(f.t, "captures")).toEqual([]);
+    expect(await usageOf(f.t, "bytes")).toEqual([]);
+    const events = await f.t.run((ctx) => ctx.db.query("outboxEvents").take(10));
+    expect(events.filter((e) => e.type === "connection.attention_required")).toHaveLength(2);
+  });
+
   it("a rota /v1/connections/nfse ativa e lê só o stream de NFS-e, com escopo e ambiente", async () => {
     const f = await fixture();
     await f.t.run((ctx) => ctx.db.patch("companies", f.scope.companyId, { cnpj: PRESTADOR_CNPJ }));

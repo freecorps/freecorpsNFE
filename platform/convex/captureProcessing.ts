@@ -244,20 +244,23 @@ export const prepare = internalMutation({
         ? await ctx.db.get("companies", stream.companyId)
         : null;
     const uf = company ? cteAuthorUf(company.address.state) : null;
+    const platform = requirePlatformEnvironment();
+    // Without a source to ask, the query stops here, before the quota, the window or the vault
+    // (#1357), and does not wait for a window either. The sources: the local synthetic answer; the
+    // site's production, which has no CT-e (#542); and the #50 proof, the NF-e's only.
+    if (
+      !batch &&
+      !(platform.local && platform.fiscalEnv === "disabled") &&
+      !isSiteCapture(op) &&
+      !(stream.service === "nfe-distribution" && platform.fiscalEnv !== "disabled")
+    ) {
+      const code = "FISCAL_TRANSPORT_DISABLED";
+      await abandonBeforeEffect(ctx, op, code);
+      // The pause turns only a site production stream to attention (`pauseOperation`).
+      await captureAttention(ctx, stream, code);
+      return null;
+    }
     if (!batch && stream.nextAllowedAt <= Date.now()) {
-      const platform = requirePlatformEnvironment();
-      // The CT-e has only the local synthetic answer (#542): elsewhere (the hosted sandbox, the
-      // #50 proof) it stops here, before the quota, the window or the vault, and never meets the
-      // NF-e's fiscal proof policy.
-      // The NFS-e also has the site's production, and nothing else (ADR 0018, §1).
-      if (
-        stream.service !== "nfe-distribution" &&
-        !(platform.local && platform.fiscalEnv === "disabled") &&
-        !(nfse && isSiteCapture(op))
-      ) {
-        await abandonBeforeEffect(ctx, op, "FISCAL_TRANSPORT_DISABLED");
-        return null;
-      }
       if (platform.fiscalEnv !== "disabled") {
         const certificate = op.certificate
           ? await ctx.db.get("certificates", op.certificate.id)

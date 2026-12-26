@@ -150,6 +150,30 @@ describe("sem plano no Sandbox", () => {
   });
 });
 
+// #1357: the hosted Sandbox has no source, so starting or resuming ends without a query.
+it("o Sandbox sem fonte diz por que não houve consulta, sem sugerir sucesso", () => {
+  state.queries["captures:history:sandbox"] = [];
+  sandbox(
+    stream({
+      state: "attention",
+      code: "FISCAL_TRANSPORT_DISABLED",
+      operationState: "paused",
+      nextAllowedAt: 0,
+      lastAttemptAt: null,
+      lastSuccessAt: null,
+      received: 0,
+    }),
+  );
+  const text = document.body.textContent;
+  expect(text).toContain(
+    "O Sandbox não consulta a Receita: a consulta fiscal está desligada neste ambiente.",
+  );
+  expect(text).toContain("Última consultaAinda não ocorreu");
+  expect(text).toContain("Nenhuma consulta ainda.");
+  expect(text).not.toMatch(/respondida\)|em andamento|automaticamente/);
+  expect(screen.getByRole("button", { name: "Retomar captura" })).toBeTruthy();
+});
+
 describe("pausar", () => {
   it("pede confirmação antes de pausar e só então chama o servidor", async () => {
     state.mutate.mockResolvedValue({});

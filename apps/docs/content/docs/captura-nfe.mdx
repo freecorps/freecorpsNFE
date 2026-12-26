@@ -17,10 +17,10 @@ A captura consulta a distribuição DF-e da Receita em nome da empresa e guarda 
 
 A fonte não garante o XML completo de toda nota nem o histórico inteiro. Ela guarda cada documento por 90 dias depois de recebê-lo. Ninguém informa NSU: a captura começa do primeiro registro que a fonte ainda tem e segue a fila sozinha.
 
-| Ambiente     | O que a captura faz                                                                                                               |
-| ------------ | --------------------------------------------------------------------------------------------------------------------------------- |
-| `sandbox`    | Não consulta a Receita: a consulta para com `FISCAL_TRANSPORT_DISABLED`, sem documento. Serve para ensaiar comandos e permissões. |
-| `production` | Consulta a Receita com o certificado A1 da empresa, depois que ela ativa a captura de NF-e.                                       |
+| Ambiente     | O que a captura faz                                                                                                                                  |
+| ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `sandbox`    | Não consulta a Receita: a captura para com `FISCAL_TRANSPORT_DISABLED`, sem documento e sem gastar a cota. Serve para ensaiar comandos e permissões. |
+| `production` | Consulta a Receita com o certificado A1 da empresa, depois que ela ativa a captura de NF-e.                                                          |
 
 A captura de NFC-e não faz parte da 1.0. A de [NFS-e](#nfse) tem ativação própria e ainda não
 está disponível em `production` no serviço hospedado. A de CT-e e CT-e OS existe só no `sandbox`, em
