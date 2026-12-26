@@ -1109,7 +1109,8 @@ describe("ciclo da assinatura", () => {
           (job) => job.name.includes("stopForClosure") && job.state.kind === "pending",
         ),
       );
-    const failures = () => f.t.query(internal.billing.closureStopFailures, {});
+    const failures = async () =>
+      (await f.t.query(internal.billing.closureStopFailures, {})).organizations;
 
     f.fake.state.failNext = 1000;
     await f.t.action(internal.billing.stopForClosure, { organizationId, attempt: 0 });
@@ -1168,7 +1169,8 @@ describe("ciclo da assinatura", () => {
       expect(session.status).toBe("open");
       let refusing = true;
       refuseExpiry(status, () => refusing);
-      const failures = () => f.t.query(internal.billing.closureStopFailures, {});
+      const failures = async () =>
+        (await f.t.query(internal.billing.closureStopFailures, {})).organizations;
       const cancellations = () => f.fake.sent(`/v1/subscriptions/${sub.id}`, "DELETE");
 
       await requestClose(f);
@@ -1261,7 +1263,8 @@ describe("retomada da conferência (#398)", () => {
     expect(event).toMatchObject({ state: "failed", attempts: 8, error: "STRIPE_0_TRANSPORT" });
     expect(await f.plan()).toBeNull();
     // The operator sees it.
-    expect(await f.t.query(internal.billing.failedEvents, {})).toEqual([
+    const listed = async () => (await f.t.query(internal.billing.failedEvents, {})).events;
+    expect(await listed()).toEqual([
       expect.objectContaining({
         eventId: event!._id,
         type: "invoice.paid",
@@ -1298,7 +1301,7 @@ describe("retomada da conferência (#398)", () => {
     expect(await f.plan()).toMatchObject({ catalogTier: "intermediate", version: 1 });
     expect((await account(f))?.syncRetry).toBeUndefined();
     expect((await events(f))[0]).toMatchObject({ state: "processed", review: false });
-    expect(await f.t.query(internal.billing.failedEvents, {})).toEqual([]);
+    expect(await listed()).toEqual([]);
   });
 
   it("contestação e reembolso esgotados acham a organização e, retomados, esperam uma pessoa salvo se já tratados", async () => {
@@ -1343,9 +1346,9 @@ describe("retomada da conferência (#398)", () => {
       eventId: failed[0]!._id,
       actor: "operator",
     });
-    expect((await f.t.query(internal.billing.failedEvents, {})).map((event) => event.type)).toEqual(
-      ["charge.refunded"],
-    );
+    expect(
+      (await f.t.query(internal.billing.failedEvents, {})).events.map((event) => event.type),
+    ).toEqual(["charge.refunded"]);
     f.fake.state.failPaths = [];
     vi.setSystemTime(Date.now() + 60_000);
     await f.t.action(internal.billing.sync, { organizationId: f.organizationId });
@@ -1397,7 +1400,7 @@ describe("retomada da conferência (#398)", () => {
     expect(event?.organizationId).toBeUndefined();
     expect((await f.billing()).reviews).toEqual([]);
     // The operator still sees it among the failed events.
-    expect((await f.t.query(internal.billing.failedEvents, {})).map((e) => e.type)).toEqual([
+    expect((await f.t.query(internal.billing.failedEvents, {})).events.map((e) => e.type)).toEqual([
       "charge.dispute.created",
     ]);
   });

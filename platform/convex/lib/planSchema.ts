@@ -172,5 +172,11 @@ export const planTables = {
      * as `CAPACITY_INVENTORY_REQUIRED`; the operator resolves it and runs the activation again.
      */
     blockedCode: v.optional(v.string()),
-  }).index("by_organizationId_and_state_and_endsAt", ["organizationId", "state", "endsAt"]),
+  })
+    .index("by_organizationId_and_state_and_endsAt", ["organizationId", "state", "endsAt"])
+    // The rescinded ones whose subscription is still to cancel (`billing:overview`).
+    .index("by_organizationId_and_rescission_renewalStopFailed_at", [
+      "organizationId",
+      "rescission.renewalStopFailed.at",
+    ]),
 };
