@@ -1,10 +1,15 @@
 import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
 import { spawnSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 
 vi.mock("node:child_process", async (original) => ({
   ...(await original<typeof import("node:child_process")>()),
   spawnSync: vi.fn(),
 }));
+vi.mock("node:fs", async (original) => {
+  const actual = await original<typeof import("node:fs")>();
+  return { ...actual, readFileSync: vi.fn(actual.readFileSync) };
+});
 const platform = Object.getOwnPropertyDescriptor(process, "platform")!;
 const response = (stdout: string) => ({
   pid: 123,
@@ -36,6 +41,57 @@ it("consulta novamente PID externo e observa identidade substituída ou indispon
   expect(replaced).not.toBe(original);
   expect(readProcessIdentity(pid)).toBeNull();
   expect(spawnSync).toHaveBeenCalledTimes(3);
+});
+
+it("no Linux, espera a linha de comando que o exec ainda não publicou (#1194)", async () => {
+  Object.defineProperty(process, "platform", { value: "linux" });
+  const { readProcessIdentity } = await import("../lib/worktree/process-identity.mjs");
+  const actual = vi.mocked(readFileSync).getMockImplementation()!;
+  let state = "S";
+  let flags = 0;
+  let commandLines: string[] = [];
+  const reads = vi.fn(() => commandLines.shift() ?? "");
+  vi.mocked(readFileSync).mockImplementation(((path: string) => {
+    if (path === "/proc/sys/kernel/random/boot_id") return "boot\n";
+    // Depois do nome e do estado, `flags` é o sexto campo e `starttime` o décimo nono.
+    if (path === "/proc/123/stat")
+      return `123 (node) ${state} ${"0 ".repeat(5)}${flags} ${"0 ".repeat(12)}4567 ${"0 ".repeat(10)}`;
+    if (path === "/proc/123/cmdline") return reads();
+    throw new Error(`leitura inesperada: ${path}`);
+  }) as unknown as typeof readFileSync);
+  let clock = 0;
+  const now = vi.spyOn(performance, "now").mockImplementation(() => clock);
+  try {
+    commandLines = ["bun\0install\0"];
+    const published = readProcessIdentity(123);
+    expect(published).toMatch(/^[a-f0-9]{64}$/);
+    // Lida logo depois do spawn, a identidade é a mesma que o cleanup vai ler.
+    commandLines = ["", "", "bun\0install\0"];
+    expect(readProcessIdentity(123)).toBe(published);
+    expect(reads).toHaveBeenCalledTimes(4);
+    // Um zumbi não volta a ter argumentos: responde na hora, com outra identidade.
+    state = "Z";
+    const zombie = readProcessIdentity(123);
+    expect(zombie).toMatch(/^[a-f0-9]{64}$/);
+    expect(zombie).not.toBe(published);
+    expect(reads).toHaveBeenCalledTimes(5);
+    // Nem uma thread do kernel, que pode ter herdado o PID depois de um reboot.
+    state = "I";
+    flags = 0x00200040;
+    expect(readProcessIdentity(123)).toBe(zombie);
+    expect(reads).toHaveBeenCalledTimes(6);
+    // Sem a linha no prazo, a identidade é ilegível, nunca uma errada.
+    state = "S";
+    flags = 0x00400000;
+    reads.mockImplementation(() => {
+      clock += 500;
+      return "";
+    });
+    expect(readProcessIdentity(123)).toBeNull();
+  } finally {
+    now.mockRestore();
+    vi.mocked(readFileSync).mockImplementation(actual);
+  }
 });
 
 it("sonda POSIX distingue grupo ativo, zumbi e grupo diferente sem sinalizar", async () => {

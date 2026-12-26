@@ -149,8 +149,28 @@ afterEach(async () => {
   vi.clearAllMocks();
 });
 
+/**
+ * Tira a velocidade da máquina do resultado de uma espera por outro processo: o prazo dela não corre,
+ * e o limite do próprio teste continua valendo para um travamento. No Windows, cada consulta da
+ * espera abre um PowerShell; aqui a primeira leitura da identidade é real e sem o limite de 10 s, e
+ * as seguintes a repetem, porque ela não muda enquanto o processo vive.
+ */
+function patientWait() {
+  vi.spyOn(performance, "now").mockReturnValue(0);
+  const actual = vi.mocked(spawnSync).getMockImplementation()!;
+  const identities = new Map<string, ReturnType<typeof spawnSync>>();
+  vi.mocked(spawnSync).mockImplementation(((command, args, options) => {
+    if (command !== "powershell.exe") return actual(command, args, options);
+    const probe = String(args?.at(-1));
+    const result = identities.get(probe) ?? actual(command, args, { ...options, timeout: 0 });
+    if (result.status === 0) identities.set(probe, result);
+    return result;
+  }) as typeof spawnSync);
+}
+
 it("espera antes do setup, recusa concorrente real e só aprova o resultado persistido", async () => {
   const paths = fixture();
+  patientWait();
   const waiting = waitForSetup(paths.root, { timeoutMs: 25000, pollMs: 25 });
   const owner = operationChild(paths.root);
   await entered(owner);
@@ -175,6 +195,7 @@ it("a espera da instalação do T3 dura até o fim dela, que exclui o setup e n�
   const paths = fixture();
   const owner = operationChild(paths.root, "install");
   await entered(owner);
+  patientWait();
   const waiting = waitForInstall(paths.root, { timeoutMs: 25000, pollMs: 25 });
   expect(readWorktreeStatus(paths.root).operation).toMatchObject({
     command: "install",

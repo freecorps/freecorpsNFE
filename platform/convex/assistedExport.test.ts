@@ -77,6 +77,15 @@ async function archived(f: F) {
     } as never);
   return { owner, email, runId, ask };
 }
+/**
+ * Runs to the end what falls due up to 1 s before `time`. Each commit can move the next transaction
+ * 1 ms past the stopped clock, so a deadline is measured from its recorded value, with
+ * `setSystemTime`, and with nothing left in progress.
+ */
+async function waitUntil(f: F, time: number) {
+  vi.advanceTimersByTime(time - 1_000 - Date.now());
+  await f.t.finishInProgressScheduledFunctions();
+}
 async function partsOf(f: F, exportId: Id<"documentExports">) {
   const parts = await f.t.run(async (ctx) => {
     const rows = await ctx.db
@@ -255,9 +264,12 @@ it("aceita só o Proprietário, pela conta, e um pedido a cada 30 dias, salvo o 
   await expect(a.ask("ticket-3", { basis: "rights" })).rejects.toThrow("INVALID_REQUEST");
   const rights = await a.ask("ticket-3", { basis: "rights", rightsReference: "D02-2026-0042" });
   expect(rights.repeated).toBe(false);
-  vi.advanceTimersByTime(30 * ARCHIVE_DAY - 1);
+  const { createdAt } = (await f.t.run((ctx) => ctx.db.get("assistedExports", first.requestId)))!;
+  const limitedUntil = createdAt + 30 * ARCHIVE_DAY;
+  await waitUntil(f, limitedUntil);
+  vi.setSystemTime(limitedUntil - 1);
   await expect(a.ask("ticket-4")).rejects.toThrow("ASSISTED_EXPORT_RATE_LIMITED");
-  vi.advanceTimersByTime(1);
+  vi.setSystemTime(limitedUntil);
   expect((await a.ask("ticket-4")).repeated).toBe(false);
   const recorded = await f.t.run((ctx) =>
     ctx.db
@@ -395,13 +407,21 @@ it("publica na origem e o Proprietário baixa pelo ticket normal, com a organiza
   ).rejects.toThrow();
 
   // After its 24 hours, the same request is not delivered again: a new one, under the limit.
-  vi.advanceTimersByTime(ARCHIVE_DAY);
-  await expect(
+  const again = () =>
     f.t.mutation(internal.assistedExport.prepare, {
       requestId: requested.requestId,
       environment: "sandbox",
-    }),
-  ).rejects.toThrow("ASSISTED_EXPORT_DELIVERED");
+    });
+  await waitUntil(f, prepared.expiresAt);
+  vi.setSystemTime(prepared.expiresAt - 1);
+  expect((await again()).exportId).toBe(prepared.exportId);
+  vi.setSystemTime(prepared.expiresAt);
+  await expect(again()).rejects.toThrow("ASSISTED_EXPORT_DELIVERED");
+  // Nor after the scheduled expiry removed its parts.
+  vi.advanceTimersByTime(2_000);
+  await f.t.finishInProgressScheduledFunctions();
+  expect(await partsOf(f, prepared.exportId)).toEqual([]);
+  await expect(again()).rejects.toThrow("ASSISTED_EXPORT_DELIVERED");
 });
 
 it("recomeça a exportação da origem quando o destino se perdeu depois de partes publicadas", async () => {

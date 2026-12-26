@@ -3053,9 +3053,12 @@ describe("conexão Stripe", () => {
       await reactivate(f);
       await f.t.finishAllScheduledFunctions(vi.runAllTimers);
       expect(await issuances(f)).toHaveLength(1);
-      const retry = () => code(f.owner.mutation(api.stripe.retryEvent, { eventId: refused._id }));
+      // While a job is in progress, the wait above keeps firing the recovery sweep, 5 minutes of the
+      // clock at a time: on a slow machine it passes the first owner's session (#1313).
+      const owner = await person(f.t, f.scope.organizationId, "owner");
+      const retry = () => code(owner.mutation(api.stripe.retryEvent, { eventId: refused._id }));
       expect(await retry()).toBe("STRIPE_CONNECTION_UNCONFIRMED");
-      await turnOn(f, id);
+      await turnOn(f, id, owner);
       expect(await retry()).toBe("STRIPE_CHARGE_REVERSED");
     });
 

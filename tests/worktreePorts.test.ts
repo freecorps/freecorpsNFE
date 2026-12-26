@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vite-plus/test";
+import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { createServer, type Server } from "node:net";
@@ -9,7 +9,32 @@ import {
   WORKTREE_CONVEX_PORT_START,
   WORKTREE_CONVEX_PORT_STRIDE,
 } from "../scripts/lib/worktree-local.ts";
-import { portIsAvailable, resolveConvexPort } from "../scripts/lib/worktree/registry.mjs";
+import { resolveConvexPort } from "../scripts/lib/worktree/registry.mjs";
+
+// Porta que o teste ocupa de verdade. Nas outras, a sondagem encontra sempre uma rede livre: o bind
+// vai para uma porta efêmera e a conexão é recusada. Sem isso, um processo da máquina que pegasse a
+// vaga seguinte mudaria a resposta certa.
+const network = vi.hoisted(() => ({ occupied: null as number | null }));
+vi.mock("node:net", async (original) => {
+  const actual = await original<typeof import("node:net")>();
+  const isReal = (port: number) => network.occupied === null || port === network.occupied;
+  return {
+    ...actual,
+    createServer: () => {
+      const server = actual.createServer();
+      const listen = server.listen.bind(server);
+      return Object.assign(server, {
+        listen: (options: { host: string; port: number }, done: () => void) =>
+          listen({ ...options, port: isReal(options.port) ? options.port : 0 }, done),
+      });
+    },
+    connect: (options: { host: string; port: number }) => {
+      if (isReal(options.port)) return actual.connect(options);
+      const refused = Object.assign(new Error("ninguém escuta"), { code: "ECONNREFUSED" });
+      return new actual.Socket().destroy(refused);
+    },
+  };
+});
 
 // Um processo alheio segurando a porta, como o backend Convex local de outro
 // projeto (que escuta em `*:porta`). O teste nunca encerra nada além dos
@@ -42,28 +67,24 @@ describe("resolveConvexPort", () => {
     else process.env.FNFE_WORKTREE_CONVEX_PORT_START = previousStart;
     if (repo) rmSync(repo, { force: true, recursive: true });
     repo = null;
+    network.occupied = null;
   });
 
   it("pula o par ocupado por um processo fora do registro e não o encerra", async () => {
-    // Um par livre agora, seguido de outro par livre para onde a reserva deve ir.
-    let start: number | null = null;
+    // Exatamente o caso de um backend observado em outro projeto: `*:porta` em IPv4. Ocupar decide
+    // que a porta estava livre, sem intervalo entre conferir e pegar.
+    let holder: Server | null = null;
+    let occupied = 0;
     for (
       let port = WORKTREE_CONVEX_PORT_END - 1 - 4 * WORKTREE_CONVEX_PORT_STRIDE;
-      port >= WORKTREE_CONVEX_PORT_START;
+      port >= WORKTREE_CONVEX_PORT_START && !holder;
       port -= WORKTREE_CONVEX_PORT_STRIDE
     ) {
-      const free = await Promise.all([0, 1, 2, 3].map((offset) => portIsAvailable(port + offset)));
-      if (free.every(Boolean)) {
-        start = port;
-        break;
-      }
+      holder = await listen("0.0.0.0", port);
+      occupied = port;
     }
-    expect(start).not.toBeNull();
-    const occupied = start!;
-
-    // Exatamente o caso de um backend observado em outro projeto: `*:porta` em IPv4.
-    const holder = await listen("0.0.0.0", occupied);
     expect(holder).not.toBeNull();
+    network.occupied = occupied;
 
     repo = mkdtempSync(join(tmpdir(), "fnfe-worktree-ports-"));
     execFileSync("git", ["init", "--quiet"], { cwd: repo });

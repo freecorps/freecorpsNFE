@@ -59,6 +59,10 @@ const argumentOverrides: Record<string, Record<string, unknown>> = {
   "invitations:send": { email: "convite@validation.invalid", role: "viewer" },
 };
 
+// Importa todos os módulos da plataforma. Fica na carga do arquivo, como um import estático, para que
+// o limite do primeiro teste não conte a compilação deles.
+const platformFunctions = await publicFunctions();
+
 async function callWithoutSession(t: ReturnType<typeof platformTest>, fn: PublicFunction) {
   type Args = Record<string, unknown>;
   const args: Args = { ...(sample(fn.args) as Args), ...argumentOverrides[fn.name] };
@@ -81,7 +85,7 @@ async function callWithoutSession(t: ReturnType<typeof platformTest>, fn: Public
 }
 
 it("enumerates every public Convex function of the platform, including new modules", async () => {
-  const functions = await publicFunctions();
+  const functions = platformFunctions;
   const names = functions.map((fn) => fn.name);
   expect(new Set(names).size).toBe(names.length);
   // Âncoras conhecidas: se a descoberta parar de enxergar os módulos, o teste falha.
@@ -108,7 +112,7 @@ it("enumerates every public Convex function of the platform, including new modul
 it("refuses a direct call without session to every public function with forged IDs", async () => {
   const leaks: string[] = [];
   let t = platformTest();
-  for (const fn of await publicFunctions()) {
+  for (const fn of platformFunctions) {
     const result = await callWithoutSession(t, fn);
     // Mutations/actions que resolvam sem sessão podem ter escrito: próxima função recebe banco limpo.
     if (fn.kind !== "query" && result.resolved) t = platformTest();
@@ -283,7 +287,7 @@ it("keeps every public function inside the caller's organization and company gra
   const c0 = new Map<string, string | null>();
   const unreached = new Set<string>();
   const withoutA = new Set<string>();
-  const functions = await publicFunctions();
+  const functions = platformFunctions;
   const kinds = new Map(functions.map((fn) => [fn.name, fn.kind]));
   const findings = await sweepIsolation(functions, {
     overrides: isolationOverrides,
