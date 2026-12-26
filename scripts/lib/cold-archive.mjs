@@ -1404,11 +1404,23 @@ export async function measureAdmission({ run, order, entries, fileBytes, cold })
   if (cold) databaseBytes += cold.files * COLD_FILE_GROWTH + cold.notes.length * COLD_NOTE_GROWTH;
   return { databaseBytes, fileBytes: fileBytes - (cold?.bytes ?? 0) };
 }
-/** Sends one original through its intent; a completed intent is reused and nothing is sent. */
+/**
+ * Sends one original through its intent; a completed intent is reused and nothing is sent. An
+ * upload that fails stops the execution. When earlier executions left too many attempts to judge
+ * (`ARCHIVE_UPLOAD_ATTEMPTS`), the orphans old enough are collected and the intent is asked once
+ * more; still refused, this execution stops, and one started from the server's `retryAt` on sends.
+ */
 async function rehydrateFile({ source, fence, metadata, path, upload }) {
-  const start = parse(
-    await source.mutation("coldArchiveRehydration:beginUpload", { ...fence, metadata }),
-  );
+  const begin = async () =>
+    parse(await source.mutation("coldArchiveRehydration:beginUpload", { ...fence, metadata }));
+  let start;
+  try {
+    start = await begin();
+  } catch (error) {
+    if (!String(error?.message).includes("ARCHIVE_UPLOAD_ATTEMPTS")) throw error;
+    await collectOrphans({ source, runId: fence.runId });
+    start = await begin();
+  }
   if (start.storageId) return start.storageId;
   const storageId = await upload({ url: start.uploadUrl, path, contentType: metadata.contentType });
   const args = { ...fence, previousId: metadata._id, attempt: start.attempt, storageId };

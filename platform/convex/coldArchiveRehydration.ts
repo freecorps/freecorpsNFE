@@ -27,6 +27,7 @@ import {
   REHYDRATION_MARGIN,
   ORPHAN_SCAN_PAGE,
   UPLOAD_ORPHAN_GRACE,
+  UPLOAD_PENDING_LIMIT,
   UPLOAD_WINDOW,
   UPLOAD_WINDOW_SLACK,
   canonicalRow,
@@ -346,6 +347,7 @@ const metadataValue = v.object({
   size: v.number(),
   contentType: v.optional(v.string()),
 });
+/** The latest attempts of an original, newest first; a completed or rejected one is always the newest. */
 async function attempts(ctx: MutationCtx, runId: Id<"coldArchiveRuns">, previousId: string) {
   return ctx.db
     .query("coldArchiveUploads")
@@ -353,9 +355,12 @@ async function attempts(ctx: MutationCtx, runId: Id<"coldArchiveRuns">, previous
       q.eq("runId", runId).eq("previousId", previousId),
     )
     .order("desc")
-    .take(MAX_ATTEMPTS + 1);
+    .take(UPLOAD_PENDING_LIMIT);
 }
-const MAX_ATTEMPTS = 10;
+/** Until when an attempt's blob may have been created, given the next attempt of the original. */
+function attemptWindowEnd(attempt: { startedAt: number }, next?: { startedAt: number } | null) {
+  return next ? next.startedAt + UPLOAD_WINDOW_SLACK : attempt.startedAt + UPLOAD_WINDOW;
+}
 /** Whether the blob has the bytes the intent expects. */
 function sameBytes(
   blob: { sha256: string; size: number; contentType?: string } | null,
@@ -375,6 +380,10 @@ function sameBytes(
  * sent; one whose recorded blob is gone or changed stops the rehydration, because the map already
  * names it. Otherwise a new attempt and an upload URL. The executor never picks a file outside
  * the intent nor looks one up by hash.
+ *
+ * Attempts add up over every execution, so their total is no limit (#1439). What is bounded is the
+ * orphans one original may have: the attempts not collected yet, `UPLOAD_PENDING_LIMIT`. Past it,
+ * `ARCHIVE_UPLOAD_ATTEMPTS` with `retryAt`, when `collectUploadOrphans` can judge the oldest one.
  */
 export const beginUpload = internalMutation({
   args: { ...runArgs, metadata: metadataValue },
@@ -410,8 +419,13 @@ export const beginUpload = internalMutation({
       });
     } else if (rehydration.stage !== "files") throw new Error("ARCHIVE_REHYDRATE_FENCE");
     if (prior.some((row) => row.rejected)) throw new Error("ARCHIVE_UPLOAD_MISMATCH");
+    const pending = prior.filter((row) => row.collectedAt === undefined);
+    if (pending.length >= UPLOAD_PENDING_LIMIT)
+      throw new ConvexError({
+        code: "ARCHIVE_UPLOAD_ATTEMPTS",
+        retryAt: attemptWindowEnd(pending.at(-1)!, pending.at(-2)) + UPLOAD_ORPHAN_GRACE,
+      });
     const attempt = (prior[0]?.attempt ?? 0) + 1;
-    if (attempt > MAX_ATTEMPTS) throw new Error("ARCHIVE_UPLOAD_ATTEMPTS");
     await ctx.db.insert("coldArchiveUploads", {
       organizationId: run.organizationId,
       runId: run._id,
@@ -1179,7 +1193,7 @@ export const collectUploadOrphans = internalMutation({
             .gt("attempt", intent.attempt),
         )
         .first();
-      const end = next ? next.startedAt + UPLOAD_WINDOW_SLACK : intent.startedAt + UPLOAD_WINDOW;
+      const end = attemptWindowEnd(intent, next);
       if (end + UPLOAD_ORPHAN_GRACE > now)
         return { deleted, pending: 1, isDone: page.isDone, continueCursor: page.continueCursor };
       const cursor =
