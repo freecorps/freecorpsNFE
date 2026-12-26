@@ -119,11 +119,9 @@ describe("worktree orphan detection", () => {
     ]);
   });
 
-  it("identifies the executor by its private Node when the working directory is unreadable", () => {
-    const processes = [row(103, "", privateNode(gone), "node", ...executor)];
-    expect(findOrphanedProcesses(processes, parents, () => false)).toEqual([
-      { pid: 103, worktree: gone, kind: "executor Node do Convex" },
-    ]);
+  it("spares everything when the working directory is unreadable", () => {
+    const processes = session(gone).map((entry) => ({ ...entry, cwd: "" }));
+    expect(findOrphanedProcesses(processes, parents, () => false)).toEqual([]);
   });
 
   it("finds the session after Vite recreates its cache in the deleted directory", () => {
@@ -144,6 +142,14 @@ describe("worktree orphan detection", () => {
     const moved = session(gone).map((entry) => ({ ...entry, cwd: join(alive, "platform") }));
     const exists = (path: unknown) => path === join(alive, ".git");
     expect(findOrphanedProcesses(moved, parents, exists)).toEqual([]);
+    const group = p("/work/freecorpsNFE-worktrees/grupo");
+    const sibling = session(join(group, "antigo")).map((entry) => ({
+      ...entry,
+      cwd: join(group, "novo", "platform"),
+    }));
+    expect(
+      findOrphanedProcesses(sibling, parents, (path) => path === join(group, "novo", ".git")),
+    ).toEqual([]);
     // Pasta sem Git em uso, como o estado do Convex de outro projeto.
     expect(findOrphanedProcesses([session(gone)[1]], parents, (x) => x === storage(gone))).toEqual(
       [],
@@ -154,7 +160,7 @@ describe("worktree orphan detection", () => {
     const cut = storage(p("/work/freecorpsNFE-worktrees/a --b"));
     const processes = [
       row(301, gone, "/usr/bin/node", "node", ...executor),
-      row(302, "", backend, ...`${backend} --local-storage ${cut}`.split(" ")),
+      row(302, gone, backend, ...`${backend} --local-storage ${cut}`.split(" ")),
     ];
     expect(findOrphanedProcesses(processes, parents, () => false)).toEqual([]);
   });

@@ -75,22 +75,22 @@ function devSessionProcess({ executable, cwd, argv }) {
 }
 
 /**
- * O worktree de `path` foi apagado: `path` sumiu e nada ali é um checkout. O
- * diretório pode existir, porque o Vite vivo recria `apps/console/.vite`. Um `.git` ou `package.json` entre
- * `path` e o worktree indica um checkout em uso, inclusive num nível abaixo.
+ * Há um checkout em uso entre `path` e a pasta `worktree`, inclusive num nível
+ * abaixo dela. Só a pasta não basta: o Vite vivo recria `apps/console/.vite`
+ * num worktree apagado.
  */
-function worktreeIsGone(path, worktree, exists) {
-  if (exists(path)) return false;
+function insideCheckout(path, worktree, exists) {
   for (let dir = resolve(path); dir.length >= worktree.length; dir = dirname(dir)) {
-    if (exists(join(dir, ".git")) || exists(join(dir, "package.json"))) return false;
+    if (exists(join(dir, ".git")) || exists(join(dir, "package.json"))) return true;
     if (dir === dirname(dir)) break;
   }
-  return true;
+  return false;
 }
 
 /**
  * Processos da sessão de dev de um worktree apagado. `processes` é
- * `[{ pid, executable, cwd, argv }]`.
+ * `[{ pid, executable, cwd, argv }]`. Os argumentos e o diretório atual precisam
+ * concordar: depois de um `git worktree move`, só o segundo segue a mudança.
  */
 export function findOrphanedProcesses(processes, parents, exists = existsSync) {
   const orphans = [];
@@ -98,11 +98,10 @@ export function findOrphanedProcesses(processes, parents, exists = existsSync) {
     if (entry.pid === process.pid || entry.pid === process.ppid) continue;
     const found = devSessionProcess(entry);
     const worktree = found && owningWorktree(found.path, parents);
-    if (!worktree || !worktreeIsGone(found.path, worktree, exists)) continue;
-    // Depois de um `git worktree move` os argumentos citam o caminho antigo, mas
-    // o diretório atual acompanha a mudança.
-    if (!entry.cwd || owningWorktree(entry.cwd, parents) === worktree)
-      orphans.push({ pid: entry.pid, worktree, kind: found.kind });
+    if (!worktree || owningWorktree(entry.cwd, parents) !== worktree) continue;
+    if (exists(found.path)) continue;
+    if ([found.path, entry.cwd].some((path) => insideCheckout(path, worktree, exists))) continue;
+    orphans.push({ pid: entry.pid, worktree, kind: found.kind });
   }
   return orphans;
 }
