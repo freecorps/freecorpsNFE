@@ -171,8 +171,17 @@ CNPJ alfanumérico aparece formatado e entra na chave e no código de barras. As
 fontes são Helvetica e Helvetica Bold do PDF; um caractere fora do WinAnsi vira
 "?". Campos de quadro, nome e endereço do emitente e o canhoto têm espaço fixo
 e podem diminuir de corpo e terminar em "…"; com os tamanhos máximos do XSD, o
-emitente cabe sem corte. Descrição, `infAdProd`, duplicatas, volumes e dados
-adicionais não são cortados.
+emitente cabe sem corte. Descrição, `infAdProd`, fatura, duplicatas, volumes e
+dados adicionais não são cortados: a linha de duplicatas ou de volumes cresce
+para o texto longo e, se tirar o espaço dos itens na folha 1, vai para a
+continuação.
+
+Quantidade, valor unitário e valor total do item saem sempre numa linha, porque
+um número partido se lê como dois (#1404). Eles diminuem de corpo como os campos
+de quadro. O maior valor unitário do leiaute não cabe na coluna do modelo nem no
+corpo mínimo: na nota que traz um assim, a coluna alarga e a descrição estreita,
+em todas as folhas. Rótulo também não passa do mínimo: o campo que precisa de
+mais largura a recebe dos vizinhos da linha.
 
 ### Código de barras
 
