@@ -623,7 +623,7 @@ papel antes de confirmar. O código fica só em memória, sem URL, analytics,
 localStorage ou sessionStorage, e uma recarga o perde. A reconexão remonta a
 tela de propósito: a prévia é pedida de novo ao servidor com o código guardado.
 O aceite já respondido não tem como ser pedido de novo, então o resultado volta
-da memória, só para a conta que o recebeu
+da memória, só para a conta que o recebeu e até a pessoa sair da tela
 (prova: `apps/console/src/organizations/accept-invitation.browser.test.tsx` ›
 "reconectar depois do aceite mantém as empresas e a entrada, só para a mesma conta"). Revogar convite e
 remover membro pedem confirmação em diálogo. A caixa de e-mail local é

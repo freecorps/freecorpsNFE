@@ -555,9 +555,8 @@ it("holds the daily invitation budget under concurrent sends from several organi
   expect(rows).toHaveLength(10);
 });
 
-/** The Sandbox plan on `org`: two members at most, the owner included. */
-async function sandboxPlan(t: PlatformTest, org: Awaited<ReturnType<typeof organization>>) {
-  await t.mutation(internal.plans.configure, {
+const configurePlans = (t: PlatformTest) =>
+  t.mutation(internal.plans.configure, {
     enabled: true,
     expectedVersion: 0,
     filesBytes: 10 * 2 ** 30,
@@ -566,6 +565,9 @@ async function sandboxPlan(t: PlatformTest, org: Awaited<ReturnType<typeof organ
     admissionsUntil: Date.now() + 86_400_000,
     evidence: "synthetic-local-proof",
   });
+/** The Sandbox plan on `org`: two members at most, the owner included. */
+async function sandboxPlan(t: PlatformTest, org: Awaited<ReturnType<typeof organization>>) {
+  await configurePlans(t);
   await org.owner.client.mutation(api.plans.claimFree, { organizationId: org.organizationId });
 }
 
@@ -611,6 +613,35 @@ it("refuses to send an invitation without a free member slot, and nothing of it 
     expectedVersion: member.version,
   });
   expect((await send()).delivered).toBe(true);
+});
+
+it("refuses to send while the plan admits nobody, as the acceptance would", async () => {
+  const t = platformTest(),
+    org = await organization(t),
+    recipient = await actor(t);
+  const { token } = await invite(t, org.owner, org, recipient, "viewer");
+  const other = await actor(t);
+  const both = async (code: string) => {
+    await expect(
+      org.owner.client.action(api.invitations.send, {
+        organizationId: org.organizationId,
+        email: other.email,
+        role: "viewer",
+      }),
+    ).rejects.toThrow(code);
+    await expect(recipient.client.action(api.invitations.accept, { token })).rejects.toThrow(code);
+  };
+  // The plans open for the platform before this organization has one, then its plan ends.
+  await configurePlans(t);
+  await both("PLAN_REQUIRED");
+  await org.owner.client.mutation(api.plans.claimFree, { organizationId: org.organizationId });
+  await t.run(async (ctx) => {
+    const plan = (await ctx.db.query("usagePlans").collect()).find(
+      (row) => row.organizationId === org.organizationId,
+    )!;
+    await ctx.db.patch("usagePlans", plan._id, { endsAt: Date.now() });
+  });
+  await both("PLAN_INACTIVE");
 });
 
 it("sending holds no slot: the acceptance decides, and a pending invitation answers first", async () => {

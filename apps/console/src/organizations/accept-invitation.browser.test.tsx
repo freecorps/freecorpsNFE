@@ -142,21 +142,24 @@ describe("sem vaga e sem conexão", () => {
       .toBeVisible();
   });
 
-  it("plano que não recebe ninguém: a convidada não lê sobre o plano da organização", async () => {
-    const convex = server();
-    convex.handle(api.invitations.accept, () => {
-      throw new ConvexError({ code: "PLAN_INACTIVE" });
-    });
-    await using screen = await render(page, { convex });
-    await open(screen);
-    await screen.getByRole("button", confirmButton).click();
-    const alert = screen.getByRole("alert");
-    await expect.element(alert.getByText(/não pode receber novos membros agora/)).toBeVisible();
-    expect(alert.element().textContent).not.toMatch(/plano|vigência/);
-    await expect
-      .element(screen.getByRole("heading", { name: "Equipe Exemplo", exact: true }))
-      .toBeVisible();
-  });
+  it.each(["PLAN_INACTIVE", "ORGANIZATION_ARCHIVED"])(
+    "%s no aceite: a convidada não lê sobre o plano nem o arquivo da organização",
+    async (refused) => {
+      const convex = server();
+      convex.handle(api.invitations.accept, () => {
+        throw new ConvexError({ code: refused });
+      });
+      await using screen = await render(page, { convex });
+      await open(screen);
+      await screen.getByRole("button", confirmButton).click();
+      const alert = screen.getByRole("alert");
+      await expect.element(alert.getByText(/não pode receber novos membros agora/)).toBeVisible();
+      expect(alert.element().textContent).not.toMatch(/plano|vigência|arquivo/);
+      await expect
+        .element(screen.getByRole("heading", { name: "Equipe Exemplo", exact: true }))
+        .toBeVisible();
+    },
+  );
 
   it("reconectar antes do aceite confere o mesmo convite de novo, sem pedir o código", async () => {
     const convex = server();
@@ -221,5 +224,39 @@ describe("sem vaga e sem conexão", () => {
     drop(new Error("Connection lost while action was in flight"));
     convex.connection({ isWebSocketConnected: true, connectionCount: 2 });
     await expect.element(screen.getByRole("alert").getByText(/pode ter valido/)).toBeVisible();
+  });
+
+  it("queda durante o aceite que valeu depois da prévia: confirmar de novo diz o mesmo", async () => {
+    const convex = server();
+    convex.handle(api.invitations.accept, () => {
+      throw new Error("Connection lost while action was in flight");
+    });
+    await using screen = await render(page, { convex });
+    await open(screen);
+    await screen.getByRole("button", confirmButton).click();
+    await screen.getByRole("button", { name: "Conferir convite" }).click();
+    convex.handle(api.invitations.accept, unavailable);
+    await screen.getByRole("button", confirmButton).click();
+    await expect.element(screen.getByRole("alert").getByText(/pode ter valido/)).toBeVisible();
+  });
+
+  it("quem saiu da tela antes da resposta do aceite volta ao campo vazio", async () => {
+    const convex = server();
+    let respond: (value: unknown) => void = () => undefined;
+    convex.handle(api.invitations.accept, () => new Promise((resolve) => (respond = resolve)));
+    {
+      await using screen = await render(page, {
+        convex,
+        path: "/accept-invitation",
+        browserHistory: true,
+      });
+      await open(screen);
+      await screen.getByRole("button", confirmButton).click();
+      window.history.pushState(null, "", "/app");
+    }
+    respond(accepted);
+    await Promise.resolve();
+    await using again = await render(page, { convex });
+    await expect.element(again.getByLabelText("Código do convite")).toHaveValue("");
   });
 });

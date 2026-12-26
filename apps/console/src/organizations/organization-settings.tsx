@@ -331,6 +331,13 @@ function Members({ org, contextKey }: { org: Organization; contextKey: string })
     </Page>
   );
 }
+/** What the plan refuses here is the invitation: the common texts speak of documents. */
+function sendFailure(error: unknown, org: Organization) {
+  if (errorCode(error) === "QUOTA_EXCEEDED")
+    return "A organização chegou ao limite de membros do plano, e o convite não foi enviado. Remova um membro ou mude o plano em Organização › Uso e plano. No Personalizado, fale com o suporte.";
+  const usage = usageErrorMessage(error, usageAudience(org));
+  return usage ? `O convite não foi enviado. ${usage}` : failure(error);
+}
 function InvitationForm({
   org,
   contextKey,
@@ -395,9 +402,7 @@ function InvitationForm({
           ].includes(errorCode(error))
             ? "invitation-email"
             : undefined,
-          errorCode(error) === "QUOTA_EXCEEDED"
-            ? "A organização chegou ao limite de membros do plano, e o convite não foi enviado. Remova um membro ou mude o plano em Organização › Uso e plano. No Personalizado, fale com o suporte."
-            : (usageErrorMessage(error, usageAudience(org)) ?? failure(error)),
+          sendFailure(error, org),
         ),
       );
     } finally {

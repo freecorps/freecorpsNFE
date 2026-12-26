@@ -128,7 +128,9 @@ não oferece o envio nem "Aceitar convite".
   uma mutation interna, que revalida o gestor e reserva `sending`. Existe no
   máximo um convite válido pendente ou em envio por organização e e-mail.
 - **Vaga.** O envio recusa quando o plano não comporta mais um membro, com o
-  mesmo helper do aceite (`requireEntitySlot`), para o gestor saber na hora. O
+  mesmo helper do aceite (`requireEntitySlot`), para o gestor saber na hora.
+  Pelo mesmo helper, também recusa sem plano ou com o plano fora da vigência,
+  quando o aceite seria recusado. O
   convite não reserva vaga: dois podem disputar a última, e quem decide é o
   aceite. Recusado ali por falta de vaga, o convite continua pendente e pode ser
   confirmado depois, dentro do prazo (prova:

@@ -35,11 +35,22 @@ function keptFor(owner: string) {
   return kept;
 }
 
-/** The plan is the organization's business: the invited person only reads whom to talk to. */
-function usageRefusal(code: string) {
+/**
+ * The plan and the archive are the organization's business: the invited person only reads whom to
+ * talk to. `null` for a refusal that is not about them.
+ */
+function organizationRefusal(code: string) {
+  if (!isUsageCode(code) && code !== "ORGANIZATION_ARCHIVED") return null;
   return code === "QUOTA_EXCEEDED"
     ? "A organização chegou ao limite de membros, e sua entrada não foi confirmada. Fale com quem convidou você. Quando houver vaga, confirme de novo aqui, dentro do prazo do convite."
     : "A organização não pode receber novos membros agora, e sua entrada não foi confirmada. Fale com quem convidou você.";
+}
+
+/** `unanswered`: an earlier acceptance of this same invitation went without an answer. */
+function refusal(error: unknown, unanswered: boolean) {
+  return unanswered && errorCode(error) === "INVITATION_UNAVAILABLE"
+    ? "Não recebemos a resposta do aceite, e este convite não está mais disponível. Sua entrada pode ter valido: confira se a organização aparece na sua lista."
+    : failure(error);
 }
 
 export function AcceptInvitation() {
@@ -108,11 +119,7 @@ function InvitationAcceptance({ owner }: { owner: string }) {
       setToken(normalized);
       setDetails(await preview({ token: normalized }));
     } catch (error) {
-      setError(
-        errorCode(error) === "INVITATION_UNAVAILABLE" && keptFor(owner)?.unanswered
-          ? "A conexão caiu antes da resposta do aceite, e este convite não está mais disponível. Sua entrada pode ter valido: confira se a organização aparece na sua lista."
-          : failure(error),
-      );
+      setError(refusal(error, keptFor(owner)?.unanswered ?? false));
     } finally {
       setBusy(false);
     }
@@ -129,24 +136,23 @@ function InvitationAcceptance({ owner }: { owner: string }) {
   async function confirm(organizationName: string) {
     setBusy(true);
     setError("");
-    kept = { owner, token, unanswered: true, joined: null };
+    const unanswered = keptFor(owner)?.unanswered ?? false;
+    // An answer that arrives after the person left the page finds another `kept`, and stays out.
+    const attempt = (kept = { owner, token, unanswered: true, joined: null });
     try {
       const joined = { organizationName, result: await accept({ token }) };
-      kept = { owner, token: "", unanswered: false, joined };
+      if (kept === attempt) kept = { owner, token: "", unanswered: false, joined };
       setToken("");
       setAccepted(joined);
       setDetails(null);
     } catch (error) {
       const code = errorCode(error);
       // A coded refusal is the server's answer; anything else may have lost it on the way.
-      if (code) kept = { owner, token, unanswered: false, joined: null };
-      if (isUsageCode(code)) {
-        // The invitation is still valid: the organization stays, and the person may try again.
-        setError(usageRefusal(code));
-        return;
-      }
-      setDetails(null);
-      setError(failure(error));
+      if (code && kept === attempt) kept = { ...attempt, unanswered: false };
+      const reason = organizationRefusal(code);
+      // The invitation is still valid: the organization stays, and the person may try again.
+      if (!reason) setDetails(null);
+      setError(reason ?? refusal(error, unanswered));
     } finally {
       setBusy(false);
     }
