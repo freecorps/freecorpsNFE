@@ -575,7 +575,6 @@ export function backupFailure(error) {
     "CERTIFICATE_KEY_UNAVAILABLE",
     "CERTIFICATE_ENVELOPE_INVALID",
     "CONVEX_DEPLOY_KEY deve ser a chave de produção do alvo aprovado",
-    "Houve publicação durante o export; o próximo ciclo repete",
     "Snapshot acima do limite do plano",
     "Arquivo econômico exige backup incremental com manifesto frio verificável",
     "Cifra não reproduz o snapshot",
@@ -586,6 +585,7 @@ export function backupFailure(error) {
     "Cifra não reproduz o original",
     "Snapshot já existe; não sobrescrever",
     "Houve publicação durante o export; repetir",
+    "A publicação durante a cópia mudou o inventário do backup; o próximo disparo repete",
     "Banco acima do limite global",
     "Referência criada/removida durante snapshot sem cópia comprovada; repetir",
     "Snapshot incompleto",
@@ -824,6 +824,32 @@ export async function measureBackupPhase(metrics, phase, action) {
     return await action();
   } finally {
     metrics.observed.durationsMs[phase] = performance.now() - start;
+  }
+}
+
+/**
+ * Exports the database of one published revision, the one the manifest names and a restore checks
+ * out. Production informs its revision from the deployed code itself, so the same revision before
+ * and after the export proves no publication in between; otherwise only the export repeats. A
+ * publication since `copiedAt` is accepted while the backup code is the same.
+ */
+export async function exportRevision({
+  copiedAt,
+  readRevision,
+  sameBackupCode,
+  runExport,
+  canRetry,
+  attempts = 3,
+}) {
+  for (let attempt = 1; ; attempt++) {
+    const revision = await readRevision();
+    assert.ok(
+      revision === copiedAt || sameBackupCode(revision),
+      "A publicação durante a cópia mudou o inventário do backup; o próximo disparo repete",
+    );
+    const result = await runExport();
+    if ((await readRevision()) === revision) return { revision, ...result };
+    assert.ok(attempt < attempts && canRetry(), "Houve publicação durante o export; repetir");
   }
 }
 

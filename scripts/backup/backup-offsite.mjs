@@ -29,6 +29,7 @@ import {
   certificateEnvelopes,
   custodyFingerprints,
   evaluateBackups,
+  exportRevision,
   objectKeys,
   r2Client,
   coldReadCredentials,
@@ -115,7 +116,57 @@ const coldStorage = (bucket, metrics) =>
         credentials: coldReadCredentials(),
       })
     : null;
-const git = (...args) => execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim();
+const git = (...args) =>
+  execFileSync("git", args, {
+    cwd: root,
+    encoding: "utf8",
+    stdio: "pipe",
+    timeout: 5 * 60_000,
+  }).trim();
+/**
+ * Whether the backup code of this checkout is the one of a revision published after the job
+ * started. The storage fields, components and cold tables it inventories live in these files, and
+ * `incremental-backup.test.ts` ties them to the schema: equal files mean the export has no
+ * reference this run would miss. A revision git cannot read is not proven equal.
+ */
+function sameBackupCode(revision) {
+  try {
+    if (!gitSucceeds("cat-file", "-e", `${revision}^{commit}`))
+      git("fetch", "--quiet", "--no-tags", "origin", revision);
+    return gitSucceeds(
+      "diff",
+      "--quiet",
+      "HEAD",
+      revision,
+      "--",
+      "scripts/lib/incremental-backup.mjs",
+      "scripts/lib/offsite-backup.mjs",
+    );
+  } catch {
+    return false;
+  }
+}
+function gitSucceeds(...args) {
+  try {
+    git(...args);
+    return true;
+  } catch {
+    return false;
+  }
+}
+/** The job has 60 minutes; after this, one more export could leave too little to publish. */
+const exportRetryUntilMs = 30 * 60_000;
+const exportDatabase = (receipt, copiedAt, runExport) =>
+  exportRevision({
+    copiedAt,
+    readRevision: async () => (await productionHealth()).sha,
+    sameBackupCode,
+    canRetry: () => Date.now() - receipt.startedAtMs < exportRetryUntilMs,
+    runExport: () => {
+      receipt.exportAttempts = (receipt.exportAttempts ?? 0) + 1;
+      return runExport();
+    },
+  });
 
 function tool(bin, args) {
   const run = spawnSync(bin, args, {
@@ -216,23 +267,24 @@ async function snapshot(receipt) {
       maxBytes: plan.maxSnapshotBytes,
     });
     console.log(`target: prod (${plan.deployment}); export --include-file-storage`);
-    const startedAt = Date.now();
-    await measureBackupPhase(receipt.metrics, "export", () =>
-      convexCli(
-        ["export", "--include-file-storage", "--path", zip],
-        { CONVEX_DEPLOY_KEY: process.env.CONVEX_DEPLOY_KEY },
-        join(root, "platform"),
-      ),
+    const { revision, startedAt, exportedAt } = await exportDatabase(
+      receipt,
+      before.sha,
+      async () => {
+        const startedAt = Date.now();
+        rmSync(zip, { force: true });
+        await measureBackupPhase(receipt.metrics, "export", () =>
+          convexCli(
+            ["export", "--include-file-storage", "--path", zip],
+            { CONVEX_DEPLOY_KEY: process.env.CONVEX_DEPLOY_KEY },
+            join(root, "platform"),
+          ),
+        );
+        return { startedAt, exportedAt: Date.now() };
+      },
     );
     receipt.metrics.observed.exportZipBytes = statSync(zip).size;
     receipt.metrics.observed.snapshotZipBytes = statSync(zip).size;
-    const exportedAt = Date.now();
-    const after = await productionHealth();
-    assert.equal(
-      after.sha,
-      before.sha,
-      "Houve publicação durante o export; o próximo ciclo repete",
-    );
     // Checked before reading: the limit exists to avoid loading an oversized export.
     assert.ok(statSync(zip).size <= plan.maxSnapshotBytes, "Snapshot acima do limite do plano");
     const plain = readFileSync(zip);
@@ -288,7 +340,7 @@ async function snapshot(receipt) {
         format: 1,
         id,
         deployment: plan.deployment,
-        codeSha: before.sha,
+        codeSha: revision,
         snapshotStartedAt: startedAt,
         exportedAt,
         plaintext: { sha256: sha256(plain), bytes: plain.length },
@@ -314,7 +366,7 @@ async function snapshot(receipt) {
     );
     Object.assign(receipt, {
       id,
-      codeSha: before.sha,
+      codeSha: revision,
       snapshotStartedAt: new Date(startedAt).toISOString(),
       exportMs: exportedAt - startedAt,
       uploadedAt: new Date().toISOString(),
@@ -442,29 +494,33 @@ async function incrementalSnapshot(receipt) {
     await measureBackupPhase(receipt.metrics, "initialBlobCopies", async () => {
       for (const item of retained) await copy(item);
     });
-    const startedAt = Date.now(),
-      id = snapshotId(new Date(startedAt)),
-      keys = objectKeys(plan, id);
-    assert.ok(
-      !(await client.head(keys.snapshot)) && !(await client.head(keys.manifest)),
-      "Snapshot já existe; não sobrescrever",
-    );
+    // The copies outlive a publication: a storage file never changes under its ID, and the
+    // references come from the export, which resolves below any file these copies lack.
     const raw = join(workdir, "database-export.zip");
-    console.log(`target: prod (${plan.deployment}); export DB-only (formato 2)`);
-    await measureBackupPhase(receipt.metrics, "export", () =>
-      convexCli(
-        ["export", "--path", raw],
-        { CONVEX_DEPLOY_KEY: process.env.CONVEX_DEPLOY_KEY },
-        join(root, "platform"),
-      ),
+    const { revision, startedAt, exportedAt, id } = await exportDatabase(
+      receipt,
+      before.sha,
+      async () => {
+        const startedAt = Date.now(),
+          id = snapshotId(new Date(startedAt)),
+          keys = objectKeys(plan, id);
+        assert.ok(
+          !(await client.head(keys.snapshot)) && !(await client.head(keys.manifest)),
+          "Snapshot já existe; não sobrescrever",
+        );
+        rmSync(raw, { force: true });
+        console.log(`target: prod (${plan.deployment}); export DB-only (formato 2)`);
+        await measureBackupPhase(receipt.metrics, "export", () =>
+          convexCli(
+            ["export", "--path", raw],
+            { CONVEX_DEPLOY_KEY: process.env.CONVEX_DEPLOY_KEY },
+            join(root, "platform"),
+          ),
+        );
+        return { startedAt, exportedAt: Date.now(), id };
+      },
     );
     receipt.metrics.observed.exportZipBytes = statSync(raw).size;
-    const exportedAt = Date.now();
-    assert.equal(
-      (await productionHealth()).sha,
-      before.sha,
-      "Houve publicação durante o export; repetir",
-    );
     assert.ok(statSync(raw).size <= plan.maxSnapshotBytes, "Banco acima do limite global");
     const entries = await extractZip(raw, join(workdir, "entries"), plan.maxSnapshotBytes);
     const { references, invalidatedExports, coldArchives } = await prepareDatabase(entries);
@@ -522,7 +578,7 @@ async function incrementalSnapshot(receipt) {
         format: 2,
         id,
         deployment: plan.deployment,
-        codeSha: before.sha,
+        codeSha: revision,
         snapshotStartedAt: startedAt,
         exportedAt,
         plaintext: await fileDigest(zip),
@@ -551,7 +607,7 @@ async function incrementalSnapshot(receipt) {
     Object.assign(receipt, {
       format: 2,
       id,
-      codeSha: before.sha,
+      codeSha: revision,
       snapshotStartedAt: new Date(startedAt).toISOString(),
       exportMs: exportedAt - startedAt,
       ciphertext: manifest.ciphertext,
