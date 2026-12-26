@@ -67,7 +67,12 @@ pelo zlib do Node. O JPEG não é decodificado: um dado trocado no meio, sem cor
 passa. `renderDanfe` não faz essa conferência, de propósito: a logo cortada que
 alguém gravou antes dela continua saindo no DANFE até ser trocada. Quem usa o
 pacote sem `checkDanfeLogo` não deve passar PNG de origem desconhecida a
-`renderDanfe`. A orientação EXIF
+`renderDanfe`.
+
+O PNG entrelaçado (Adam7) é desentrelaçado antes de chegar ao `pdf-lib` (#1343),
+cujo decodificador recusa ou estraga o que é pequeno ou tem poucos bits por pixel.
+Isso vale também para a logo já guardada; se ela está cortada, segue como veio. O
+PNG sem entrelaçamento e o JPEG não passam por esse passo. A orientação EXIF
 do JPEG não é aplicada. O DANFSe não tem logo: o leiaute nacional
 fixa o quadro.
 

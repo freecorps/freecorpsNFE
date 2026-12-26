@@ -18,6 +18,7 @@ import { code128Bars, code128Widths } from "./src/danfe/code128";
 import { breakLines } from "./src/danfe/draw";
 import {
   assertCompleteDanfeLogo,
+  deinterlacedPng,
   MAX_DANFE_LOGO_BYTES,
   MAX_DANFE_LOGO_SIDE,
 } from "./src/danfe/logo";
@@ -733,7 +734,11 @@ describe("logomarca do emitente (#1129)", () => {
 function pngFile(
   header: { width: number; height: number; depth: number; color: number; interlace: number },
   raw: Buffer,
-  { keep = 1, extra = [] }: { keep?: number; extra?: Array<[string, Uint8Array]> } = {},
+  {
+    keep = 1,
+    extra = [],
+    stored = false,
+  }: { keep?: number; extra?: Array<[string, Uint8Array]>; stored?: boolean } = {},
 ) {
   const chunk = (type: string, content: Uint8Array) => {
     const body = Buffer.concat([Buffer.from(type, "latin1"), content]);
@@ -747,7 +752,7 @@ function pngFile(
   ihdr.writeUInt32BE(header.width, 0);
   ihdr.writeUInt32BE(header.height, 4);
   ihdr.set([header.depth, header.color, 0, 0, header.interlace], 8);
-  const packed = deflateSync(raw);
+  const packed = deflateSync(raw, { level: stored ? 0 : 6 });
   return new Uint8Array(
     Buffer.concat([
       Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
@@ -979,6 +984,177 @@ describe("logomarca incompleta (#1257)", () => {
       );
     }
   });
+});
+
+/** Passada do Adam7 a que o pixel pertence, pela matriz de 8 × 8 da especificação do PNG. */
+const ADAM7_MATRIX = [
+  "16462646",
+  "77777777",
+  "56565656",
+  "77777777",
+  "36463646",
+  "77777777",
+  "56565656",
+  "77777777",
+];
+
+/**
+ * A mesma imagem, com ou sem entrelaçado, montada pixel a pixel sem as fórmulas do código. Cada
+ * linha usa o filtro seguinte (nenhum, Sub, Up, Average, Paeth), calculado sobre as linhas da
+ * própria passada. `stored` grava os dados sem compressão, e `transparent` torna transparente a cor
+ * do primeiro pixel.
+ */
+function patternPng(options: {
+  width: number;
+  height: number;
+  depth: number;
+  color: number;
+  interlace: 0 | 1;
+  extra?: Array<[string, Uint8Array]>;
+  stored?: boolean;
+  transparent?: boolean;
+  keep?: number;
+}) {
+  const { width, height, depth, color, interlace } = options;
+  const channels = [1, 0, 3, 1, 2, 0, 4][color]!;
+  let seed = 1343;
+  const pixels = Array.from({ length: height }, () =>
+    Array.from({ length: width }, () =>
+      Array.from({ length: channels }, () => {
+        seed = (Math.imul(seed, 1_103_515_245) + 12_345) >>> 0;
+        return (((seed >>> 8) % 65_536) >> (16 - depth)).toString(2).padStart(depth, "0");
+      }).join(""),
+    ),
+  );
+  const step = Math.max(1, (channels * depth) / 8);
+  const out: number[] = [];
+  let filter = 0;
+  for (const pass of interlace ? "1234567" : "0") {
+    let previous: number[] = [];
+    for (let y = 0; y < height; y++) {
+      const bits = pixels[y]!.filter(
+        (_, x) => !interlace || ADAM7_MATRIX[y % 8]![x % 8] === pass,
+      ).join("");
+      if (!bits) continue;
+      const line = (bits.match(/.{1,8}/g) ?? []).map((byte) => parseInt(byte.padEnd(8, "0"), 2));
+      out.push(filter);
+      line.forEach((byte, i) => {
+        const left = line[i - step] ?? 0,
+          up = previous[i] ?? 0,
+          corner = previous[i - step] ?? 0;
+        // Empate do Paeth: esquerda, acima, canto.
+        const near = (value: number) => Math.abs(left + up - corner - value);
+        const paeth = [left, up, corner].reduce((best, v) => (near(v) < near(best) ? v : best));
+        out.push((byte - [0, left, up, (left + up) >> 1, paeth][filter]!) & 255);
+      });
+      filter = (filter + 1) % 5;
+      previous = line;
+    }
+  }
+  const samples = pixels[0]![0]!.match(new RegExp(`.{${depth}}`, "g")) ?? [];
+  const clear = samples.flatMap((bits) => [parseInt(bits, 2) >> 8, parseInt(bits, 2) & 255]);
+  return pngFile({ width, height, depth, color, interlace }, Buffer.from(out), {
+    ...options,
+    extra: [
+      ...(options.extra ?? []),
+      ...(options.transparent ? [["tRNS", Uint8Array.from(clear)] as [string, Uint8Array]] : []),
+    ],
+  });
+}
+
+describe("logomarca em PNG entrelaçado (#1343)", () => {
+  const xml = xmlWith({});
+  const hash = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
+  /** O PDF com a logo, por hash: os pixels entram nele sem perda, então um pixel errado o muda. */
+  const danfe = async (logo: Uint8Array) => {
+    try {
+      await checkDanfeLogo(logo);
+      return hash(await renderDanfe(xml, { logo }));
+    } catch (error) {
+      return (error as { code?: string }).code;
+    }
+  };
+  const differs = async (cases: Array<Omit<Parameters<typeof patternPng>[0], "interlace">>) => {
+    const wrong: string[] = [];
+    for (const image of cases) {
+      const plain = await danfe(patternPng({ ...image, interlace: 0 }));
+      expect(plain).toMatch(/^[0-9a-f]{64}$/);
+      const interlaced = await danfe(patternPng({ ...image, interlace: 1 }));
+      if (interlaced !== plain)
+        wrong.push(
+          `${image.width}x${image.height} cor ${image.color} de ${image.depth} bits: ${interlaced}`,
+        );
+    }
+    return wrong;
+  };
+
+  it("os tamanhos da issue, com e sem compressão, saem iguais à imagem sem entrelaçado", async () => {
+    const sizes = [
+      [200, 60],
+      [16, 16],
+      [120, 40],
+      [5, 100],
+      [300, 100],
+    ] as const;
+    const cases = sizes.flatMap(([width, height]) =>
+      [false, true].map((stored) => ({ width, height, depth: 1, color: 0, stored })),
+    );
+    expect(await differs([...cases, { width: 5, height: 5, depth: 8, color: 2 }])).toEqual([]);
+  }, 60_000);
+
+  it("toda cor, profundidade e transparência sai igual, também com passadas vazias", async () => {
+    const palette = (depth: number): [string, Uint8Array] => [
+      "PLTE",
+      Uint8Array.from({ length: 3 * 2 ** depth }, (_, i) => (i * 37) % 256),
+    ];
+    const formats: Array<
+      Pick<Parameters<typeof patternPng>[0], "color" | "depth" | "extra" | "transparent">
+    > = [
+      ...[1, 2, 4, 8, 16].flatMap((depth) => [
+        { color: 0, depth },
+        { color: 0, depth, transparent: true },
+      ]),
+      ...[8, 16].flatMap((depth) => [2, 4, 6].map((color) => ({ color, depth }))),
+      ...[8, 16].map((depth) => ({ color: 2, depth, transparent: true })),
+      ...[1, 2, 4, 8].flatMap((depth) => [
+        { color: 3, depth, extra: [palette(depth)] },
+        {
+          color: 3,
+          depth,
+          extra: [palette(depth), ["tRNS", new Uint8Array([0, 128])] as [string, Uint8Array]],
+        },
+      ]),
+    ];
+    const sizes = [
+      [1, 1],
+      [3, 9],
+      [9, 3],
+      [17, 11],
+    ] as const;
+    expect(
+      await differs(
+        formats.flatMap((format) => sizes.map(([width, height]) => ({ ...format, width, height }))),
+      ),
+    ).toEqual([]);
+  }, 120_000);
+
+  it("o PNG sem entrelaçado e o entrelaçado cortado chegam ao decodificador como vieram", () => {
+    const info = { format: "png", width: 40, height: 20 } as const;
+    for (const png of [noisyPng(), noisyPng({ interlace: 1, keep: 0.5 })])
+      expect(deinterlacedPng(png, info)).toBe(png);
+    expect(deinterlacedPng(noisyPng({ interlace: 1 }), info)[28]).toBe(0);
+  });
+
+  it("a imagem entrelaçada no limite de pixels passa, e a cortada continua recusada", async () => {
+    const limit = { width: 1000, height: 1000, depth: 1, color: 3 };
+    const extra: Array<[string, Uint8Array]> = [["PLTE", new Uint8Array(6)]];
+    expect(await differs([{ ...limit, extra }])).toEqual([]);
+    const small = { width: 16, height: 16, depth: 1, color: 0, interlace: 1 } as const;
+    expect(await danfe(patternPng({ ...small, keep: 0.5 }))).toBe("DANFE_LOGO_INCOMPLETE");
+    expect(await danfe(patternPng({ ...small, width: 1001, height: 1000 }))).toBe(
+      "DANFE_LOGO_INVALID",
+    );
+  }, 60_000);
 });
 
 describe("desempenho da quebra de linha", () => {

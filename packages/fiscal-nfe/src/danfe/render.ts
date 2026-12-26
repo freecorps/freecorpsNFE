@@ -38,7 +38,12 @@ import {
   formatPhone,
   formatSeries,
 } from "./format.js";
-import { assertCompleteDanfeLogo, inspectDanfeLogo, type DanfeLogoInfo } from "./logo.js";
+import {
+  assertCompleteDanfeLogo,
+  deinterlacedPng,
+  inspectDanfeLogo,
+  type DanfeLogoInfo,
+} from "./logo.js";
 import { readNfeForDanfe, type DanfeData, type DanfeEvidence, type DanfeItem } from "./read.js";
 
 /**
@@ -46,7 +51,7 @@ import { readNfeForDanfe, type DanfeData, type DanfeEvidence, type DanfeItem } f
  * evidências passarem a produzir outro PDF; serve de chave de cache para quem guarda o arquivo.
  * Um catálogo de XSD novo também a muda: a nota que ele passa a aceitar perde a marca.
  */
-export const DANFE_GENERATOR_VERSION = "8";
+export const DANFE_GENERATOR_VERSION = "9";
 
 const X = PAGE.margin;
 const TOP = PAGE.height - PAGE.margin;
@@ -380,11 +385,13 @@ export interface DanfeOptions extends DanfeEvidence {
 
 /** A imagem que o pdf-lib não decodifica é recusada como a que `inspectDanfeLogo` recusa. */
 async function embedLogo(doc: PDFDocument, source: Uint8Array): Promise<PDFImage> {
-  const { format } = inspectDanfeLogo(source);
+  const info = inspectDanfeLogo(source);
   // Cópia própria: o `embedJpg` lê o ArrayBuffer inteiro e ignora o deslocamento de um subarray.
   const bytes = new Uint8Array(source);
   try {
-    return format === "png" ? await doc.embedPng(bytes) : await doc.embedJpg(bytes);
+    return info.format === "png"
+      ? await doc.embedPng(deinterlacedPng(bytes, info))
+      : await doc.embedJpg(bytes);
   } catch {
     return fail("DANFE_LOGO_INVALID", "logo");
   }
