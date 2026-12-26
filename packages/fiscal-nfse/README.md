@@ -447,8 +447,8 @@ trazer XML fiscal, chave de acesso ou dados do tomador. `xmlError` diz que a
 NFS-e veio e não pôde ser descompactada nem lida. Sem resposta
 (`TRANSPORT_UNCERTAIN`), `diagnostic` é `null`.
 
-A rejeição e os códigos do diagnóstico leem os mesmos campos dessa prova, mais
-`errors`: objeto ou lista, com a variação de caixa. Texto
+A rejeição e os códigos do diagnóstico leem os mesmos campos: `erros`,
+`errors` e `erro`, objeto ou lista, com a variação de caixa. Texto
 solto, vazio ou objeto sem código nem mensagem não é rejeição.
 
 No cancelamento, 2xx é sucesso mesmo sem XML do evento, salvo quando o corpo

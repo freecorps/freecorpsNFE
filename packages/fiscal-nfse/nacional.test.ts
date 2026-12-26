@@ -1038,6 +1038,12 @@ describe("envelope de erro com outros nomes de campo (#1401)", () => {
       kind: "definitive",
       rejections: [{ code: "E0010" }, { message: "Falha geral" }],
     });
+    expect(await issue(400, { mensagem: "Falha geral", erros: { codigo: "E0010" } })).toMatchObject(
+      { kind: "definitive" },
+    );
+    expect(
+      await cancel(400, { mensagem: "Evento já registrado", erros: { codigo: "E0840" } }),
+    ).toMatchObject({ kind: "success", alreadyRegistered: true });
     expect(extractRejections({ mensagem: E.descricao, erro: E })).toEqual(READ);
     expect(extractRejections({ mensagem: "Falha geral", erros: [{}] })).toEqual([]);
     // Na lista `erros`, a mensagem genérica não descarta que o código seja de duplicidade.

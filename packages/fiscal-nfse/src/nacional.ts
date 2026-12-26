@@ -268,11 +268,12 @@ const DIAGNOSTIC_CODES = 10;
 /** Só o formato de código do fisco (E0010, L0006, 1235): nada de texto livre. */
 const FISCAL_CODE = /^[A-Z]{0,2}\d{1,5}$/;
 
+const LIST_FIELDS = ["erros", "errors", "Erros"];
 /**
  * Campos do envelope que trazem erros, cada um objeto ou lista. A rejeição, o diagnóstico e a
- * prova de ausência leem daqui: um nome aceito só num deles deixava a rejeição sem leitura (#1401).
+ * prova de ausência (sem `errors`) leem daqui: um nome aceito só num deles deixava a rejeição sem
+ * leitura (#1401).
  */
-const LIST_FIELDS = ["erros", "errors", "Erros"];
 const ERROR_FIELDS = [...LIST_FIELDS, "erro", "Erro"];
 
 /**
@@ -382,10 +383,11 @@ export function fiscalAbsence(response: NfseHttpResponse): boolean {
  */
 export function extractRejections(body: Record<string, unknown> | null): Rejection[] {
   if (!body) return [];
-  const listed = envelopeItems(body, LIST_FIELDS);
-  if (listed.length && codeOnly(listed)) return listed;
   const items = envelopeItems(body);
-  if (Array.isArray(body.erros ?? body.errors ?? body.Erros)) return items;
+  if (Array.isArray(body.erros ?? body.errors ?? body.Erros)) {
+    const listed = envelopeItems(body, LIST_FIELDS);
+    return listed.length && codeOnly(listed) ? listed : items;
+  }
   const message = str(body.mensagem ?? body.message);
   return message && !items.some((item) => item.message === message)
     ? [...items, { code: null, message, complement: null }]
