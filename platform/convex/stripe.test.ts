@@ -712,6 +712,44 @@ function code(promise: Promise<unknown>) {
     (error: { data?: { code?: string } }) => error.data?.code ?? "ERROR",
   );
 }
+/** The company's release of the real issuance, written straight to the table (ADR 0013). */
+const releaseGate = (f: Fixture, production: boolean, blocked = false) =>
+  f.t.run(async (ctx) => {
+    const row = await ctx.db
+      .query("issuanceGates")
+      .withIndex("by_companyId", (q) => q.eq("companyId", f.scope.companyId))
+      .unique();
+    const fields = {
+      organizationId: f.scope.organizationId,
+      companyId: f.scope.companyId,
+      production,
+      releasedBefore: true,
+      blocked,
+      actor: "member:synthetic",
+      reason: "Linha sintética de liberação",
+      version: (row?.version ?? 0) + 1,
+      updatedAt: Date.now(),
+    };
+    if (row) await ctx.db.replace("issuanceGates", row._id, fields);
+    else await ctx.db.insert("issuanceGates", fields);
+  });
+/** The site with the real issuance; `fiscal` is FNFE_ISSUANCE_FISCAL (ADR 0013). */
+const production = (fiscal: string) => {
+  for (const [name, value] of Object.entries({
+    APP_ENV: "installation",
+    PRODUCT_ENV: "sandbox",
+    EMAIL_MODE: "disabled",
+    WEBHOOK_MODE: "https",
+    AUTH_PROXY_MODE: "signed",
+    AUTH_PROXY_SECRET: "c".repeat(64),
+    SITE_URL: "https://console.producao.invalid",
+    CONVEX_SITE_URL: "https://brave-otter-123.convex.site",
+    CONVEX_CLOUD_URL: "https://brave-otter-123.convex.cloud",
+    API_URL: "https://api.producao.invalid",
+    FNFE_ISSUANCE_FISCAL: fiscal,
+  }))
+    vi.stubEnv(name, value);
+};
 async function drive(t: T, operationId: Id<"operations">, steps = 3) {
   for (let i = 0; i < steps; i++) {
     const op = (await t.run((ctx) => ctx.db.get("operations", operationId)))!;
@@ -2873,7 +2911,12 @@ describe("conexão Stripe", () => {
   });
 
   describe("conexão desligada (#1087)", () => {
-    const turn = async (f: Fixture, id: Id<"stripeConnections">, active: boolean) => {
+    const turn = async (
+      f: Fixture,
+      id: Id<"stripeConnections">,
+      active: boolean,
+      overrides: Partial<StripeConnectionConfig> = {},
+    ) => {
       const connection = (await f.t.run((ctx) => ctx.db.get("stripeConnections", id)))!;
       // The deliveries move the clock past the first owner's session.
       const owner = await person(f.t, f.scope.organizationId, "owner");
@@ -2881,7 +2924,7 @@ describe("conexão Stripe", () => {
         connectionId: id,
         expectedVersion: connection.version,
         name: connection.name,
-        config: connection.config,
+        config: { ...connection.config, ...overrides },
         active,
       });
       return owner;
@@ -2938,6 +2981,127 @@ describe("conexão Stripe", () => {
       expect(await issuances(f)).toMatchObject([{ state: "authorized" }]);
       expect(await f.t.run((ctx) => ctx.db.query("issuanceCancellations").collect())).toEqual([]);
     });
+
+    const on = { active: true, policy: "cancel" } as const;
+    const off = { active: false, policy: "cancel" } as const;
+    const notifying = { active: true, policy: "notify" } as const;
+    it.each([
+      ["desligada na chegada e religada depois", [off, on], "CANCEL_SUGGESTED"],
+      ["ligada na chegada, desligada e religada", [on, off, on], "CANCEL_REQUESTED"],
+      ["ligada na chegada e desligada depois", [on, off], "CANCEL_SUGGESTED"],
+      ["política trocada para cancelar", [notifying, on], "CANCEL_SUGGESTED"],
+      ["política trocada para sugerir", [on, notifying], "CANCEL_REQUESTED"],
+      ["registro anterior ao campo", [on], "CANCEL_SUGGESTED"],
+    ] as const)(
+      "reembolso antes da ligação da fatura vale pela política da chegada: %s (#1347)",
+      async (what, [arrival, ...later], outcome) => {
+        const f = await fixture();
+        const id = await connect(f, { refundPolicy: "cancel" });
+        const set = (s: typeof on | typeof off | typeof notifying) =>
+          turn(f, id, s.active, { refundPolicy: s.policy });
+        await deliver(f, id, basilInvoicePaid());
+        await drive(f.t, (await issuances(f))[0]!.operationId);
+        await set(arrival);
+        await deliver(f, id, refund());
+        const waiting = await row(f, "evt_refund_1");
+        expect(waiting).toMatchObject({ state: "refund", code: "NO_ISSUANCE" });
+        if (what === "registro anterior ao campo")
+          await f.t.run((ctx) =>
+            ctx.db.patch("stripeEvents", waiting._id, { refundPolicy: undefined }),
+          );
+        for (const change of later) await set(change);
+        await deliver(f, id, refund());
+        await deliver(f, id, invoicePaymentPaid());
+        const outcomes = async () => ({
+          refund: (await row(f, "evt_refund_1")).code,
+          charge: (await row(f, "evt_invoice_1")).refundAction,
+          cancellations: (await f.t.run((ctx) => ctx.db.query("issuanceCancellations").collect()))
+            .length,
+        });
+        const cancels = outcome === "CANCEL_REQUESTED";
+        const expected = {
+          refund: outcome,
+          charge: cancels ? "requested" : "suggested",
+          cancellations: cancels ? 1 : 0,
+        };
+        expect(await outcomes()).toEqual(expected);
+        // Redelivered, or the link sent again as another event, once the connection cancels alone.
+        await set(on);
+        for (const event of [refund(), invoicePaymentPaid(), invoicePaymentPaid("evt_link_2")])
+          await deliver(f, id, event);
+        expect(await outcomes()).toEqual(expected);
+      },
+    );
+
+    it.each(["concessão revogada", "documents:cancel retirado"])(
+      "%s na chegada do reembolso: devolver o acesso não cancela sozinho quando a ligação vem (#1347)",
+      async (what) => {
+        const f = await fixture();
+        const id = await connect(f, { refundPolicy: "cancel" });
+        await deliver(f, id, basilInvoicePaid());
+        await drive(f.t, (await issuances(f))[0]!.operationId);
+        const revoked = what === "concessão revogada";
+        const grant = (active: boolean) =>
+          f.t.run(async (ctx) => {
+            for (const g of await ctx.db.query("projectCompanies").collect())
+              await ctx.db.patch(
+                "projectCompanies",
+                g._id,
+                revoked
+                  ? { active, accessEpoch: g.accessEpoch + 1 }
+                  : {
+                      scopes: [
+                        ...g.scopes.filter((scope) => scope !== "documents:cancel"),
+                        ...(active ? (["documents:cancel"] as const) : []),
+                      ],
+                    },
+              );
+          });
+        await grant(false);
+        await deliver(f, id, refund());
+        expect(await row(f, "evt_refund_1")).toMatchObject({ code: "NO_ISSUANCE" });
+        await grant(true);
+        await turn(f, id, true);
+        await deliver(f, id, invoicePaymentPaid());
+        expect(await row(f, "evt_refund_1")).toMatchObject({ code: "CANCEL_SUGGESTED" });
+        expect(await f.t.run((ctx) => ctx.db.query("issuanceCancellations").collect())).toEqual([]);
+      },
+    );
+
+    it.each([
+      ["bloqueada pela Freecorps", "enabled", true, true, "notify"],
+      ["cortada pela chave geral", "", true, false, "notify"],
+      ["retirada pela empresa, que ainda cancela", "enabled", false, false, "cancel"],
+    ] as const)(
+      "reembolso antes da ligação com a produção %s (#1347)",
+      async (_, fiscal, released, blocked, policy) => {
+        const f = await fixture();
+        const id = await connect(f, { refundPolicy: "cancel" });
+        await deliver(f, id, basilInvoicePaid());
+        await drive(f.t, (await issuances(f))[0]!.operationId);
+        await f.t.run(async (ctx) => {
+          await ctx.db.patch("stripeConnections", id, { environment: "production" });
+          for (const grant of await ctx.db.query("projectCompanies").collect())
+            await ctx.db.patch("projectCompanies", grant._id, {
+              environments: ["sandbox", "production"],
+            });
+        });
+        production(fiscal);
+        await releaseGate(f, released, blocked);
+        await deliver(f, id, { ...refund(), livemode: true });
+        expect(await row(f, "evt_refund_1")).toMatchObject({
+          code: "NO_ISSUANCE",
+          refundPolicy: policy,
+        });
+        production("enabled");
+        await releaseGate(f, true);
+        await deliver(f, id, { ...invoicePaymentPaid(), livemode: true });
+        const { code: settled } = await row(f, "evt_refund_1");
+        // The note is a sandbox one, so asking to cancel it in production is refused later.
+        if (policy === "notify") expect(settled).toBe("CANCEL_SUGGESTED");
+        else expect(settled).not.toBe("CANCEL_SUGGESTED");
+      },
+    );
 
     it("pagamento novo continua ignorado, e o reembolso parcial não impede a retida", async () => {
       const f = await fixture();
@@ -3501,43 +3665,7 @@ describe("conexão Stripe", () => {
         activeId: certificateId,
       });
     });
-    const gate = (production: boolean) =>
-      f.t.run(async (ctx) => {
-        const row = await ctx.db
-          .query("issuanceGates")
-          .withIndex("by_companyId", (q) => q.eq("companyId", f.scope.companyId))
-          .unique();
-        const fields = {
-          organizationId: f.scope.organizationId,
-          companyId: f.scope.companyId,
-          production,
-          releasedBefore: true,
-          blocked: false,
-          actor: "member:synthetic",
-          reason: "Linha sintética de liberação",
-          version: (row?.version ?? 0) + 1,
-          updatedAt: Date.now(),
-        };
-        if (row) await ctx.db.replace("issuanceGates", row._id, fields);
-        else await ctx.db.insert("issuanceGates", fields);
-      });
-    // The site with the real issuance; `fiscal` is FNFE_ISSUANCE_FISCAL (ADR 0013).
-    const production = (fiscal: string) => {
-      for (const [name, value] of Object.entries({
-        APP_ENV: "installation",
-        PRODUCT_ENV: "sandbox",
-        EMAIL_MODE: "disabled",
-        WEBHOOK_MODE: "https",
-        AUTH_PROXY_MODE: "signed",
-        AUTH_PROXY_SECRET: "c".repeat(64),
-        SITE_URL: "https://console.producao.invalid",
-        CONVEX_SITE_URL: "https://brave-otter-123.convex.site",
-        CONVEX_CLOUD_URL: "https://brave-otter-123.convex.cloud",
-        API_URL: "https://api.producao.invalid",
-        FNFE_ISSUANCE_FISCAL: fiscal,
-      }))
-        vi.stubEnv(name, value);
-    };
+    const gate = (released: boolean) => releaseGate(f, released);
     // One invoice per event, so that none is a duplicate of a refused one.
     const live = (event: string) => ({
       ...invoicePaid({ id: `in_${event}`, payment_intent: `pi_${event}` }, event),

@@ -7,6 +7,7 @@ import {
   stripeConnectionConfig,
   stripeEventState,
   stripeRefundAction,
+  stripeRefundPolicy,
   stripeReversal,
 } from "./stripeValues";
 
@@ -70,6 +71,13 @@ export const stripeTables = {
     chargeId: v.optional(v.string()),
     paymentIntentId: v.optional(v.string()),
     reversal: v.optional(stripeReversal),
+    /**
+     * On a reversal waiting for the link to its invoice (`NO_ISSUANCE`): what the connection could
+     * do when it arrived, `notify` if the cancellation would have been refused then. The
+     * link settles it by this, not by the policy of then (#1347). Absent on rows recorded before,
+     * which at most suggest the cancellation.
+     */
+    refundPolicy: v.optional(stripeRefundPolicy),
     /** Fields still missing for an issuance (`pending_data`). */
     missing: v.optional(v.array(v.string())),
     /** Taker completed by a person in the console; wins over what Stripe sent. */

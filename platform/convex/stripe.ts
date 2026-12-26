@@ -13,7 +13,7 @@ import {
 } from "./_generated/server";
 import { requestCancellation, requestIssuance } from "./issuance";
 import { companyArchived, refuseArchived } from "./lib/companyArchive";
-import { normalizeIssuanceInput } from "./lib/issuanceCore";
+import { normalizeIssuanceInput, productionRequestAllowed } from "./lib/issuanceCore";
 import { hasControl } from "./lib/nfseProfileRules";
 import { CANCEL_SCOPE, ISSUE_SCOPE, issuanceState, issuanceTaker } from "./lib/issuanceValues";
 import { exchangeRuleIn, nfseProfileOf } from "./lib/nfseProfile";
@@ -873,11 +873,6 @@ async function recordEvent(
   // reversal to its invoice.
   if (!connection.active && (r.kind === "charge" || r.kind === "ignored"))
     return ignore("CONNECTION_DISABLED");
-  // Turned off, or verified with the previous secret, a reversal at most suggests the cancellation.
-  const settling: Doc<"stripeConnections"> =
-    connection.active && current
-      ? connection
-      : { ...connection, config: { ...connection.config, refundPolicy: "notify" } };
   // A test-mode payment never becomes a production NFS-e. Sandbox accepts both (ADR 0006 §6).
   if (connection.environment === "production" && !args.livemode) return ignore("LIVEMODE_MISMATCH");
   if (r.kind === "ignored") return ignore(r.code);
@@ -908,6 +903,7 @@ async function recordEvent(
     // A full refund or lost dispute that came before the link found no NFS-e: settle it now.
     // One settles the charge; a second one (refund and lost dispute) stays `NO_ISSUANCE`. A lost
     // dispute of part of the charge becomes `DISPUTE_PARTIAL` and lets the next one settle (#392).
+    // The policy is the one of its arrival (#1347); off now, the connection cancels nothing.
     const waiting = (await totalReversalsOf(ctx, connection._id, r.paymentIntentId)).filter(
       (e) => e.code === "NO_ISSUANCE",
     );
@@ -918,7 +914,8 @@ async function recordEvent(
         await ctx.db.patch("stripeEvents", row._id, { ...extra, code, updatedAt: now });
         return row._id;
       };
-      const settled = await settleReversal(ctx, settling, row.reversal!, now, write);
+      const policy = connection.active ? (row.refundPolicy ?? "notify") : "notify";
+      const settled = await settleReversal(ctx, connection._id, policy, row.reversal!, now, write);
       if (settled.next)
         await ctx.scheduler.runAfter(0, internal.stripe.processEvent, {
           eventId: settled.eventId,
@@ -1019,16 +1016,46 @@ async function recordEvent(
       eventId: await refundRow(reversal.kind === "refund" ? "PARTIAL_REFUND" : "DISPUTE_NOT_LOST"),
       next: null,
     };
+  // Turned off, or verified with the previous secret, a reversal at most suggests the cancellation.
+  const refundPolicy = connection.active && current ? connection.config.refundPolicy : "notify";
   if (!current)
     return settleReversal(
       ctx,
-      settling,
+      connection._id,
+      refundPolicy,
       reversal,
       now,
-      // `NO_ISSUANCE` waits for the link and would then cancel under the connection's own policy.
+      // `NO_ISSUANCE` waits for the link, and this one starts nothing later either.
       (code, extra) => refundRow(code === "NO_ISSUANCE" ? "STRIPE_SECRET_CHANGED" : code, extra),
     );
-  return settleReversal(ctx, settling, reversal, now, refundRow);
+  return settleReversal(ctx, connection._id, refundPolicy, reversal, now, async (code, extra) =>
+    refundRow(
+      code,
+      code === "NO_ISSUANCE" ? { refundPolicy: await waitingPolicy(ctx, connection) } : extra,
+    ),
+  );
+}
+
+/**
+ * What a reversal that waits for the link to its invoice may do when it comes (#1347): cancel only
+ * if the cancellation would be accepted now. A connection stopped by its grant, one without
+ * `documents:cancel`, or production blocked or cut would refuse it, and lifting that later is not
+ * a decision about this reversal.
+ */
+async function waitingPolicy(
+  ctx: QueryCtx,
+  connection: Doc<"stripeConnections">,
+): Promise<StripeConnectionConfig["refundPolicy"]> {
+  if (
+    connection.config.refundPolicy !== "cancel" ||
+    (await integrationStateOf(ctx, connection, CANCEL_SCOPE)) !== "active"
+  )
+    return "notify";
+  const company = { _id: connection.companyId, organizationId: connection.organizationId };
+  return connection.environment !== "production" ||
+    (await productionRequestAllowed(ctx, company, "cancel"))
+    ? "cancel"
+    : "notify";
 }
 
 /**
@@ -1038,13 +1065,14 @@ async function recordEvent(
  */
 async function settleReversal(
   ctx: MutationCtx,
-  connection: Doc<"stripeConnections">,
+  connectionId: Id<"stripeConnections">,
+  policy: StripeConnectionConfig["refundPolicy"],
   reversal: Doc<"stripeEvents">["reversal"] & {},
   now: number,
   write: (code: string, extra?: Partial<Doc<"stripeEvents">>) => Promise<Id<"stripeEvents">>,
 ): Promise<{ eventId: Id<"stripeEvents">; next: "cancel" | null }> {
   const rows = reversal.paymentIntentId
-    ? await chargeRowsOf(ctx, connection._id, reversal.paymentIntentId, LIVE)
+    ? await chargeRowsOf(ctx, connectionId, reversal.paymentIntentId, LIVE)
     : [];
   const charged = rows.find((e) => e.state === "issued" && e.issuanceId);
   // The charge may still be held (missing data, refused, or on its way).
@@ -1080,7 +1108,7 @@ async function settleReversal(
   const link = { chargeId: charged.chargeId, issuanceId: charged.issuanceId };
   // A rejected issuance has no NFS-e; one still processing waits for the tax authority.
   const issuance = await ctx.db.get("issuances", charged.issuanceId!);
-  const code = reversalCode(connection.config.refundPolicy, issuance?.state);
+  const code = reversalCode(policy, issuance?.state);
   const eventId = await write(code, link);
   // A second reversal of a note already cancelled keeps the mark of the first one.
   if (code === "ALREADY_CANCELLED" && charged.refundEventId) return { eventId, next: null };
