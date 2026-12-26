@@ -4,7 +4,9 @@ import { join } from "node:path";
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { worktreePaths } from "../lib/worktree/paths.mjs";
-import { readLocalConfig, localUrls } from "../lib/worktree/deployment.mjs";
+import { localUrls } from "../lib/worktree/deployment.mjs";
+import { requireLocalBackend } from "../lib/worktree/local-backend.mjs";
+import { readProofTarget } from "../lib/hosted-proof-target.mjs";
 import { repoRoot } from "../lib/repo-root.mjs";
 const root = repoRoot;
 const mode = process.argv[2];
@@ -13,16 +15,15 @@ let url,
   key,
   deployedSha = null;
 if (mode === "local") {
-  const config = readLocalConfig(worktreePaths(root));
+  const config = requireLocalBackend(worktreePaths(root));
   url = localUrls(config).cloud;
   key = config.adminKey;
 } else {
-  // Explicit isolated proof deployment; persistent validation and production are refused.
-  const target = JSON.parse(readFileSync(join(root, ".ci-results/nfe/hosted-target.json"), "utf8"));
-  assert.equal(target.type, "dev");
-  assert.equal(target.reference, "dev/issue-69-xml-proof");
-  assert.match(target.name, /^[a-z]+-[a-z]+-\d+$/);
-  assert.notEqual(target.name, "modest-seal-118");
+  // Explicit isolated proof deployment; every shared deployment is refused.
+  const target = readProofTarget(
+    join(root, ".ci-results/nfe/hosted-target.json"),
+    "dev/issue-69-xml-proof",
+  );
   url = `https://${target.name}.convex.cloud`;
   key = process.env.NFE_PROOF_DEPLOY_KEY;
   assert.ok(key?.startsWith(`dev:${target.name}|`), "Isolated proof dev key required");

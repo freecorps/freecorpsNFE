@@ -137,8 +137,9 @@ node --experimental-strip-types apps/console/e2e/certificates.mjs
 `scripts/fiscal/prove-certificates-hosted.ts`, compilado para Node, usa um dev
 isolado com expiração e endpoint sintético via [túnel TCP Pinggy por SSH](https://pinggy.io/docs/usages/),
 sem terminar TLS no relay. Usa o OpenSSH instalado, sem credenciais pessoais.
-Recusa produção/validação compartilhada, exige árvore
+Recusa produção e todo deployment compartilhado antes de escrever, exige árvore
 limpa, publica o SHA e desliga a origem da prova ao terminar. Descritor
-`hosted-target.json`, deploy key `hosted.env`, arquivo `known_hosts` e
-ambiente ficam em `.ci-results/77`, ignorada pelo Git. Não copiar a pasta
-inteira para evidências.
+`hosted-target.json`, deploy key `hosted.env` e arquivo `known_hosts` ficam em
+`.ci-results/77`, ignorada pelo Git; o arquivo com os segredos da prova é
+apagado assim que o `env set` termina. Não copiar a pasta inteira para
+evidências.

@@ -2,14 +2,14 @@ import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { execFileSync, spawnSync } from "node:child_process";
+import { assertProofTargetWritable, readProofTarget } from "../lib/hosted-proof-target.mjs";
 import { repoRoot } from "../lib/repo-root.mjs";
 
 const root = repoRoot;
-const target = JSON.parse(readFileSync(join(root, ".ci-results/nfe/hosted-target.json"), "utf8"));
-assert.equal(target.type, "dev");
-assert.equal(target.reference, "dev/issue-69-xml-proof");
-assert.match(target.name, /^[a-z]+-[a-z]+-\d+$/);
-assert.notEqual(target.name, "modest-seal-118");
+const target = readProofTarget(
+  join(root, ".ci-results/nfe/hosted-target.json"),
+  "dev/issue-69-xml-proof",
+);
 const envFile = join(root, ".ci-results/nfe/hosted.env");
 const key = /^CONVEX_DEPLOY_KEY=(.+)$/m.exec(readFileSync(envFile, "utf8"))?.[1]?.trim();
 assert.ok(key?.startsWith(`dev:${target.name}|`));
@@ -18,6 +18,7 @@ assert.equal(
   "",
   "Commit changes before recording deployed revision",
 );
+await assertProofTargetWritable(target);
 const sha = execFileSync("git", ["rev-parse", "HEAD"], { cwd: root, encoding: "utf8" }).trim();
 const buildFile = join(root, "platform/convex/buildInfo.ts");
 const original = readFileSync(buildFile);
@@ -40,14 +41,19 @@ try {
   });
   assert.equal(response.status, 200);
   const health = await response.json();
-  assert.deepEqual(health, {
+  // Campo a campo: o /health ganha chaves novas, e compará-lo inteiro reprovava depois de publicar.
+  for (const [field, expected] of Object.entries({
     status: "ok",
     appEnv: "validation",
     productEnv: "sandbox",
     fiscalEnv: "disabled",
     issuanceFiscal: "disabled",
+    captureFiscal: "disabled",
+    nfseCaptureFiscal: "disabled",
+    manifestFiscal: "disabled",
     sha,
-  });
+  }))
+    assert.equal(health[field], expected, `Unexpected ${field} after deploy`);
   writeFileSync(
     join(root, ".ci-results/nfe/hosted-deploy.json"),
     JSON.stringify({ codeSha: sha, target, health, result: "passed" }, null, 2) + "\n",
