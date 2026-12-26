@@ -811,9 +811,9 @@ são resolvidos. Pelo id do Stripe, a saída não vai para issue nem PR.
 
 - `bunx convex run operatorSummary:billingOrganization '{"slug":"…"}'` (ou
   `organizationId`) mostra a cobrança de uma organização: plano em vigor,
-  contas, assinatura, fatura em aberto, Checkouts, faturas pesadas e eventos,
-  sem ids do Stripe nem URL de pagamento. A saída pode ir para um comentário de
-  issue.
+  contas, assinatura, fatura em aberto, anulada ou por cobrar, Checkouts,
+  faturas pesadas e eventos, sem ids do Stripe nem URL de pagamento. A saída
+  pode ir para um comentário de issue.
 - `operatorSummary:heldPayments` lista os pagamentos que esperam uma pessoa, em
   todas as organizações ([pagamento retido](#pagamento-retido-e-encerramento)).
 - `billing:failedEvents` lista os eventos `failed`. Os sem organização (o

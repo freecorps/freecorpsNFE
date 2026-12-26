@@ -268,7 +268,7 @@ export function unpaidMonthHelp(data: BillingOverview) {
   const { live, owed, due } = cardState(data);
   const replaced = "um anual do mesmo plano ou de um maior o substitui sem desconto";
   if (due && !live?.annual)
-    return `O Stripe ainda vai cobrar a mensalidade de ${price(due.amountDueCents)} do mês que acabou de começar. Cobrada antes do pagamento do anual, ela paga esse mês, e ${replaced}: para não pagar as duas, assine o anual no fim do mês. Cobrada depois, o pagamento fica em análise pela equipe; recusada, pedimos ao Stripe que a anule quando o anual for pago.`;
+    return `O Stripe ainda vai cobrar a mensalidade de ${price(due.amountDueCents)} do mês que acabou de começar. Cobrada antes do pagamento do anual, ela paga esse mês, e ${replaced}: para aproveitar o mês pago, assine o anual perto do fim dele. Cobrada depois, o pagamento fica em análise pela equipe; recusada, pedimos ao Stripe que a anule quando o anual for pago.`;
   const refused = data.account?.openInvoice;
   if (!refused?.monthly) return null;
   return `Se você assinar o anual, não precisa pagar a mensalidade recusada de ${price(refused.amountDueCents)}: confirmado o pagamento do anual, pedimos ao Stripe que anule essa fatura.${
@@ -488,6 +488,12 @@ export function Billing({
   const replacedInvoice = openInvoice?.monthly && data.annualBlocked ? openInvoice : null;
   const voidedCents = data.account?.voidedRenewalCents ?? null;
   const annualHelp = data.catalog && data.annualEnabled ? unpaidMonthHelp(data) : null;
+  /** What Stripe may still charge for the monthly before the annual shown. */
+  const earlierCharge = pendingMonth
+    ? `${price(pendingMonth.amountDueCents)} do mês que tinha começado na assinatura mensal anterior`
+    : openInvoice?.monthly && !owed && (replacedInvoice || termless)
+      ? `${price(openInvoice.amountDueCents)} da mensalidade recusada da assinatura anterior`
+      : null;
   const nextCharge = owed
     ? `${price(owed.amountDueCents)} em aberto: a cobrança foi recusada, e o Stripe ainda pode tentar de novo.${renewing ? "" : " Depois dela, nenhuma: a renovação está cancelada."}`
     : due
@@ -618,8 +624,8 @@ export function Billing({
           },
           {
             term: "Próxima cobrança",
-            value: pendingMonth
-              ? `${price(pendingMonth.amountDueCents)} do mês que tinha começado na assinatura mensal anterior: o Stripe ainda pode cobrar. Depois dela: ${nextCharge.replace(/^Nenhuma/, "nenhuma")}`
+            value: earlierCharge
+              ? `${earlierCharge}: o Stripe ainda pode cobrar. Depois dela: ${nextCharge.replace(/^Nenhuma/, "nenhuma")}`
               : nextCharge,
           },
           ...(voidedCents !== null
