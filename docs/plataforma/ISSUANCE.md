@@ -925,7 +925,10 @@ devolvendo para uma DPS a chave de uma nota de outra. A NFS-e que o leitor de
 `documents/1` recusa também é `uncertain`, com `NFSE_XML_UNREADABLE` (#1373): a
 nota existe no fisco, a recusa é nossa, e a reconciliação a baixa de novo pela
 chave. Se ele continuar devolvendo o mesmo XML, a emissão pausa com
-`RECONCILIATION_REQUIRED`, até um leitor posterior.
+`RECONCILIATION_REQUIRED`, e alguém a retoma depois de um leitor posterior. Esse
+XML não é guardado, como o da divergência: o original segue no fisco, sob a
+chave, e uma cópia presa a uma emissão não autorizada pareceria uma nota
+autorizada na API e na exportação.
 
 Sempre que `submissions > 0`, a tentativa seguinte **consulta a DPS pelo Id**
 antes de qualquer outra coisa. Encontrada, baixa a NFS-e pela chave, faz a
@@ -967,9 +970,11 @@ mesma liberação, e preserva o `101101` como `cancel-event`. Falha transitória
 da leitura repete a tentativa, que reenvia o pedido e lê de novo, até a
 última: o fisco já confirmou o cancelamento, e a leitura não o segura. Nesse
 caso, ou numa resposta que não traz esse evento (nenhum evento, ilegível,
-outro tipo), o cancelamento fica registrado sem o XML. O evento que vem na
-resposta do pedido e o leitor recusa fica guardado, e o documento avisa do
-cancelamento com `cancellationUnread` (`NFSE_EVENT_UNREADABLE`), sem reenvio.
+outro tipo), o cancelamento fica registrado sem o XML. O evento que veio, na
+resposta do pedido ou na consulta, mas que o leitor recusa fica guardado na
+emissão (`NFSE_EVENT_UNREADABLE`) e não vira original do documento, que avisa do
+cancelamento com `cancellationUnread`. As leituras posteriores abrem o XML
+guardado, sem reenvio nem nova consulta, e um leitor novo o publica.
 
 ## Documento emitido, artefatos, uso e auditoria
 
@@ -1029,7 +1034,9 @@ cancelamento com `cancellationUnread` (`NFSE_EVENT_UNREADABLE`), sem reenvio.
   sem reenviar o pedido ([#1056](https://github.com/freecorps/freecorpsNFE/issues/1056)).
   Cada rodada é uma operação nova (`documents.cancel_event`), criada na hora com
   o A1 e o acesso vigentes, para que um certificado renovado sirva; se eles não
-  permitem, a rodada é pulada. Lido o evento, o documento passa a `cancelled`.
+  permitem, a rodada é pulada. Se o evento já está guardado, porque o leitor o
+  recusou, a rodada só relê o XML dele. Lido o evento, o documento passa a
+  `cancelled`.
   Depois da última rodada, a marca permanece.
 - **Artefatos.** Cada XML e o DANFSe ficam em `issuanceArtifacts` com SHA-256.
   Cada pedido de cancelamento rejeitado deixa o seu, sem limite de pedidos. Por

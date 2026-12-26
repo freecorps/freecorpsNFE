@@ -185,11 +185,32 @@ describe("campo com mais de uma leitura ou fora do calendário (#1373)", () => {
       nota.replace(vServ, `${vServ}${vServ}`),
       nota.replace("<nNFSe>", "<nNFSe>41</nNFSe><nNFSe>"),
       nota.replace("<emit>", "<emit><CNPJ>11444777000161</CNPJ></emit><emit>"),
+      // CNPJ ou CPF: o XSD deixa um só, e o leitor não escolhe entre os dois.
+      nota.replace("</CNPJ>", "</CNPJ><CPF>52998224725</CPF>"),
     ])
       expect(parseNfse(broken, "")).toEqual(refused);
     expect(
+      parseNfseEvent(
+        evento.replace("</CNPJAutor>", "</CNPJAutor><CPFAutor>52998224725</CPFAutor>"),
+      ),
+    ).toEqual(refusedEvent);
+    expect(
       parseNfseEvent(evento.replace("<chNFSe>", `<chNFSe>${"1".repeat(50)}</chNFSe><chNFSe>`)),
     ).toEqual(refusedEvent);
+  });
+
+  it("ignora a codificação declarada, já aplicada, também numa declaração cheia de espaços", () => {
+    const body = nota.replace(/^<\?xml[^>]*\?>/, "");
+    for (const prolog of [
+      '<?xml version="1.0" encoding="UTF-16"?>',
+      "<?xml version='1.0'\n  encoding = 'UTF-16' standalone='yes'?>",
+      `<?xml version="1.0"${" ".repeat(400_000)}encoding="UTF-16"?>`,
+    ])
+      expect(parseNfse(prolog + body, "")).toMatchObject({ ok: true });
+    // Sem `encoding`, a busca percorre os espaços inteiros: com `\\s+`, levava minutos.
+    expect(parseNfse(`<?xml version="1.0"${" ".repeat(400_000)}?>${body}`, "")).toMatchObject({
+      ok: true,
+    });
   });
 
   it("recusa elemento dentro de valor, e lê comentário e CDATA", () => {

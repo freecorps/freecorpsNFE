@@ -599,13 +599,14 @@ async function rejectCancel(
  * cancellation, and a read that keeps failing must not hold it. That, or an answer that is not
  * that event (none, unreadable, another type), settles the cancellation without the XML: the
  * document says so and the event is read again later (`readCancelEvent`, #1056); `unread` says why,
- * in the issuance's history.
+ * in the issuance's history. That event with an XML the document reader refuses is kept, with
+ * `unread` too (#1373): the later reads open the kept XML, for a later reader to take it.
  */
 async function registeredCancelEvent(
   accessKey: string,
   io: Io,
   lastAttempt: boolean,
-): Promise<{ xml: string; unread: null } | { xml: null; unread: string } | Outcome> {
+): Promise<{ xml: string; unread: string | null } | { xml: null; unread: string } | Outcome> {
   const read = await nacional.consultEvents(accessKey, io);
   if (read.kind === "transient")
     return lastAttempt ? { xml: null, unread: read.code } : { kind: "transient", code: read.code };
@@ -613,10 +614,9 @@ async function registeredCancelEvent(
   if (read.kind === "none") return { xml: null, unread: "NFSE_EVENT_NONE" };
   const xml = read.events.find((item) => item.type === "101101")?.xml;
   if (!xml) return { xml: null, unread: "NFSE_EVENT_NOT_FOUND" };
-  return parseNfseEvent(xml).ok
-    ? { xml, unread: null }
-    : { xml: null, unread: "NFSE_EVENT_UNREADABLE" };
+  return { xml, unread: refusedEvent(xml) };
 }
+const refusedEvent = (xml: string) => (parseNfseEvent(xml).ok ? null : "NFSE_EVENT_UNREADABLE");
 
 async function settleCancel(
   ctx: ActionCtx,
@@ -633,10 +633,10 @@ async function settleCancel(
     const read = await registeredCancelEvent(prep.accessKey, io, prep.lastAttempt);
     if ("kind" in read) return read;
     ({ xml: eventXml, unread } = read);
-  } else if (eventXml !== null && !parseNfseEvent(eventXml).ok)
-    // The authority confirmed the cancellation: the event is kept and the document says it could
-    // not be read (#1373), without sending the request again.
-    unread = "NFSE_EVENT_UNREADABLE";
+  } else if (eventXml !== null)
+    // The authority confirmed the cancellation: an event the reader refuses is kept and the
+    // document says it could not be read (#1373), without sending the request again.
+    unread = refusedEvent(eventXml);
   const event = eventXml ? await storeXml(ctx, eventXml) : null;
   if (eventXml && !event) return { kind: "uncertain", code: "NFSE_XML_LIMIT" } satisfies Outcome;
   const saved = await ctx.runMutation(internal.issuanceProcessing.recordCancelEvent, {
@@ -651,10 +651,7 @@ async function settleCancel(
   }
   return {
     kind: "success",
-    response: JSON.stringify({
-      alreadyRegistered: result.alreadyRegistered,
-      ...(unread ? { unread } : {}),
-    }),
+    response: JSON.stringify({ alreadyRegistered: result.alreadyRegistered }),
   } satisfies Outcome;
 }
 
@@ -738,7 +735,10 @@ export const readCancelEvent = internalAction({
       kind: "success",
       response: JSON.stringify({ unread }),
     });
-    if (prep.saved) return answered(null);
+    if (prep.saved) {
+      const xml = await loadXml(ctx, prep.saved);
+      return answered(xml === null ? "EVENT_UNAVAILABLE" : refusedEvent(xml));
+    }
     if (!prep.allowed) return answered("ISSUANCE_TRANSPORT_DISABLED");
     let read: Awaited<ReturnType<typeof registeredCancelEvent>>;
     try {
@@ -760,7 +760,7 @@ export const readCancelEvent = internalAction({
       await ctx.storage.delete(event.storageId);
       return CHANGED;
     }
-    return answered(null);
+    return answered(read.unread);
   },
 });
 

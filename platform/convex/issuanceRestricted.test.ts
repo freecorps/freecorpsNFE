@@ -537,6 +537,30 @@ describe("produção restrita (fase 3)", () => {
       },
     );
 
+    it("NFS-e que o leitor recusa em toda consulta pausa a emissão, sem rejeitar nem reenviar (#1373)", async () => {
+      const { f, accepted, id } = await campinasIssue("ima-nota-ilegivel");
+      const { operationId } = accepted.issuance;
+      let sends = 0;
+      let bad = "";
+      fakeAuthority().mockImplementation(async (target) => {
+        if (target.body !== undefined) {
+          sends++;
+          bad = nfseOf((await xmlOf(f.t, id, "dps"))[0]!).replace("T12:00:05", "T25:87:05");
+          return json(201, { chaveAcesso: KEY, nfseXmlGZipB64: gzipB64(bad) });
+        }
+        if (target.url.includes("/dps/")) return json(200, { chaveAcesso: KEY });
+        return json(200, { nfseXmlGZipB64: gzipB64(bad) });
+      });
+      let op = await drive(f.t, operationId);
+      for (let i = 0; op.state === "reconciling" && i < 20; i++) op = await drive(f.t, operationId);
+      expect(op).toMatchObject({ state: "paused", code: "RECONCILIATION_REQUIRED" });
+      expect(sends).toBe(1);
+      expect(await f.t.run((ctx) => ctx.db.get("issuances", id))).toMatchObject({
+        state: "processing",
+        submissions: 1,
+      });
+    });
+
     // One byte outside UTF-8, or one character outside the base64 alphabet: the text that came out
     // was no longer what the authority sent, and it was kept as the original (#1399).
     const broken: [string, (xml: string) => string][] = [

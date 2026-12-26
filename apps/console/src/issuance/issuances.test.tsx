@@ -567,9 +567,20 @@ describe("situação e detalhe", () => {
       artifact("a1", "cancel-request"),
       artifact("a2", "cancel-event"),
     ]);
-    render(<IssuanceDetail scope={scope} issuanceId="i1" onBack={() => {}} />);
+    const read = render(<IssuanceDetail scope={scope} issuanceId="i1" onBack={() => {}} />);
     expect(screen.getByText("Registrado (o fisco já tinha o evento)")).toBeTruthy();
     expect(screen.queryByText("Evento de cancelamento não lido do fisco")).toBeNull();
+    expect(screen.queryByText("Evento de cancelamento recusado na leitura")).toBeNull();
+    read.unmount();
+
+    // Guardado, mas recusado pelo leitor: não promete outra consulta (#1373).
+    state.queries["issuanceConsole:detail"] = {
+      ...cancelled([artifact("a1", "cancel-request"), artifact("a2", "cancel-event")]),
+      events: [{ kind: "cancel_event_unread", code: "NFSE_EVENT_UNREADABLE", at: NOW }],
+    };
+    render(<IssuanceDetail scope={scope} issuanceId="i1" onBack={() => {}} />);
+    expect(screen.getByText("Evento de cancelamento recusado na leitura")).toBeTruthy();
+    expect(screen.queryByText(/consultado de novo automaticamente/)).toBeNull();
   });
 
   it("o tamanho de cada arquivo sai em bytes, KB ou MB (#1199)", () => {

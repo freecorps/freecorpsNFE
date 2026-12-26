@@ -1,0 +1,2 @@
+- A leitura da NFS-e nacional e dos eventos dela recusa data ou hora impossível, campo repetido, marcação dentro de um valor, decimal além do limite e XML malformado, em vez de escolher um valor. O original fica guardado e aparece em Arquivos recusados, e a captura segue (#1373).
+- Se o fisco autoriza uma NFS-e com um XML que não pode ser lido, a emissão continua em conferência, sem virar rejeitada nem ser enviada de novo. Se isso acontece com o evento de cancelamento, o XML fica guardado e a emissão e o documento avisam que o cancelamento foi confirmado (#1373).

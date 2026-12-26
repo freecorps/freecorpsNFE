@@ -153,6 +153,8 @@ export const issuanceTables = {
     state: cancellationState,
     submissions: v.number(),
     alreadyRegistered: v.optional(v.boolean()),
+    /** The preserved `cancel-event` is one the reader refused: it waits for a later one (#1373). */
+    eventRefused: v.optional(v.boolean()),
     code: v.optional(v.string()),
     rejections: v.optional(v.array(rejectionItem)),
     createdAt: v.number(),

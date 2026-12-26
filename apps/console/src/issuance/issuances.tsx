@@ -1323,6 +1323,10 @@ function cancellationSummary(detail: Detail): Omit<ProductionSummaryItems, "reas
 
 function Cancellation({ scope, detail }: { scope: IssuanceScope; detail: Detail }) {
   const cancellation = detail.issuance.cancellation;
+  const eventRefused =
+    detail.events.some(
+      (event) => event.kind === "cancel_event_unread" && event.code === "NFSE_EVENT_UNREADABLE",
+    ) && !detail.events.some((event) => event.kind === "cancel_event_read");
   const [open, setOpen] = useState(false);
   if (!cancellation && !detail.canCancel) return null;
   return (
@@ -1350,7 +1354,19 @@ function Cancellation({ scope, detail }: { scope: IssuanceScope; detail: Detail 
               ])}
             />
             {cancellation.state === "registered" &&
-              !detail.issuance.artifacts.some((artifact) => artifact.kind === "cancel-event") && (
+              (eventRefused ? (
+                // Kept, but the reader refused it (#1373): the later reads open the kept XML.
+                <Callout tone="warning" title="Evento de cancelamento recusado na leitura">
+                  <p>
+                    O fisco confirmou o cancelamento e devolveu o XML do evento, mas o leitor o
+                    recusou. O original está em Arquivos e é lido de novo automaticamente por até 38
+                    dias, sem novo pedido ao fisco. Enquanto o evento não é aceito, a nota aparece
+                    em Documentos como Cancelamento confirmado.
+                  </p>
+                </Callout>
+              ) : detail.issuance.artifacts.some(
+                  (artifact) => artifact.kind === "cancel-event",
+                ) ? null : (
                 // "Evento já registrado" without the event served by the read (#1001).
                 <Callout tone="warning" title="Evento de cancelamento não lido do fisco">
                   <p>
@@ -1359,7 +1375,7 @@ function Cancellation({ scope, detail }: { scope: IssuanceScope; detail: Detail 
                     nota aparece em Documentos como Cancelamento confirmado.
                   </p>
                 </Callout>
-              )}
+              ))}
             {cancellation.state === "rejected" && (
               <Callout tone="danger" title="Cancelamento rejeitado">
                 {cancellation.code && <p>{codeLabel(cancellation.code)}</p>}

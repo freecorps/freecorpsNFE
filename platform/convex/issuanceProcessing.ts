@@ -796,8 +796,11 @@ export const recordCancelEvent = internalMutation({
     const found = await claimedCancellation(ctx, claim);
     if (!found) return false;
     const { cancellation, issuance } = found;
+    // A repeated call keeps the first XML, and what was said of it.
+    const kept = await artifactOf(ctx, issuance._id, "cancel-event", cancellation._id);
     if (event) await saveCancelEventArtifact(ctx, found, event);
     await ctx.db.patch("issuanceCancellations", cancellation._id, {
+      ...(event && !kept && unread ? { eventRefused: true } : {}),
       alreadyRegistered,
       updatedAt: Date.now(),
     });
@@ -854,7 +857,7 @@ async function rejectCancellation(
 export const checkpointCancel = internalMutation({
   args: { operationId: v.id("operations"), response: v.string() },
   returns: v.null(),
-  handler: async (ctx, { operationId, response }) => {
+  handler: async (ctx, { operationId }) => {
     const cancellation = await ctx.db
       .query("issuanceCancellations")
       .withIndex("by_operationId", (q) => q.eq("operationId", operationId))
@@ -870,15 +873,17 @@ export const checkpointCancel = internalMutation({
     await bump(ctx, issuance, { state: "cancelled" });
     // After "evento já registrado" the event comes from the read of the invoice's events
     // (`issuanceWorker.registeredCancelEvent`, #1001). When that read did not serve it, the document
-    // says the cancellation is confirmed and unread, and the event is read again later (#1056).
+    // says the cancellation is confirmed and unread, and the event is read again later (#1056). So
+    // it does with an event the reader refused, which stays only with the issuance until then: as
+    // an original of the document, nothing would reopen it (#1373).
     const event = await artifactOf(ctx, issuance._id, "cancel-event", cancellation._id);
-    if (event) {
+    if (event && !cancellation.eventRefused) {
       const op = (await ctx.db.get("operations", operationId))!;
       await publishCancelEvent(ctx, op, issuance, event);
-    } else await scheduleCancelEventRead(ctx, cancellation._id, 0);
-    // An event kept but refused by the reader never cancels the document either (#1373).
-    if (!event || (JSON.parse(response) as { unread?: string }).unread)
+    } else {
       await markCancellationUnread(ctx, issuance, cancellation._id, operationId);
+      await scheduleCancelEventRead(ctx, cancellation._id, 0);
+    }
     await issuanceEvent(ctx, issuance, "cancelled", undefined, operationId);
     await recordAudit(ctx, {
       organizationId: issuance.organizationId,
@@ -974,7 +979,11 @@ export const startCancelEventRead = internalMutation({
     const issuance = cancellation ? await ctx.db.get("issuances", cancellation.issuanceId) : null;
     const op = cancellation ? await ctx.db.get("operations", cancellation.operationId) : null;
     if (!cancellation || !issuance || !op || cancellation.state !== "registered") return null;
-    if (await artifactOf(ctx, issuance._id, "cancel-event", cancellationId)) return null;
+    if (
+      !cancellation.eventRefused &&
+      (await artifactOf(ctx, issuance._id, "cancel-event", cancellationId))
+    )
+      return null;
     const certificate =
       issuance.transport === "simulated"
         ? {}
@@ -1014,7 +1023,8 @@ export const prepareCancelEventRead = internalMutation({
       transport: v.string(),
       target: v.string(),
       allowed: v.boolean(),
-      saved: v.boolean(),
+      /** The event already preserved: it is read again from here, never asked for again. */
+      saved: v.union(v.null(), stored),
       lastAttempt: v.boolean(),
     }),
   ),
@@ -1023,12 +1033,13 @@ export const prepareCancelEventRead = internalMutation({
     const accessKey = found?.issuance.accessKey;
     if (!found || !accessKey) return null;
     const { op, issuance, cancellation } = found;
+    const event = await artifactOf(ctx, issuance._id, "cancel-event", cancellation._id);
     return {
       accessKey,
       transport: issuance.transport,
       target: issuance.target,
       allowed: await transportAllowed(ctx, issuance, "cancel"),
-      saved: !!(await artifactOf(ctx, issuance._id, "cancel-event", cancellation._id)),
+      saved: event ? { storageId: event.storageId, sha256: event.sha256, size: event.size } : null,
       lastAttempt: op.attempts >= op.maxAttempts,
     };
   },
@@ -1054,13 +1065,17 @@ export const checkpointCancelEvent = internalMutation({
     if (!op || !read) return null;
     const { issuance, cancellation, round } = read;
     const event = await artifactOf(ctx, issuance._id, "cancel-event", cancellation._id);
-    if (event) {
+    const { unread } = JSON.parse(response) as { unread: string | null };
+    if (event && !unread) {
+      if (cancellation.eventRefused)
+        await ctx.db.patch("issuanceCancellations", cancellation._id, { eventRefused: undefined });
       await publishCancelEvent(ctx, op, issuance, event);
       await bump(ctx, issuance, {});
       await issuanceEvent(ctx, issuance, "cancel_event_read", undefined, operationId);
       return null;
     }
-    const { unread } = JSON.parse(response) as { unread: string | null };
+    if (event && !cancellation.eventRefused)
+      await ctx.db.patch("issuanceCancellations", cancellation._id, { eventRefused: true });
     await issuanceEvent(ctx, issuance, "cancel_event_unread", unread ?? undefined, operationId);
     await scheduleCancelEventRead(ctx, cancellation._id, round + 1);
     return null;

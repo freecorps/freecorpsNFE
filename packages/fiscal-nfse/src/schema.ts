@@ -63,7 +63,8 @@ const parseOptions = {
     ParseOption.XML_PARSE_NOWARNING,
 };
 
-const DECLARED_ENCODING = /^(\uFEFF?<\?xml\s[^?>]*?)\s+encoding\s*=\s*(?:"[^"]*"|'[^']*')/;
+// Um só `\s` antes de `encoding`: com `\s+`, uma declaração cheia de espaços custaria o quadrado dela.
+const DECLARED_ENCODING = /^(\uFEFF?<\?xml\s[^?>]*?)\sencoding\s*=\s*(?:"[^"]*"|'[^']*')/;
 /**
  * Se o texto é um XML bem formado. A codificação declarada não conta: o texto já foi decodificado,
  * e o libxml2 recusaria um que declara UTF-16.

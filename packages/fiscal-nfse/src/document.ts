@@ -164,6 +164,8 @@ const DPS_VALUES = [
 function party(scope: El | null): NfseParty | null {
   const cnpj = own(scope, "CNPJ"),
     cpf = own(scope, "CPF");
+  // Escolha no XSD: com os dois, ficar com um seria adivinhar de quem é a nota.
+  if (cnpj && cpf) return refuse("CPF");
   if (cnpj && /^\d{14}$/.test(cnpj))
     return { kind: "CNPJ", document: cnpj, name: own(scope, "xNome"), stateRegistration: null };
   if (cpf && /^\d{11}$/.test(cpf))
@@ -302,6 +304,7 @@ function readEvent(root: El): ParsedNfseEvent {
   const environment = own(request, "tpAmb");
   const cnpj = own(request, "CNPJAutor"),
     cpf = own(request, "CPFAutor");
+  if (cnpj && cpf) return refuse("CPFAutor");
   const author: NfseParty | null =
     cnpj && /^\d{14}$/.test(cnpj)
       ? { kind: "CNPJ", document: cnpj, name: null, stateRegistration: null }
