@@ -54,7 +54,13 @@ const TECHNICAL_REFUSALS = new Set(["XML_EVENT_UNSUPPORTED", "XML_SCHEMA_UNSUPPO
  * Also technical in the national NFS-e (#1151): nobody resends one, since the manual import is
  * closed, so only a later reader can take the stored original. A refused NF-e is sent again.
  */
-const NFSE_TECHNICAL_REFUSALS = new Set(["XML_UNSAFE", "XML_LIMIT_EXCEEDED"]);
+const NFSE_TECHNICAL_REFUSALS = new Set([
+  "XML_UNSAFE",
+  "XML_LIMIT_EXCEEDED",
+  "XML_INVALID",
+  "NFSE_INVALID",
+  "NFSE_EVENT_INVALID",
+]);
 const technicalRefusal = (version: Pick<Doc<"documentVersions">, "code" | "parserVersion">) =>
   TECHNICAL_REFUSALS.has(version.code) ||
   (version.parserVersion.startsWith("nfse-nacional-parser/") &&

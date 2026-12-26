@@ -17,6 +17,7 @@ import {
   validatePedRegEventoXml,
 } from "../../packages/fiscal-nfse/src/index";
 import {
+  GENERATED,
   PRODREST,
   fixture,
   type Fixture,
@@ -246,7 +247,7 @@ describe("produção restrita (fase 3)", () => {
             sent = (await xmlOf(f.t, id, "dps"))[0]!;
             const nfse =
               `<NFSe xmlns="http://www.sped.fazenda.gov.br/nfse" versao="1.01"><infNFSe Id="NFS${KEY}">` +
-              `<nNFSe>11</nNFSe>${sent.replace(/^<\?xml[^>]*\?>/, "")}</infNFSe></NFSe>`;
+              `<nNFSe>11</nNFSe>${GENERATED}${sent.replace(/^<\?xml[^>]*\?>/, "")}</infNFSe></NFSe>`;
             return json(201, { chaveAcesso: KEY, nfseXmlGZipB64: gzipB64(nfse) });
           }
           if (target.url === `${SEFIN}/nfse/${KEY}/eventos` && target.body !== undefined)
@@ -326,7 +327,7 @@ describe("produção restrita (fase 3)", () => {
     });
     const nfseOf = (dps: string) =>
       `<NFSe xmlns="http://www.sped.fazenda.gov.br/nfse" versao="1.01"><infNFSe Id="NFS${KEY}">` +
-      `<nNFSe>7</nNFSe>${dps.replace(/^<\?xml[^>]*\?>/, "")}</infNFSe></NFSe>`;
+      `<nNFSe>7</nNFSe>${GENERATED}${dps.replace(/^<\?xml[^>]*\?>/, "")}</infNFSe></NFSe>`;
     async function campinasIssue(idempotencyKey: string) {
       const f = await fixture(platformTest(), { profile: campinasProfile() });
       await installCertificate(f);
@@ -487,13 +488,18 @@ describe("produção restrita (fase 3)", () => {
     // The 201 of the submission already brings key and XML, but of an invoice that is not this
     // DPS's, or under another key (#1398).
     const OTHER_KEY = `3509502${"3".repeat(43)}`;
-    it.each<[string, (dps: string, dpsId: string) => string]>([
+    it.each<[string, (dps: string, dpsId: string) => string, string?]>([
       ["XML de outra DPS", (dps, id) => nfseOf(dps.replaceAll(id, `${id.slice(0, -1)}9`))],
       ["XML com outra chave", (dps) => nfseOf(dps).replaceAll(KEY, OTHER_KEY)],
       ["XML que não é NFS-e", () => "<x/>"],
+      [
+        "NFS-e que o leitor recusa (#1373)",
+        (dps) => nfseOf(dps).replace("T12:00:05", "T25:87:05"),
+        "NFSE_XML_UNREADABLE",
+      ],
     ])(
       "envio respondido com %s não autoriza; a retentativa reconcilia sem reenviar",
-      async (_, answer) => {
+      async (_, answer, code = "NFSE_DPS_MISMATCH") => {
         const { f, accepted, id } = await campinasIssue("ima-envio-divergente");
         const { dpsId, operationId } = accepted.issuance;
         let dps = "";
@@ -507,7 +513,7 @@ describe("produção restrita (fase 3)", () => {
         });
         expect(await drive(f.t, operationId)).toMatchObject({
           state: "reconciling",
-          code: "NFSE_DPS_MISMATCH",
+          code,
           uncertain: true,
         });
         const pending = await f.t.run((ctx) => ctx.db.get("issuances", id));
@@ -950,7 +956,7 @@ describe("produção restrita (fase 3)", () => {
         const [dps] = await xmlOf(f.t, id, "dps");
         const nfse =
           `<NFSe xmlns="http://www.sped.fazenda.gov.br/nfse" versao="1.01"><infNFSe Id="NFS${KEY}">` +
-          `<nNFSe>11</nNFSe>${dps!.replace(/^<\?xml[^>]*\?>/, "")}</infNFSe></NFSe>`;
+          `<nNFSe>11</nNFSe>${GENERATED}${dps!.replace(/^<\?xml[^>]*\?>/, "")}</infNFSe></NFSe>`;
         return {
           status: 201,
           body: Buffer.from(JSON.stringify({ chaveAcesso: KEY, nfseXmlGZipB64: gzipB64(nfse) })),

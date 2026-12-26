@@ -921,7 +921,11 @@ A NFS-e devolvida só autoriza depois de conferida, tanto na resposta do envio
 quanto na consulta: o `infDPS` precisa ter o Id enviado, e o `infNFSe`, a chave
 que a resposta informou. Divergência é `uncertain` com `NFSE_DPS_MISMATCH`, sem
 autorizar nem rejeitar: a biblioteca `4success/nfse-campinas` registrou a IMA
-devolvendo para uma DPS a chave de uma nota de outra.
+devolvendo para uma DPS a chave de uma nota de outra. A NFS-e que o leitor de
+`documents/1` recusa também é `uncertain`, com `NFSE_XML_UNREADABLE` (#1373): a
+nota existe no fisco, a recusa é nossa, e a reconciliação a baixa de novo pela
+chave. Se ele continuar devolvendo o mesmo XML, a emissão pausa com
+`RECONCILIATION_REQUIRED`, até um leitor posterior.
 
 Sempre que `submissions > 0`, a tentativa seguinte **consulta a DPS pelo Id**
 antes de qualquer outra coisa. Encontrada, baixa a NFS-e pela chave, faz a
@@ -963,7 +967,9 @@ mesma liberação, e preserva o `101101` como `cancel-event`. Falha transitória
 da leitura repete a tentativa, que reenvia o pedido e lê de novo, até a
 última: o fisco já confirmou o cancelamento, e a leitura não o segura. Nesse
 caso, ou numa resposta que não traz esse evento (nenhum evento, ilegível,
-outro tipo), o cancelamento fica registrado sem o XML.
+outro tipo), o cancelamento fica registrado sem o XML. O evento que vem na
+resposta do pedido e o leitor recusa fica guardado, e o documento avisa do
+cancelamento com `cancellationUnread` (`NFSE_EVENT_UNREADABLE`), sem reenvio.
 
 ## Documento emitido, artefatos, uso e auditoria
 

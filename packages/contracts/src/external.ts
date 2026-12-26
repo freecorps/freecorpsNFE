@@ -557,7 +557,7 @@ export const documentSummary = object({
     .literal(true)
     .optional()
     .describe(
-      "Presente, com true, só na NFS-e emitida pela plataforma cujo cancelamento o fisco confirmou sem devolver o XML do evento. fiscalStatus vem apenas dos XMLs preservados e pode seguir authorized; trate a nota como cancelada. O campo sai quando o evento é lido e fiscalStatus passa a cancelled.",
+      "Presente, com true, só na NFS-e emitida pela plataforma cujo cancelamento o fisco confirmou sem devolver um XML do evento que a plataforma leia. fiscalStatus vem apenas dos XMLs preservados e pode seguir authorized; trate a nota como cancelada. O campo sai quando o evento é lido e fiscalStatus passa a cancelled.",
     ),
   projectionState: z.enum(["pending", "ready", "unavailable", "limit-exceeded"]),
   versionId: id,

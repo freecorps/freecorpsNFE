@@ -25,6 +25,10 @@ import { encryptCertificate } from "../../platform/convex/lib/certificateCrypto"
  * synthetic A1 and authority of the restricted production. Nothing here reaches a tax authority.
  */
 
+/** What the authority adds to the DPS in `infNFSe` and the document reader requires. */
+export const GENERATED =
+  "<dhProc>2026-10-08T12:00:05-03:00</dhProc><emit><CNPJ>11222333000181</CNPJ></emit>";
+
 /** Sefin produção restrita (and the simulated sandbox, tpAmb 2): NT 009 layout since 20/10/2026, package of 24/11/2026. */
 export const PRODREST = "nfse-1.01-prodrest-20261124" as const;
 type T = PlatformTest;

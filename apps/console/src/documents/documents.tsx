@@ -1071,8 +1071,9 @@ function DocumentDetail({
         {detail.summary.cancellationUnread && (
           <Callout tone="warning" title="Cancelamento confirmado pelo fisco" headingLevel={2}>
             <p>
-              O fisco confirmou o cancelamento desta nota, mas ainda não devolveu o XML do evento.
-              Trate a nota como cancelada. A situação passa a Cancelada quando o evento for lido.
+              O fisco confirmou o cancelamento desta nota, mas ainda não temos o XML do evento
+              legível. Trate a nota como cancelada. A situação passa a Cancelada quando o evento for
+              lido.
             </p>
           </Callout>
         )}

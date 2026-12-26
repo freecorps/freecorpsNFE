@@ -379,6 +379,8 @@ async function authorize(
  * sent, and its own key (`infNFSe/@Id`) is the key of the answer. The IMA once answered a DPS with
  * the key of an invoice of another DPS (`4success/nfse-campinas`, 29/07/2026), so no path
  * authorizes without this; a mismatch is uncertain and the next attempt consults by the DPS Id.
+ * So is an XML the document reader refuses (#1373): an issuance is only authorized with an invoice
+ * the document can show, and the refusal is ours, never a rejection.
  */
 async function authorizeMatching(
   ctx: ActionCtx,
@@ -392,6 +394,7 @@ async function authorizeMatching(
     new RegExp(`<(?:[\\w.-]+:)?${element}\\b[^>]*\\sId=["']${id}["']`).test(nfse.nfseXml);
   if (!carries("infDPS", dpsId) || !carries("infNFSe", `NFS${nfse.chaveAcesso}`))
     return { kind: "uncertain", code: "NFSE_DPS_MISMATCH" };
+  if (!parseNfse(nfse.nfseXml, "").ok) return { kind: "uncertain", code: "NFSE_XML_UNREADABLE" };
   return authorize(ctx, claim, io, nfse.chaveAcesso, nfse.nfseXml, recoveredByConsult);
 }
 
@@ -609,7 +612,10 @@ async function registeredCancelEvent(
   if (read.kind === "uncertain") return { xml: null, unread: read.code };
   if (read.kind === "none") return { xml: null, unread: "NFSE_EVENT_NONE" };
   const xml = read.events.find((item) => item.type === "101101")?.xml;
-  return xml ? { xml, unread: null } : { xml: null, unread: "NFSE_EVENT_NOT_FOUND" };
+  if (!xml) return { xml: null, unread: "NFSE_EVENT_NOT_FOUND" };
+  return parseNfseEvent(xml).ok
+    ? { xml, unread: null }
+    : { xml: null, unread: "NFSE_EVENT_UNREADABLE" };
 }
 
 async function settleCancel(
@@ -627,7 +633,10 @@ async function settleCancel(
     const read = await registeredCancelEvent(prep.accessKey, io, prep.lastAttempt);
     if ("kind" in read) return read;
     ({ xml: eventXml, unread } = read);
-  }
+  } else if (eventXml !== null && !parseNfseEvent(eventXml).ok)
+    // The authority confirmed the cancellation: the event is kept and the document says it could
+    // not be read (#1373), without sending the request again.
+    unread = "NFSE_EVENT_UNREADABLE";
   const event = eventXml ? await storeXml(ctx, eventXml) : null;
   if (eventXml && !event) return { kind: "uncertain", code: "NFSE_XML_LIMIT" } satisfies Outcome;
   const saved = await ctx.runMutation(internal.issuanceProcessing.recordCancelEvent, {
@@ -642,7 +651,10 @@ async function settleCancel(
   }
   return {
     kind: "success",
-    response: JSON.stringify({ alreadyRegistered: result.alreadyRegistered }),
+    response: JSON.stringify({
+      alreadyRegistered: result.alreadyRegistered,
+      ...(unread ? { unread } : {}),
+    }),
   } satisfies Outcome;
 }
 

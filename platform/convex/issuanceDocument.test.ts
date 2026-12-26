@@ -20,6 +20,8 @@ import { hashApiKey } from "./lib/apiKeyCrypto";
 import { cancelTask } from "./lib/issuanceValues";
 import { eventXml } from "../../packages/fiscal-nfse/tests/inputs";
 import { routes } from "../../packages/contracts/src/external";
+// Same source module the worker resolves under test (vite.config.ts aliases the packages to src).
+import { nacional } from "../../packages/fiscal-nfse/src/index";
 import type { WebhookEnvelope } from "../../packages/contracts/src/webhooks";
 
 /**
@@ -547,6 +549,37 @@ describe("NFS-e emitida em documents/1", () => {
     );
     expect(webhooks.filter((type) => type === "issuance.cancelled")).toHaveLength(1);
     expect(webhooks.filter((type) => type === "document.event_received")).toHaveLength(1);
+  });
+
+  it("evento que o leitor recusa fica guardado, e o documento avisa do cancelamento sem reenviar (#1373)", async () => {
+    const t = platformTest();
+    const f = await issuer(t);
+    const { issuance } = await issueAndPublish(f);
+    const documentId = issuance.documentId!;
+    await project(t, documentId);
+    const submit = nacional.submitCancelEvent.bind(nacional);
+    const sent = vi.spyOn(nacional, "submitCancelEvent").mockImplementation(async (...args) => {
+      const result = await submit(...args);
+      return result.kind === "success" && result.eventXml
+        ? { ...result, eventXml: result.eventXml.replace(/<dhProc>[^<]*/, "<dhProc>2026-02-31") }
+        : result;
+    });
+    const { event } = await cancel(f, issuance);
+    expect(sent).toHaveBeenCalledTimes(1);
+    sent.mockRestore();
+    const op = await drive(t, event.processingOperationId!);
+    expect(JSON.parse(op.response!)).toMatchObject({ code: "NFSE_EVENT_INVALID" });
+    const detail = await f.call(`/v1/documents/${documentId}?companyId=${f.scope.companyId}`);
+    expect(routes.getDocument.output.parse(await detail.json()).data.summary).toMatchObject({
+      fiscalStatus: "authorized",
+      cancellationUnread: true,
+    });
+    const state = await t.run(async (ctx) => ({
+      issuance: await ctx.db.get("issuances", issuance._id),
+      codes: (await ctx.db.query("issuanceEvents").collect()).map((row) => row.code ?? null),
+    }));
+    expect(state.issuance).toMatchObject({ state: "cancelled" });
+    expect(state.codes).toContain("NFSE_EVENT_UNREADABLE");
   });
 
   it("sem o evento na consulta, o documento avisa do cancelamento, e a nova leitura o cancela (#1001, #1056)", async () => {

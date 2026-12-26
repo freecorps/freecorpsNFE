@@ -291,8 +291,9 @@ fora do catálogo (`XML_SCHEMA_UNSUPPORTED`) fica sem documento, com o
 original preservado. Quando o parser passa a aceitá-lo, vale a regra decidida
 em 26/10/2026 na #395: a interpretação nova substitui a recusa técnica, e as
 duas ficam no histórico do artefato (#499). Na NFS-e nacional, que ninguém
-reenvia porque a importação manual está fechada, `XML_UNSAFE` e
-`XML_LIMIT_EXCEEDED` também contam como recusa técnica (#1151).
+reenvia porque a importação manual está fechada, toda recusa do leitor também
+conta como recusa técnica: `XML_UNSAFE`, `XML_LIMIT_EXCEEDED` (#1151),
+`XML_INVALID`, `NFSE_INVALID` e `NFSE_EVENT_INVALID` (#1373).
 
 O gatilho é uma pessoa, por empresa e ambiente: na página de importação
 (em Produção do site, na aba Captura da empresa), "Arquivos recusados" oferece "Reprocessar recusas técnicas" a owner, admin e

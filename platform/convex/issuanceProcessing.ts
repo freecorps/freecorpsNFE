@@ -788,7 +788,7 @@ export const recordCancelEvent = internalMutation({
     ...claimFields,
     event: v.union(v.null(), stored),
     alreadyRegistered: v.boolean(),
-    /** Why the read after "evento já registrado" did not serve the event (#1001). */
+    /** Why the event was not read: not served (#1001) or refused by the reader (#1373). */
     unread: v.optional(v.string()),
   },
   returns: v.boolean(),
@@ -854,7 +854,7 @@ async function rejectCancellation(
 export const checkpointCancel = internalMutation({
   args: { operationId: v.id("operations"), response: v.string() },
   returns: v.null(),
-  handler: async (ctx, { operationId }) => {
+  handler: async (ctx, { operationId, response }) => {
     const cancellation = await ctx.db
       .query("issuanceCancellations")
       .withIndex("by_operationId", (q) => q.eq("operationId", operationId))
@@ -875,10 +875,10 @@ export const checkpointCancel = internalMutation({
     if (event) {
       const op = (await ctx.db.get("operations", operationId))!;
       await publishCancelEvent(ctx, op, issuance, event);
-    } else {
+    } else await scheduleCancelEventRead(ctx, cancellation._id, 0);
+    // An event kept but refused by the reader never cancels the document either (#1373).
+    if (!event || (JSON.parse(response) as { unread?: string }).unread)
       await markCancellationUnread(ctx, issuance, cancellation._id, operationId);
-      await scheduleCancelEventRead(ctx, cancellation._id, 0);
-    }
     await issuanceEvent(ctx, issuance, "cancelled", undefined, operationId);
     await recordAudit(ctx, {
       organizationId: issuance.organizationId,

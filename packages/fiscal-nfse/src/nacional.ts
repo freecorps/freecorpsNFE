@@ -20,6 +20,7 @@
 import { DOMParser } from "@xmldom/xmldom";
 import { NfseError } from "./errors.js";
 import { buildDps } from "./build.js";
+import { isDateTime } from "./dates.js";
 import { NFSE_NS, type DpsInput } from "./dps.js";
 import { EVENTO_CANCELAMENTO, buildCancelEvent, type CancelEventInput } from "./events.js";
 import { signDps, signEvent, type SignerKeys } from "./signer.js";
@@ -786,9 +787,6 @@ function eventPayloads(body: string): { payloads: string[]; empty: boolean } | n
   return { payloads, empty: empty && payloads.length === 0 };
 }
 
-/** `dhProc` (TSDateTimeUTC): só data e hora com fuso vão ao resumo, nunca texto livre. */
-const DATE_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,7})?(?:Z|[+-]\d{2}:\d{2})$/;
-
 /** Filhos elemento de `parent` com o nome local dado, no namespace da NFS-e ou sem ele. */
 function childrenNamed(parent: Element, name: string): Element[] {
   return Array.from(parent.childNodes).filter(
@@ -840,7 +838,8 @@ function eventSummary(xml: string, chaveAcesso: string): NfseEventSummary | null
     !sequence ||
     !/^\d{1,3}$/.test(sequence) ||
     !processedAt ||
-    !DATE_TIME.test(processedAt) ||
+    // Só data e hora com fuso vão ao resumo, nunca texto livre.
+    !isDateTime(processedAt) ||
     text(request, "chNFSe") !== chaveAcesso ||
     groups.length !== 1
   )

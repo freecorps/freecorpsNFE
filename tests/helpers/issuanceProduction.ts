@@ -8,6 +8,7 @@ import type { IssuanceInput } from "../../platform/convex/lib/issuanceValues";
 // Same source module the platform resolves under test, so the XSD catalog is registered once.
 import { gzipB64 } from "../../packages/fiscal-nfse/src/index";
 import { syntheticCertificate } from "./certificates";
+import { GENERATED } from "./issuance";
 import {
   ISSUANCE_SCOPES,
   SYNTHETIC_ISSUER_CNPJ,
@@ -105,7 +106,7 @@ export const json = (status: number, body: unknown) => ({
 });
 export const nfseOf = (dps: string) =>
   `<NFSe xmlns="http://www.sped.fazenda.gov.br/nfse" versao="1.01"><infNFSe Id="NFS${KEY}">` +
-  `<nNFSe>11</nNFSe>${dps.replace(/^<\?xml[^>]*\?>/, "")}</infNFSe></NFSe>`;
+  `<nNFSe>11</nNFSe>${GENERATED}${dps.replace(/^<\?xml[^>]*\?>/, "")}</infNFSe></NFSe>`;
 
 /** Company with profile and active synthetic A1, and a production key granted to it. */
 export async function fixture(

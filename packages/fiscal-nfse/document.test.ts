@@ -96,6 +96,20 @@ describe("conferência do XML antes do parser", () => {
     expect(read(inject(xml, "<!-- aberto"))).toEqual({ ok: false, code: "XML_INVALID" });
   });
 
+  it.each(readers)("recusa XML malformado (%s)", (_, read, xml) => {
+    const field = /<verAplic>[^<]*/;
+    for (const broken of [
+      xml.replace(/<(infNFSe|infEvento) /, "<$1 foo=bar "),
+      xml.replace(field, "<verAplic>a & b"),
+      xml.replace(field, "<verAplic>a\u0001b"),
+      inject(xml, "<b>"),
+      xml + "<b/>",
+    ])
+      expect(read(broken)).toEqual({ ok: false, code: "XML_INVALID" });
+    // O texto já chega decodificado: a codificação declarada não o torna ilegível.
+    expect(read("\uFEFF" + xml.replace("UTF-8", "utf-16"))).toMatchObject({ ok: true });
+  });
+
   it("lê a nota cuja descrição cita um DOCTYPE em CDATA ou comentário", () => {
     const text = "Página <!DOCTYPE html> <b>";
     const parsed = parseNfse(
@@ -123,6 +137,80 @@ describe("conferência do XML antes do parser", () => {
       expect(parseNfse(xml, PRESTADOR_CNPJ)).toMatchObject({ ok: true });
     // A do ADN é mínima: passa da conferência e para nos campos que ela não tem.
     expect(parseNfse(adn, PRESTADOR_CNPJ)).toEqual({ ok: false, code: "NFSE_INVALID" });
+  });
+});
+
+describe("campo com mais de uma leitura ou fora do calendário (#1373)", () => {
+  const nota = nfseXml(nationalInput);
+  const evento = eventXml();
+  const swap = (xml: string, name: string, value: string) => {
+    const field = new RegExp(`<${name}>[^<]*</${name}>`);
+    expect(xml).toMatch(field);
+    return xml.replace(field, () => value);
+  };
+  const refused = { ok: false, code: "NFSE_INVALID" };
+  const refusedEvent = { ok: false, code: "NFSE_EVENT_INVALID" };
+
+  it("confere data e hora no calendário", () => {
+    for (const day of ["2026-02-31", "2026-02-29", "2026-13-01", "2026-04-31", "31/07/2026"])
+      expect(parseNfse(swap(nota, "dCompet", `<dCompet>${day}</dCompet>`), "")).toEqual(refused);
+    expect(parseNfse(swap(nota, "dCompet", "<dCompet>2028-02-29</dCompet>"), "")).toMatchObject({
+      ok: true,
+    });
+    for (const at of [
+      "2026-08-30T25:87:00-03:00",
+      "2026-08-30T24:00:00-03:00",
+      "2026-08-30T09:00:60-03:00",
+      "2026-02-31T09:00:00-03:00",
+      "2026-08-30T09:00:00",
+      "2026-08-30T09:00:00-99:00",
+    ]) {
+      expect(parseNfse(swap(nota, "dhProc", `<dhProc>${at}</dhProc>`), "")).toEqual(refused);
+      for (const name of ["dhProc", "dhEvento"])
+        expect(parseNfseEvent(swap(evento, name, `<${name}>${at}</${name}>`))).toEqual(
+          refusedEvent,
+        );
+    }
+    for (const at of ["2026-08-30T23:59:59+12:00", "2026-08-30T09:00:00.1234567-03:00"])
+      expect(parseNfse(swap(nota, "dhProc", `<dhProc>${at}</dhProc>`), "")).toMatchObject({
+        ok: true,
+        document: { issuedAt: at },
+      });
+  });
+
+  it("recusa campo ou grupo repetido, também com o mesmo valor", () => {
+    const vServ = /<vServ>[^<]*<\/vServ>/.exec(nota)![0];
+    for (const broken of [
+      nota.replace(vServ, `${vServ}<vServ>1.00</vServ>`),
+      nota.replace(vServ, `${vServ}${vServ}`),
+      nota.replace("<nNFSe>", "<nNFSe>41</nNFSe><nNFSe>"),
+      nota.replace("<emit>", "<emit><CNPJ>11444777000161</CNPJ></emit><emit>"),
+    ])
+      expect(parseNfse(broken, "")).toEqual(refused);
+    expect(
+      parseNfseEvent(evento.replace("<chNFSe>", `<chNFSe>${"1".repeat(50)}</chNFSe><chNFSe>`)),
+    ).toEqual(refusedEvent);
+  });
+
+  it("recusa elemento dentro de valor, e lê comentário e CDATA", () => {
+    expect(parseNfse(swap(nota, "vServ", "<vServ>1<x>2</x>.00</vServ>"), "")).toEqual(refused);
+    expect(
+      parseNfseEvent(swap(evento, "nSeqEvento", "<nSeqEvento>1<x>2</x></nSeqEvento>")),
+    ).toEqual(refusedEvent);
+    expect(
+      parseNfse(swap(nota, "vServ", "<vServ>1<!-- a --><![CDATA[2]]>.00</vServ>"), ""),
+    ).toMatchObject({ ok: true, document: { total: "12.00" } });
+  });
+
+  it("recusa decimal além do limite exato, e lê o maior do leiaute", () => {
+    for (const value of ["9".repeat(41), `1.${"0".repeat(21)}`, "-1.00", "-0"])
+      for (const name of ["vServ", "vLiq"])
+        expect(parseNfse(swap(nota, name, `<${name}>${value}</${name}>`), "")).toEqual(refused);
+    const largest = `${"9".repeat(15)}.99`;
+    expect(parseNfse(swap(nota, "vServ", `<vServ>${largest}</vServ>`), "")).toMatchObject({
+      ok: true,
+      document: { total: largest },
+    });
   });
 });
 
