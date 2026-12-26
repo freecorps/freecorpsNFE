@@ -1059,7 +1059,8 @@ emissão real ativada.
   sido enviados no meio; mudar os dados gera outra chave. Como a primeira
   tentativa pode ter sido aceita, mudar os dados depois de uma resposta perdida
   mostra, junto do botão e na confirmação de produção, que o pedido pode emitir
-  uma segunda nota. O cancelamento também reaproveita a chave, e o servidor não
+  uma segunda nota. O aviso só sai quando o servidor recusa o reenvio por algo
+  que confere depois de procurar a chave (`provesNotAccepted`). O cancelamento também reaproveita a chave, e o servidor não
   abre outro pedido enquanto houver um em andamento.
 - **Destino.** Antes do pedido, a tela mostra o transporte que o deployment
   usaria e o canal previsto, calculado no navegador pela mesma tabela de rotas

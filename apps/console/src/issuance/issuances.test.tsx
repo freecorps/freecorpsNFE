@@ -254,10 +254,27 @@ describe("formulário de emissão", () => {
     expect(screen.getByText(/pode emitir uma segunda nota/)).toBeTruthy();
     fillDescription("Licença de uso");
     expect(screen.queryByText(/segunda nota/)).toBeNull();
+    // The refusal was of the other data: this one is still without an answer.
+    expect(reason()).toBe(uncertain);
     await send();
     const [first, second, third] = keys();
     expect(second).not.toBe(first);
     expect(third).toBe(first);
+  });
+
+  it.each([
+    ["ISSUANCE_PRODUCTION_DISABLED", true],
+    ["SCOPE_DENIED", true],
+    ["CERTIFICATE_UNAVAILABLE", false],
+    ["QUOTA_EXCEEDED", false],
+  ])("reenvio recusado por %s: segue o aviso de segunda nota? %s (#1400)", async (code, warns) => {
+    // The server checks access and release before it looks for the first attempt; the certificate
+    // and the plan, only after not finding it.
+    const send = await submitted(new Error("resposta perdida"), new ConvexError({ code }));
+    await send();
+    expect(reason()).toMatch(/^O servidor recusou o pedido/);
+    fillDescription("Outra descrição");
+    expect(screen.queryAllByText(/pode emitir uma segunda nota/)).toHaveLength(warns ? 1 : 0);
   });
 
   it("o resumo de erros separa o campo do motivo com dois-pontos", async () => {

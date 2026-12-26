@@ -24,6 +24,7 @@ import {
   foreignCurrencies,
   inputOf,
   issuanceError,
+  provesNotAccepted,
   invoiceDateUsed,
   UNCONFIRMED_MESSAGE,
   rateAllowed,
@@ -278,6 +279,8 @@ function DraftForm({
   );
   const [errors, setErrors] = useState<FieldErrors>({});
   const [failure, setFailure] = useState<ReactNode>("");
+  /** The request the server refused, to which `failure` belongs; empty for a local check. */
+  const [refusedRequest, setRefusedRequest] = useState("");
   // The fields the last check refused, for the summary at the top: each one a way to the field.
   const [refused, setRefused] = useState<Array<[field: string, id: string, label: string]>>([]);
   const [busy, setBusy] = useState(false);
@@ -295,8 +298,10 @@ function DraftForm({
   const repeats = lost.includes(payload);
   /** A lost request had other data: this one is another invoice, not its resend. */
   const duplicates = lost.some((sent) => sent !== payload);
+  // A correction may be sent as it opened: the lost answer alone is reason to ask before leaving.
+  const guarded = { draft, lost: lost.length > 0 };
   const guard = useLeaveGuard({
-    value: draft,
+    value: guarded,
     sent: busy || lost.length > 0,
     description: busy
       ? "O pedido já foi enviado, e sair não o cancela. Se o servidor o aceitar, a emissão aparece na lista de emissões da empresa."
@@ -345,6 +350,7 @@ function DraftForm({
     event.preventDefault();
     if (busy) return;
     setFailure("");
+    setRefusedRequest("");
     const found = validateDraft(draft, profile);
     setErrors(found);
     const invalid = targets.filter(([field]) => found[field]);
@@ -380,7 +386,7 @@ function DraftForm({
     setBusy(true);
     try {
       const result = await request({ ...scope, idempotencyKey: key, input });
-      if (guard.finish(draft)) onCreated(result.issuanceId);
+      if (guard.finish(guarded)) onCreated(result.issuanceId);
     } catch (error) {
       const others = (current: string[]) => current.filter((one) => one !== sent);
       if (!errorCode(error)) {
@@ -389,7 +395,8 @@ function DraftForm({
         setFocus({ field: "", n: (focus?.n ?? 0) + 1 });
         return;
       }
-      setLost(others);
+      if (provesNotAccepted(error)) setLost(others);
+      setRefusedRequest(sent);
       const usage = usageErrorCode(error);
       if (isUsageCode(usage)) {
         setFailure(
@@ -417,7 +424,9 @@ function DraftForm({
     }
   }
 
-  const reason = failure || (repeats ? UNCONFIRMED_MESSAGE : "");
+  // Back to the data of a lost request, the refusal of another one no longer describes it.
+  const reason = repeats && refusedRequest !== payload ? UNCONFIRMED_MESSAGE : failure;
+  const warns = duplicates && !busy;
   const n = draft.national,
     f = draft.foreign;
   const input = (
@@ -1086,7 +1095,7 @@ function DraftForm({
             aria-describedby={
               [
                 busy || reason ? "issuance-submit-reason" : "",
-                duplicates ? "issuance-duplicate" : "",
+                warns ? "issuance-duplicate" : "",
                 productionClosed ? "issuance-production-closed" : "",
               ]
                 .filter(Boolean)
@@ -1123,7 +1132,7 @@ function DraftForm({
             <span>{reason}</span>
           </p>
         ) : null}
-        {duplicates && !busy ? (
+        {warns ? (
           <div id="issuance-duplicate">
             <Callout tone="warning" role="status">
               <p>{duplicateNotice}</p>
@@ -1137,7 +1146,17 @@ function DraftForm({
           open={confirming}
           onOpenChange={setConfirming}
           title="Emitir NFS-e em produção?"
-          description="A nota vai ao fisco e, autorizada, tem validade fiscal. Depois disso, só um cancelamento a desfaz."
+          description={
+            <>
+              {duplicates ? (
+                <>
+                  <strong>{duplicateNotice}</strong>{" "}
+                </>
+              ) : null}
+              A nota vai ao fisco e, autorizada, tem validade fiscal. Depois disso, só um
+              cancelamento a desfaz.
+            </>
+          }
           confirmLabel="Pedir emissão"
           busyLabel="Pedindo emissão…"
           cancelLabel="Revisar"
@@ -1151,11 +1170,6 @@ function DraftForm({
             return "";
           }}
         >
-          {duplicates ? (
-            <Callout tone="warning">
-              <p>{duplicateNotice}</p>
-            </Callout>
-          ) : null}
           <ProductionSummary {...productionSummary(draft, route)} />
         </ConfirmDialog>
       )}

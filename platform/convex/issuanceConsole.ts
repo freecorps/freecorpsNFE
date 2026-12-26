@@ -474,7 +474,7 @@ const requestResult = v.object({ reused: v.boolean(), issuanceId: v.id("issuance
 
 /**
  * Accepts an issuance requested in the console. The console generates the idempotency key per
- * submit attempt: a double submit or a retry after a lost answer returns the same issuance.
+ * request content: a double submit or a retry after a lost answer returns the same issuance.
  */
 export const request = mutation({
   args: { ...companyScopeFields, idempotencyKey: v.string(), input: issuanceInput },
