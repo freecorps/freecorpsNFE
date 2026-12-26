@@ -146,7 +146,8 @@ A importação de lotes NFS-e ABRASF (#141) foi retirada em 02/11/2026, com os
 sistemas municipais migrando para a NFS-e nacional (#199); hoje um XML ABRASF é
 recusado com `XML_NAMESPACE_UNSUPPORTED`. As notas já importadas ficam só para
 leitura (`model: nfse`, situação `unknown`), e reprocessar um arquivo ABRASF
-antigo responde `OPERATION_CONFLICT` (409), porque o parser não existe mais.
+antigo ou uma nota dele responde `OPERATION_CONFLICT` (409), porque o parser não
+existe mais.
 
 ## Modelos além da NF-e 55
 

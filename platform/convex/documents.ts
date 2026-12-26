@@ -38,7 +38,7 @@ import { internal } from "./_generated/api";
 import type { MutationCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import { originalAvailable } from "./lib/documentOriginalRead";
-import { syncNfseBatch, unclassifiedOrigin } from "./lib/unclassifiedArtifacts";
+import { unclassifiedOrigin } from "./lib/unclassifiedArtifacts";
 import { listingNamespace, listingPage } from "./lib/listingCount";
 import { SUMMARY_COMPLETENESS, summaryNamespace, summaryTotal } from "./lib/summaryCount";
 
@@ -438,7 +438,7 @@ export const rebuild = mutation({
     return null;
   },
 });
-/** Whether `check` admits the person: the refusals of access and of an archived company answer no. */
+/** Whether `check` admits the person: a refusal of access, archived company or read-only note is no. */
 async function admits(check: () => Promise<unknown>) {
   try {
     await check();
@@ -446,7 +446,9 @@ async function admits(check: () => Promise<unknown>) {
   } catch (error) {
     if (
       error instanceof ConvexError &&
-      ["NOT_FOUND", "SCOPE_DENIED", "COMPANY_ARCHIVED"].includes(error.data?.code)
+      ["NOT_FOUND", "SCOPE_DENIED", "COMPANY_ARCHIVED", "OPERATION_CONFLICT"].includes(
+        error.data?.code,
+      )
     )
       return false;
     throw error;
@@ -494,16 +496,16 @@ async function reprocessTarget(
   keyHash?: string,
 ) {
   const { version } = await loadDocument(ctx, args, args.documentId, keyHash);
-  const selected = (await ctx.db.get("documentArtifacts", version.artifactId))!;
-  const artifact = selected.parentArtifactId
-    ? (await ctx.db.get("documentArtifacts", selected.parentArtifactId))!
-    : selected;
+  const artifact = (await ctx.db.get("documentArtifacts", version.artifactId))!;
   const task =
     !keyHash && artifact.source === "distribution-xml" ? capturedReprocessTask : reprocessTask;
   if (keyHash) {
     if (!args.projectId) return deny("NOT_FOUND");
     await keyAccess(ctx, keyHash, { ...args, projectId: args.projectId, task: importTask });
   } else await memberAccess(ctx, { ...args, task }, true);
+  // A note of a legacy ABRASF batch is read-only, as its file is (`reprocessArtifact`): the parser
+  // is retired, and rereading would only leave the accepted batch as a refused file.
+  if (artifact.parentArtifactId) return deny("OPERATION_CONFLICT");
   return { artifact, task };
 }
 export async function reprocessDocument(
@@ -544,12 +546,8 @@ export async function reprocessDocument(
     idempotencyRequest: JSON.stringify({ documentId: args.documentId }),
     request: JSON.stringify({ artifactId: artifact._id, processorVersion: PROCESSOR_VERSION }),
   });
-  if (!result.reused && artifact.fileId && artifact.projectId === args.projectId) {
+  if (!result.reused && artifact.fileId && artifact.projectId === args.projectId)
     await moveFileOperation(ctx, artifact.fileId, result.operationId);
-    // Reprocessing a note of an NFS-e batch rereads the batch: until it succeeds again, the file
-    // is no longer an accepted batch (`lib/unclassifiedArtifacts.ts`).
-    await syncNfseBatch(ctx, artifact._id);
-  }
   return result;
 }
 /**

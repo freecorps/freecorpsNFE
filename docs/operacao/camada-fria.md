@@ -279,7 +279,8 @@ executor usa o mesmo `CLOUDFLARE_API_TOKEN`.
 
 A REST e o SDK não mudam: o contrato v1 já foi publicado, e o gate de
 compatibilidade recusa qualquer campo novo num schema existente sem uma
-versão major. Só o console mostra "Na camada fria" na listagem.
+versão major. Só o console mostra na listagem que a nota está
+em guarda de longo prazo.
 
 ## Objetos órfãos
 

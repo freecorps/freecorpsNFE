@@ -151,7 +151,7 @@ export const operationErrors: Record<OperationId, ErrorSpec> = {
   documentFiles: paged,
   listArtifacts: paged,
   // The document routes read at most 1 KiB of body (`documentRest.ts`); past it, 413.
-  reprocessDocument: work("IDEMPOTENCY_CONFLICT", "FILE_TOO_LARGE"),
+  reprocessDocument: work("OPERATION_CONFLICT", "IDEMPOTENCY_CONFLICT", "FILE_TOO_LARGE"),
   createIssuance: {
     add: [
       "COMPANY_ARCHIVED",

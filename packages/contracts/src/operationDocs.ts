@@ -1398,7 +1398,7 @@ export const operationDocs: { [K in RouteName]: RouteDoc<K> } = {
   reprocessDocument: {
     summary: "Reprocessar documento",
     description:
-      "Aceita o reprocessamento do documento a partir do XML original preservado, com o processador atual; a versão anterior continua no histórico. Exige `Idempotency-Key` e responde 202 com a operação.",
+      "Aceita o reprocessamento do documento a partir do XML original preservado, com o processador atual; a versão anterior continua no histórico. Exige `Idempotency-Key` e responde 202 com a operação. Uma nota de lote NFS-e ABRASF fica só para leitura e responde `OPERATION_CONFLICT`.",
     example: {
       request: { path: { documentId: ids.document }, query: company, body: none },
       response: ok(accepted),

@@ -16167,7 +16167,7 @@
       "post": {
         "operationId": "reprocessDocument",
         "summary": "Reprocessar documento",
-        "description": "Aceita o reprocessamento do documento a partir do XML original preservado, com o processador atual; a versão anterior continua no histórico. Exige `Idempotency-Key` e responde 202 com a operação.",
+        "description": "Aceita o reprocessamento do documento a partir do XML original preservado, com o processador atual; a versão anterior continua no histórico. Exige `Idempotency-Key` e responde 202 com a operação. Uma nota de lote NFS-e ABRASF fica só para leitura e responde `OPERATION_CONFLICT`.",
         "tags": ["Documentos"],
         "parameters": [
           {
@@ -16361,7 +16361,7 @@
             }
           },
           "409": {
-            "description": "Conflito com o estado do recurso, da empresa ou da organização. Códigos: `IDEMPOTENCY_CONFLICT`, `ORGANIZATION_ARCHIVED`, `COMPANY_ARCHIVED`.",
+            "description": "Conflito com o estado do recurso, da empresa ou da organização. Códigos: `IDEMPOTENCY_CONFLICT`, `OPERATION_CONFLICT`, `ORGANIZATION_ARCHIVED`, `COMPANY_ARCHIVED`.",
             "headers": {
               "X-Request-Id": {
                 "schema": {

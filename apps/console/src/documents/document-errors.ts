@@ -19,6 +19,8 @@ const documentMessages = {
   reprocess: {
     NOT_FOUND: "Empresa ou documento indisponível, ou seu acesso mudou. Recarregue a página.",
     SCOPE_DENIED: `Seu papel não permite reprocessar. ${writers}`,
+    OPERATION_CONFLICT:
+      "Esta nota não pode ser reprocessada: o lote de NFS-e ABRASF fica só para leitura.",
     IDEMPOTENCY_CONFLICT: "Esta tentativa já foi usada para outro pedido. Recarregue a página.",
   },
 } satisfies Record<string, Record<string, string>>;

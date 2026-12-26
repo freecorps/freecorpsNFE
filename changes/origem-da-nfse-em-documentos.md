@@ -1,0 +1,2 @@
+- Em Documentos, a NFS-e diz de onde veio: emitida pela plataforma, recebida pela captura nacional ou importada de um lote ABRASF, cada uma com o próprio texto e download. Eventos aparecem pelo nome, e datas, competência, CNPJ e CPF saem formatados (#1359).
+- Reprocessar uma nota de lote NFS-e ABRASF, que é só para leitura, responde `OPERATION_CONFLICT` (409) no painel e na API, como o arquivo do lote já respondia; antes o pedido era aceito e terminava em recusa (#1359).
