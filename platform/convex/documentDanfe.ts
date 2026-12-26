@@ -137,8 +137,9 @@ const sameKey = (row: Row, found: Sources) =>
  * The stored PDF when its key still matches, metered as a download (`meterDownload`); else
  * what to render, under the organization's render budget. A refusal of the generator recorded
  * for the same key answers again without rendering. `recheck` (the access check after the bytes
- * of that file were read, which charges it under `transferKey` only if it is still current) and `rendered` (the step right after this request's own rendering) neither charge
- * the render budget nor render again, so one request takes at most one render token.
+ * of that file were read, which charges it under `transferKey` only if it is still current) and
+ * `rendered` (the step right after this request's own rendering) neither charge the render budget
+ * nor render again, so one request takes at most one render token.
  */
 export async function resolveDanfe(
   ctx: MutationCtx,
@@ -172,8 +173,9 @@ export async function resolveDanfe(
 /**
  * Serves the DANFE through `step`, the caller's authorizing mutation: resolve, render once when
  * the cache misses, read the bytes, then check the access again and charge. `first` is a
- * resolution the caller already made, so it is not repeated. Any race with a newer rendering or newer evidence answers `UNAVAILABLE` (503,
- * retryable): the PDF read is never sent once its key is stale.
+ * resolution the caller already made, so it is not repeated. Any race with a newer rendering or
+ * newer evidence answers `UNAVAILABLE` (503, retryable), uncharged: the PDF read is never sent
+ * once its key is stale.
  */
 export async function serveDanfe(
   ctx: Pick<ActionCtx, "runAction" | "storage">,

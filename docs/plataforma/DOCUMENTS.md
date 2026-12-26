@@ -48,9 +48,9 @@ SHA-256 e o tamanho do arquivo em `_storage` contra os gravados no artefato;
 divergência responde `ORIGINAL_UNAVAILABLE` (404). O objeto frio ausente,
 divergente ou fora de alcance responde `UNAVAILABLE` (503, repetível). Nenhuma
 das duas falhas conta na cota de downloads
-([USAGE.md](USAGE.md#estoque-e-tráfego)). Fora da reidratação (ADR 0009) e da exclusão por retenção, só
-`lib/originalStore.ts` escreve `documentArtifacts`; `insertFiscal` e
-`patchFiscal` recusam a tabela (#110).
+([USAGE.md](USAGE.md#estoque-e-tráfego)). Fora da reidratação (ADR 0009) e da
+exclusão por retenção, só `lib/originalStore.ts` escreve `documentArtifacts`;
+`insertFiscal` e `patchFiscal` recusam a tabela (#110).
 
 Nas rotas de ticket (`/v1/document-download`, `/v1/export-download` e
 `/v1/import-upload`), cada ticket desconhecido ou expirado conta para o
