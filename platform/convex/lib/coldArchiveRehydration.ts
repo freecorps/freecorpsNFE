@@ -336,6 +336,14 @@ export const UPLOAD_WINDOW_SLACK = 60_000;
  */
 export const UPLOAD_PENDING_LIMIT = 30;
 /**
+ * Uploads of one original that may arrive with other bytes inside `UPLOAD_REJECTED_PERIOD` before
+ * the next one is refused unsent (#1447). They leave no orphan; what this bounds is a script
+ * repeating the command against a cause that stays. The oldest one leaving the period frees a
+ * place, so no organization stays stuck.
+ */
+export const UPLOAD_REJECTED_LIMIT = 5;
+export const UPLOAD_REJECTED_PERIOD = 60 * 60_000;
+/**
  * Blobs of `_storage` read per call of the orphan collection. `_storage` is global: other
  * organizations' uploads in the same window are read too, so the window goes in pages, with the
  * position kept on the intent (`scannedThrough`), never refused for its size.

@@ -92,6 +92,14 @@ export function refusalOf(error) {
   const message = String(error?.message ?? "");
   return /^ARCHIVE_[A-Z0-9_]{2,57}$/.test(message) ? { code: message } : null;
 }
+/** What the operator does about a refusal, when the code alone does not say it. Fixed text only. */
+export function guidanceOf(refusal) {
+  if (refusal?.code !== "ARCHIVE_UPLOAD_MISMATCH") return null;
+  const again = refusal.retryAt
+    ? "O mesmo original já chegou diferente várias vezes seguidas, e nada mais é enviado antes do retryAt. Descubra o que altera o envio (proxy, antivírus, disco ou rede desta máquina) e rode rehydrate de novo depois dele, de preferência em outra máquina ou rede."
+    : "Rode rehydrate de novo para reenviar o mesmo original.";
+  return `Um original chegou diferente do pacote e foi apagado. O pacote no R2 continua intacto e nenhum original se perdeu. ${again}`;
+}
 function client(url, key) {
   assert.ok(key, "Credencial administrativa ausente");
   const request = async (kind, path, args) => {
@@ -484,6 +492,8 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     // A refusal (not the owner, the 30-day limit, already hot) names its code; nothing else.
     const refusal = refusalOf(error);
     if (refusal) console.error(JSON.stringify(refusal));
+    const guidance = guidanceOf(refusal);
+    if (guidance) console.error(guidance);
     console.error(
       "Arquivo econômico interrompido. Nenhuma nova autorização de remoção ou reativação foi concedida.",
     );

@@ -28,6 +28,8 @@ import {
   ORPHAN_SCAN_PAGE,
   UPLOAD_ORPHAN_GRACE,
   UPLOAD_PENDING_LIMIT,
+  UPLOAD_REJECTED_LIMIT,
+  UPLOAD_REJECTED_PERIOD,
   UPLOAD_WINDOW,
   UPLOAD_WINDOW_SLACK,
   canonicalRow,
@@ -347,12 +349,22 @@ const metadataValue = v.object({
   size: v.number(),
   contentType: v.optional(v.string()),
 });
-/** The latest attempts of an original, newest first; a completed or rejected one is always the newest. */
+/** The latest attempts of an original, newest first; a completed one is always the newest. */
 async function attempts(ctx: MutationCtx, runId: Id<"coldArchiveRuns">, previousId: string) {
   return ctx.db
     .query("coldArchiveUploads")
     .withIndex("by_runId_and_previousId_and_attempt", (q) =>
       q.eq("runId", runId).eq("previousId", previousId),
+    )
+    .order("desc")
+    .take(UPLOAD_PENDING_LIMIT + UPLOAD_REJECTED_LIMIT);
+}
+/** The attempts of an original that may still hide an orphan, newest first, up to the limit. */
+async function pendingAttempts(ctx: MutationCtx, runId: Id<"coldArchiveRuns">, previousId: string) {
+  return ctx.db
+    .query("coldArchiveUploads")
+    .withIndex("by_runId_and_previousId_and_collectedAt", (q) =>
+      q.eq("runId", runId).eq("previousId", previousId).eq("collectedAt", undefined),
     )
     .order("desc")
     .take(UPLOAD_PENDING_LIMIT);
@@ -384,6 +396,12 @@ function sameBytes(
  * Attempts add up over every execution, so their total is no limit (#1439). What is bounded is the
  * orphans one original may have: the attempts not collected yet, `UPLOAD_PENDING_LIMIT`. Past it,
  * `ARCHIVE_UPLOAD_ATTEMPTS` with `retryAt`, when `collectUploadOrphans` can judge the oldest one.
+ *
+ * An attempt that arrived with other bytes stopped its own execution and left nothing behind; a
+ * later one may send the original again (#1447), because the executor checks the package against
+ * its manifest before it asks for any upload, and `recordUpload` accepts only the exact bytes.
+ * `UPLOAD_REJECTED_LIMIT` of them within `UPLOAD_REJECTED_PERIOD` refuse the next one unsent:
+ * `ARCHIVE_UPLOAD_MISMATCH` with `retryAt`, when the oldest leaves the period.
  */
 export const beginUpload = internalMutation({
   args: { ...runArgs, metadata: metadataValue },
@@ -418,8 +436,14 @@ export const beginUpload = internalMutation({
         filesBytes: metadata.size,
       });
     } else if (rehydration.stage !== "files") throw new Error("ARCHIVE_REHYDRATE_FENCE");
-    if (prior.some((row) => row.rejected)) throw new Error("ARCHIVE_UPLOAD_MISMATCH");
-    const pending = prior.filter((row) => row.collectedAt === undefined);
+    const now = Date.now();
+    const oldestRejected = prior.filter((row) => row.rejected)[UPLOAD_REJECTED_LIMIT - 1];
+    if (oldestRejected && oldestRejected.startedAt + UPLOAD_REJECTED_PERIOD > now)
+      throw new ConvexError({
+        code: "ARCHIVE_UPLOAD_MISMATCH",
+        retryAt: oldestRejected.startedAt + UPLOAD_REJECTED_PERIOD,
+      });
+    const pending = await pendingAttempts(ctx, run._id, metadata._id);
     if (pending.length >= UPLOAD_PENDING_LIMIT)
       throw new ConvexError({
         code: "ARCHIVE_UPLOAD_ATTEMPTS",
@@ -435,7 +459,7 @@ export const beginUpload = internalMutation({
       sha256: metadata.sha256,
       size: metadata.size,
       ...(metadata.contentType !== undefined ? { contentType: metadata.contentType } : {}),
-      startedAt: Date.now(),
+      startedAt: now,
     });
     return { attempt, uploadUrl: await ctx.storage.generateUploadUrl() };
   },
@@ -450,12 +474,44 @@ async function held(ctx: MutationCtx, storageId: Id<"_storage">) {
     .first());
 }
 
+/** Whether the blob was not created by this attempt's upload, or something already holds it. */
+async function foreignBlob(
+  ctx: MutationCtx,
+  blob: { _id: Id<"_storage">; _creationTime: number },
+  intent: Doc<"coldArchiveUploads">,
+) {
+  return (
+    blob._creationTime < intent.startedAt ||
+    blob._creationTime > intent.startedAt + UPLOAD_WINDOW ||
+    (await held(ctx, blob._id))
+  );
+}
+/**
+ * Deletes what an attempt uploaded with other bytes than the original's and marks the attempt
+ * rejected; `true` also when repeated, its response lost. It does not depend on the run nor on the
+ * attempt being the latest: an execution overtaken by another brings its file here too, and the
+ * orphan collection, which looks for the original's bytes, would never find it.
+ */
+async function discardDivergent(
+  ctx: MutationCtx,
+  intent: Doc<"coldArchiveUploads">,
+  storageId: Id<"_storage">,
+) {
+  if (intent.storageId) return false;
+  const blob = await ctx.db.system.get("_storage", storageId);
+  if (!blob) return intent.rejected === true;
+  if (sameBytes(blob, intent) || (await foreignBlob(ctx, blob, intent))) return false;
+  await ctx.storage.delete(blob._id);
+  await ctx.db.patch("coldArchiveUploads", intent._id, { rejected: true, collectedAt: Date.now() });
+  return true;
+}
+
 /**
  * Completes an attempt with the storage ID the upload returned. The blob must be fresh (created
  * inside the attempt's window, held by nothing else, so another organization's file can never be
  * claimed) and have the SHA-256, size and content type of the original. Then, in one transaction:
  * the intent, the ID map entry of the file and its capacity inventory. A blob with other bytes is
- * deleted and the attempt marked rejected; the rehydration stops (`ok: false`).
+ * deleted and the attempt marked rejected (`discardDivergent`); the execution stops (`ok: false`).
  */
 export const recordUpload = internalMutation({
   args: {
@@ -466,13 +522,15 @@ export const recordUpload = internalMutation({
   },
   returns: v.object({ ok: v.boolean() }),
   handler: async (ctx, args) => {
-    const { run, rehydration } = await restoring(ctx, args.runId, args.version);
+    archiveGate();
     const intent = await ctx.db
       .query("coldArchiveUploads")
       .withIndex("by_runId_and_previousId_and_attempt", (q) =>
-        q.eq("runId", run._id).eq("previousId", args.previousId).eq("attempt", args.attempt),
+        q.eq("runId", args.runId).eq("previousId", args.previousId).eq("attempt", args.attempt),
       )
       .unique();
+    if (intent && (await discardDivergent(ctx, intent, args.storageId))) return { ok: false };
+    const { run, rehydration } = await restoring(ctx, args.runId, args.version);
     if (!intent) throw new Error("ARCHIVE_UPLOAD_UNKNOWN");
     if (intent.storageId === args.storageId) return { ok: true };
     const latest = (await attempts(ctx, run._id, args.previousId))[0];
@@ -480,21 +538,10 @@ export const recordUpload = internalMutation({
       throw new Error("ARCHIVE_UPLOAD_FENCE");
     const blob = await ctx.db.system.get("_storage", args.storageId);
     if (!blob) throw new Error("ARCHIVE_UPLOAD_MISSING");
-    if (
-      blob._creationTime < intent.startedAt ||
-      blob._creationTime > intent.startedAt + UPLOAD_WINDOW ||
-      (await held(ctx, blob._id))
-    )
-      throw new Error("ARCHIVE_UPLOAD_FOREIGN");
-    const now = Date.now();
-    if (!sameBytes(blob, intent)) {
-      await ctx.storage.delete(blob._id);
-      await ctx.db.patch("coldArchiveUploads", intent._id, { rejected: true, collectedAt: now });
-      return { ok: false };
-    }
+    if (await foreignBlob(ctx, blob, intent)) throw new Error("ARCHIVE_UPLOAD_FOREIGN");
     await ctx.db.patch("coldArchiveUploads", intent._id, {
       storageId: blob._id,
-      collectedAt: now,
+      collectedAt: Date.now(),
     });
     await recordArchiveId(ctx, {
       organizationId: run.organizationId,

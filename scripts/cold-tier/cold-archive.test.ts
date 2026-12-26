@@ -43,7 +43,12 @@ import {
   verifyColdArchives,
 } from "../lib/incremental-backup.mjs";
 import { sha256 } from "../lib/offsite-backup.mjs";
-import { assertRestoreDestination, refusalOf, validateTargets } from "./cold-archive.mjs";
+import {
+  assertRestoreDestination,
+  guidanceOf,
+  refusalOf,
+  validateTargets,
+} from "./cold-archive.mjs";
 import schema from "../../platform/convex/schema";
 import {
   ARCHIVE_SCHEMA_VERSION as CORE_SCHEMA_VERSION,
@@ -1290,6 +1295,7 @@ it("prints only a bare refusal code when a run stops, never another message", ()
     "ARCHIVE_REHYDRATE_COLD_TIMEOUT",
     "ARCHIVE_REHYDRATE_COLD_PLAN_CHANGED",
     "ARCHIVE_REHYDRATE_COLD_UNKNOWN_FILE",
+    "ARCHIVE_UPLOAD_MISMATCH",
   ])
     expect(refusalOf(new Error(code))).toEqual({ code });
   for (const message of [
@@ -1298,6 +1304,14 @@ it("prints only a bare refusal code when a run stops, never another message", ()
     "OTHER_CODE",
   ])
     expect(refusalOf(new Error(message))).toBeNull();
+});
+
+it("tells the operator what to do when an original arrives different from the package (#1447)", () => {
+  const code = "ARCHIVE_UPLOAD_MISMATCH";
+  expect(guidanceOf({ code })).toContain("Rode rehydrate de novo");
+  expect(guidanceOf({ code, retryAt: 1 })).toContain("nada mais é enviado antes do retryAt");
+  expect(guidanceOf({ code: "ARCHIVE_UPLOAD_ATTEMPTS", retryAt: 1 })).toBeNull();
+  expect(guidanceOf(null)).toBeNull();
 });
 
 /**

@@ -1409,6 +1409,8 @@ export async function measureAdmission({ run, order, entries, fileBytes, cold })
  * upload that fails stops the execution. When earlier executions left too many attempts to judge
  * (`ARCHIVE_UPLOAD_ATTEMPTS`), the orphans old enough are collected and the intent is asked once
  * more; still refused, this execution stops, and one started from the server's `retryAt` on sends.
+ * An upload that arrives with other bytes stops it too (`ARCHIVE_UPLOAD_MISMATCH`): `openPackage`
+ * checked the package before anything was sent, so what changed was the way there.
  */
 async function rehydrateFile({ source, fence, metadata, path, upload }) {
   const begin = async () =>
@@ -1431,7 +1433,8 @@ async function rehydrateFile({ source, fence, metadata, path, upload }) {
     // A lost response: recording the same storage ID again is idempotent.
     result = parse(await source.mutation("coldArchiveRehydration:recordUpload", args));
   }
-  assert.ok(result.ok, "Original enviado diverge do pacote; reidratação interrompida");
+  // The server deleted what arrived. This execution stops (ADR 0009, §5); the next one may send again.
+  if (!result.ok) throw new Error("ARCHIVE_UPLOAD_MISMATCH");
   return storageId;
 }
 /** A deterministic refusal of the server (an error code), which repeating cannot change. */

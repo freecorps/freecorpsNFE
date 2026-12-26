@@ -27,6 +27,7 @@ import {
   COLD_BUCKET,
 } from "../../tests/helpers/coldArchiveRehydration";
 import { capacityTotal } from "./lib/capacityCore";
+import { UPLOAD_REJECTED_LIMIT } from "./lib/coldArchiveRehydration";
 import { COLD_ATTEMPTS, collectOrphans } from "../../scripts/lib/cold-archive.mjs";
 
 /**
@@ -781,6 +782,51 @@ describe("only the plan's hot window comes back (ADR 0010, decision 5, phase C2)
       orphansDeleted: 10,
       orphansPending: 0,
     });
+    const back = await rehydratedNote(t, org, old);
+    expect(back.doc.coldState).toBe("cold");
+    expect(await readBack(t, bucket, back)).toEqual({ result: old.result, original: old.xml });
+  });
+
+  it("stops the cold stage at a deferred original that arrives different, and resumes it (#1447)", async () => {
+    const t = platformTest();
+    const org = await openOrganization(t);
+    const bucket = coldBucket();
+    enableColdTier();
+    const old = await addNote(t, org, { createdAt: Date.now() - 100 * ARCHIVE_DAY });
+    const before = count(await snapshot(t, org));
+    const archived = await archive(t, org);
+    const store = uploader(t);
+    let diverge = true,
+      sent = 0;
+    const blobs = () =>
+      t.run(async (ctx) => (await ctx.db.system.query("_storage").collect()).length);
+    const upload = async (args: { path: string; contentType?: string }) => {
+      if (!diverge || (await run(t, org))?.rehydration?.stage !== "cold") return store(args);
+      sent++;
+      return t.run((ctx) => ctx.storage.store(new Blob(["outro"], { type: args.contentType })));
+    };
+    for (let i = 1; i <= UPLOAD_REJECTED_LIMIT; i++) {
+      await expect(rehydrateWith(t, org, archived, { upload })).rejects.toThrow(
+        "ARCHIVE_UPLOAD_MISMATCH",
+      );
+      expect(sent).toBe(i);
+    }
+    // The hot originals are back; the deferred ones wait, with nothing divergent left behind.
+    expect(await blobs()).toBe(archived.manifest.files - 2);
+    expect((await run(t, org))?.rehydration).toMatchObject({ stage: "cold" });
+    expect(bucket.objects.size).toBe(0);
+    const refusal = await rehydrateWith(t, org, archived, { upload }).catch(
+      (error: { data?: { code: string; retryAt: number } }) => error.data!,
+    );
+    expect(refusal).toMatchObject({ code: "ARCHIVE_UPLOAD_MISMATCH" });
+    expect(sent).toBe(UPLOAD_REJECTED_LIMIT);
+    diverge = false;
+    vi.setSystemTime((refusal as { retryAt: number }).retryAt);
+    const result = await rehydrateWith(t, org, archived, { upload });
+    expect(result).toMatchObject({ cold: { moved: 1 }, orphansDeleted: 0, orphansPending: 0 });
+    expect((await run(t, org))?.state).toBe("hot");
+    await t.run((ctx) => assertOrganizationHot(ctx, org.organizationId));
+    expect(count(await snapshot(t, org))).toEqual(before);
     const back = await rehydratedNote(t, org, old);
     expect(back.doc.coldState).toBe("cold");
     expect(await readBack(t, bucket, back)).toEqual({ result: old.result, original: old.xml });

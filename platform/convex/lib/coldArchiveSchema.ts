@@ -167,7 +167,7 @@ export const coldArchiveTables = {
      * points at it.
      */
     storageId: v.optional(v.string()),
-    /** The upload had other bytes; the blob was deleted and the rehydration stops. */
+    /** The upload had other bytes; the blob was deleted and that execution stopped (#1447). */
     rejected: v.optional(v.boolean()),
     /**
      * Orphan collection cursor: `_creationTime` of the last blob of the window already judged,
@@ -191,6 +191,7 @@ export const coldArchiveTables = {
     importFileId: v.optional(v.string()),
   })
     .index("by_runId_and_previousId_and_attempt", ["runId", "previousId", "attempt"])
+    .index("by_runId_and_previousId_and_collectedAt", ["runId", "previousId", "collectedAt"])
     .index("by_runId_and_collectedAt", ["runId", "collectedAt"])
     .index("by_runId_and_objectKey", ["runId", "objectKey"])
     .index("by_runId_and_importFileId", ["runId", "importFileId"])
