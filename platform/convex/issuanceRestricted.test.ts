@@ -1,9 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
-import { internal } from "./_generated/api";
+import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { platformTest, usePlatformEnvironment } from "../../tests/helpers/platform";
 import type { IssuanceInput } from "./lib/issuanceValues";
 import https from "node:https";
+import { gzipSync } from "node:zlib";
 import * as certificateRuntime from "./lib/certificateRuntime";
 import { restrictedTransportAllowed, transportModeFor } from "./lib/issuanceCore";
 import { requirePlatformEnvironment } from "./environment";
@@ -483,6 +484,114 @@ describe("produção restrita (fase 3)", () => {
           `${BASE}/dps/${dpsId}`,
           `${BASE}/${KEY}`,
         ]);
+      },
+    );
+
+    // One byte outside UTF-8, or one character outside the base64 alphabet: the text that came out
+    // was no longer what the authority sent, and it was kept as the original (#1399).
+    const broken: [string, (xml: string) => string][] = [
+      [
+        "byte fora do UTF-8",
+        (xml) =>
+          gzipSync(
+            Buffer.concat([Buffer.from(xml), Buffer.from("<!--\xE7-->", "latin1")]),
+          ).toString("base64"),
+      ],
+      ["caractere fora do base64", (xml) => `!${gzipB64(xml)}`],
+    ];
+    it.each(broken)(
+      "envio respondido com %s não autoriza nem rejeita; a consulta recupera os bytes do fisco",
+      async (_, corrupt) => {
+        const { f, accepted, id } = await campinasIssue("ima-envio-codificacao");
+        const { operationId } = accepted.issuance;
+        let sent = "";
+        const authority = fakeAuthority().mockImplementation(async (target) => {
+          if (target.body !== undefined) {
+            // The BOM is legitimate, and part of the original.
+            sent = `\uFEFF${nfseOf((await xmlOf(f.t, id, "dps"))[0]!)}`;
+            return json(201, { chaveAcesso: KEY, nfseXmlGZipB64: corrupt(sent) });
+          }
+          if (target.url.includes("/dps/")) return json(200, { chaveAcesso: KEY });
+          return json(200, { nfseXmlGZipB64: gzipB64(sent).replace(/.{76}/g, "$&\r\n") });
+        });
+        expect(await drive(f.t, operationId)).toMatchObject({
+          state: "reconciling",
+          code: "RESPONSE_UNREADABLE",
+          uncertain: true,
+        });
+        expect((await view(f, accepted.issuance.id)).state).toBe("processing");
+        expect(await xmlOf(f.t, id, "nfse")).toEqual([]);
+
+        expect((await drive(f.t, operationId)).state).toBe("succeeded");
+        const done = await view(f, accepted.issuance.id);
+        expect(done).toMatchObject({ state: "authorized", accessKey: KEY });
+        expect(done.artifacts.map((item) => item.kind)).toEqual(["danfse", "dps", "nfse"]);
+        const stored = await f.t.run(async (ctx) => {
+          const row = (await ctx.db.query("issuanceArtifacts").collect()).find(
+            (item) => item.kind === "nfse",
+          )!;
+          return Array.from(
+            new Uint8Array(await (await ctx.storage.get(row.storageId))!.arrayBuffer()),
+          );
+        });
+        expect(Buffer.from(stored).equals(Buffer.from(sent))).toBe(true);
+        expect(authority.mock.calls.filter(([target]) => target.body !== undefined)).toHaveLength(
+          1,
+        );
+      },
+    );
+
+    it.each(broken)(
+      "nota autorizada cuja consulta sempre traz %s pausa à vista, e retomar só consulta",
+      async (_, corrupt) => {
+        const { f, accepted, id } = await campinasIssue("ima-consulta-codificacao");
+        const { operationId } = accepted.issuance;
+        let xml = "",
+          fixed = false;
+        const authority = fakeAuthority().mockImplementation(async (target) => {
+          if (target.body !== undefined) {
+            xml = nfseOf((await xmlOf(f.t, id, "dps"))[0]!);
+            return json(201, { chaveAcesso: KEY, nfseXmlGZipB64: corrupt(xml) });
+          }
+          if (target.url.includes("/dps/")) return json(200, { chaveAcesso: KEY });
+          return json(200, { nfseXmlGZipB64: fixed ? gzipB64(xml) : corrupt(xml) });
+        });
+        const stopped = await drive(f.t, operationId, 10);
+        expect(stopped).toMatchObject({
+          state: "paused",
+          code: "RECONCILIATION_REQUIRED",
+          uncertain: true,
+        });
+        expect(await view(f, accepted.issuance.id)).toMatchObject({
+          state: "processing",
+          operationState: "paused",
+          accessKey: null,
+        });
+        const last = (await attemptsOf(f, operationId)).at(-1);
+        expect(last).toMatchObject({
+          code: "NFSE_DOWNLOAD_PENDING",
+          diagnostic: { httpStatus: 200, keys: ["nfseXmlGZipB64"] },
+        });
+
+        const resume = async () => {
+          const op = (await f.t.run((ctx) => ctx.db.get("operations", operationId)))!;
+          await f.owner.mutation(api.operations.control, {
+            operationId,
+            action: "retry",
+            expectedGeneration: op.generation,
+          });
+          return drive(f.t, operationId);
+        };
+        expect(await resume()).toMatchObject({ state: "paused", code: "RECONCILIATION_REQUIRED" });
+        fixed = true;
+        expect((await resume()).state).toBe("succeeded");
+        expect(await view(f, accepted.issuance.id)).toMatchObject({
+          state: "authorized",
+          accessKey: KEY,
+        });
+        expect(authority.mock.calls.filter(([target]) => target.body !== undefined)).toHaveLength(
+          1,
+        );
       },
     );
 

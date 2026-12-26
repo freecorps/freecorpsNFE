@@ -448,8 +448,13 @@ trazer XML fiscal, chave de acesso ou dados do tomador. Sem resposta
 No cancelamento, 2xx é sucesso mesmo sem XML do evento, e a rejeição de evento
 já registrado (no código, na mensagem ou no complemento) vira `success` com
 `alreadyRegistered: true`, como no legado. Rejeição só com código é
-`uncertain`: sem texto, não dá para descartar duplicidade. Base64 ou gzip
-inválido gera `NfseError` `XML_DECOMPRESS_INVALID`.
+`uncertain`: sem texto, não dá para descartar duplicidade.
+
+`gunzipB64` só devolve texto que volta aos mesmos bytes que o fisco compactou,
+BOM incluído: base64, gzip ou UTF-8 inválido gera `NfseError`
+`XML_DECOMPRESS_INVALID`. O adaptador trata a resposta como `uncertain`;
+`readDistribution` devolve o registro com `xml: null` e o código em `xmlError`.
+Quebra de linha e falta de preenchimento no base64 são aceitas.
 
 `tpAmb` da DPS ou do evento precisa corresponder ao ambiente do alvo
 (`producao` = 1, `producao-restrita` = 2); divergência para antes do envio.
