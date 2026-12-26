@@ -197,8 +197,18 @@ de XML nacional enviado por terceiros precisa trazer a conferência junto. As
 evidências ficam em `documentFiscalEvidence` sob a mesma chave
 `ruleVersion: "nfe-status/1"` das NF-e e dos CT-e, que é só o nome da tabela.
 
+O leitor da NFS-e nacional recusa o XML que teria mais de uma leitura: malformado,
+campo repetido, elemento dentro de valor, data ou hora que não existe e decimal
+além do limite exato (#1373). O que um leitor anterior aceitou continua publicado
+como estava. Reprocessar grava uma versão recusada, que não substitui a
+publicada; reconstruir a situação conferindo o original mostra `conflict`, com
+`PROCESSING_DISAGREEMENT`, porque os mesmos bytes têm duas leituras (prova:
+`platform/convex/capturesNfse.test.ts` › "a nota aceita por um leitor anterior e
+recusada pelo de hoje continua publicada (#1373)").
+
 O resumo ganha `cancellationUnread: true` quando o fisco confirmou o
-cancelamento da NFS-e emitida pelo site sem devolver o XML do evento
+cancelamento da NFS-e emitida pelo site sem devolver um XML do evento que o
+leitor aceite
 ([ISSUANCE.md](ISSUANCE.md#documento-emitido-artefatos-uso-e-auditoria)).
 `fiscalStatus` continua `authorized`, também no filtro por situação, porque a
 regra só lê XML preservado; quem consome deve tratar a nota como cancelada. O

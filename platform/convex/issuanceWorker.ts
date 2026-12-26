@@ -379,6 +379,8 @@ async function authorize(
  * sent, and its own key (`infNFSe/@Id`) is the key of the answer. The IMA once answered a DPS with
  * the key of an invoice of another DPS (`4success/nfse-campinas`, 29/07/2026), so no path
  * authorizes without this; a mismatch is uncertain and the next attempt consults by the DPS Id.
+ * So is an XML the document reader refuses (#1373): an issuance is only authorized with an invoice
+ * the document can show, and the refusal is ours, never a rejection.
  */
 async function authorizeMatching(
   ctx: ActionCtx,
@@ -392,6 +394,12 @@ async function authorizeMatching(
     new RegExp(`<(?:[\\w.-]+:)?${element}\\b[^>]*\\sId=["']${id}["']`).test(nfse.nfseXml);
   if (!carries("infDPS", dpsId) || !carries("infNFSe", `NFS${nfse.chaveAcesso}`))
     return { kind: "uncertain", code: "NFSE_DPS_MISMATCH" };
+  if (!parseNfse(nfse.nfseXml, "").ok) {
+    const kept = await storeXml(ctx, nfse.nfseXml);
+    if (kept)
+      await ctx.runMutation(internal.issuanceProcessing.keepRefusedNfse, { ...claim, nfse: kept });
+    return { kind: "uncertain", code: "NFSE_XML_UNREADABLE" };
+  }
   return authorize(ctx, claim, io, nfse.chaveAcesso, nfse.nfseXml, recoveredByConsult);
 }
 
@@ -596,21 +604,24 @@ async function rejectCancel(
  * cancellation, and a read that keeps failing must not hold it. That, or an answer that is not
  * that event (none, unreadable, another type), settles the cancellation without the XML: the
  * document says so and the event is read again later (`readCancelEvent`, #1056); `unread` says why,
- * in the issuance's history.
+ * in the issuance's history. That event with an XML the document reader refuses is kept, with
+ * `unread` too (#1373): the later reads open the kept XML, for a later reader to take it.
  */
 async function registeredCancelEvent(
   accessKey: string,
   io: Io,
   lastAttempt: boolean,
-): Promise<{ xml: string; unread: null } | { xml: null; unread: string } | Outcome> {
+): Promise<{ xml: string; unread: string | null } | { xml: null; unread: string } | Outcome> {
   const read = await nacional.consultEvents(accessKey, io);
   if (read.kind === "transient")
     return lastAttempt ? { xml: null, unread: read.code } : { kind: "transient", code: read.code };
   if (read.kind === "uncertain") return { xml: null, unread: read.code };
   if (read.kind === "none") return { xml: null, unread: "NFSE_EVENT_NONE" };
   const xml = read.events.find((item) => item.type === "101101")?.xml;
-  return xml ? { xml, unread: null } : { xml: null, unread: "NFSE_EVENT_NOT_FOUND" };
+  if (!xml) return { xml: null, unread: "NFSE_EVENT_NOT_FOUND" };
+  return { xml, unread: refusedEvent(xml) };
 }
+const refusedEvent = (xml: string) => (parseNfseEvent(xml).ok ? null : "NFSE_EVENT_UNREADABLE");
 
 async function settleCancel(
   ctx: ActionCtx,
@@ -627,7 +638,10 @@ async function settleCancel(
     const read = await registeredCancelEvent(prep.accessKey, io, prep.lastAttempt);
     if ("kind" in read) return read;
     ({ xml: eventXml, unread } = read);
-  }
+  } else if (eventXml !== null)
+    // The authority confirmed the cancellation: an event the reader refuses is kept and the
+    // document says it could not be read (#1373), without sending the request again.
+    unread = refusedEvent(eventXml);
   const event = eventXml ? await storeXml(ctx, eventXml) : null;
   if (eventXml && !event) return { kind: "uncertain", code: "NFSE_XML_LIMIT" } satisfies Outcome;
   const saved = await ctx.runMutation(internal.issuanceProcessing.recordCancelEvent, {
@@ -726,7 +740,10 @@ export const readCancelEvent = internalAction({
       kind: "success",
       response: JSON.stringify({ unread }),
     });
-    if (prep.saved) return answered(null);
+    if (prep.saved) {
+      const xml = await loadXml(ctx, prep.saved);
+      return answered(xml === null ? "EVENT_UNAVAILABLE" : refusedEvent(xml));
+    }
     if (!prep.allowed) return answered("ISSUANCE_TRANSPORT_DISABLED");
     let read: Awaited<ReturnType<typeof registeredCancelEvent>>;
     try {
@@ -748,7 +765,7 @@ export const readCancelEvent = internalAction({
       await ctx.storage.delete(event.storageId);
       return CHANGED;
     }
-    return answered(null);
+    return answered(read.unread);
   },
 });
 

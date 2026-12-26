@@ -17,9 +17,12 @@ import {
 import { claimOperation, installCertificate } from "../../tests/helpers/issuance";
 import { controlOperation } from "./operations";
 import { hashApiKey } from "./lib/apiKeyCrypto";
+import { sha256HexSync } from "./lib/sha256Node";
 import { cancelTask } from "./lib/issuanceValues";
 import { eventXml } from "../../packages/fiscal-nfse/tests/inputs";
 import { routes } from "../../packages/contracts/src/external";
+// Same source module the worker resolves under test (vite.config.ts aliases the packages to src).
+import { nacional } from "../../packages/fiscal-nfse/src/index";
 import type { WebhookEnvelope } from "../../packages/contracts/src/webhooks";
 
 /**
@@ -656,6 +659,147 @@ describe("NFS-e emitida em documents/1", () => {
     expect(await read(2)).toHaveLength(2);
     expect(await rounds()).toEqual([0, 1]);
   });
+  it.each(["na resposta do pedido", "na consulta da mesma tentativa", "numa leitura posterior"])(
+    "evento que o leitor recusa, vindo %s, fica guardado e é relido sem novo pedido (#1373)",
+    async (when) => {
+      const t = platformTest();
+      const f = await issuer(t);
+      const { issuance } = await issueAndPublish(f);
+      const documentId = issuance.documentId!;
+      await project(t, documentId);
+      const direct = when === "na resposta do pedido";
+      const later = when === "numa leitura posterior";
+      const spoil = (xml: string) =>
+        xml.replace(/<dhProc>[^<]*/, "<dhProc>2026-02-31T10:00:00-03:00");
+      let good = "";
+      const submit = nacional.submitCancelEvent.bind(nacional);
+      const sent = vi.spyOn(nacional, "submitCancelEvent").mockImplementation(async (...args) => {
+        const result = await submit(...args);
+        if (!direct || result.kind !== "success" || !result.eventXml) return result;
+        good = result.eventXml;
+        return { ...result, eventXml: spoil(good) };
+      });
+      const response = await f.call(`/v1/issuances/${issuance._id}/cancellation`, {
+        method: "POST",
+        key: "cancelar-evento-ilegivel",
+        body: {
+          companyId: f.scope.companyId,
+          reasonCode: "2",
+          reason: direct ? "Pedido sintético" : "Pedido sintético [simular:timeout]",
+        },
+      });
+      expect(response.status).toBe(202);
+      const cancellation = (await t.run((ctx) => ctx.db.query("issuanceCancellations").first()))!;
+      const serve = (eventXml: string | undefined) =>
+        t.run(async (ctx) => {
+          const simulation = (await ctx.db.query("issuanceSimulations").first())!;
+          await ctx.db.patch("issuanceSimulations", simulation._id, { eventXml });
+          return simulation.eventXml;
+        });
+      if (!direct) {
+        await t.action(internal.operationWorker.run, {
+          operationId: cancellation.operationId,
+          generation: 1,
+        });
+        good = (await serve(undefined))!;
+        if (!later) await serve(spoil(good));
+      }
+      expect((await drive(t, cancellation.operationId)).state).toBe("succeeded");
+      expect(sent).toHaveBeenCalledTimes(direct ? 1 : 2);
+      const read = async (round: number) => {
+        await t.mutation(internal.issuanceProcessing.startCancelEventRead, {
+          cancellationId: cancellation._id,
+          round,
+        });
+        const op = await t.run(async (ctx) =>
+          (await ctx.db.query("operations").collect())
+            .filter((row) => row.task.name === "documents.cancel_event")
+            .at(-1),
+        );
+        expect((await drive(t, op!._id)).state).toBe("succeeded");
+      };
+      if (later) {
+        await serve(spoil(good));
+        await read(0);
+      }
+      const look = () =>
+        t.run(async (ctx) => {
+          const events = (await ctx.db.query("issuanceArtifacts").collect()).filter(
+            (row) => row.kind === "cancel-event",
+          );
+          return {
+            events,
+            xml: await (await ctx.storage.get(events[0]!.storageId))!.text(),
+            history: (await ctx.db.query("issuanceEvents").collect())
+              .filter((row) => row.kind.startsWith("cancel_event_"))
+              .map((row) => row.code ?? row.kind),
+            document: await ctx.db.get("fiscalDocuments", documentId),
+            issuance: await ctx.db.get("issuances", issuance._id),
+          };
+        });
+      const refused = await look();
+      expect(refused.events).toHaveLength(1);
+      expect(refused.xml).toBe(spoil(good));
+      expect(refused.history).toEqual([
+        ...(later ? ["NFSE_EVENT_NONE"] : []),
+        "NFSE_EVENT_UNREADABLE",
+      ]);
+      expect(refused.issuance).toMatchObject({ state: "cancelled" });
+      expect(refused.document).toMatchObject({ cancellationUnread: true });
+      expect(await originals(t, documentId)).toHaveLength(1);
+      // The backfill leaves it with the issuance too, and asks for one more read of it.
+      expect(
+        await t.mutation(internal.issuanceDocumentBackfill.run, {
+          cursor: null,
+          dryRun: false,
+        }),
+      ).toMatchObject({ counts: { events: 0, unread: 0, refused: 1 } });
+      const asked = await t.run(async (ctx) =>
+        (await ctx.db.system.query("_scheduled_functions").collect())
+          .filter((job) => job.name.includes("startCancelEventRead"))
+          .map((job) => (job.args[0] as { round: number }).round),
+      );
+      expect(asked.at(-1)).toBe(3);
+      expect(await originals(t, documentId)).toHaveLength(1);
+
+      // The same reader refuses it again, from the kept XML: the authority is not asked.
+      const consulted = vi.spyOn(nacional, "consultEvents");
+      await read(1);
+      expect((await look()).history.at(-1)).toBe("NFSE_EVENT_UNREADABLE");
+      expect(await originals(t, documentId)).toHaveLength(1);
+      // A later reader takes it: here, the kept XML becomes one this reader takes.
+      await t.run(async (ctx) => {
+        const storageId = await ctx.storage.store(new Blob([good]));
+        await ctx.db.patch("issuanceArtifacts", refused.events[0]!._id, {
+          storageId,
+          sha256: sha256HexSync(good),
+        });
+      });
+      // Two reads at once, as the backfill beside a scheduled one: only one publishes it.
+      const start = { cancellationId: cancellation._id, round: 3 };
+      await t.mutation(internal.issuanceProcessing.startCancelEventRead, start);
+      await read(3);
+      const twin = await t.run(async (ctx) =>
+        (await ctx.db.query("operations").collect())
+          .filter((row) => row.task.name === "documents.cancel_event")
+          .at(-2),
+      );
+      expect((await drive(t, twin!._id)).state).toBe("succeeded");
+      expect(consulted).not.toHaveBeenCalled();
+      expect(sent).toHaveBeenCalledTimes(direct ? 1 : 2);
+      const kept = await originals(t, documentId);
+      expect(kept).toHaveLength(2);
+      await drive(t, kept.at(-1)!.processingOperationId!);
+      await project(t, documentId);
+      const detail = await f.call(`/v1/documents/${documentId}?companyId=${f.scope.companyId}`);
+      const { summary } = routes.getDocument.output.parse(await detail.json()).data;
+      expect(summary.fiscalStatus).toBe("cancelled");
+      expect(summary).not.toHaveProperty("cancellationUnread");
+      expect((await look()).history.at(-1)).toBe("cancel_event_read");
+      sent.mockRestore();
+      consulted.mockRestore();
+    },
+  );
   it("a leitura que não pode sair agora fica para a próxima rodada, até a última (#1056)", async () => {
     const t = platformTest();
     const f = await issuer(t);

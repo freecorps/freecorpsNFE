@@ -65,6 +65,13 @@ export const cancelEventTask = {
   checkpoint: "issuanceProcessing:checkpointCancelEvent",
 } as const;
 /**
+ * How long after the last read each new one waits (#1056). The authority already confirmed the
+ * cancellation, so the event exists there: what is missing is it being served. After the last one
+ * the document keeps saying that the cancellation is confirmed and unread.
+ */
+const HOUR = 3_600_000;
+export const CANCEL_EVENT_READS = [HOUR, 24 * HOUR, 7 * 24 * HOUR, 30 * 24 * HOUR];
+/**
  * Publication of the registered cancellation event in `documents/1`, as `nfseDocumentTask` does
  * for the authorized XML (#986). Under `documents:cancel`, the scope of the operation it
  * continues: a key that only cancels still publishes its event. Only
@@ -223,6 +230,11 @@ export const artifactKind = v.union(
   /** DANFSe in PDF rendered by the platform from the authorized XML (`nfse`). */
   v.literal("danfse"),
 );
+/**
+ * What is stored: also the NFS-e the authority returned and the reader refused (#1373), kept as
+ * evidence while the issuance waits. It is not an authorized invoice, so no view nor export has it.
+ */
+export const storedArtifactKind = v.union(...artifactKind.members, v.literal("nfse-refused"));
 export const issuanceEventKind = v.union(
   v.literal("accepted"),
   v.literal("exchange_frozen"),

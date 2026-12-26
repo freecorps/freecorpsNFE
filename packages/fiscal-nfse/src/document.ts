@@ -3,14 +3,19 @@
  * registrados (`evento`) para os documentos `service-invoice` e `service-invoice-event` do
  * contrato `documents/1` (ADR 0018, §5). Só lê: não valida o XSD, não
  * confere assinatura e não consulta o fisco. Valores saem do texto declarado, sem ponto
- * flutuante.
+ * flutuante. Como o leitor da NF-e, recusa o que teria mais de uma leitura (#1373): XML
+ * malformado, campo repetido, elemento dentro de valor, data impossível e decimal fora do limite.
+ * O XSD não repete nenhum dos campos lidos aqui.
  */
-import { scanMarkup } from "@freecorps/fiscal-core";
+import { decimal, scanMarkup } from "@freecorps/fiscal-core";
 import { DOMParser } from "@xmldom/xmldom";
+import { isCalendarDate, isDateTime } from "./dates.js";
 import { NFSE_NS } from "./dps.js";
+import { NfseError, fail } from "./errors.js";
+import { wellFormed } from "./schema.js";
 
 /** Versão do leitor, gravada em cada versão de documento que ele produz. */
-export const NFSE_PARSER_VERSION = "nfse-nacional-parser/1";
+export const NFSE_PARSER_VERSION = "nfse-nacional-parser/2";
 
 /**
  * O que o leitor aceita montar em memória. A maior NFS-e que o XSD de produção (v1.01-20260209)
@@ -100,24 +105,49 @@ type El = {
   localName?: string | null;
   childNodes: ArrayLike<{ nodeType: number; localName?: string | null }>;
 };
-/** Filho direto no namespace da NFS-e: `valores` da NFS-e não se confunde com o da DPS. */
-function child(scope: El | null | undefined, name: string): El | null {
-  if (!scope) return null;
-  for (let i = 0; i < scope.childNodes.length; i++) {
-    const node = scope.childNodes[i] as unknown as El & { nodeType: number };
-    if (node.nodeType === 1 && node.localName === name && node.namespaceURI === NFSE_NS)
-      return node;
+/** Recusa o documento inteiro: `readable` a converte no código da nota ou do evento. */
+const refuse = (name: string) => fail("NFSE_FIELD_INVALID", name);
+function readable<T>(read: () => T): T | null {
+  try {
+    return read();
+  } catch (error) {
+    if (error instanceof NfseError) return null;
+    throw error;
   }
-  return null;
+}
+/**
+ * Filho direto no namespace da NFS-e: `valores` da NFS-e não se confunde com o da DPS. Repetido, é
+ * recusado: escolher um dos dois seria adivinhar.
+ */
+function child(scope: El | null | undefined, name: string): El | null {
+  let found: El | null = null;
+  for (let i = 0; i < (scope?.childNodes.length ?? 0); i++) {
+    const node = scope!.childNodes[i] as unknown as El & { nodeType: number };
+    if (node.nodeType !== 1 || node.localName !== name || node.namespaceURI !== NFSE_NS) continue;
+    if (found) return refuse(name);
+    found = node;
+  }
+  return found;
 }
 const path = (scope: El | null, ...names: string[]) =>
   names.reduce<El | null>((node, name) => child(node, name), scope);
+/** O texto de um campo. Com um elemento dentro, o texto concatenado seria outro valor. */
 const own = (scope: El | null, ...names: string[]) => {
-  const value = path(scope, ...names)?.textContent?.trim();
-  return value ? value : null;
+  const node = path(scope, ...names);
+  for (let i = 0; i < (node?.childNodes.length ?? 0); i++)
+    if (node!.childNodes[i]!.nodeType === 1) return refuse(names.at(-1)!);
+  return node?.textContent?.trim() || null;
 };
 
-const DECIMAL = /^\d+(?:\.\d+)?$/;
+/** Decimal não negativo que `fiscal-core` calcula: além do limite, a situação não sairia. */
+function isAmount(value: string): boolean {
+  try {
+    decimal(value);
+    return !value.startsWith("-");
+  } catch {
+    return false;
+  }
+}
 /**
  * Os campos decimais projetados, pelo caminho no leiaute (`TCValoresNFSe` da NFS-e e
  * `TCInfoValores` da DPS). Só tipos `TSDec*`: códigos e indicadores ficam no XML original.
@@ -134,6 +164,8 @@ const DPS_VALUES = [
 function party(scope: El | null): NfseParty | null {
   const cnpj = own(scope, "CNPJ"),
     cpf = own(scope, "CPF");
+  // Escolha no XSD: com os dois, ficar com um seria adivinhar de quem é a nota.
+  if (cnpj && cpf) return refuse("CPF");
   if (cnpj && /^\d{14}$/.test(cnpj))
     return { kind: "CNPJ", document: cnpj, name: own(scope, "xNome"), stateRegistration: null };
   if (cpf && /^\d{11}$/.test(cpf))
@@ -150,7 +182,7 @@ export function parseNfse(bytes: Uint8Array | string, cnpj: string): ParsedNfse 
   if (typeof root === "string") return { ok: false, code: root };
   if (root.namespaceURI !== NFSE_NS || root.localName !== "NFSe")
     return { ok: false, code: "XML_NAMESPACE_UNSUPPORTED" };
-  return readNfse(root, cnpj);
+  return readable(() => readNfse(root, cnpj)) ?? { ok: false, code: "NFSE_INVALID" };
 }
 /**
  * O elemento raiz do XML, ou por que ele não é lido. Como o leitor da NF-e, recusa DTD e limita
@@ -163,17 +195,13 @@ function parseRoot(bytes: Uint8Array | string): El | NfseXmlRefusal {
     const scan = scanMarkup(xml, MARKUP_LIMITS);
     if (scan === "declaration") return "XML_UNSAFE";
     if (scan === "limit") return "XML_LIMIT_EXCEEDED";
-    if (scan === "malformed") return "XML_INVALID";
+    // O xmldom deixa passar parte do que é malformado (`&` solto, caractere de controle).
+    if (scan === "malformed" || !wellFormed(xml)) return "XML_INVALID";
+    const malformed = (message: string) => {
+      throw new Error(message);
+    };
     const doc = new DOMParser({
-      errorHandler: {
-        warning: () => undefined,
-        error: (message: string) => {
-          throw new Error(message);
-        },
-        fatalError: (message: string) => {
-          throw new Error(message);
-        },
-      },
+      errorHandler: { warning: malformed, error: malformed, fatalError: malformed },
     }).parseFromString(xml, "text/xml") as unknown as { documentElement: El | null };
     return doc.documentElement ?? "XML_INVALID";
   } catch {
@@ -214,8 +242,10 @@ function readNfse(root: El, cnpj: string): ParsedNfse {
     !issuer ||
     Object.values(fields).some((value) => value === null) ||
     !/^\d{7}$/.test(fields.municipality!) ||
-    !DECIMAL.test(fields.total!) ||
-    values.some(({ value }) => !DECIMAL.test(value))
+    !isDateTime(fields.issuedAt!) ||
+    !isCalendarDate(fields.competence!) ||
+    !isAmount(fields.total!) ||
+    values.some(({ value }) => !isAmount(value))
   )
     return { ok: false, code: "NFSE_INVALID" };
   // `emit` tem inscrição própria; a do prestador só vale quando ele é o emitente.
@@ -249,9 +279,6 @@ function readNfse(root: El, cnpj: string): ParsedNfse {
   };
 }
 
-/** `TSDateTimeUTC`: data e hora com fuso, como o fisco escreve. */
-const DATE_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,7})?(?:Z|[+-]\d{2}:\d{2})$/;
-
 /**
  * Lê um evento registrado da NFS-e nacional: `evento/infEvento` com `nSeqEvento`, `dhProc` e o
  * `pedRegEvento`, cujo `infPedReg` traz ambiente, autor, chave e um único grupo `e{tipo}`. Recusa
@@ -262,6 +289,9 @@ export function parseNfseEvent(bytes: Uint8Array | string): ParsedNfseEvent {
   if (typeof root === "string") return { ok: false, code: root };
   if (root.namespaceURI !== NFSE_NS || root.localName !== "evento")
     return { ok: false, code: "XML_NAMESPACE_UNSUPPORTED" };
+  return readable(() => readEvent(root)) ?? { ok: false, code: "NFSE_EVENT_INVALID" };
+}
+function readEvent(root: El): ParsedNfseEvent {
   const info = child(root, "infEvento");
   const request = path(info, "pedRegEvento", "infPedReg");
   const groups: El[] = [];
@@ -274,6 +304,7 @@ export function parseNfseEvent(bytes: Uint8Array | string): ParsedNfseEvent {
   const environment = own(request, "tpAmb");
   const cnpj = own(request, "CNPJAutor"),
     cpf = own(request, "CPFAutor");
+  if (cnpj && cpf) return refuse("CPFAutor");
   const author: NfseParty | null =
     cnpj && /^\d{14}$/.test(cnpj)
       ? { kind: "CNPJ", document: cnpj, name: null, stateRegistration: null }
@@ -295,8 +326,8 @@ export function parseNfseEvent(bytes: Uint8Array | string): ParsedNfseEvent {
     Object.values(fields).some((value) => value === null) ||
     !/^\d{50}$/.test(fields.key!) ||
     !/^\d{1,3}$/.test(fields.sequence!) ||
-    !DATE_TIME.test(fields.occurredAt!) ||
-    !DATE_TIME.test(fields.registeredAt!) ||
+    !isDateTime(fields.occurredAt!) ||
+    !isDateTime(fields.registeredAt!) ||
     (replacementKey !== null && !/^\d{50}$/.test(replacementKey))
   )
     return { ok: false, code: "NFSE_EVENT_INVALID" };

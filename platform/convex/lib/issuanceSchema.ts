@@ -4,7 +4,6 @@ import { archiveOriginFields } from "./coldArchiveSchema";
 import { environment } from "./projectValues";
 import { municipalReadingFields } from "./municipalParameterValues";
 import {
-  artifactKind,
   cancelReason,
   cancellationState,
   exchangeFields,
@@ -12,6 +11,7 @@ import {
   issuanceState,
   rejectionItem,
   transportMode,
+  storedArtifactKind,
 } from "./issuanceValues";
 
 const scope = {
@@ -153,6 +153,8 @@ export const issuanceTables = {
     state: cancellationState,
     submissions: v.number(),
     alreadyRegistered: v.optional(v.boolean()),
+    /** The preserved `cancel-event` is one the reader refused: it waits for a later one (#1373). */
+    eventRefused: v.optional(v.boolean()),
     code: v.optional(v.string()),
     rejections: v.optional(v.array(rejectionItem)),
     createdAt: v.number(),
@@ -166,7 +168,7 @@ export const issuanceTables = {
     organizationId: v.id("organizations"),
     issuanceId: v.id("issuances"),
     cancellationId: v.optional(v.id("issuanceCancellations")),
-    kind: artifactKind,
+    kind: storedArtifactKind,
     storageId: v.id("_storage"),
     sha256: v.string(),
     size: v.number(),

@@ -26,6 +26,7 @@ import {
   request,
   view,
   xmlOf,
+  GENERATED,
 } from "../../tests/helpers/issuance";
 
 /**
@@ -545,7 +546,7 @@ describe("verificação da nota autorizada na produção restrita (issuanceProbe
         const sent = (await xmlOf(f.t, id, "dps"))[0]!;
         nfse =
           `<NFSe xmlns="http://www.sped.fazenda.gov.br/nfse" versao="1.01"><infNFSe Id="NFS${KEY}">` +
-          `<nNFSe>11</nNFSe>${sent.replace(/^<\?xml[^>]*\?>/, "")}</infNFSe></NFSe>`;
+          `<nNFSe>11</nNFSe>${GENERATED}${sent.replace(/^<\?xml[^>]*\?>/, "")}</infNFSe></NFSe>`;
         return json(201, { chaveAcesso: KEY, nfseXmlGZipB64: gzipB64(nfse) });
       }
       return json(404, { erros: [{ Codigo: "E2220", Descricao: "Não encontrado" }] });

@@ -331,6 +331,112 @@ describe("fila no sandbox", () => {
     expect(await listed()).toEqual(["XML_UNSAFE"]);
   });
 
+  it("os casos de #1373 são recusas com o original guardado, e a fila segue", async () => {
+    const f = await sandbox();
+    const vServ = /<vServ>[^<]*<\/vServ>/;
+    const refused: [string, string][] = [
+      [invoice(1).replace(/<dCompet>[^<]*/, "<dCompet>2026-02-31"), "NFSE_INVALID"],
+      [invoice(2).replace(vServ, "$&<vServ>1.00</vServ>"), "NFSE_INVALID"],
+      [invoice(3).replace(vServ, "<vServ>1<x>2</x>.00</vServ>"), "NFSE_INVALID"],
+      [invoice(4).replace(vServ, `<vServ>${"9".repeat(41)}</vServ>`), "NFSE_INVALID"],
+      [invoice(5).replace("<DPS ", "<DPS foo=bar "), "XML_INVALID"],
+      [
+        eventXml({ key: keyOf(6), registeredAt: "2026-08-30T25:87:00-03:00" }),
+        "NFSE_EVENT_INVALID",
+      ],
+    ];
+    await f.answer(
+      page([...refused.map(([xml], n) => ({ nsu: n + 1, xml })), { nsu: 7, xml: invoice(6) }]),
+    );
+    await f.step();
+    expect(await processEnvelopes(f.t)).toEqual([...refused.map(([, code]) => code), "IMPORTED"]);
+    expect(await f.nfse()).toMatchObject({ checkpoint: nsu(7), state: "active", code: null });
+    // Only the legible invoice became a document, and the refused cancellation did not touch it.
+    const [note, ...others] = await documents(f.t);
+    expect([note!.fiscalKey, others]).toEqual([keyOf(6), []]);
+    const stored = await f.t.run(async (ctx) => {
+      const rows = await ctx.db.query("documentArtifacts").take(10);
+      return Promise.all(rows.map(async (row) => (await ctx.storage.get(row.storageId!))!.text()));
+    });
+    expect(stored.slice(0, 6)).toEqual(refused.map(([xml]) => xml));
+
+    // Only a later reader reopens them.
+    const { organizationId, companyId } = f.scope;
+    const where = { organizationId, companyId, environment: "sandbox" as const };
+    const client = await person(f.t, organizationId, "owner");
+    const sweep = async () => {
+      const { operationId } = await client.mutation(api.refusalReprocess.request, where);
+      for (let n = 0; n < 5 && (await operation(f.t, operationId)).state !== "succeeded"; n++)
+        await run(f.t, operationId);
+      return client.query(api.refusalReprocess.status, where);
+    };
+    expect(await sweep()).toMatchObject({ requested: 0 });
+    await f.t.run(async (ctx) => {
+      for (const version of await ctx.db.query("documentVersions").take(10))
+        await ctx.db.patch("documentVersions", version._id, {
+          parserVersion: "nfse-nacional-parser/1",
+        });
+    });
+    expect(await sweep()).toMatchObject({ requested: 6 });
+  });
+
+  it("a nota aceita por um leitor anterior e recusada pelo de hoje continua publicada (#1373)", async () => {
+    const f = await sandbox();
+    await f.answer(pages(1, 1));
+    await f.step();
+    await processEnvelopes(f.t);
+    const [note] = await documents(f.t);
+    // The original of the published version is one today's reader refuses, as an earlier one took it.
+    const xml = invoice(1).replace(/<dCompet>[^<]*/, "<dCompet>2026-02-31");
+    const sha256 = createHash("sha256").update(xml).digest("hex");
+    await f.t.run(async (ctx) => {
+      const [artifact] = await ctx.db.query("documentArtifacts").take(1);
+      const storageId = await ctx.storage.store(new Blob([xml]));
+      await ctx.db.patch("documentArtifacts", artifact!._id, { storageId, sha256 });
+      const [evidence] = await ctx.db.query("documentFiscalEvidence").take(1);
+      await ctx.db.patch("documentFiscalEvidence", evidence!._id, {
+        originalSha256: sha256,
+        snapshot: evidence!.snapshot!.replaceAll(evidence!.originalSha256, sha256),
+      });
+    });
+    const { organizationId, companyId } = f.scope;
+    const where = { organizationId, companyId, environment: "sandbox" as const };
+    const client = await person(f.t, organizationId, "owner");
+    const situation = async () => {
+      const doc = (await f.t.run((ctx) => ctx.db.get("fiscalDocuments", note!._id)))!;
+      await f.t.action(internal.documentProjectionWorker.rebuild, {
+        documentId: doc._id,
+        generation: doc.projectionGeneration!,
+      });
+      return (await f.t.run((ctx) => ctx.db.get("fiscalDocuments", note!._id)))!;
+    };
+    expect((await situation()).fiscalSituation).toMatchObject({ reportedStatus: "authorized" });
+
+    const { operationId } = await client.mutation(api.documents.reprocess, {
+      ...where,
+      documentId: note!._id,
+      key: "reler-recusada",
+    });
+    expect(JSON.parse((await run(f.t, operationId)).response!)).toMatchObject({
+      code: "NFSE_INVALID",
+    });
+    expect(await situation()).toMatchObject({
+      publishedVersionId: note!.publishedVersionId,
+      fiscalSituation: { reportedStatus: "authorized" },
+    });
+
+    // Asked to check the original, the projection shows the two readings instead of choosing one.
+    await client.mutation(api.documents.rebuild, { ...where, documentId: note!._id });
+    expect(await situation()).toMatchObject({
+      projectionState: "ready",
+      publishedVersionId: note!.publishedVersionId,
+      fiscalSituation: {
+        reportedStatus: "conflict",
+        conflicts: [`PROCESSING_DISAGREEMENT:${sha256}`],
+      },
+    });
+  });
+
   it("reler a nota guardada dá o mesmo resultado, sem document.updated", async () => {
     const f = await sandbox();
     await f.answer(pages(1, 1));

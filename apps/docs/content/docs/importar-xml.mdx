@@ -306,7 +306,7 @@ Quando a nota chega, o `id` e a chave continuam os mesmos e sai `document.update
 
 No seu sistema, identifique o documento por [`originalId ?? id`](/docs/sdk#erros), aceite os campos nulos e leia de novo a cada `document.updated`. Não trate o evento como nota: ele não tem valor nem tomador. Enquanto `projectionState` for `pending`, `fiscalStatus` vem `unknown`; espere `ready` para usar a situação, com um limite de tentativas. Em `unavailable` e `limit-exceeded`, a plataforma não conseguiu calculá-la: `fiscalStatus` continua `unknown`, e a nota pode estar cancelada.
 
-Os tipos `101101`, `105102`, `105104` e `305101` cancelam a nota, e os demais não mudam a situação. No `105102`, cancelamento por substituição, `replacementKey` traz a chave da nota substituta. Trate como cancelada também a nota com `summary.cancellationUnread: true`: o fisco confirmou o cancelamento, mas ainda falta o XML do evento.
+Os tipos `101101`, `105102`, `105104` e `305101` cancelam a nota, e os demais não mudam a situação. No `105102`, cancelamento por substituição, `replacementKey` traz a chave da nota substituta. Trate como cancelada também a nota com `summary.cancellationUnread: true`: o fisco confirmou o cancelamento, mas o XML do evento ainda não foi lido.
 
 ```ts title="Separar os casos com o SDK"
 const { data } = await client.documents.get(documentId, { companyId });

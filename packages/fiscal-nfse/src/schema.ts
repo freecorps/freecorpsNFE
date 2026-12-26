@@ -63,6 +63,21 @@ const parseOptions = {
     ParseOption.XML_PARSE_NOWARNING,
 };
 
+// Um só `\s` antes de `encoding`: com `\s+`, uma declaração cheia de espaços custaria o quadrado dela.
+const DECLARED_ENCODING = /^(\uFEFF?<\?xml\s[^?>]*?)\sencoding\s*=\s*(?:"[^"]*"|'[^']*')/;
+/**
+ * Se o texto é um XML bem formado. A codificação declarada não conta: o texto já foi decodificado,
+ * e o libxml2 recusaria um que declara UTF-16.
+ */
+export function wellFormed(xml: string): boolean {
+  try {
+    XmlDocument.fromString(xml.replace(DECLARED_ENCODING, "$1"), parseOptions).dispose();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 type Root = "DPS" | "pedRegEvento";
 const entrypoints: Record<Root, string> = {
   DPS: "DPS_v1.01.xsd",

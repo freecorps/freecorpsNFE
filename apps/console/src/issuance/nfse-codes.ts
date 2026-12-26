@@ -16,6 +16,7 @@ const nfseCodes: Readonly<Record<string, string>> = {
   TRANSPORT_FAILED: "Falha de comunicação",
   NFSE_DOWNLOAD_PENDING: "Download da NFS-e pendente",
   NFSE_DPS_MISMATCH: "A NFS-e que o fisco devolveu não confere com a DPS enviada",
+  NFSE_XML_UNREADABLE: "A NFS-e que o fisco devolveu não pôde ser lida",
   NFSE_XML_LIMIT: "XML acima do tamanho que o painel guarda",
   PTAX_UNAVAILABLE: "Cotação PTAX indisponível",
   ISSUANCE_TRANSPORT_DISABLED: "Emissão sem transporte fiscal liberado",
@@ -51,6 +52,7 @@ const nfseCodes: Readonly<Record<string, string>> = {
   XML_DECOMPRESS_INVALID: "XML compactado do fisco não pôde ser aberto",
   NFSE_EVENT_NONE: "O fisco respondeu que a NFS-e não tem eventos",
   NFSE_EVENT_NOT_FOUND: "O fisco não listou o evento de cancelamento",
+  NFSE_EVENT_UNREADABLE: "O evento de cancelamento que o fisco devolveu não pôde ser lido",
 };
 
 /** O texto do código na emissão NFS-e, ou `undefined` quando ela não o conhece. */

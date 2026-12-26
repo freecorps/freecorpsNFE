@@ -656,7 +656,7 @@ describe("emissão em production", () => {
         "cursor-one:1:documents",
       ]);
       expect(result.reads[0]!.documents.map((d) => [d.nsu, d.roles, d.issuedHere])).toEqual([
-        [1, ["prest"], true],
+        [1, ["emit", "prest"], true],
         [2, ["toma"], false],
         [3, [], null],
       ]);

@@ -1034,6 +1034,12 @@ export async function publishedDocumentId(
 }
 
 const LISTED_ARTIFACTS = 20;
+type StoredArtifact = Doc<"issuanceArtifacts">;
+/** An NFS-e the reader refused is evidence, not a file of the invoice (#1373). */
+const listable = (
+  row: StoredArtifact,
+): row is StoredArtifact & { kind: Exclude<StoredArtifact["kind"], "nfse-refused"> } =>
+  row.kind !== "nfse-refused";
 /**
  * The files the view lists. Read by kind, descending, the invoice's own (`nfse`, `dps`, `danfse`)
  * come before those of the cancellation requests, newest first, so only the oldest requests are cut
@@ -1041,17 +1047,20 @@ const LISTED_ARTIFACTS = 20;
  * read by the request.
  */
 async function listedArtifacts(ctx: QueryCtx, issuance: Doc<"issuances">) {
-  const rows = await ctx.db
+  const stored = await ctx.db
     .query("issuanceArtifacts")
     .withIndex("by_issuanceId_and_kind", (q) => q.eq("issuanceId", issuance._id))
     .order("desc")
     // The current request may put back two of the cut ones: a third tells that something is left out.
-    .take(LISTED_ARTIFACTS + 3);
+    // One more for the only row not listed (`listable`).
+    .take(LISTED_ARTIFACTS + 4);
+  const rows = stored.filter(listable);
   const artifacts = rows.slice(0, LISTED_ARTIFACTS);
   if (rows.length > LISTED_ARTIFACTS && issuance.cancellationId)
     for (const kind of ["cancel-request", "cancel-event"] as const) {
       const row = await artifactOf(ctx, issuance._id, kind, issuance.cancellationId);
-      if (row && !artifacts.some((listed) => listed._id === row._id)) artifacts.push(row);
+      if (row && listable(row) && !artifacts.some((listed) => listed._id === row._id))
+        artifacts.push(row);
     }
   const truncated = rows.some((row) => !artifacts.some((listed) => listed._id === row._id));
   return { artifacts: artifacts.sort(byKind), truncated };

@@ -739,12 +739,14 @@ fonte, e nenhuma regra da NF-e vale por analogia:
   quando o CNPJ dela não aparece no XML; o papel (`companyRole`) só sai quando o
   XML o diz. O `tpAmb` precisa ser o do ambiente do stream.
 - **Recusa do leitor não segura a fila.** O cursor avança quando o original é
-  guardado, antes da leitura. DTD (`XML_UNSAFE`) e excesso de profundidade ou de
-  elementos (`XML_LIMIT_EXCEEDED`) viram "Arquivos recusados", e só um leitor
-  posterior reabre o original, por
+  guardado, antes da leitura. DTD (`XML_UNSAFE`), excesso de profundidade ou de
+  elementos (`XML_LIMIT_EXCEEDED`), XML malformado (`XML_INVALID`) e campo
+  ausente, repetido ou inválido (`NFSE_INVALID`, `NFSE_EVENT_INVALID`) viram
+  "Arquivos recusados", e só um leitor posterior reabre o original, por
   [Reprocessar recusas técnicas](IMPORTS.md#recusas-técnicas-de-um-leitor-anterior)
   (prova: `platform/convex/capturesNfse.test.ts` › "XML que o leitor recusa não
-  trava a fila: original guardado, listado e reprocessável (#1151)").
+  trava a fila: original guardado, listado e reprocessável (#1151)" e "os casos
+  de #1373 são recusas com o original guardado, e a fila segue").
 - **A nota emitida no site e depois capturada** é o mesmo documento. O XML do
   ADN entra como mais um original, e outra serialização da mesma nota é
   `DUPLICATE`, não `ARTIFACT_CONFLICT`. Na ordem contrária, a nota que a fila
