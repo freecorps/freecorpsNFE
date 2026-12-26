@@ -412,14 +412,9 @@ async function recover(
   return authorizeMatching(ctx, claim, io, dpsId, nfse, true);
 }
 
-async function settleIssue(
-  ctx: ActionCtx,
-  claim: Claim,
-  io: Io,
-  dpsId: string,
-  result: IssueOutcome,
-) {
-  if (result.kind === "success") return authorizeMatching(ctx, claim, io, dpsId, result, false);
+async function settleIssue(ctx: ActionCtx, claim: Claim, io: Io, result: IssueOutcome) {
+  if (result.kind === "success")
+    return authorizeMatching(ctx, claim, io, result.dpsId, result, false);
   if (result.kind === "definitive") return rejectIssue(ctx, claim, result.code, result.rejections);
   if (result.kind === "uncertain" && result.diagnostic)
     return {
@@ -518,7 +513,7 @@ async function runIssue(ctx: ActionCtx, claim: Claim): Promise<Outcome> {
     if (mark === "blocked") return { kind: "uncertain", code: "ISSUANCE_RESEND_BLOCKED" };
     if (mark === "rejected") return { kind: "definitive", code: "ISSUANCE_TRANSPORT_DISABLED" };
     const result = await nacional.submitDps({ dpsId: prep.dpsId, signedDpsXml: xml }, io);
-    return settleIssue(ctx, claim, io, prep.dpsId, result);
+    return settleIssue(ctx, claim, io, result);
   });
 }
 
