@@ -91,7 +91,9 @@ Uma referência de correlação inexistente ou fora do escopo é ignorada, sem
 cancelar a alteração do domínio nem vincular dados de outro cliente; se nenhum
 vínculo for válido, o evento conserva auditoria sem operationId e com código
 CORRELATION_INCOMPLETE, e o log contém apenas o eventId, sem a referência
-inválida. As auditorias anteriores à consulta unificada continuam nos módulos
+inválida. Na linha `operation.<passo>`, `code` é o do próprio passo; a gravada
+antes da #1335 traz o do passo anterior e não foi reescrita, então leia o passo
+na ação. As auditorias anteriores à consulta unificada continuam nos módulos
 de origem, sem backfill implícito.
 
 A busca aceita requestId, operationId, eventId ou alvo, sempre dentro da

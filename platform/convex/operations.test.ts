@@ -1,7 +1,12 @@
 import { beforeEach, afterEach, describe, it, expect, vi } from "vite-plus/test";
 import { ConvexError } from "convex/values";
 import { internal, api } from "./_generated/api";
+import type { Doc } from "./_generated/dataModel";
 import { hashApiKey } from "./lib/apiKeyCrypto";
+import { captureKeyTask, nfseCaptureTask } from "./lib/captureValues";
+import { importTask } from "./lib/importValues";
+import { issueTask } from "./lib/issuanceValues";
+import { nfeIssueTask } from "./lib/nfeIssuanceValues";
 import { canonicalRequest, LEASE_MS, RECOVERY_BATCH } from "./lib/operationValues";
 import { publicError } from "./lib/publicErrors";
 import {
@@ -504,6 +509,119 @@ it("retomada de incerta esgotada sem reconciliador ou sem orçamento de recupera
     attempts: 6,
     maxAttempts: 6,
     recoveryAttempts: 5,
+  });
+});
+/** The operation's lines of the audit trail, in order: the step after `operation.` and its code. */
+async function trail(f: Awaited<ReturnType<typeof fixture>>) {
+  const rows = await f.t.run((ctx) =>
+    ctx.db
+      .query("operationalAudit")
+      .withIndex("by_organizationId_and_operationId", (q) =>
+        q.eq("organizationId", f.args.organizationId).eq("operationId", f.operationId),
+      )
+      .collect(),
+  );
+  return rows.map((row) => [row.action.replace("operation.", ""), row.code]);
+}
+/** Claims the current generation once its window opens and begins the effect. */
+async function attempt(f: Awaited<ReturnType<typeof fixture>>) {
+  const { generation, nextAttemptAt } = (await inspect(f)).operation!;
+  vi.setSystemTime(Math.max(Date.now(), nextAttemptAt));
+  const { fence } = (await f.t.mutation(internal.operations.claim, {
+    operationId: f.operationId,
+    generation,
+  }))!;
+  const token = { operationId: f.operationId, generation, fence };
+  await f.t.mutation(internal.operations.beginEffect, token);
+  return token;
+}
+async function controlByKey(f: Awaited<ReturnType<typeof fixture>>, action: "pause" | "retry") {
+  await f.t.mutation(internal.operationRest.control, {
+    keyHash: f.args.keyHash,
+    environment: "sandbox",
+    id: f.operationId,
+    action,
+    expectedGeneration: (await inspect(f)).operation!.generation,
+  });
+}
+describe("a auditoria grava o código do próprio passo (#1335)", () => {
+  it.each([
+    ["importação de NF-e", importTask],
+    ["emissão NF-e", nfeIssueTask],
+    ["emissão NFS-e", issueTask],
+    ["captura de NF-e por chave", captureKeyTask],
+    ["captura de NFS-e", nfseCaptureTask],
+  ] as const)(
+    "%s: nova tentativa, espera, pausa, retomada e desfecho",
+    async (_name, { name, workload }) => {
+      const f = await fixture();
+      await f.t.run(async (ctx) => {
+        await ctx.db.patch("operations", f.operationId, { task: { ...task, name, workload } });
+        // The proof's key and grant carry no issuance scope, which the task's name asks for.
+        const scopes: Doc<"apiKeys">["scopes"] = [task.scope, "nfe:issue", "documents:issue"];
+        await ctx.db.patch("apiKeys", f.scope.keyId, { scopes });
+        const grant = (await ctx.db.query("projectCompanies").first())!;
+        await ctx.db.patch("projectCompanies", grant._id, { scopes });
+      });
+      const outcomes = [
+        { kind: "transient", code: "SOURCE_UNAVAILABLE" },
+        { kind: "wait", code: "SOURCE_COOLDOWN", notBefore: Date.now() + 600_000 },
+      ] as const;
+      for (const outcome of outcomes)
+        await f.t.mutation(internal.operations.recordOutcome, { ...(await attempt(f)), outcome });
+      await controlByKey(f, "pause");
+      await controlByKey(f, "retry");
+      await f.t.mutation(internal.operations.recordOutcome, {
+        ...(await attempt(f)),
+        outcome: { kind: "definitive", code: "REJECTED" },
+      });
+      expect(await trail(f)).toEqual([
+        ["accepted", undefined],
+        ["SOURCE_UNAVAILABLE", "SOURCE_UNAVAILABLE"],
+        ["SOURCE_COOLDOWN", "SOURCE_COOLDOWN"],
+        ["PAUSED_BY_USER", "PAUSED_BY_USER"],
+        ["retry_requested", undefined],
+        ["MANUAL_RETRY", "MANUAL_RETRY"],
+        ["REJECTED", "REJECTED"],
+      ]);
+    },
+  );
+
+  it("reconciliação: o resultado incerto, a ausência e a pausa por orçamento", async () => {
+    const f = await fixture();
+    for (const outcome of [
+      { kind: "uncertain", code: "TRANSPORT_UNCERTAIN" },
+      { kind: "absent", code: "ABSENCE_CONFIRMED" },
+    ] as const)
+      await f.t.mutation(internal.operations.recordOutcome, { ...(await attempt(f)), outcome });
+    await f.t.run((ctx) => ctx.db.patch("operations", f.operationId, { recoveryAttempts: 12 }));
+    await f.t.mutation(internal.operations.recordOutcome, {
+      ...(await attempt(f)),
+      outcome: { kind: "transient", code: "LOOKUP_UNAVAILABLE" },
+    });
+    expect((await trail(f)).slice(1)).toEqual([
+      ["TRANSPORT_UNCERTAIN", "TRANSPORT_UNCERTAIN"],
+      ["ABSENCE_CONFIRMED", "ABSENCE_CONFIRMED"],
+      ["RECOVERY_BUDGET_EXHAUSTED", "RECOVERY_BUDGET_EXHAUSTED"],
+    ]);
+    // The attempt keeps the reason that led to the pause.
+    expect((await inspect(f)).attempts.at(-1)?.code).toBe("LOOKUP_UNAVAILABLE");
+  });
+
+  it("concluída depois de uma execução perdida não herda o código dela", async () => {
+    const f = await fixture();
+    await f.t.mutation(internal.operations.recordOutcome, {
+      ...(await attempt(f)),
+      outcome: { kind: "success", response: '{"synthetic":true}' },
+    });
+    const { generation, fence } = (await due(f))!;
+    const token = { operationId: f.operationId, generation, fence };
+    await f.t.mutation(internal.operations.checkpoint, token);
+    expect(await f.t.mutation(internal.operations.publish, token)).toBe(true);
+    expect((await trail(f)).slice(1)).toEqual([
+      ["EXECUTION_LOST", "EXECUTION_LOST"],
+      ["succeeded", undefined],
+    ]);
   });
 });
 it("backoff, jitter e janela externa persistem; orçamento não reinicia no retry", async () => {

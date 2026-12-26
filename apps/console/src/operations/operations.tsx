@@ -9,7 +9,6 @@ import { api } from "../../../../platform/convex/_generated/api";
 import type { Doc, Id } from "../../../../platform/convex/_generated/dataModel";
 import type { Organization } from "../organizations/organizations";
 import { integrationRecordMessage } from "../companies/company-context";
-import { auditedCode } from "../issuance/nfe-codes";
 import { formatDateTime, formatInteger, todayInBrasilia } from "../lib/format";
 import { useMinute } from "../lib/product-components";
 import { sampleValue } from "./metric-value";
@@ -18,8 +17,10 @@ import {
   actionTitle,
   actorLabel,
   auditCodeLabel,
+  auditedCode,
   metricLabels,
   operationCodeLabel,
+  stepCode,
   UNTITLED_ACTION,
 } from "./operation-labels";
 import { More } from "../lib/load-more";
@@ -176,7 +177,10 @@ export function groupAuditRows(rows: AuditRow[]): AuditGroup[] {
   const groups: AuditGroup[] = [];
   const latest = new Map<string, AuditGroup>();
   const same = (a: AuditRow, b: AuditRow) =>
-    a.action === b.action && a.actor === b.actor && a.code === b.code && a.status === b.status;
+    a.action === b.action &&
+    a.actor === b.actor &&
+    stepCode(a.action, a.code) === stepCode(b.action, b.code) &&
+    a.status === b.status;
   for (const row of rows) {
     const subject = row.operationId ?? row.target;
     const previous = latest.get(subject);
@@ -751,7 +755,8 @@ function AuditItem({
   const project = last.projectId ? names.project(last.projectId) : undefined;
   const detailsId = `audit-${first._id}`;
   const title = actionTitle(last.action);
-  const code = auditedCode(last.action, last.code);
+  const code = auditedCode(last.action, last.code),
+    recorded = stepCode(last.action, last.code);
   const codeText = code && auditCodeLabel(last.action, code);
   // A linha no nome dos controles: a mesma ação se repete na lista, a hora a distingue (#658).
   const about = `${title ?? last.action}, ${formatDateTime(last.createdAt)}`;
@@ -802,10 +807,10 @@ function AuditItem({
       <div id={detailsId} className="ops-audit__details ui-stack" hidden={!open}>
         <p className="gestao-meta">
           Ação <code>{last.action}</code> · Ator <code>{last.actor}</code>
-          {last.code ? (
+          {recorded ? (
             <>
               {" "}
-              · Código <code>{last.code}</code>
+              · Código <code>{recorded}</code>
             </>
           ) : null}
           {count > 1 ? <> · {count} registros agrupados</> : null}
