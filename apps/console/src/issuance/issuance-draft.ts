@@ -21,8 +21,8 @@ import {
 } from "../../../../platform/convex/lib/nfseProfileRules";
 import { formatMoney, todayInBrasilia } from "../lib/format";
 import { exchangeRuleIn } from "./exchange-rule";
-import { usageErrorMessage } from "../billing/usage-messages";
-import { commonMessages, messageForError } from "../lib/errors";
+import { isUsageCode, usageErrorMessage } from "../billing/usage-messages";
+import { commonMessages, errorCode, messageForError } from "../lib/errors";
 
 // Draft of the issuance form, without React: the empty and resubmitted drafts, the validation
 // that mirrors the server, the request sent and the reading of the server's refusals.
@@ -420,14 +420,25 @@ export const serverMessages: Record<string, string> = {
   UNAUTHENTICATED: "Sua sessão terminou. Entre novamente para continuar.",
   ACCESS_DENIED: "Seu acesso mudou ou esta ação não está disponível para seu papel.",
 };
+/** The answer was lost: the server may have accepted the request, so it is not a refusal. */
+export const UNCONFIRMED_MESSAGE =
+  "Não foi possível confirmar o pedido. Confira sua conexão e envie de novo: a mesma tentativa não emite duas vezes.";
+/**
+ * Whether a refusal proves that an earlier send of the same request was not accepted. The server
+ * answers a known key before it checks the profile, the certificate and the plan, so a refusal by
+ * one of these does, and so does one of the content, which would have been refused before too.
+ * Session, access and the production release refuse even a request already accepted, and any other
+ * code is taken as saying nothing.
+ */
+export function provesNotAccepted(error: unknown) {
+  const code = errorCode(error);
+  return isUsageCode(code) || /^(ISSUANCE_(?!PRODUCTION_)|NFSE_|CERTIFICATE_)/.test(code);
+}
 /** Server rejection → message and, when the server points one, the field. */
 export function issuanceError(error: unknown): { message: string; field?: string } {
   const data: unknown = error instanceof ConvexError ? error.data : null;
   if (!data || typeof data !== "object" || !("code" in data))
-    return {
-      message:
-        "Não foi possível confirmar o pedido. Confira sua conexão e envie de novo: a mesma tentativa não emite duas vezes.",
-    };
+    return { message: UNCONFIRMED_MESSAGE };
   const code = String(data.code);
   const field = "field" in data && typeof data.field === "string" ? data.field : undefined;
   // The server's detail completes the texts of this area (the route, the profile) and an unknown

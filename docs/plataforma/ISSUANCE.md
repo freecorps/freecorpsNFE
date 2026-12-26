@@ -1053,10 +1053,17 @@ NFS-e em Produção mostra primeiro a [liberação](#liberação-da-emissão-rea
 da empresa; a lista e o formulário só aparecem depois que a empresa teve a
 emissão real ativada.
 
-- **Idempotência.** O formulário gera uma chave por tentativa de envio.
+- **Idempotência.** O formulário gera uma chave por conteúdo do pedido.
   Clique duplo ou reenvio dos mesmos dados depois de uma resposta perdida
-  reaproveitam a chave e recebem a mesma emissão; mudar os dados gera outra
-  chave. O cancelamento faz o mesmo.
+  reaproveitam a chave e recebem a mesma emissão, mesmo que outros dados tenham
+  sido enviados no meio; mudar os dados gera outra chave. Como a primeira
+  tentativa pode ter sido aceita, mudar os dados depois de uma resposta perdida
+  mostra, junto do botão e na confirmação de produção, que o pedido pode emitir
+  uma segunda nota. O aviso só sai quando a recusa do reenvio prova que a
+  primeira tentativa não foi aceita (`provesNotAccepted`): falta de acesso ou de
+  liberação recusa até um pedido já aceito e não prova nada. O cancelamento
+  também reaproveita a chave, e o servidor não abre outro pedido enquanto houver
+  um em andamento.
 - **Destino.** Antes do pedido, a tela mostra o transporte que o deployment
   usaria e o canal previsto, calculado no navegador pela mesma tabela de rotas
   (`resolveRoute`). É uma previsão: o servidor resolve de novo na aceitação e

@@ -213,6 +213,29 @@ describe("pedido em produção fiscal", () => {
     expect(keys).toHaveLength(2);
     expect(keys[1]).toBe(keys[0]);
   });
+
+  it("a confirmação avisa da segunda nota quando um envio com outros dados ficou sem resposta (#1400)", async () => {
+    state.mutate.mockRejectedValueOnce(new Error("resposta perdida"));
+    const submit = form("producao");
+    const dialog = await openConfirmation(submit);
+    expect(dialog.textContent).not.toMatch(/segunda nota/);
+    settle();
+    await act(async () => {
+      fireEvent.click(within(dialog).getByRole("button", { name: "Pedir emissão" }));
+    });
+    // The same data is the same attempt: nothing to warn about.
+    const again = await openConfirmation(submit);
+    expect(again.textContent).not.toMatch(/segunda nota/);
+    settle();
+    fireEvent.click(within(again).getByRole("button", { name: "Revisar" }));
+    fireEvent.change(screen.getByLabelText("Valor do serviço"), { target: { value: "1600,00" } });
+    const other = await openConfirmation(submit);
+    // In the description, which a screen reader reads as the dialog opens.
+    expect(document.getElementById(other.getAttribute("aria-describedby")!)!.textContent).toMatch(
+      /pode emitir uma segunda nota/,
+    );
+    expect(state.mutate).toHaveBeenCalledTimes(1);
+  });
 });
 
 const authorized = (transport: "producao" | "simulated") => ({

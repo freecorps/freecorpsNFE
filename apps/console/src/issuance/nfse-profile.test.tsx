@@ -136,6 +136,21 @@ it("a permanência no Emissor Nacional só aparece para não optante de São Pau
   expect(state.mutate.mock.calls[1]![1]).not.toHaveProperty("formerSimples");
 });
 
+it("o aviso de IBS/CBS vira com o dia de Brasília, com o formulário aberto (#1400)", () => {
+  vi.useFakeTimers();
+  // 23:58 of 31/12/2026 in Brasília; the Simples requirement starts on 01/01/2027.
+  vi.setSystemTime(Date.UTC(2027, 0, 1, 2, 58));
+  state.profile = saved;
+  render(<NfseProfile org={org} company={company(true)} contextKey="k" />);
+  fireEvent.click(screen.getByRole("button", { name: "Editar perfil" }));
+  const notice = /Exportação que já exige a classificação/;
+  expect(screen.queryByText(notice)).toBeNull();
+  act(() => {
+    vi.advanceTimersByTime(3 * 60_000);
+  });
+  expect(screen.getByText(notice)).toBeTruthy();
+});
+
 it("envia e-mail, série de Campinas, cTribMun e IBS/CBS só quando preenchidos", async () => {
   state.profile = {
     ...saved,
