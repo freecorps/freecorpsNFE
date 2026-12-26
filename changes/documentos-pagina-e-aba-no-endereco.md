@@ -1,0 +1,1 @@
+- Documentos aceita a chave de acesso colada em grupos ou com pontuação, como sai no DANFE, e o erro do filtro aparece no próprio campo, com o formato esperado. A página da lista e a aba da nota ficam no endereço: recarregar, compartilhar e voltar no navegador mantêm as duas, e trocar de versão não volta mais para "Dados" (#1360).

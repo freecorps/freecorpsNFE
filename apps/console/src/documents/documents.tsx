@@ -2,6 +2,7 @@ import {
   createContext,
   useContext,
   useEffect,
+  useEffectEvent,
   useRef,
   useState,
   type ChangeEvent,
@@ -20,6 +21,7 @@ import {
   fiscalStatuses,
   nfePaymentMeansLabelsSource,
   nfePaymentTypeLabelsSource,
+  nfseNationalKeyPattern,
   type FiscalStatus,
 } from "@freecorps/contracts/labels";
 import { api } from "../../../../platform/convex/_generated/api";
@@ -30,6 +32,7 @@ import type { Organization } from "../organizations/organizations";
 import { environmentNames, useDeployment, type ProductEnvironment } from "../lib/deployment";
 import { useProductEnvironment } from "../lib/product-environment";
 import { companyScope } from "../lib/page-queries";
+import { normalizeKeyInput } from "../lib/access-key-input";
 import { brasiliaDayEnd, brasiliaDayStart } from "../lib/format";
 import { errorCode } from "../lib/errors";
 import { ErrorBoundary, RecordNotice } from "../lib/route-errors";
@@ -77,7 +80,15 @@ import { Button, buttonClass } from "../ui/button";
 import { CodeBlock } from "../ui/code-block";
 import { DataTable } from "../ui/data-table";
 import { Disclosure } from "../ui/disclosure";
-import { FormField, Input, Select } from "../ui/form";
+import {
+  controlProps,
+  FormField,
+  Input,
+  invalidFields,
+  Select,
+  useFieldErrors,
+  type FieldErrors,
+} from "../ui/form";
 import {
   Callout,
   Card,
@@ -109,7 +120,12 @@ type Search = {
   completeness?: "summary";
   /** Rows per page of the list: 20 when absent; the server reads at most 50. */
   perPage?: "50";
+  /** The page of the list, from 2 on. A number, never a cursor, which would grow old in a link. */
+  page?: number;
+  /** The open document's tab; absent on "Dados". */
+  aba?: string;
 };
+type Change = (search: Search, options?: { resetScroll?: boolean; replace?: boolean }) => void;
 type Detail = FunctionReturnType<typeof api.documentContentNode.documentDetailRead>;
 type Listed = FunctionReturnType<typeof api.documents.list>["page"][number];
 const sourceLabels = {
@@ -170,7 +186,7 @@ function SummaryOnly() {
 export function Documents({ org, contextKey }: { org: Organization; contextKey: string }) {
   const search = useSearch({ strict: false }) as Search,
     navigate = useNavigate();
-  function change(value: Search, options: { resetScroll?: boolean } = {}) {
+  function change(value: Search, options: Parameters<Change>[1] = {}) {
     void navigate({
       to: "/app/$organizationSlug/documents",
       params: { organizationSlug: org.slug },
@@ -199,7 +215,7 @@ export function Documents({ org, contextKey }: { org: Organization; contextKey: 
           companyScope(org.id, choice.candidate as Id<"companies">, environment),
           search,
           firstPage.current,
-          1,
+          search.page ?? 1,
         )
       : "skip",
   );
@@ -210,8 +226,8 @@ export function Documents({ org, contextKey }: { org: Organization; contextKey: 
           <Button
             variant="link"
             icon="arrowLeft"
-            // Filters stay in the URL; only the document and its version leave it. The list
-            // comes back where it was.
+            // Filters and page stay in the URL; the document, its version and its tab leave it.
+            // The list comes back where it was.
             onClick={() =>
               change(
                 {
@@ -220,6 +236,7 @@ export function Documents({ org, contextKey }: { org: Organization; contextKey: 
                   env: shownEnvironment ?? search.env,
                   document: undefined,
                   version: undefined,
+                  aba: undefined,
                 },
                 { resetScroll: false },
               )
@@ -291,7 +308,7 @@ function DocumentEnvironments(props: {
   company: ConsoleCompany;
   scope: Scope;
   search: Search;
-  change: (search: Search, options?: { resetScroll?: boolean }) => void;
+  change: Change;
   /** The environment read: the shell's choice, or Produção on a production deployment. */
   environment: ProductEnvironment;
 }) {
@@ -348,7 +365,7 @@ function DocumentScope({
   companyName: string;
   scope: Scope;
   search: Search;
-  change: (search: Search, options?: { resetScroll?: boolean }) => void;
+  change: Change;
 }) {
   const detail = !!search.document;
   const list = useListPosition(!detail);
@@ -378,14 +395,15 @@ function DocumentScope({
             change={change}
             open={(document) => {
               list.leave();
-              change({ ...search, document, version: undefined });
+              change({ ...search, document, version: undefined, aba: undefined });
             }}
           />
         </div>
       ) : null}
       {detail ? (
         <ErrorBoundary
-          // Another document or version is another record: its tabs, pages and readings start over.
+          // Another document or version is another record: its pages and readings start over. The
+          // tab is in the URL and stays, so comparing versions does not go back to "Dados".
           // So is the same id in another company or environment, where it may exist.
           key={`${scope.companyId}:${scope.environment}:${search.document}:${search.version ?? ""}`}
           fallback={(error, reset) => {
@@ -442,7 +460,21 @@ const filterKey = (search: Search) =>
     search.perPage,
   ]);
 const pageSizes = [20, 50] as const;
-/** The list's filters as the URL carries them; `invalid` when the list cannot be asked. */
+/** Where a filter's refusal shows, by the id of its field. */
+const KEY_FIELD = "documents-filter-key",
+  FROM_FIELD = "documents-filter-from",
+  TO_FIELD = "documents-filter-to";
+const INCOMPLETE_DATE = "Informe uma data completa e válida.";
+/**
+ * The identity as the server compares it. An access key copied from the DANFE comes in groups; only
+ * what has the shape of a key once they are joined is changed. The identity of an ABRASF NFS-e
+ * holds punctuation and lower case of its own, and goes as it was typed.
+ */
+function documentIdentity(typed: string) {
+  const key = normalizeKeyInput(typed);
+  return /^[0-9A-Z]{44}$/.test(key) || nfseNationalKeyPattern.test(key) ? key : typed;
+}
+/** The list's filters as the URL carries them; with `errors` the list cannot be asked. */
 function listFilters(search: Search) {
   const status = fiscalStatuses.includes(search.status as FiscalStatus)
     ? (search.status as FiscalStatus)
@@ -450,39 +482,212 @@ function listFilters(search: Search) {
   // "Recebido" counts whole days of Brasília, whatever the browser's time zone.
   const from = search.from ? brasiliaDayStart(search.from) : undefined,
     to = search.to ? brasiliaDayEnd(search.to) : undefined;
-  const invalid =
-    (from !== undefined && !Number.isFinite(from)) ||
-    (to !== undefined && (!Number.isFinite(to) || to < (from ?? 0))) ||
-    (!!search.key &&
-      !(
-        /^[0-9A-Z]{44}$/.test(search.key) ||
-        /^[0-9]{50}$/.test(search.key) ||
-        /^nfse:[0-9]{7}:[0-9]{14}:[A-Za-z0-9.%_-]*:[0-9]{1,15}$/.test(search.key)
-      ));
-  return { status, from, to, invalid };
+  const key = search.key && documentIdentity(search.key);
+  const errors: FieldErrors = {};
+  if (
+    key &&
+    !(
+      /^[0-9A-Z]{44}$/.test(key) ||
+      nfseNationalKeyPattern.test(key) ||
+      /^nfse:[0-9]{7}:[0-9]{14}:[A-Za-z0-9.%_-]*:[0-9]{1,15}$/.test(key)
+    )
+  )
+    errors[KEY_FIELD] =
+      "Use a chave de 44 caracteres da NF-e, a chave de 50 dígitos da NFS-e nacional ou a identidade da NFS-e importada, que começa com nfse:. A chave pode ter espaços e pontuação.";
+  if (from !== undefined && !Number.isFinite(from)) errors[FROM_FIELD] = INCOMPLETE_DATE;
+  if (to !== undefined && !Number.isFinite(to)) errors[TO_FIELD] = INCOMPLETE_DATE;
+  else if (to !== undefined && to < (from ?? 0))
+    errors[TO_FIELD] = "A data final não pode ser anterior à inicial.";
+  return { status, from, to, key, errors, invalid: Object.keys(errors).length > 0 };
 }
 /**
  * `documents.list` for the company, filters and page. Shared by the list and by the page, which
  * asks for the first page ahead while the server confirms the company (`usePrewarm`). Without a
- * cursor the page goes by position (#39): the server answers it with the total, or by cursor
- * where it has no count (`position` null), and the list follows whichever came.
+ * cursor the page goes by position (#39): the server answers it with the total. The summaries
+ * have no count: only their first page is asked without a cursor.
  */
 function documentListArgs(scope: Scope, search: Search, cursor: string | null, page: number) {
-  const { status, from, to, invalid } = listFilters(search);
+  const { status, from, to, key, invalid } = listFilters(search);
   if (invalid) return "skip" as const;
   const source = listSources.find((value) => value === search.source);
   return {
     ...scope,
     cursor,
-    ...(cursor === null ? { page } : {}),
+    ...(cursor === null ? { page: search.completeness === "summary" ? 1 : page } : {}),
     limit: search.perPage === "50" ? 50 : 20,
     ...(status ? { status } : {}),
     ...(from !== undefined ? { from } : {}),
     ...(to !== undefined ? { to } : {}),
-    ...(search.key ? { key: search.key } : {}),
+    ...(key ? { key } : {}),
     ...(source ? { source } : {}),
     ...(search.completeness === "summary" ? { completeness: "summary" as const } : {}),
   };
+}
+/**
+ * The list's filters. The fields start from the URL: a filter applied or cleared elsewhere mounts
+ * the form again and shows here. The key and the situation answer most searches; the rest folds away
+ * and opens by itself when one of its filters is applied.
+ */
+function DocumentFilters({
+  scope,
+  search,
+  apply,
+  clear,
+}: {
+  scope: Scope;
+  search: Search;
+  apply: (search: Search) => void;
+  /** Absent while no filter is applied. */
+  clear?: () => void;
+}) {
+  const { status, errors: wrong } = listFilters(search);
+  const refused = useFieldErrors();
+  // What the last submit refused; before any, what the address itself has wrong.
+  const [fromAddress, setFromAddress] = useState(wrong);
+  const errors = Object.keys(refused.errors).length ? refused.errors : fromAddress;
+  const moreFilters = [search.source, search.completeness, search.from, search.to].filter(
+    Boolean,
+  ).length;
+  function filter(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    const field = (name: string) => {
+      const value = data.get(name);
+      return typeof value === "string" ? value.trim() || undefined : undefined;
+    };
+    const next: Search = {
+      company: scope.companyId,
+      env: scope.environment,
+      status: field("status"),
+      key: documentIdentity(field("key") ?? "") || undefined,
+      from: field("from"),
+      to: field("to"),
+      source: field("source"),
+      completeness: field("completeness") === "summary" ? "summary" : undefined,
+      perPage: search.perPage,
+    };
+    const errors = {
+      ...invalidFields(event.currentTarget, {
+        [FROM_FIELD]: INCOMPLETE_DATE,
+        [TO_FIELD]: INCOMPLETE_DATE,
+      }),
+      ...listFilters(next).errors,
+    };
+    // A refused date takes the focus: its panel cannot be closed.
+    if (errors[FROM_FIELD] || errors[TO_FIELD])
+      event.currentTarget.querySelector("details")!.open = true;
+    if (!refused.refuse(errors)) apply(next);
+  }
+  // A choice in a list applies at once by submitting the whole form, so a key or dates already
+  // typed go along with it, as with "Aplicar filtros". Typing alone never filters: a half-typed key
+  // or day waits for the button or for the next choice.
+  function applyChoice(event: ChangeEvent<HTMLSelectElement>) {
+    event.currentTarget.form?.requestSubmit();
+  }
+  return (
+    <form
+      className="fiscal-filters fiscal-filters--bar"
+      onSubmit={filter}
+      {...refused.props}
+      onChange={(event) => {
+        refused.props.onChange(event);
+        const { id } = event.target as HTMLElement;
+        setFromAddress((current) => ({ ...current, [id]: "" }));
+      }}
+    >
+      <div className="fiscal-filters__wide">
+        <FormField id={KEY_FIELD} label="Identidade do documento" error={errors[KEY_FIELD]}>
+          <Input
+            {...controlProps(KEY_FIELD, errors[KEY_FIELD])}
+            name="key"
+            maxLength={128}
+            defaultValue={search.key}
+            placeholder="Chave de acesso ou identidade nfse:..."
+            className="ui-mono"
+          />
+        </FormField>
+      </div>
+      <FormField id="documents-filter-status" label="Situação fiscal">
+        <Select
+          id="documents-filter-status"
+          name="status"
+          defaultValue={status ?? ""}
+          onChange={applyChoice}
+        >
+          <option value="">Todas</option>
+          {fiscalStatuses.map((value) => (
+            <option value={value} key={value}>
+              {statusLabels[value]}
+            </option>
+          ))}
+        </Select>
+      </FormField>
+      <div className="fiscal-filters__actions">
+        <Button id="documents-filter-apply" type="submit" variant="primary">
+          Aplicar filtros
+        </Button>
+        {clear && (
+          <Button id="documents-filter-clear" onClick={clear}>
+            Limpar filtros
+          </Button>
+        )}
+      </div>
+      <Disclosure
+        className="fiscal-filters__more"
+        defaultOpen={moreFilters > 0}
+        summary={
+          moreFilters
+            ? `Mais filtros · ${moreFilters} ativo${moreFilters > 1 ? "s" : ""}`
+            : "Mais filtros"
+        }
+      >
+        <div className="fiscal-filters">
+          <FormField id="documents-filter-source" label="Origem">
+            <Select
+              id="documents-filter-source"
+              name="source"
+              defaultValue={search.source ?? ""}
+              onChange={applyChoice}
+            >
+              <option value="">Todas</option>
+              <option value="imported-xml">{sourceDescriptions["imported-xml"]}</option>
+              <option value="distribution-xml">{sourceDescriptions["distribution-xml"]}</option>
+              <option value="issued-xml">{sourceDescriptions["issued-xml"]}</option>
+            </Select>
+          </FormField>
+          <FormField id="documents-filter-completeness" label="Conteúdo">
+            <Select
+              id="documents-filter-completeness"
+              name="completeness"
+              defaultValue={search.completeness ?? ""}
+              onChange={applyChoice}
+            >
+              <option value="">Todos</option>
+              <option value="summary">Só resumo, sem itens</option>
+            </Select>
+          </FormField>
+          {/* The server filters (and sorts) by the day the document entered the platform,
+              by import or by capture; the emission date stays in the table. */}
+          <FormField id={FROM_FIELD} label="Recebido desde" error={errors[FROM_FIELD]}>
+            <Input
+              {...controlProps(FROM_FIELD, errors[FROM_FIELD])}
+              type="date"
+              name="from"
+              defaultValue={search.from}
+            />
+          </FormField>
+          <FormField id={TO_FIELD} label="Recebido até" error={errors[TO_FIELD]}>
+            <Input
+              {...controlProps(TO_FIELD, errors[TO_FIELD])}
+              type="date"
+              name="to"
+              defaultValue={search.to}
+            />
+          </FormField>
+        </div>
+      </Disclosure>
+    </form>
+  );
 }
 function DocumentList({
   org,
@@ -494,18 +699,16 @@ function DocumentList({
   org: Organization;
   scope: Scope;
   search: Search;
-  change: (search: Search) => void;
+  change: Change;
   open: (document: string) => void;
 }) {
-  // The page belongs to the filters it was opened with: other filters start at the first page.
   const filters = filterKey(search);
   // The form starts over with other filters (`key={filters}`), and the field or button that
   // applied them would leave the focus on the body (#657): it comes back to the same control, or
   // to the first field when that control left (the "Limpar filtros" of a list with no filters).
   const refocus = useRef<string | null>(null);
   function applyFilters(next: Search) {
-    if (filterKey(next) !== filters)
-      refocus.current = document.activeElement?.id || "documents-filter-key";
+    if (filterKey(next) !== filters) refocus.current = document.activeElement?.id || KEY_FIELD;
     change(next);
   }
   useEffect(() => {
@@ -515,15 +718,32 @@ function DocumentList({
     // A field of "Mais filtros" whose panel closed with the new filters cannot take the focus.
     const control = document.getElementById(id);
     const reachable = control && !control.closest("details:not([open])") ? control : null;
-    (reachable ?? document.getElementById("documents-filter-key"))?.focus();
+    (reachable ?? document.getElementById(KEY_FIELD))?.focus();
   }, [filters]);
-  // By position when the server counts the list (#39), by cursor where it does not.
-  const [paging, setPaging] = useState({ filters, cursor: firstPage, page: 1 });
-  const current = paging.filters === filters ? paging : { cursor: firstPage, page: 1 };
-  const cursor = current.cursor;
-  const setCursor = (next: PageCursor) => setPaging({ filters, cursor: next, page: 1 });
-  const setPage = (page: number) => setPaging({ filters, cursor: firstPage, page });
-  const { status, invalid } = listFilters(search);
+  // The page is in the URL as a number. The server opens it by position when it counts the list
+  // (#39). The summaries go by cursor: `trail` holds where each page already read starts, and a page
+  // past it (a reload, a shared address) is reached by asking the ones before it, one by one.
+  const page = search.page ?? 1;
+  const list = `${scope.environment}:${filters}`;
+  const [trails, setTrail] = useState({ list, starts: [firstPage.current] });
+  const trail = trails.list === list ? trails.starts : [firstPage.current];
+  const { invalid } = listFilters(search);
+  const walking = search.completeness === "summary" && page > trail.length;
+  const cursor: PageCursor = {
+    current: trail[Math.min(page, trail.length) - 1] ?? null,
+    previous: trail.slice(0, page - 1),
+  };
+  const goTo = (next: number, options: Parameters<Change>[1] = {}) =>
+    change({ ...search, page: next > 1 ? next : undefined }, { resetScroll: false, ...options });
+  /**
+   * By cursor, the page before says where the next one starts. Going back keeps the trail: the
+   * address changes only after this, and a page past the trail meanwhile would look missing.
+   */
+  const setCursor = (next: PageCursor) => {
+    const target = next.previous.length + 1;
+    if (target > page) setTrail({ list, starts: [...next.previous, next.current] });
+    goTo(target);
+  };
   const hasFilters = !!(
     search.status ||
     search.key ||
@@ -532,9 +752,6 @@ function DocumentList({
     search.source ||
     search.completeness
   );
-  const moreFilters = [search.source, search.completeness, search.from, search.to].filter(
-    Boolean,
-  ).length;
   // Filters stay in the environment being read, named in the URL so the tab rule never moves
   // them (#433).
   const env = scope.environment;
@@ -548,10 +765,36 @@ function DocumentList({
   // every role that reads documents.
   const refusedPlace = importable ? "imports" : "capture";
   const tableTop = useRef<HTMLDivElement>(null);
-  const result = useQuery(
+  const answer = useQuery(
     api.documents.list,
-    documentListArgs(scope, search, cursor.current, current.page),
+    documentListArgs(scope, search, cursor.current, page),
   );
+  // A page the list does not have (it shrank, or the address was made by hand) opens the first.
+  const missing =
+    !!answer &&
+    (answer.position ? answer.position.page !== page : walking && answer.nextCursor === null);
+  const following = walking ? answer?.nextCursor : null;
+  const walk = useEffectEvent((next: string) => setTrail({ list, starts: [...trail, next] }));
+  useEffect(() => {
+    if (following) walk(following);
+  }, [following]);
+  const turned = useRef<{
+    by: "pager" | "search";
+    to: number;
+    /** Whether the address already reached `to`: leaving it then gives the turn up. */
+    opened: boolean;
+    from: Element | null;
+    filters: string;
+  } | null>(null);
+  const openFirst = useEffectEvent(() => {
+    // The turn that asked for it ends in the first page, with the focus.
+    if (turned.current) turned.current = { ...turned.current, to: 1, opened: false };
+    goTo(1, { replace: true });
+  });
+  useEffect(() => {
+    if (missing) openFirst();
+  }, [missing, page]);
+  const result = walking || missing ? undefined : answer;
   useFiscalRead(scope.organizationId, result !== undefined);
   // The new page starts at its first row, not where the last one was scrolled.
   const toTop = () => tableTop.current?.scrollIntoView?.({ block: "start" });
@@ -562,19 +805,18 @@ function DocumentList({
   // "Continuar a busca", to the first document found or, at the end with none, to the empty
   // state's "Limpar filtros"; so does a turn whose new page has no pager.
   const listed = useRef<HTMLDivElement>(null);
-  const turned = useRef<{ by: "pager" | "search"; from: Element | null; filters: string } | null>(
-    null,
-  );
-  const turnPage = (by: "pager" | "search") => {
-    turned.current = { by, from: document.activeElement, filters };
+  const turnPage = (by: "pager" | "search", to: number) => {
+    turned.current = { by, to, opened: false, from: document.activeElement, filters };
   };
   useEffect(() => {
     const turn = turned.current;
     if (!turn) return;
     // Other filters are another list: they drop the turn at once, before their answer, so coming
     // back to this one does not bring it back.
-    const dropped = turn.filters !== filters;
-    if (!dropped && !result) return;
+    // So does another page, as when the browser goes back before this one arrives.
+    if (page === turn.to) turn.opened = true;
+    const dropped = turn.filters !== filters || (turn.opened && page !== turn.to);
+    if (!dropped && (!result || page !== turn.to)) return;
     turned.current = null;
     if (dropped) return;
     // A person who moved the focus meanwhile keeps it. `focusLost` also counts the content's
@@ -590,7 +832,7 @@ function DocumentList({
     (number ?? find("[data-continue-search], [data-document-row], [data-empty-clear]"))?.focus({
       preventScroll: true,
     });
-  }, [result, filters]);
+  }, [result, filters, page]);
   const perPageChoice = (
     <>
       <label htmlFor="documents-per-page">Por página</label>
@@ -601,6 +843,7 @@ function DocumentList({
           applyFilters({
             ...search,
             perPage: event.currentTarget.value === "50" ? "50" : undefined,
+            page: undefined,
           })
         }
       >
@@ -612,135 +855,22 @@ function DocumentList({
       </Select>
     </>
   );
-  function filter(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const data = new FormData(event.currentTarget);
-    const field = (name: string) => {
-      const value = data.get(name);
-      return typeof value === "string" ? value.trim() || undefined : undefined;
-    };
-    applyFilters({
-      company: scope.companyId,
-      env,
-      status: field("status"),
-      key: field("key"),
-      from: field("from"),
-      to: field("to"),
-      source: field("source"),
-      completeness: field("completeness") === "summary" ? "summary" : undefined,
-      perPage: search.perPage,
-    });
-  }
-  // A choice in a list applies at once by submitting the whole form, so a key or dates already
-  // typed go along with it, as with "Aplicar filtros". Typing alone never filters: a half-typed key
-  // or day waits for the button or for the next choice.
-  function applyChoice(event: ChangeEvent<HTMLSelectElement>) {
-    event.currentTarget.form?.requestSubmit();
-  }
   return (
     // Filters, the refused notice and the table are separate blocks: the system's space between.
     <div className="fiscal-stack fiscal-stack--loose">
       <Card label="Filtros de documentos">
-        {/* The fields start from the URL: a filter applied or cleared elsewhere shows here.
-            The key and the situation answer most searches; the rest folds away and opens by
-            itself when one of its filters is applied. */}
-        <form className="fiscal-filters fiscal-filters--bar" onSubmit={filter} key={filters}>
-          <div className="fiscal-filters__wide">
-            <FormField id="documents-filter-key" label="Identidade do documento">
-              <Input
-                id="documents-filter-key"
-                name="key"
-                maxLength={128}
-                defaultValue={search.key}
-                placeholder="Chave de acesso ou identidade nfse:..."
-                className="ui-mono"
-              />
-            </FormField>
-          </div>
-          <FormField id="documents-filter-status" label="Situação fiscal">
-            <Select
-              id="documents-filter-status"
-              name="status"
-              defaultValue={status ?? ""}
-              onChange={applyChoice}
-            >
-              <option value="">Todas</option>
-              {fiscalStatuses.map((value) => (
-                <option value={value} key={value}>
-                  {statusLabels[value]}
-                </option>
-              ))}
-            </Select>
-          </FormField>
-          <div className="fiscal-filters__actions">
-            <Button id="documents-filter-apply" type="submit" variant="primary">
-              Aplicar filtros
-            </Button>
-            {hasFilters && (
-              <Button id="documents-filter-clear" onClick={clearFilters}>
-                Limpar filtros
-              </Button>
-            )}
-          </div>
-          <Disclosure
-            className="fiscal-filters__more"
-            defaultOpen={moreFilters > 0}
-            summary={
-              moreFilters
-                ? `Mais filtros · ${moreFilters} ativo${moreFilters > 1 ? "s" : ""}`
-                : "Mais filtros"
-            }
-          >
-            <div className="fiscal-filters">
-              <FormField id="documents-filter-source" label="Origem">
-                <Select
-                  id="documents-filter-source"
-                  name="source"
-                  defaultValue={search.source ?? ""}
-                  onChange={applyChoice}
-                >
-                  <option value="">Todas</option>
-                  <option value="imported-xml">{sourceDescriptions["imported-xml"]}</option>
-                  <option value="distribution-xml">{sourceDescriptions["distribution-xml"]}</option>
-                  <option value="issued-xml">{sourceDescriptions["issued-xml"]}</option>
-                </Select>
-              </FormField>
-              <FormField id="documents-filter-completeness" label="Conteúdo">
-                <Select
-                  id="documents-filter-completeness"
-                  name="completeness"
-                  defaultValue={search.completeness ?? ""}
-                  onChange={applyChoice}
-                >
-                  <option value="">Todos</option>
-                  <option value="summary">Só resumo, sem itens</option>
-                </Select>
-              </FormField>
-              {/* The server filters (and sorts) by the day the document entered the platform,
-                  by import or by capture; the emission date stays in the table. */}
-              <FormField id="documents-filter-from" label="Recebido desde">
-                <Input
-                  id="documents-filter-from"
-                  type="date"
-                  name="from"
-                  defaultValue={search.from}
-                />
-              </FormField>
-              <FormField id="documents-filter-to" label="Recebido até">
-                <Input id="documents-filter-to" type="date" name="to" defaultValue={search.to} />
-              </FormField>
-            </div>
-          </Disclosure>
-        </form>
+        <DocumentFilters
+          key={filters}
+          scope={scope}
+          search={search}
+          apply={applyFilters}
+          clear={hasFilters ? clearFilters : undefined}
+        />
       </Card>
       <RefusedNotice org={org} scope={scope} place={refusedPlace} />
       {invalid ? (
-        <Callout tone="danger" role="alert">
-          <p>
-            Confira o intervalo de datas e a identidade do documento. Use a chave de 44 caracteres
-            da NF-e, a chave de 50 dígitos da NFS-e nacional ou a identidade da NFS-e importada
-            iniciada por nfse:.
-          </p>
+        <Callout tone="info">
+          <p>Corrija o filtro marcado acima para consultar os documentos.</p>
         </Callout>
       ) : !result ? (
         <SkeletonBlock label="Carregando documentos…" lines={4} />
@@ -752,15 +882,15 @@ function DocumentList({
             // the older ones, so the list offers to keep reading instead of "none found".
             <EmptyState
               icon="search"
-              title={`Nenhum documento na página ${cursor.previous.length + 1}`}
-              description={`Os resumos são lidos do mais recente ao mais antigo, uma página por vez, e nenhum da página ${cursor.previous.length + 1} atende aos filtros. Continue a busca para ler os mais antigos.`}
+              title={`Nenhum documento na página ${page}`}
+              description={`Os resumos são lidos do mais recente ao mais antigo, uma página por vez, e nenhum da página ${page} atende aos filtros. Continue a busca para ler os mais antigos.`}
               actions={
                 <>
                   <Button
                     variant="primary"
                     data-continue-search
                     onClick={() => {
-                      turnPage("search");
+                      turnPage("search", page + 1);
                       setCursor({
                         current: result.nextCursor,
                         previous: [...cursor.previous, cursor.current],
@@ -917,9 +1047,9 @@ function DocumentList({
               label="Páginas de documentos"
               page={result.position.page}
               pageCount={Math.ceil(result.position.total / perPage)}
-              onChange={(page) => {
-                turnPage("pager");
-                setPage(page);
+              onChange={(next) => {
+                turnPage("pager", next);
+                goTo(next);
                 toTop();
               }}
               sticky
@@ -932,7 +1062,7 @@ function DocumentList({
               cursor={cursor}
               nextCursor={result.nextCursor}
               onChange={(next) => {
-                turnPage("pager");
+                turnPage("pager", next.previous.length + 1);
                 setCursor(next);
                 toTop();
               }}
@@ -946,8 +1076,6 @@ function DocumentList({
     </div>
   );
 }
-const tabIds = ["dados", "itens", "eventos", "arquivos", "json"] as const;
-type TabId = (typeof tabIds)[number];
 /**
  * What the detail offers for each model, as on the server: the DANFE exists only for NF-e 55; the
  * rebuild from evidence, for NF-e 55, NFC-e 65 (#540), CT-e 57 and CT-e OS 67 (#560), whose
@@ -1006,7 +1134,7 @@ function DocumentDetail({
   scope: Scope;
   companyName: string;
   search: Search;
-  change: (search: Search) => void;
+  change: Change;
 }) {
   const detail = useContent(
     api.contentRead.documentDetailToken,
@@ -1017,7 +1145,6 @@ function DocumentDetail({
       ...(search.version ? { versionId: search.version } : {}),
     },
   );
-  const [tab, setTab] = useState<TabId>("dados");
   useFiscalRead(scope.organizationId, detail !== undefined);
   const canProcess = useQuery(api.documents.canProcess, scope);
   // Per document: a captured NF-e is reprocessed in production too, where imports stay closed.
@@ -1211,8 +1338,14 @@ function DocumentDetail({
       <ReprocessAvailable.Provider value={canReprocess}>
         <Tabs
           label="Detalhes do documento"
-          value={tab}
-          onValueChange={(id) => setTab(id as TabId)}
+          // An unknown tab, or one this version does not have, opens the first.
+          value={search.aba ?? "dados"}
+          onValueChange={(id) =>
+            change(
+              { ...search, aba: id === "dados" ? undefined : id },
+              { replace: true, resetScroll: false },
+            )
+          }
           tabs={[
             { id: "dados", label: "Dados", content: <DocumentData detail={detail} /> },
             { id: "itens", label: "Itens", content: <Items scope={scope} detail={detail} /> },

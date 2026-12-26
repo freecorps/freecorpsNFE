@@ -725,6 +725,9 @@ const documentsRoute = createRoute({
     source?: string;
     env?: "sandbox" | "production";
     completeness?: "summary";
+    perPage?: "50";
+    page?: number;
+    aba?: string;
   } => ({
     company: typeof search.company === "string" ? search.company : undefined,
     project: typeof search.project === "string" ? search.project : undefined,
@@ -737,6 +740,13 @@ const documentsRoute = createRoute({
     from: typeof search.from === "string" ? search.from : undefined,
     to: typeof search.to === "string" ? search.to : undefined,
     source: typeof search.source === "string" ? search.source : undefined,
+    // The router reads a value typed by hand in the address (`perPage=50`) as a number.
+    perPage: String(search.perPage) === "50" ? "50" : undefined,
+    page:
+      Number.isSafeInteger(search.page) && Number(search.page) > 1
+        ? Number(search.page)
+        : undefined,
+    aba: typeof search.aba === "string" ? search.aba : undefined,
   }),
 });
 const issuancesRoute = createRoute({
