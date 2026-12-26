@@ -1007,7 +1007,17 @@ export const issuance = object({
     ),
   code: nullableText,
   rejections: z.array(rejection),
-  artifacts: z.array(issuanceArtifact),
+  artifacts: z
+    .array(issuanceArtifact)
+    .describe(
+      "Os arquivos da nota e os dos pedidos de cancelamento, por `kind`; os dos pedidos, do mais novo ao mais antigo. Os da nota e os do pedido em `cancellation` estão sempre na lista.",
+    ),
+  historyTruncated: z
+    .literal(true)
+    .optional()
+    .describe(
+      "Presente só quando `artifacts` deixou de fora arquivos dos pedidos de cancelamento mais antigos.",
+    ),
   cancellation: issuanceCancellation.nullable(),
   version: positive,
   createdAt: integer,
@@ -1297,6 +1307,12 @@ export const nfeIssuance = object({
       "Inutilização que guarda o número desta emissão rejeitada; `registered` com o protocolo leva a emissão a `voided`.",
     ),
   artifacts: z.array(nfeIssuanceArtifact),
+  historyTruncated: z
+    .literal(true)
+    .optional()
+    .describe(
+      "Presente só quando `cancellations` ou `artifacts` deixou de fora os pedidos de cancelamento mais antigos ou os arquivos deles.",
+    ),
   version: positive,
   createdAt: integer,
   updatedAt: integer,

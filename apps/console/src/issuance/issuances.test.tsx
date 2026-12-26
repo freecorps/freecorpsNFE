@@ -601,6 +601,27 @@ describe("situação e detalhe", () => {
     expect(sizes).toEqual(["512 bytes", "9,6 KB", "5 MB"]);
   });
 
+  it("avisa quando a lista de arquivos e o histórico mostram só os mais recentes (#1350)", () => {
+    const detail = {
+      issuance: view,
+      snapshot,
+      events: [{ kind: "cancelled", code: null, at: NOW }],
+      canCancel: false,
+    };
+    state.queries["issuanceConsole:detail"] = detail;
+    const whole = render(<IssuanceDetail scope={scope} issuanceId="i1" onBack={() => {}} />);
+    expect(screen.queryByText(/mais recentes/)).toBeNull();
+    whole.unmount();
+    state.queries["issuanceConsole:detail"] = {
+      ...detail,
+      issuance: { ...view, historyTruncated: true },
+      eventsTruncated: true,
+    };
+    render(<IssuanceDetail scope={scope} issuanceId="i1" onBack={() => {}} />);
+    expect(screen.getByText(/pedidos de cancelamento mais recentes/)).toBeTruthy();
+    expect(screen.getByText(/registros mais recentes/)).toBeTruthy();
+  });
+
   it("oferece o DANFSe como PDF e os demais artefatos como XML", async () => {
     const artifact = (id: string, kind: string, signed: boolean) => ({
       id,

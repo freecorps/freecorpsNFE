@@ -42545,7 +42545,13 @@
                       },
                       "required": ["id", "kind", "sha256", "size", "signed", "createdAt"],
                       "additionalProperties": false
-                    }
+                    },
+                    "description": "Os arquivos da nota e os dos pedidos de cancelamento, por `kind`; os dos pedidos, do mais novo ao mais antigo. Os da nota e os do pedido em `cancellation` estão sempre na lista."
+                  },
+                  "historyTruncated": {
+                    "description": "Presente só quando `artifacts` deixou de fora arquivos dos pedidos de cancelamento mais antigos.",
+                    "type": "boolean",
+                    "const": true
                   },
                   "cancellation": {
                     "anyOf": [
@@ -43000,7 +43006,13 @@
                         },
                         "required": ["id", "kind", "sha256", "size", "signed", "createdAt"],
                         "additionalProperties": false
-                      }
+                      },
+                      "description": "Os arquivos da nota e os dos pedidos de cancelamento, por `kind`; os dos pedidos, do mais novo ao mais antigo. Os da nota e os do pedido em `cancellation` estão sempre na lista."
+                    },
+                    "historyTruncated": {
+                      "description": "Presente só quando `artifacts` deixou de fora arquivos dos pedidos de cancelamento mais antigos.",
+                      "type": "boolean",
+                      "const": true
                     },
                     "cancellation": {
                       "anyOf": [
@@ -43448,7 +43460,13 @@
                   },
                   "required": ["id", "kind", "sha256", "size", "signed", "createdAt"],
                   "additionalProperties": false
-                }
+                },
+                "description": "Os arquivos da nota e os dos pedidos de cancelamento, por `kind`; os dos pedidos, do mais novo ao mais antigo. Os da nota e os do pedido em `cancellation` estão sempre na lista."
+              },
+              "historyTruncated": {
+                "description": "Presente só quando `artifacts` deixou de fora arquivos dos pedidos de cancelamento mais antigos.",
+                "type": "boolean",
+                "const": true
               },
               "cancellation": {
                 "anyOf": [
@@ -44213,6 +44231,11 @@
                       "additionalProperties": false
                     }
                   },
+                  "historyTruncated": {
+                    "description": "Presente só quando `cancellations` ou `artifacts` deixou de fora os pedidos de cancelamento mais antigos ou os arquivos deles.",
+                    "type": "boolean",
+                    "const": true
+                  },
                   "version": {
                     "type": "integer",
                     "minimum": 1,
@@ -44714,6 +44737,11 @@
                       "additionalProperties": false
                     }
                   },
+                  "historyTruncated": {
+                    "description": "Presente só quando `cancellations` ou `artifacts` deixou de fora os pedidos de cancelamento mais antigos ou os arquivos deles.",
+                    "type": "boolean",
+                    "const": true
+                  },
                   "version": {
                     "type": "integer",
                     "minimum": 1,
@@ -45087,7 +45115,13 @@
                       },
                       "required": ["id", "kind", "sha256", "size", "signed", "createdAt"],
                       "additionalProperties": false
-                    }
+                    },
+                    "description": "Os arquivos da nota e os dos pedidos de cancelamento, por `kind`; os dos pedidos, do mais novo ao mais antigo. Os da nota e os do pedido em `cancellation` estão sempre na lista."
+                  },
+                  "historyTruncated": {
+                    "description": "Presente só quando `artifacts` deixou de fora arquivos dos pedidos de cancelamento mais antigos.",
+                    "type": "boolean",
+                    "const": true
                   },
                   "cancellation": {
                     "anyOf": [
@@ -46132,6 +46166,11 @@
                       "additionalProperties": false
                     }
                   },
+                  "historyTruncated": {
+                    "description": "Presente só quando `cancellations` ou `artifacts` deixou de fora os pedidos de cancelamento mais antigos ou os arquivos deles.",
+                    "type": "boolean",
+                    "const": true
+                  },
                   "version": {
                     "type": "integer",
                     "minimum": 1,
@@ -46632,6 +46671,11 @@
                         "additionalProperties": false
                       }
                     },
+                    "historyTruncated": {
+                      "description": "Presente só quando `cancellations` ou `artifacts` deixou de fora os pedidos de cancelamento mais antigos ou os arquivos deles.",
+                      "type": "boolean",
+                      "const": true
+                    },
                     "version": {
                       "type": "integer",
                       "minimum": 1,
@@ -47117,6 +47161,11 @@
                   "required": ["id", "kind", "cancellationId", "sha256", "size", "createdAt"],
                   "additionalProperties": false
                 }
+              },
+              "historyTruncated": {
+                "description": "Presente só quando `cancellations` ou `artifacts` deixou de fora os pedidos de cancelamento mais antigos ou os arquivos deles.",
+                "type": "boolean",
+                "const": true
               },
               "version": {
                 "type": "integer",

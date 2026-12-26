@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { api } from "./_generated/api";
+import type { Id } from "./_generated/dataModel";
 import { person, usePlatformEnvironment } from "../../tests/helpers/platform";
 import { VER_APLIC } from "./lib/issuanceValues";
 // Same source module the platform resolves under test (vite.config.ts aliases the
@@ -428,5 +429,93 @@ describe("cancelamento", () => {
       cancellation: { alreadyRegistered: true },
     });
     expect(await xmlOf(f.t, id, "cancel-request")).toHaveLength(1);
+  });
+
+  it("com 20 pedidos rejeitados antes, o timeout do 21º reusa o XML dele e a nota segue com os arquivos (#1350)", async () => {
+    const f = await fixture();
+    const id = await authorized(f);
+    for (let i = 1; i <= 20; i++) {
+      const rejected = await cancel(f, `c${i}`, id, "Pedido sintético [simular:rejeicao]");
+      await drive(f.t, rejected.issuance.cancellation!.operationId);
+    }
+    const last = await cancel(f, "c21", id, "Pedido sintético [simular:timeout]");
+    const { id: cancellationId, operationId, sequence } = last.issuance.cancellation!;
+    expect(sequence).toBe(21);
+    expect((await drive(f.t, operationId)).state).toBe("reconciling");
+    expect((await drive(f.t, operationId)).state).toBe("succeeded");
+    const own = await f.t.run(async (ctx) =>
+      (await ctx.db.query("issuanceArtifacts").collect()).filter(
+        (row) => row.cancellationId === cancellationId,
+      ),
+    );
+    expect(own.map((row) => row.kind).sort()).toEqual(["cancel-event", "cancel-request"]);
+    expect(await xmlOf(f.t, id, "cancel-request")).toHaveLength(21);
+
+    const detail = await f.owner.query(api.issuanceConsole.detail, {
+      organizationId: f.where.organizationId,
+      companyId: f.where.companyId,
+      environment: "sandbox",
+      issuanceId: id,
+    });
+    expect(detail.issuance).toMatchObject({ state: "cancelled", historyTruncated: true });
+    const listed = detail.issuance.artifacts;
+    expect(listed.slice(-3).map((row) => row.kind)).toEqual(["danfse", "dps", "nfse"]);
+    expect(listed.map((row) => row.id)).toEqual(expect.arrayContaining(own.map((row) => row._id)));
+    expect(new Set(listed.map((row) => row.id)).size).toBe(listed.length);
+    const requests = listed.filter((row) => row.kind === "cancel-request");
+    expect(requests[0]!.id).toBe(own.find((row) => row.kind === "cancel-request")!._id);
+    expect(detail.eventsTruncated).toBe(false);
+  });
+
+  it("depois de 100 pedidos a sequência segue crescendo, também sobre linhas já repetidas, e o histórico mostra o fim (#1350)", async () => {
+    const f = await fixture();
+    const id = (await authorized(f)) as Id<"issuances">;
+    const first = await cancel(f, "c1", id, "Pedido sintético [simular:rejeicao]");
+    await drive(f.t, first.issuance.cancellation!.operationId);
+    // Histórico gravado antes da correção: 102 pedidos, os dois últimos com a sequência 101.
+    await f.t.run(async (ctx) => {
+      const { _id, _creationTime, ...row } = (await ctx.db.query("issuanceCancellations").first())!;
+      for (let sequence = 2; sequence <= 102; sequence++)
+        await ctx.db.patch("issuances", id, {
+          cancellationId: await ctx.db.insert("issuanceCancellations", {
+            ...row,
+            sequence: Math.min(sequence, 101),
+          }),
+        });
+      for (let i = 0; i < 100; i++)
+        await ctx.db.insert("issuanceEvents", {
+          organizationId: row.organizationId,
+          issuanceId: id,
+          kind: "cancel_rejected",
+          createdAt: Date.now(),
+        });
+    });
+    const reason = "Pedido sintético [simular:rejeicao]";
+    // Dois pedidos ao mesmo tempo: um cria a linha, o outro encontra o pedido em andamento.
+    const both = await Promise.all([cancel(f, "a", id, reason), cancel(f, "b", id, reason)]);
+    expect(both.filter((item) => item.reused)).toHaveLength(1);
+    expect(both.map((item) => item.issuance.cancellation!.sequence)).toEqual([102, 102]);
+    await drive(f.t, both[0]!.issuance.cancellation!.operationId);
+    const next = await cancel(f, "c", id, "Serviço faturado em duplicidade");
+    expect(next.issuance.cancellation!.sequence).toBe(103);
+    await drive(f.t, next.issuance.cancellation!.operationId);
+    const sequences = await f.t.run(async (ctx) =>
+      (await ctx.db.query("issuanceCancellations").collect()).map((row) => row.sequence),
+    );
+    expect(sequences.slice(-4)).toEqual([101, 101, 102, 103]);
+
+    const detail = await f.owner.query(api.issuanceConsole.detail, {
+      organizationId: f.where.organizationId,
+      companyId: f.where.companyId,
+      environment: "sandbox",
+      issuanceId: id,
+    });
+    expect(detail.eventsTruncated).toBe(true);
+    expect(detail.events).toHaveLength(100);
+    expect(detail.events.slice(-3).map((event) => event.kind)).toEqual([
+      "cancel_requested",
+      "cancel_submitted",
+      "cancelled",
+    ]);
   });
 });

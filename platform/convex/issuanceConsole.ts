@@ -353,6 +353,7 @@ const takerView = v.union(
   }),
 );
 
+const MAX_EVENTS = 100;
 /** Issuance with the frozen request (as accepted) and its history. */
 export const detail = query({
   args: { ...companyScopeFields, issuanceId: v.string() },
@@ -379,9 +380,11 @@ export const detail = query({
         amount: v.union(v.string(), v.null()),
       }),
     }),
+    /** The newest ones, in the order they happened. */
     events: v.array(
       v.object({ kind: issuanceEventKind, code: v.union(v.string(), v.null()), at: v.number() }),
     ),
+    eventsTruncated: v.boolean(),
     canCancel: v.boolean(),
     /** Console or the integration that requested it; cancelling is allowed for any origin. */
     origin: recordOrigin,
@@ -402,7 +405,8 @@ export const detail = query({
     const events = await ctx.db
       .query("issuanceEvents")
       .withIndex("by_issuanceId", (q) => q.eq("issuanceId", row._id))
-      .take(100);
+      .order("desc")
+      .take(MAX_EVENTS + 1);
     const view = await issuanceView(ctx, row);
     const taker = snapshot.taker;
     return {
@@ -455,11 +459,11 @@ export const detail = query({
           amount: snapshot.iss.amount,
         },
       },
-      events: events.map((event) => ({
-        kind: event.kind,
-        code: event.code ?? null,
-        at: event.createdAt,
-      })),
+      events: events
+        .slice(0, MAX_EVENTS)
+        .reverse()
+        .map((event) => ({ kind: event.kind, code: event.code ?? null, at: event.createdAt })),
+      eventsTruncated: events.length > MAX_EVENTS,
       canCancel:
         companyCapabilities(membership.role).operateDocuments &&
         cancelOpen &&

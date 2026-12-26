@@ -63,6 +63,12 @@ O 10.0.0 também traz `cancellationUnread` no resumo do documento (#1056), só c
 ([DOCUMENTS.md](../plataforma/DOCUMENTS.md#campos-projetados-e-omitidos)). As
 versões publicadas não o conhecem: para elas, a nota segue `authorized`.
 
+O 10.0.0 também traz `historyTruncated` na emissão de NFS-e e na de NF-e 55
+(#1350), só com `true` e só quando os pedidos de cancelamento mais antigos, ou os
+arquivos deles, ficaram fora da resposta. Os da nota e os do pedido mais recente
+vêm sempre. A 0.3.0 descarta o campo; a 0.2.0 recusa com `INVALID_RESPONSE` só a
+emissão de NFS-e que o traz.
+
 O 10.0.0 também traz a empresa arquivada (#1040), que um gestor arquiva e
 reativa no painel: o erro `COMPANY_ARCHIVED` (409) e o campo `archived` no
 recurso empresa. `archived` só vem na empresa arquivada, com `true`; ausente quer

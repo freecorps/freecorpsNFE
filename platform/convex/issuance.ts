@@ -353,16 +353,13 @@ export async function requestCancellation(
     `issuance:${reserved.operationId}`,
     16 * 1024 * 1024,
   );
-  const previous = await ctx.db
-    .query("issuanceCancellations")
-    .withIndex("by_issuanceId", (q) => q.eq("issuanceId", issuance._id))
-    .take(100);
   const now = Date.now();
   const cancellationId = await ctx.db.insert("issuanceCancellations", {
     ...scope,
     issuanceId: issuance._id,
     operationId: reserved.operationId,
-    sequence: previous.length + 1,
+    // The issuance points to its last request and is written with each one: no count, no race.
+    sequence: (current?.sequence ?? 0) + 1,
     reasonCode: args.reasonCode,
     reason,
     requestedAt: dhBrasilia(new Date(now)),

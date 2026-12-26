@@ -1026,8 +1026,17 @@ outro tipo), o cancelamento fica registrado sem o XML.
   permitem, a rodada é pulada. Lido o evento, o documento passa a `cancelled`.
   Depois da última rodada, a marca permanece.
 - **Artefatos.** Cada XML e o DANFSe ficam em `issuanceArtifacts` com SHA-256.
+  Cada pedido de cancelamento rejeitado deixa o seu, sem limite de pedidos. Por
+  isso o XML de um pedido é lido pelo próprio pedido, nunca procurado numa lista
+  limitada: sem achá-lo, a reconciliação assinaria outra cópia (#1350). A
+  emissão lista os da nota e os dos pedidos mais recentes, e diz com
+  `historyTruncated` quando os mais antigos ficaram fora. O histórico no painel
+  corta do mesmo jeito.
   O download conta em `downloadsBytes` antes de entregar o arquivo, como o do
   original de documento ([USAGE.md](USAGE.md#estoque-e-tráfego)).
+- **Sequência do pedido.** Interna, continua da do último pedido da emissão. Um
+  histórico anterior à #1350 pode repetir a 101; as linhas ficam como estão, e
+  o pedido seguinte recebe a 102.
 - **DANFSe.** Gerado na mesma tentativa que recebe a NFS-e autorizada, a
   partir do XML que será preservado, por `renderDanfse`
   ([README](../../packages/fiscal-nfse/README.md#danfse)). Só `producao` sai

@@ -746,6 +746,12 @@ export function NfeIssuanceDetail({
               {processing ? "Nenhum XML preservado ainda." : "Esta emissão não preservou XML."}
             </p>
           )}
+          {view.historyTruncated && (
+            <p className="ui-help">
+              A emissão tem mais pedidos de cancelamento do que esta tela lista. Os mais recentes
+              estão aqui; os mais antigos seguem guardados.
+            </p>
+          )}
           {view.documentId ? (
             <p>
               <Link

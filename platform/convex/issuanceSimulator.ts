@@ -291,8 +291,7 @@ export const exchange = internalMutation({
         cancelled: true,
         eventXml,
       });
-      if (eventPosts === 1 && marker(cancellation.reason, "timeout"))
-        return { kind: "lost" as const };
+      if (marker(cancellation.reason, "timeout")) return { kind: "lost" as const };
       return json(201, {}, { field: "eventoXmlGZipB64", xml: eventXml });
     }
     return json(404, {});

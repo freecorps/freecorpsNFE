@@ -1254,6 +1254,12 @@ export function IssuanceDetail({
               Nenhum XML preservado ainda. A DPS aparece antes do primeiro envio.
             </p>
           )}
+          {view.historyTruncated && (
+            <p className="ui-help">
+              A lista mostra os arquivos da nota e os dos pedidos de cancelamento mais recentes. Os
+              dos pedidos mais antigos seguem guardados.
+            </p>
+          )}
           {view.documentId ? (
             <p>
               <Link
@@ -1278,6 +1284,11 @@ export function IssuanceDetail({
       </Section>
       <Section id="issuance-history-section" title="Histórico">
         <div className="ui-stack">
+          {detail.eventsTruncated && (
+            <p className="ui-help">
+              Só os {detail.events.length} registros mais recentes. Os anteriores seguem guardados.
+            </p>
+          )}
           <ol className="fiscal-timeline">
             {detail.events.map((event, index) => (
               <li key={index}>

@@ -15,19 +15,27 @@ export const capturedNote = v.object({
 });
 export type CapturedNote = Infer<typeof capturedNote>;
 
-/** The preserved XML of an issuance of one kind; the cancellation event is one per cancellation. */
+/**
+ * The preserved XML of an issuance of one kind; those of a cancellation are one per request, read
+ * by the request itself: earlier rejected ones never hide it (#1350).
+ */
 export async function artifactOf(
   ctx: QueryCtx,
   issuanceId: Id<"issuances">,
   kind: Doc<"issuanceArtifacts">["kind"],
   cancellationId?: Id<"issuanceCancellations">,
 ) {
-  const rows = await ctx.db
+  return ctx.db
     .query("issuanceArtifacts")
-    .withIndex("by_issuanceId_and_kind", (q) => q.eq("issuanceId", issuanceId).eq("kind", kind))
-    .take(20);
-  return rows.find((row) => row.cancellationId === cancellationId) ?? null;
+    .withIndex("by_issuanceId_and_kind_and_cancellationId", (q) =>
+      q.eq("issuanceId", issuanceId).eq("kind", kind).eq("cancellationId", cancellationId),
+    )
+    .first();
 }
+
+/** The order the views list files in: by kind, each kind as the rows came (newest first). */
+export const byKind = (a: { kind: string }, b: { kind: string }) =>
+  a.kind < b.kind ? -1 : a.kind > b.kind ? 1 : 0;
 
 /**
  * Makes an XML the issuance preserved an original of its document (`issued-xml`), sharing the
