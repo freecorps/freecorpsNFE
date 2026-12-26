@@ -211,10 +211,17 @@ export function fakeStripe() {
       const limit = Number(params.get("limit") ?? 10);
       return reply({ data: all.slice(from, from + limit), has_more: from + limit < all.length });
     }
-    const invoice = /^\/v1\/invoices\/([^/]+)$/.exec(path);
+    const invoice = /^\/v1\/invoices\/([^/]+)(\/void)?$/.exec(path);
     if (invoice) {
       const found = state.invoices.find((x) => x.id === invoice[1]);
-      return found ? reply(found) : reply({ error: { code: "resource_missing" } }, 404);
+      if (!found) return reply({ error: { code: "resource_missing" } }, 404);
+      if (invoice[2]) {
+        // Stripe voids only an open invoice: 400 for a draft, a paid one or one already void.
+        if (found.status !== "open")
+          return reply({ error: { type: "invalid_request_error" } }, 400);
+        found.status = "void";
+      }
+      return reply(found);
     }
     const charge = /^\/v1\/charges\/([^/]+)$/.exec(path);
     if (charge) return reply(state.charges.get(charge[1]!) ?? {});

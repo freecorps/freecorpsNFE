@@ -18,6 +18,8 @@ export const billingOpenInvoice = v.object({
   id: v.string(),
   amountDueCents: v.number(),
   url: v.union(v.string(), v.null()),
+  /** The refused renewal of a monthly (`refusedMonthly`): voided once an annual is paid (#1414). */
+  monthly: v.optional(v.literal(true)),
 });
 /**
  * A closure by Freecorps waiting for Stripe to say whether something was paid
@@ -68,6 +70,11 @@ export const billingTables = {
     renewalTier: v.optional(paidTier),
     subscription: v.optional(billingSubscription),
     openInvoice: v.optional(billingOpenInvoice),
+    /**
+     * What the refused renewal charged, once Stripe said it is void beside the annual that replaced
+     * its monthly (#1414). Only for the screen; it goes when no annual is in force.
+     */
+    voidedRenewalCents: v.optional(v.number()),
     /**
      * Legacy, written before #600: the marks of the last conference now live in
      * `billingConferences`, so a conference that changes nothing leaves this row alone. Still read
