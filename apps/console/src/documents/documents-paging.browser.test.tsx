@@ -271,4 +271,57 @@ describe("página da lista no endereço (#1360)", () => {
     await expect.element(issuer(screen, 2)).toBeVisible();
     expect(search(screen)).toMatchObject({ page: 2 });
   });
+
+  it("por cursor, voltar uma página fica nela mesmo se ela virou a última", async () => {
+    await using screen = await render(documents, {
+      convex: answered(),
+      path: `${summary}&page=2`,
+    });
+    await expect.element(issuer(screen, 2)).toBeVisible();
+    await button(screen, "Próxima página").click();
+    await expect.element(issuer(screen, 3)).toBeVisible();
+    // The list shrank meanwhile; page 2 is still in the cache of queries.
+    screen.convex.answer(
+      api.documents.list,
+      { ...pagers["por cursor"].answer(2), nextCursor: null },
+      { cursor: "cursor-2", completeness: "summary" },
+    );
+    await button(screen, "Página anterior").click();
+    await expect.element(issuer(screen, 2)).toBeVisible();
+    expect(search(screen).page).toBe(2);
+  });
+
+  it("a página pedida que sumiu leva o foco à primeira", async () => {
+    await using screen = await render(documents, { convex: answered(), path });
+    await expect.element(issuer(screen, 1)).toBeVisible();
+    screen.convex.answer(api.documents.list, numbered.answer(2), { page: 3 });
+    await button(screen, "Ir para a página 3").click();
+    await expect.poll(() => search(screen).page).toBeUndefined();
+    await expect.element(screen.getByText(/^Página 1/)).toHaveFocus();
+  });
+
+  it("a troca abandonada pelo voltar do navegador não move o foco ao avançar", async () => {
+    const convex = answered();
+    convex.answer(api.documents.list, undefined, { page: 2 });
+    await using screen = await render(documents, { convex, path });
+    await button(screen, "Próxima página").click();
+    await expect.poll(() => search(screen).page).toBe(2);
+    screen.router.history.back();
+    await expect.element(issuer(screen, 1)).toBeVisible();
+    convex.answer(api.documents.list, numbered.answer(2), { page: 2 });
+    screen.router.history.forward();
+    await expect.element(issuer(screen, 2)).toBeVisible();
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it("o endereço de uma nota, com aba e página, volta à página sem a aba", async () => {
+    await using screen = await render(documents, {
+      convex: answered(),
+      path: `${path}&page=2&document=document-2&aba=json`,
+    });
+    screen.container.querySelector<HTMLElement>('nav[aria-label="Voltar"] button')!.click();
+    await expect.poll(() => screen.container.textContent).toContain("Fornecedor da página 2");
+    expect(search(screen)).toMatchObject({ page: 2 });
+    expect(search(screen)).not.toHaveProperty("aba", "json");
+  });
 });

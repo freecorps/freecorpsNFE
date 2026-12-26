@@ -256,8 +256,11 @@ describe("identidade no filtro (#1360)", () => {
   it("a recusada que veio no endereço também marca o campo", () => {
     state.search = { company: "company", key: "3526" };
     render(<Documents org={org} contextKey="test" />);
-    expect(screen.getByRole("textbox", { description: /44 caracteres/ })).toBeTruthy();
+    const field = screen.getByRole("textbox", { description: /44 caracteres/ });
     expect(state.args).not.toHaveProperty("documents:list");
+    // As a refused submit, the error leaves with the edit.
+    fireEvent.change(field, { target: { value: nfe } });
+    expect(field.getAttribute("aria-invalid")).toBeNull();
   });
   it("o período invertido marca a data final e abre o painel dela", () => {
     render(<Documents org={org} contextKey="test" />);

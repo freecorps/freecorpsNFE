@@ -540,9 +540,10 @@ function DocumentFilters({
   /** Absent while no filter is applied. */
   clear?: () => void;
 }) {
-  const { status, errors: fromAddress } = listFilters(search);
+  const { status, errors: wrong } = listFilters(search);
   const refused = useFieldErrors();
   // What the last submit refused; before any, what the address itself has wrong.
+  const [fromAddress, setFromAddress] = useState(wrong);
   const errors = Object.keys(refused.errors).length ? refused.errors : fromAddress;
   const moreFilters = [search.source, search.completeness, search.from, search.to].filter(
     Boolean,
@@ -584,7 +585,16 @@ function DocumentFilters({
     event.currentTarget.form?.requestSubmit();
   }
   return (
-    <form className="fiscal-filters fiscal-filters--bar" onSubmit={filter} {...refused.props}>
+    <form
+      className="fiscal-filters fiscal-filters--bar"
+      onSubmit={filter}
+      {...refused.props}
+      onChange={(event) => {
+        refused.props.onChange(event);
+        const { id } = event.target as HTMLElement;
+        setFromAddress((current) => ({ ...current, [id]: "" }));
+      }}
+    >
       <div className="fiscal-filters__wide">
         <FormField id={KEY_FIELD} label="Identidade do documento" error={errors[KEY_FIELD]}>
           <Input
@@ -725,10 +735,14 @@ function DocumentList({
   };
   const goTo = (next: number, options: Parameters<Change>[1] = {}) =>
     change({ ...search, page: next > 1 ? next : undefined }, { resetScroll: false, ...options });
-  /** By cursor, the page before says where the next one starts. */
+  /**
+   * By cursor, the page before says where the next one starts. Going back keeps the trail: the
+   * address changes only after this, and a page past the trail meanwhile would look missing.
+   */
   const setCursor = (next: PageCursor) => {
-    setTrail({ list, starts: [...next.previous, next.current] });
-    goTo(next.previous.length + 1);
+    const target = next.previous.length + 1;
+    if (target > page) setTrail({ list, starts: [...next.previous, next.current] });
+    goTo(target);
   };
   const hasFilters = !!(
     search.status ||
@@ -764,10 +778,22 @@ function DocumentList({
   useEffect(() => {
     if (following) walk(following);
   }, [following]);
-  const openFirst = useEffectEvent(() => goTo(1, { replace: true }));
+  const turned = useRef<{
+    by: "pager" | "search";
+    to: number;
+    /** Whether the address already reached `to`: leaving it then gives the turn up. */
+    opened: boolean;
+    from: Element | null;
+    filters: string;
+  } | null>(null);
+  const openFirst = useEffectEvent(() => {
+    // The turn that asked for it ends in the first page, with the focus.
+    if (turned.current) turned.current = { ...turned.current, to: 1, opened: false };
+    goTo(1, { replace: true });
+  });
   useEffect(() => {
     if (missing) openFirst();
-  }, [missing]);
+  }, [missing, page]);
   const result = walking || missing ? undefined : answer;
   useFiscalRead(scope.organizationId, result !== undefined);
   // The new page starts at its first row, not where the last one was scrolled.
@@ -779,21 +805,17 @@ function DocumentList({
   // "Continuar a busca", to the first document found or, at the end with none, to the empty
   // state's "Limpar filtros"; so does a turn whose new page has no pager.
   const listed = useRef<HTMLDivElement>(null);
-  const turned = useRef<{
-    by: "pager" | "search";
-    to: number;
-    from: Element | null;
-    filters: string;
-  } | null>(null);
   const turnPage = (by: "pager" | "search", to: number) => {
-    turned.current = { by, to, from: document.activeElement, filters };
+    turned.current = { by, to, opened: false, from: document.activeElement, filters };
   };
   useEffect(() => {
     const turn = turned.current;
     if (!turn) return;
     // Other filters are another list: they drop the turn at once, before their answer, so coming
     // back to this one does not bring it back.
-    const dropped = turn.filters !== filters;
+    // So does another page, as when the browser goes back before this one arrives.
+    if (page === turn.to) turn.opened = true;
+    const dropped = turn.filters !== filters || (turn.opened && page !== turn.to);
     if (!dropped && (!result || page !== turn.to)) return;
     turned.current = null;
     if (dropped) return;
