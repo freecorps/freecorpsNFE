@@ -28,12 +28,25 @@ vi.mock("../lib/product-environment", () => ({
     choose: state.choose,
   }),
 }));
-vi.mock("@tanstack/react-router", () => ({
-  useNavigate: () => state.navigate,
-  useSearch: () => state.search,
-  useParams: () => ({}),
-  Link: ({ children }: { children: React.ReactNode }) => <a>{children}</a>,
-}));
+/** The address follows each navigation, as the router does; `state.search` starts it. */
+vi.mock("@tanstack/react-router", async () => {
+  const { useSyncExternalStore } = await import("react");
+  const screens = new Set<() => void>();
+  const subscribe = (screen: () => void) => {
+    screens.add(screen);
+    return () => screens.delete(screen);
+  };
+  return {
+    useNavigate: () => (options: { search: Record<string, string> }) => {
+      state.navigate(options);
+      state.search = options.search;
+      for (const screen of screens) screen();
+    },
+    useSearch: () => useSyncExternalStore(subscribe, () => state.search),
+    useParams: () => ({}),
+    Link: ({ children }: { children: React.ReactNode }) => <a>{children}</a>,
+  };
+});
 vi.mock("./content", async () => {
   const { useQuery } = await import("convex/react");
   const { getFunctionName, makeFunctionReference } = await import("convex/server");
