@@ -693,6 +693,23 @@ Se o Stripe não confirmou a expiração do link que estava aberto, a venda e a
 retomada da mensal esperam a confirmação ou o fim do prazo dele, no máximo um dia
 (`CHECKOUT_UNCONFIRMED`), porque ele ainda pode ser pago.
 
+#### Lembrete diário
+
+Enquanto um pagamento avisado seguir sem solução por mais de um dia, o operador
+recebe um e-mail por dia (`billing:remindHeldPayments`, #1432), um só para a
+plataforma inteira, por mais pagamentos que esperem, e sem dizer de quem são. O
+reembolso não o encerra; só `billing:resolveReview`, na hora. A
+`RENEWAL_BELOW_UPGRADE` entra só depois de encerrada a organização, como no
+primeiro aviso (prova: `platform/convex/platformErrors.test.ts` › "resolvido o
+último, o lembrete já agendado não sai e a corrente acaba (#1432)").
+
+O lembrete se reagenda sozinho, porque os crons ficam desligados no perfil
+hospedado. Quem o põe para andar é o primeiro aviso ou qualquer conferência com o
+Stripe, de qualquer organização: é assim que um pagamento retido de antes dele
+passa a ser lembrado, sem migração. Para não esperar uma conferência, rode
+`billing:reportHeldAfterClosure` com o `organizationId` da lista e `attempt: 0`,
+que também repete o primeiro aviso.
+
 ### Pagamento retido e encerramento
 
 A Freecorps também não encerra a organização com um pagamento que espera uma

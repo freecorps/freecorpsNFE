@@ -84,8 +84,10 @@ import {
   needsPerson,
   accountOf,
   applyInvoice,
+  armHeldReminder,
   closeStaleCreations,
   conferenceOf,
+  nextHeldReminder,
   openCheckout,
   overdueCheckouts,
   readableSession,
@@ -1492,6 +1494,7 @@ export const reconcile = internalMutation({
         });
       }
     }
+    await armHeldReminder(ctx);
     const account = (await ctx.db.get("billingAccounts", first._id))!;
     const last = await conferenceOf(ctx, account);
     const known = last.row?.unsettledInvoices;
@@ -2323,7 +2326,8 @@ const HELD_REPORTS = 4;
  * `operatorSummary:heldPayments` lists the payments, also after the purge. A different set of
  * payments is another alert. The channel e-mails again only when the same alert is recorded again,
  * so it is, while one of its payments is still held (`grantIds`, the ones first told): one already
- * sent only counts, one that failed or met a ceiling goes then.
+ * sent only counts, one that failed or met a ceiling goes then. Past these 12 hours the daily
+ * reminder goes on (`remindHeldPayments`).
  */
 export const reportHeldAfterClosure = internalMutation({
   args: {
@@ -2336,6 +2340,7 @@ export const reportHeldAfterClosure = internalMutation({
     const held = (await heldPayments(ctx, organizationId)).map((grant) => grant._id);
     const grantIds = told ?? held;
     if (!grantIds.some((id) => held.includes(id))) return null;
+    await armHeldReminder(ctx);
     console.warn(JSON.stringify({ type: "organization.held-payment", organizationId, grantIds }));
     await recordPlatformError(
       ctx,
@@ -2354,6 +2359,26 @@ export const reportHeldAfterClosure = internalMutation({
         (attempt + 1) * 2 * 60 * 60 * 1000,
         internal.billing.reportHeldAfterClosure,
         { organizationId, attempt: attempt + 1, grantIds },
+      );
+    return null;
+  },
+});
+
+/**
+ * Reminds the operator once a day while a payment, of any organization, waits for a person (#1432).
+ * Like the first alert, it names nobody. One that could not be sent waits for the next day's.
+ */
+export const remindHeldPayments = internalMutation({
+  args: { dueAt: v.number() },
+  returns: v.null(),
+  handler: async (ctx, { dueAt }) => {
+    const reminder = await nextHeldReminder(ctx, dueAt);
+    if (reminder)
+      await recordPlatformError(
+        ctx,
+        { source: "convex", kind: "HeldPaymentReminder", where: "billing:remindHeldPayments" },
+        "server",
+        reminder,
       );
     return null;
   },

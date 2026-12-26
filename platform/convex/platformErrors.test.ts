@@ -411,6 +411,14 @@ describe("pagamento retido (#1312, #1333)", () => {
     }
   };
 
+  /** The subject of each e-mail the operator got, in order. */
+  const subjects = (fetch: ReturnType<typeof mailbox>) =>
+    (fetch.mock.calls as unknown as [string, RequestInit][]).map(
+      ([, init]) => (JSON.parse(init.body as string) as { subject: string }).subject,
+    );
+  const reminders = (fetch: ReturnType<typeof mailbox>) =>
+    subjects(fetch).filter((subject) => subject.includes("HeldPaymentReminder")).length;
+
   it("o e-mail recusado sai na repetição, uma vez só e sem dizer de quem é", async () => {
     const t = platformTest();
     const fetch = vi
@@ -418,7 +426,7 @@ describe("pagamento retido (#1312, #1333)", () => {
       .mockResolvedValueOnce(Response.json({ message: "synthetic refusal" }, { status: 422 }));
     vi.stubGlobal("fetch", fetch);
     const { organizationId, grantIds } = await closed(t, "in_held");
-    await hours(t, 72);
+    await hours(t, 23);
     expect(fetch).toHaveBeenCalledTimes(2);
     expect(await rows(t)).toMatchObject([
       { kind: "HeldPayment", channel: "server", delivery: "sent" },
@@ -439,6 +447,162 @@ describe("pagamento retido (#1312, #1333)", () => {
       await hours(t, 3);
     }
     await hours(t, 72);
-    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(fetch.mock.calls.length - reminders(fetch)).toBe(1);
+  });
+
+  /** A held payment nobody was told of here, as one kept from before the reminder. */
+  const hold = (
+    t: PlatformTest,
+    organizationId: Id<"organizations">,
+    fields: { state?: "blocked" | "applied"; code?: string } = {},
+  ) =>
+    t.run((ctx) =>
+      ctx.db.insert("billingGrants", {
+        organizationId,
+        invoiceId: `in_${crypto.randomUUID()}`,
+        tier: null,
+        period: null,
+        amountCents: 14900,
+        state: "blocked",
+        createdAt: Date.now(),
+        ...fields,
+      }),
+    );
+  const settle = (t: PlatformTest, grantId: Id<"billingGrants">) =>
+    t.mutation(internal.billing.resolveReview, { grantId, actor: "synthetic-operator" });
+  /** The chain as persisted: its row and the jobs still to run. */
+  const chain = (t: PlatformTest) =>
+    t.run(async (ctx) => ({
+      rows: await ctx.db.query("billingReminders").collect(),
+      jobs: (await ctx.db.system.query("_scheduled_functions").collect()).filter(
+        (job) => job.name.endsWith(":remindHeldPayments") && job.state.kind === "pending",
+      ),
+    }));
+
+  it("retido há mais de um dia lembra uma vez por dia, com vários pagamentos, sem dizer de quem é (#1432)", async () => {
+    const t = platformTest();
+    const fetch = mailbox();
+    const first = await closed(t, "in_1", "in_2");
+    const second = await closed(t, "in_3");
+    await hours(t, 23);
+    expect(reminders(fetch)).toBe(0);
+    await hours(t, 2);
+    expect(reminders(fetch)).toBe(1);
+    // The clock of `hours` runs each daily job up to an hour late.
+    await hours(t, 50);
+    expect(reminders(fetch)).toBe(3);
+    expect(await chain(t)).toMatchObject({ rows: [{}], jobs: [{}] });
+    const sent = (fetch.mock.calls as unknown as [string, RequestInit][]).at(-1)![1].body as string;
+    expect(sent).toContain("Ocorrências até agora: 3");
+    for (const { organizationId, grantIds } of [first, second])
+      for (const id of [organizationId, ...grantIds, "in_1", "in_3", "sintetica", "14900"])
+        expect(sent).not.toContain(id);
+  });
+
+  it("resolvido o último, o lembrete já agendado não sai e a corrente acaba (#1432)", async () => {
+    const t = platformTest();
+    const fetch = mailbox();
+    const { grantIds } = await closed(t, "in_1", "in_2");
+    await hours(t, 25);
+    await settle(t, grantIds[0]!);
+    await hours(t, 25);
+    expect(reminders(fetch)).toBe(2);
+    await settle(t, grantIds[1]!);
+    expect((await chain(t)).jobs).toHaveLength(1);
+    await hours(t, 72);
+    expect(reminders(fetch)).toBe(2);
+    expect(await chain(t)).toEqual({ rows: [], jobs: [] });
+  });
+
+  it("resolvido o mais antigo, o que ficou retido depois espera o próprio dia (#1432)", async () => {
+    const t = platformTest();
+    const fetch = mailbox();
+    const { organizationId, grantIds } = await closed(t, "in_1");
+    await hours(t, 20);
+    await hold(t, organizationId);
+    await settle(t, grantIds[0]!);
+    await hours(t, 22);
+    expect(reminders(fetch)).toBe(0);
+    await hours(t, 4);
+    expect(reminders(fetch)).toBe(1);
+  });
+
+  it("aviso, conferência ou job repetido não dobra a corrente, e a que morreu recomeça (#1432)", async () => {
+    const t = platformTest();
+    const fetch = mailbox();
+    const { organizationId } = await closed(t, "in_1");
+    for (let i = 0; i < 3; i++)
+      await t.mutation(internal.billing.reportHeldAfterClosure, { organizationId, attempt: 0 });
+    const { rows, jobs } = await chain(t);
+    expect(jobs).toHaveLength(1);
+    const { dueAt } = rows[0]!;
+    // Before its time, then once more after it ran.
+    await t.mutation(internal.billing.remindHeldPayments, { dueAt });
+    await hours(t, 25);
+    await t.mutation(internal.billing.remindHeldPayments, { dueAt });
+    await hours(t, 1);
+    expect(reminders(fetch)).toBe(1);
+    expect((await chain(t)).jobs).toHaveLength(1);
+    // The job is lost: the next conference or alert starts another chain, never two.
+    const lost = await chain(t);
+    await t.run((ctx) => ctx.scheduler.cancel(lost.jobs[0]!._id));
+    await hours(t, 26);
+    for (let i = 0; i < 2; i++)
+      await t.mutation(internal.billing.reportHeldAfterClosure, { organizationId, attempt: 0 });
+    expect((await chain(t)).jobs).toHaveLength(1);
+    await t.mutation(internal.billing.remindHeldPayments, { dueAt: lost.rows[0]!.dueAt });
+    expect(reminders(fetch)).toBe(1);
+    await hours(t, 26);
+    expect(reminders(fetch)).toBe(2);
+  });
+
+  it("o lembrete recusado pelo provedor não para os dos dias seguintes (#1432)", async () => {
+    const t = platformTest();
+    const fetch = mailbox();
+    await closed(t, "in_1");
+    await hours(t, 23);
+    fetch.mockResolvedValueOnce(Response.json({ message: "synthetic" }, { status: 422 }) as never);
+    await hours(t, 2);
+    const reminder = async () =>
+      (await rows(t)).find((row) => row.kind === "HeldPaymentReminder")!.delivery;
+    expect(await reminder()).toBe("failed");
+    await hours(t, 25);
+    expect(await reminder()).toBe("sent");
+    expect(reminders(fetch)).toBe(2);
+  });
+
+  it("a organização encerrada ou já apagada continua lembrando; a renovação que não segura a venda, só depois de encerrada (#1432)", async () => {
+    const t = platformTest();
+    const fetch = mailbox();
+    const { organizationId, grantIds } = await closed(t, "in_1");
+    const renewal = await hold(t, organizationId, {
+      state: "applied",
+      code: "RENEWAL_BELOW_UPGRADE",
+    });
+    await settle(t, grantIds[0]!);
+    await hours(t, 50);
+    expect(reminders(fetch)).toBe(0);
+    await t.run(async (ctx) => {
+      await ctx.db.insert("organizationClosures", {
+        organizationId,
+        state: "purged",
+        requestedBy: "member:synthetic",
+        requestedAt: Date.now(),
+        exportUntil: Date.now(),
+        purgeBy: Date.now(),
+        generation: 0,
+      });
+      await ctx.db.delete("organizations", organizationId);
+    });
+    await t.mutation(internal.billing.reportHeldAfterClosure, { organizationId, attempt: 0 });
+    await hours(t, 24);
+    // A newer payment does not put off the reminder of this one.
+    const newer = await hold(t, organizationId);
+    await hours(t, 2);
+    expect(reminders(fetch)).toBe(1);
+    await settle(t, newer);
+    await settle(t, renewal);
+    await hours(t, 50);
+    expect(reminders(fetch)).toBe(1);
   });
 });
