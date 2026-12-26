@@ -90,7 +90,10 @@ function InvitationAcceptance({ owner }: { owner: string }) {
   const [accepted, setAccepted] = useState(() => keptFor(owner)?.joined ?? null);
   useEffect(() => {
     show = setAccepted;
-  }, []);
+    // The answer may have arrived between the first render and this effect.
+    const joined = keptFor(owner)?.joined;
+    if (joined) setAccepted(joined);
+  }, [owner]);
   const step = accepted
     ? "accepted"
     : details
@@ -142,11 +145,12 @@ function InvitationAcceptance({ owner }: { owner: string }) {
     setBusy(true);
     setError("");
     const unanswered = keptFor(owner)?.unanswered ?? false;
-    // An answer that arrives after the person left the page finds another `kept`, and stays out.
     const attempt = (kept = { owner, token, unanswered: true, joined: null });
     try {
       const joined = { organizationName, result: await accept({ token }) };
-      if (kept !== attempt) return;
+      // The person left the page meanwhile, or moved to another code: the answer stays out. A
+      // second acceptance of the same one does not hide the first, which is the one that counted.
+      if (keptFor(owner)?.token !== token) return;
       kept = { owner, token: "", unanswered: false, joined };
       setToken("");
       setDetails(null);

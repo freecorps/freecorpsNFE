@@ -245,6 +245,27 @@ describe("sem vaga e sem conexão", () => {
     await expect.element(screen.getByRole("alert").getByText(/pode ter valido/)).toBeVisible();
   });
 
+  it("recusa por vaga depois de um aceite sem resposta prova que ele não valeu", async () => {
+    const convex = server();
+    convex.handle(api.invitations.accept, () => {
+      throw new Error("Connection lost while action was in flight");
+    });
+    await using screen = await render(page, { convex });
+    await open(screen);
+    await screen.getByRole("button", confirmButton).click();
+    await screen.getByRole("button", { name: "Conferir convite" }).click();
+    convex.handle(api.invitations.accept, () => {
+      throw new ConvexError({ code: "QUOTA_EXCEEDED" });
+    });
+    await screen.getByRole("button", confirmButton).click();
+    await expect.element(screen.getByRole("alert").getByText(/limite de membros/)).toBeVisible();
+    convex.handle(api.invitations.accept, unavailable);
+    await screen.getByRole("button", confirmButton).click();
+    await expect
+      .element(screen.getByRole("alert").getByText(/^Convite indisponível/))
+      .toBeVisible();
+  });
+
   it("aceite respondido depois da remontagem aparece na tela nova", async () => {
     const convex = server();
     let respond: (value: unknown) => void = () => undefined;
