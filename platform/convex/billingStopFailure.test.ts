@@ -15,8 +15,8 @@ import {
 
 /**
  * A stop asked while the billing configuration is broken or absent is not lost (#1437): it is
- * retried as when Stripe does not answer, and then flagged for a person. Synthetic Stripe from
- * `tests/helpers/billing.ts`.
+ * retried as when Stripe does not answer, and then flagged for a person. A failure that persists,
+ * of a stop or of a conference, reaches the operator by e-mail. Synthetic Stripe and mail.
  */
 usePlatformEnvironment(BILLING_ENVIRONMENT);
 useStripeKeys();
@@ -189,6 +189,196 @@ const names = Object.keys(stops);
 const broken = ["invalid", "absent"] as const;
 const cases = names.flatMap((name) => broken.map((how) => [name, how] as const));
 const label = { invalid: "inválida", absent: "ausente" };
+
+/** The hosted installation, whose operator has an address, with the mail provider simulated. */
+function mailbox() {
+  for (const [name, value] of Object.entries({
+    APP_ENV: "installation",
+    PRODUCT_ENV: "sandbox",
+    FISCAL_ENV: "disabled",
+    FNFE_CRONS: "off",
+    WEBHOOK_MODE: "https",
+    AUTH_PROXY_MODE: "signed",
+    AUTH_PROXY_SECRET: "e".repeat(64),
+    SITE_URL: "https://console.operator.invalid",
+    CONVEX_SITE_URL: "https://api.operator.invalid",
+    API_URL: "https://rest.operator.invalid",
+    EMAIL_MODE: "mail",
+    MAIL_API_URL: "https://mail.development.invalid",
+    MAIL_API_KEY: "synthetic-email-token-0123456789",
+    ACCOUNT_EMAIL_FROM: "nao-responda@operator.invalid",
+    ACCOUNT_EMAIL_RECIPIENTS: "pessoa@operator.invalid",
+    FNFE_CAPTURE_ALERT_EMAIL: "operacao@operator.invalid",
+  }))
+    vi.stubEnv(name, value);
+  const stripe = globalThis.fetch;
+  const box = {
+    /** What the provider was handed, as text. */
+    sent: [] as string[],
+    refuseNext: 0,
+    /** What Stripe refuses for lack of permission. */
+    denied: (_method: string, _path: string): boolean => false,
+    subjects: () => box.sent.map((body) => (JSON.parse(body) as { subject: string }).subject),
+  };
+  vi.stubGlobal("fetch", async (input: string | URL, init: RequestInit = {}) => {
+    const url = new URL(String(input));
+    if (url.host === "mail.development.invalid") {
+      if (box.refuseNext > 0) {
+        box.refuseNext--;
+        return Response.json({ message: "synthetic refusal" }, { status: 422 });
+      }
+      box.sent.push(init.body as string);
+      return Response.json({ id: `email-${box.sent.length}` });
+    }
+    if (box.denied(init.method ?? "GET", url.pathname))
+      return Response.json({ error: { type: "invalid_request_error" } }, { status: 403 });
+    return stripe(input, init);
+  });
+  return box;
+}
+const noPermission = (method: string, path: string) =>
+  method === "DELETE" || path.endsWith("/expire") || path.endsWith("/void");
+const hours = async (f: Fixture, count: number) => {
+  for (let i = 0; i < count; i++) await pass(f, 60 * MINUTE);
+};
+const stopAlert = (name: string) =>
+  `[Freecorps NF-e] Erro inesperado no backend: BillingStopFailed em billing:${name}`;
+const conferenceAlert =
+  "[Freecorps NF-e] Erro inesperado no backend: BillingConferenceFailed em billing:sync";
+
+describe("falha que persiste chega à equipe", () => {
+  it.each(names)(
+    "%s: sem permissão no Stripe, avisa uma vez só no fim das repetições, sem dizer de quem é",
+    async (name) => {
+      const f = await fixture();
+      const box = mailbox();
+      box.denied = noPermission;
+      const asked = await stops[name]!.ask(f, () => {});
+      await hours(f, 3);
+      expect(box.subjects()).not.toContain(stopAlert(name));
+      await hours(f, 20);
+      const mine = box.sent.filter((body) => body.includes("BillingStopFailed"));
+      expect(mine.map((body) => (JSON.parse(body) as { subject: string }).subject)).toEqual([
+        stopAlert(name),
+      ]);
+      const ids = await f.t.run(async (ctx) => [
+        f.organizationId,
+        (await ctx.db.query("billingAccounts").first())!.customerId,
+        (await ctx.db.get("organizations", f.organizationId))!.slug,
+        ...f.fake.state.subscriptions.map((sub) => String(sub.id)),
+        ...f.fake.state.sessions.keys(),
+        ...(await ctx.db.query("billingGrants").collect()).map((grant) => grant._id),
+      ]);
+      for (const id of [...ids, "sintética", "149"]) expect(mine[0]).not.toContain(id);
+
+      // The operator grants the permission, repeats it, and nothing else is told.
+      box.denied = () => false;
+      await asked.repeat();
+      expect(await asked.mark()).toBeNull();
+      await hours(f, 48);
+      expect(box.subjects().filter((subject) => subject.includes("BillingStop"))).toHaveLength(1);
+    },
+  );
+
+  it("o e-mail recusado sai na repetição do aviso, e a parada resolvida antes dela não avisa mais", async () => {
+    for (const settled of [false, true]) {
+      vi.unstubAllGlobals();
+      const f = await fixture();
+      const box = mailbox();
+      box.denied = noPermission;
+      const asked = await stops.stopForClosure!.ask(f, () => {});
+      box.refuseNext = 1;
+      await exhaust(f);
+      expect(await asked.mark()).toBe("SUBSCRIPTION_STOP_FAILED");
+      expect(box.subjects()).toEqual([]);
+      if (settled) {
+        box.denied = () => false;
+        await asked.repeat();
+      }
+      await hours(f, 20);
+      expect(box.subjects()).toEqual(settled ? [] : [stopAlert("stopForClosure")]);
+    }
+  });
+
+  it("a conferência que falha por horas avisa uma vez por causa, por mais que se repita, e a que se recupera não avisa", async () => {
+    const f = await fixture();
+    const box = mailbox();
+    await startCard(f);
+    const other = await f.org("Outra organização sintética");
+    await f.t.run((ctx) =>
+      ctx.db.insert("billingAccounts", {
+        organizationId: other,
+        customerId: "cus_other",
+        livemode: false,
+        createdAt: Date.now(),
+        updatedAt: Date.now(),
+      }),
+    );
+    const sync = (organizationId = f.organizationId) =>
+      f.t.action(internal.billing.sync, { organizationId });
+    const failures = async () =>
+      (await f.t.query(internal.billing.conferenceFailures, {})).conferences;
+    // Down for less than an hour: the retries end it.
+    f.fake.state.failPaths = ["/v1/invoices"];
+    await sync();
+    await pass(f, 50 * MINUTE);
+    f.fake.state.failPaths = [];
+    await hours(f, 8);
+    expect(await failures()).toEqual([]);
+    expect(box.sent).toEqual([]);
+
+    box.denied = (_, path) => path === "/v1/invoices";
+    await sync();
+    await sync(other);
+    await hours(f, 5);
+    expect(box.sent).toEqual([]);
+    await hours(f, 72);
+    expect(box.subjects()).toEqual([conferenceAlert]);
+    expect((await failures()).map((row) => row.organizationId)).toEqual([f.organizationId, other]);
+    expect((await failures())[0]).toMatchObject({ code: "STRIPE_403_invalid_request_error" });
+    for (const id of [f.organizationId, other, "cus_"]) expect(box.sent[0]).not.toContain(id);
+
+    box.denied = () => false;
+    await hours(f, 30);
+    expect(await failures()).toEqual([]);
+    expect(box.sent).toHaveLength(1);
+  });
+
+  it("as assinaturas que não foi possível parar aparecem para o operador, que o aviso não nomeia", async () => {
+    for (const name of ["stopTermRenewal", "stopBlockedAnnual"]) {
+      vi.unstubAllGlobals();
+      const f = await fixture();
+      const asked = await stops[name]!.ask(f, keys.invalid);
+      const list = () => f.t.query(internal.billing.subscriptionStopFailures, {});
+      expect(await list()).toEqual({ terms: [], grants: [], capped: false });
+      await exhaust(f);
+      const { terms, grants, capped } = await list();
+      expect(capped).toBe(false);
+      // Each row carries what the operator's repetition takes.
+      if (name === "stopTermRenewal") {
+        expect([terms.length, grants.length]).toEqual([1, 0]);
+        keys.valid();
+        const { organizationId, subscriptionId } = terms[0]!;
+        await f.t.action(internal.billing.stopTermRenewal, {
+          organizationId,
+          subscriptionId,
+          attempt: 0,
+        });
+      } else {
+        expect([terms.length, grants.length]).toEqual([0, 1]);
+        keys.valid();
+        const { organizationId, grantId } = grants[0]!;
+        await f.t.action(internal.billing.stopBlockedAnnual, {
+          organizationId,
+          grantId,
+          attempt: 0,
+        });
+      }
+      expect(asked.ended()).toBe(1);
+      expect(await list()).toEqual({ terms: [], grants: [], capped: false });
+    }
+  });
+});
 
 describe("parada pedida com a configuração da cobrança inválida ou ausente (#1437)", () => {
   it.each(cases.map(([name, how]) => [name, label[how], how] as const))(

@@ -112,7 +112,9 @@ export const billingTables = {
     updatedAt: v.number(),
   })
     .index("by_organizationId_and_livemode", ["organizationId", "livemode"])
-    .index("by_customerId", ["customerId"]),
+    .index("by_customerId", ["customerId"])
+    // The conferences that keep failing, of any organization (`billing:conferenceFailures`).
+    .index("by_syncRetry_since", ["syncRetry.since"]),
   /**
    * The marks of the last conference of one account (#600), apart from it: every conference
    * writes here, and `billingAccounts` is written only when what Stripe says changed, so the
@@ -229,6 +231,8 @@ export const billingTables = {
       "organizationId",
       "subscriptionStop.state",
     ])
+    // The ones of any organization that could not be stopped (`billing:subscriptionStopFailures`).
+    .index("by_subscriptionStop_state", ["subscriptionStop.state"])
     // The grant that wrote the plan row in force (`paidByCard`).
     .index("by_organizationId_and_state_and_planVersion", [
       "organizationId",

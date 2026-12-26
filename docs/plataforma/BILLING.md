@@ -445,7 +445,8 @@ decidiu assim em 26/12/2026, com aviso na tela antes de assinar (#1414).
 - **Falha.** A conferência se repete até o Stripe responder, sem desfazer o
   anual nem segurar o resto do trabalho dela: a ação que a pessoa pediu termina
   como certa, e o erro aparece em `syncRetry` de
-  `operatorSummary:billingOrganization` (prova:
+  `operatorSummary:billingOrganization` e, se durar, no
+  [aviso à equipe](#eventos-e-reconciliação) (prova:
   `platform/convex/billingReplacedInvoice.test.ts` › "sem permissão para anular,
   as ações da pessoa continuam valendo, e a anulação espera a chave"). A chamada
   vai sem chave de idempotência: anular de novo não faz nada, e a chave
@@ -633,10 +634,16 @@ faturas e sessões abertas do Customer pela API (versão fixada
 - **Parada pedida sem configuração válida:** cancelar a assinatura (encerramento,
   rescisão, primeiro ano bloqueado) e expirar um Checkout se repetem e depois
   ficam sinalizados também com a chave inválida, ausente ou de teste sobre uma
-  conta real (#1437; prova: `platform/convex/billingStopConfig.test.ts` › "%s:
+  conta real (#1437; prova: `platform/convex/billingStopFailure.test.ts` › "%s:
   com a chave %s até o fim das repetições, fica sinalizada, e o operador a
   repete"). O que separa isso do ambiente sem cobrança é o Customer gravado: sem
   ele, nada foi vendido, e nada se repete nem é sinalizado.
+- **Falha que não passa:** a parada cujas repetições acabaram e a conferência
+  que falha há mais de cinco horas, por qualquer causa, chegam à equipe por
+  e-mail, sem dizer de quem são
+  ([o que fazer](../operacao/monitoramento.md#cobrança-que-o-stripe-não-deixa-parar-ou-conferir);
+  prova: `platform/convex/billingStopFailure.test.ts` › "%s: sem permissão no
+  Stripe, avisa uma vez só no fim das repetições, sem dizer de quem é").
 - **Vaga do Checkout:** a recusa definitiva de uma tentativa não libera a vaga
   da sessão cuja URL outra, com a mesma chave, já entregou (prova: `platform/convex/billing.test.ts` › "recusa definitiva de
   outra tentativa não libera a vaga da sessão já entregue (#1202)"). Passado o
@@ -826,9 +833,10 @@ são resolvidos. Pelo id do Stripe, a saída não vai para issue nem PR.
 - `billing:failedEvents` lista os eventos `failed`. Os sem organização (o
   Customer não pôde ser lido) esperam uma pessoa, que confere o pagamento e
   marca o evento com `billing:resolveReview`.
-- `billing:failedEvents`, `billing:closureStopFailures` e
-  `billing:checkoutExpiryFailures` param num limite. Com `capped: true` há mais,
-  que aparecem conforme estes são resolvidos (#1252).
+- `billing:failedEvents`, `billing:closureStopFailures`,
+  `billing:subscriptionStopFailures`, `billing:checkoutExpiryFailures` e
+  `billing:conferenceFailures` param num limite. Com `capped: true` há mais, que
+  aparecem conforme estes são resolvidos (#1252).
 - `billing:resolveReview` com `eventId` ou `grantId` e `actor` marca uma
   pendência como tratada fora da plataforma. O plano de um pagamento bloqueado
   é ajustado por `usage:assignPlan`, nunca editando `billingGrants`.
@@ -850,6 +858,10 @@ são resolvidos. Pelo id do Stripe, a saída não vai para issue nem PR.
   com `billing:expireCheckout`, `organizationId`, `sessionId` e `attempt: 0`,
   que retira a marca quando o Stripe responde. Vencida a sessão, a marca sai
   sozinha.
+- `bunx convex run billing:subscriptionStopFailures` lista os anuais rescindidos
+  (`terms`) e os primeiros anos bloqueados (`grants`) cuja assinatura não foi
+  cancelada, com o que `billing:stopTermRenewal` e `billing:stopBlockedAnnual`
+  pedem. `billing:conferenceFailures` lista as conferências que falham.
 - Rescisão, upgrade desfeito e devolução: `plans:rescindTerm`,
   `plans:undoTermUpgrade` e `plans:recordTermRefund`
   ([Rescisão do anual](#rescisão-do-anual)).
@@ -868,8 +880,8 @@ Configuração parcial ou inválida derruba as funções de cobrança com
 indisponível. A chave restrita precisa de escrita em Customers, Checkout
 Sessions, Subscriptions, Invoices e Customer Portal, e leitura de Prices e
 Charges. Sem a escrita em Invoices, a mensalidade recusada
-[não é anulada](#mensalidade-recusada-e-anual), e a conferência se repete até a
-permissão existir. Ela não lê Webhook Endpoints: a conferência abaixo usa outra chave.
+[não é anulada](#mensalidade-recusada-e-anual), a conferência se repete até a
+permissão existir, e a equipe é [avisada](#eventos-e-reconciliação). Ela não lê Webhook Endpoints: a conferência abaixo usa outra chave.
 
 No painel do Stripe, no modo de teste e no `live`, antes de ligar:
 

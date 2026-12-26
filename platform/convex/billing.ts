@@ -2115,6 +2115,15 @@ async function scheduleSyncRetry(
     syncRetry: { code, attempts, since: retry?.since ?? now, nextAt: now + delay },
   });
   await ctx.scheduler.runAfter(delay, internal.billing.sync, { organizationId });
+  // Every try from here on is recorded, and the channel e-mails once while they go on. One alert
+  // per cause, not per organization: a broken key fails them all (`conferenceFailures`).
+  if (attempts > STOP_ATTEMPTS)
+    await recordPlatformError(
+      ctx,
+      { source: "convex", kind: "BillingConferenceFailed", where: "billing:sync" },
+      "server",
+      code,
+    );
 }
 export const retrySync = internalMutation({
   args: { ...scope, livemode: v.optional(v.boolean()), code: v.string() },
@@ -2422,18 +2431,22 @@ export const resolveReview = internalMutation({
   },
 });
 
-/** Times one alert of `reportHeldAfterClosure` is recorded, within 12 hours. */
-const HELD_REPORTS = 4;
+/**
+ * Times one alert is recorded, within 12 hours: the channel e-mails again only when the same alert
+ * is recorded again, so one that failed or met a ceiling goes then.
+ */
+const REPORTS = 4;
+/** Wait before an alert is recorded for the n-th time after the first. */
+const reportDelay = (attempt: number) => attempt * 2 * 60 * 60 * 1000;
 /**
  * Tells the operator that a payment waits for a person: the owner closed the organization with one
  * (`organizationClosure.close`, #1312), or one was blocked, after the closure or in an organization
  * still open, which cannot contract by card until it is settled (`applyInvoice`, #1333). The name
  * is of the first case; jobs already scheduled call it. The alert names nobody;
  * `operatorSummary:heldPayments` lists the payments, also after the purge. A different set of
- * payments is another alert. The channel e-mails again only when the same alert is recorded again,
- * so it is, while one of its payments is still held (`grantIds`, the ones first told): one already
- * sent only counts, one that failed or met a ceiling goes then. Past these 12 hours the daily
- * reminder goes on (`remindHeldPayments`).
+ * payments is another alert, recorded again (`REPORTS`) while one of its payments is still held
+ * (`grantIds`, the ones first told). Past these 12 hours the daily reminder goes on
+ * (`remindHeldPayments`).
  */
 export const reportHeldAfterClosure = internalMutation({
   args: {
@@ -2460,15 +2473,84 @@ export const reportHeldAfterClosure = internalMutation({
       "server",
       grantIds.join(),
     );
-    if (attempt + 1 < HELD_REPORTS)
+    if (attempt + 1 < REPORTS)
       await ctx.scheduler.runAfter(
-        (attempt + 1) * 2 * 60 * 60 * 1000,
+        reportDelay(attempt + 1),
         internal.billing.reportHeldAfterClosure,
         { organizationId, attempt: attempt + 1, grantIds },
       );
     return null;
   },
 });
+
+const flaggedStop = v.union(
+  v.object({ stop: v.literal("stopForClosure"), organizationId: v.id("organizations") }),
+  v.object({
+    stop: v.literal("stopTermRenewal"),
+    organizationId: v.id("organizations"),
+    subscriptionId: v.string(),
+  }),
+  v.object({ stop: v.literal("stopBlockedAnnual"), grantId: v.id("billingGrants") }),
+  v.object({ stop: v.literal("expireCheckout"), sessionId: v.string() }),
+);
+/** Whether the stop still waits for a person: its flag goes once a repetition does it. */
+async function stillFlagged(ctx: MutationCtx, flagged: Infer<typeof flaggedStop>) {
+  switch (flagged.stop) {
+    case "stopForClosure":
+      return !!(await closureOf(ctx, flagged.organizationId))?.billingStopFailed;
+    case "stopTermRenewal":
+      return !!(
+        await ctx.db
+          .query("platformPlanTerms")
+          .withIndex("by_organizationId_and_rescission_renewalStopFailed_at", (q) =>
+            q
+              .eq("organizationId", flagged.organizationId)
+              .gte("rescission.renewalStopFailed.at", 0),
+          )
+          .take(20)
+      ).some((term) => term.stripeSubscriptionId === flagged.subscriptionId);
+    case "stopBlockedAnnual":
+      return (
+        (await ctx.db.get("billingGrants", flagged.grantId))?.subscriptionStop?.state === "failed"
+      );
+    case "expireCheckout":
+      return (
+        (
+          await ctx.db
+            .query("billingCheckouts")
+            .withIndex("by_sessionId", (q) => q.eq("sessionId", flagged.sessionId))
+            .unique()
+        )?.expiry === "failed"
+      );
+  }
+}
+/**
+ * Tells the operator that the retries of a stop ran out and Stripe may still charge. The alert says
+ * which stop, never whose: the lists of the operator do (`closureStopFailures`,
+ * `subscriptionStopFailures`, `checkoutExpiryFailures`). Each one stopped is an alert of its own.
+ */
+export const reportStopFailed = internalMutation({
+  args: { flagged: flaggedStop, attempt: v.number() },
+  returns: v.null(),
+  handler: async (ctx, { flagged, attempt }) => {
+    if (!(await stillFlagged(ctx, flagged))) return null;
+    const { stop, ...subject } = flagged;
+    await recordPlatformError(
+      ctx,
+      { source: "convex", kind: "BillingStopFailed", where: `billing:${stop}` },
+      "server",
+      Object.values(subject).join(),
+    );
+    if (attempt + 1 < REPORTS)
+      await ctx.scheduler.runAfter(reportDelay(attempt + 1), internal.billing.reportStopFailed, {
+        flagged,
+        attempt: attempt + 1,
+      });
+    return null;
+  },
+});
+const reportStop = (ctx: MutationCtx, flagged: Infer<typeof flaggedStop>) =>
+  ctx.scheduler.runAfter(0, internal.billing.reportStopFailed, { flagged, attempt: 0 });
 
 /**
  * Reminds the operator once a day while a payment, of any organization, waits for a person (#1432).
@@ -2494,7 +2576,40 @@ export const remindHeldPayments = internalMutation({
  * How many rows each operator list below returns; `capped` says there are more, which show up as
  * these are settled.
  */
-const OPERATOR_CAP = { events: 100, closures: 50, checkouts: 50 };
+const OPERATOR_CAP = { events: 100, closures: 50, checkouts: 50, conferences: 50, stops: 50 };
+/**
+ * For the operator: the organizations whose conference with Stripe keeps failing, the ones failing
+ * for longest first. Each is repeated by itself until it succeeds (`retrySync`), and leaves then.
+ */
+export const conferenceFailures = internalQuery({
+  args: {},
+  returns: v.object({
+    conferences: v.array(
+      v.object({
+        organizationId: v.id("organizations"),
+        code: v.string(),
+        attempts: v.number(),
+        since: v.number(),
+        nextAt: v.number(),
+      }),
+    ),
+    capped: v.boolean(),
+  }),
+  handler: async (ctx) => {
+    const accounts = await ctx.db
+      .query("billingAccounts")
+      .withIndex("by_syncRetry_since", (q) => q.gte("syncRetry.since", 0))
+      .take(OPERATOR_CAP.conferences + 1);
+    return {
+      conferences: accounts
+        .slice(0, OPERATOR_CAP.conferences)
+        .flatMap(({ organizationId, syncRetry }) =>
+          syncRetry ? [{ organizationId, ...syncRetry }] : [],
+        ),
+      capped: accounts.length > OPERATOR_CAP.conferences,
+    };
+  },
+});
 /**
  * For the operator: the events whose attempts ran out, newest first. One of a known organization
  * is settled by its next successful conference (`retrySync`); one without an organization (its
@@ -2540,7 +2655,7 @@ export const failedEvents = internalQuery({
   },
 });
 
-/** Retries before a stop (`stopForClosure`, `stopTermRenewal`, `expireCheckout`) is flagged for a person. */
+/** Retries before a stop is flagged for a person, and before a failing conference is told. */
 const STOP_ATTEMPTS = 5;
 /** Closed Checkouts of the organization whose session may still be paid (`expiry`). */
 export const unexpiredCheckouts = internalQuery({
@@ -2681,6 +2796,8 @@ export const markClosureStop = internalMutation({
     await ctx.db.patch("organizationClosures", closure._id, {
       billingStopFailed: args.code === null ? undefined : { at: Date.now(), code: args.code },
     });
+    if (args.code !== null)
+      await reportStop(ctx, { stop: "stopForClosure", organizationId: args.organizationId });
     return null;
   },
 });
@@ -2801,8 +2918,49 @@ export const markRenewalStop = internalMutation({
   args: { ...scope, subscriptionId: v.string(), code: v.union(v.string(), v.null()) },
   returns: v.null(),
   handler: async (ctx, args) => {
-    await markTermRenewalStop(ctx, args.organizationId, args.subscriptionId, args.code);
+    const { organizationId, subscriptionId, code } = args;
+    await markTermRenewalStop(ctx, organizationId, subscriptionId, code);
+    if (code !== null)
+      await reportStop(ctx, { stop: "stopTermRenewal", organizationId, subscriptionId });
     return null;
+  },
+});
+/**
+ * For the operator: the annual subscriptions that could not be cancelled, of rescinded terms
+ * (`stopTermRenewal`) and of blocked first charges (`stopBlockedAnnual`), with what each one takes
+ * to be run again with `attempt: 0`.
+ */
+export const subscriptionStopFailures = internalQuery({
+  args: {},
+  returns: v.object({
+    terms: v.array(v.object({ organizationId: v.id("organizations"), subscriptionId: v.string() })),
+    grants: v.array(
+      v.object({ organizationId: v.id("organizations"), grantId: v.id("billingGrants") }),
+    ),
+    capped: v.boolean(),
+  }),
+  handler: async (ctx) => {
+    const terms = await ctx.db
+      .query("platformPlanTerms")
+      .withIndex("by_rescission_renewalStopFailed_at", (q) =>
+        q.gte("rescission.renewalStopFailed.at", 0),
+      )
+      .take(OPERATOR_CAP.stops + 1);
+    const grants = await ctx.db
+      .query("billingGrants")
+      .withIndex("by_subscriptionStop_state", (q) => q.eq("subscriptionStop.state", "failed"))
+      .take(OPERATOR_CAP.stops + 1);
+    return {
+      terms: terms
+        .slice(0, OPERATOR_CAP.stops)
+        .flatMap(({ organizationId, stripeSubscriptionId: subscriptionId }) =>
+          subscriptionId ? [{ organizationId, subscriptionId }] : [],
+        ),
+      grants: grants
+        .slice(0, OPERATOR_CAP.stops)
+        .map(({ organizationId, _id: grantId }) => ({ organizationId, grantId })),
+      capped: Math.max(terms.length, grants.length) > OPERATOR_CAP.stops,
+    };
   },
 });
 
@@ -2837,6 +2995,8 @@ export const markAnnualStop = internalMutation({
     await ctx.db.patch("billingGrants", grant._id, {
       subscriptionStop: { ...grant.subscriptionStop, state: args.state },
     });
+    if (args.state === "failed")
+      await reportStop(ctx, { stop: "stopBlockedAnnual", grantId: grant._id });
     return null;
   },
 });
@@ -2993,6 +3153,7 @@ export const checkoutNotExpired = internalMutation({
     }
     if (args.attempt >= STOP_ATTEMPTS) {
       await ctx.db.patch("billingCheckouts", row._id, { expiry: "failed", updatedAt: now });
+      await reportStop(ctx, { stop: "expireCheckout", sessionId: args.sessionId });
       await ctx.scheduler.runAt(row.expiresAt, internal.billing.checkoutExpired, {
         sessionId: args.sessionId,
       });
