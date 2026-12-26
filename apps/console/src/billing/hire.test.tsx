@@ -108,6 +108,20 @@ it("mostra o plano, o preço e leva ao Stripe, que volta à etapa", async () => 
   expect(assign).toHaveBeenCalledWith("https://checkout.stripe.com/c/pay/cs_1");
 });
 
+it("o resumo antes de pagar conta o que o plano limita em Produção, como Uso e plano (#1403)", () => {
+  const included = () => screen.getByText(/^Produção fiscal/).textContent;
+  for (const cycle of ["monthly", "annual"] as const) {
+    show({ tier: "essential", cycle, data: overview({ annualEnabled: true }) });
+    expect(included()).toBe(
+      "Produção fiscal, 1 empresa, 2 membros e 100 notas novas em Produção por mês, somando importação e captura",
+    );
+    cleanup();
+  }
+  // The others have no quota of notes: imports are the limit in Production too.
+  show();
+  expect(included()).toBe("Produção fiscal, 5 empresas, 5 membros e 1.000 importações por mês");
+});
+
 it("sem saber se o Checkout vencido foi pago, a tela diz o que houve e deixa tentar de novo (#1231)", async () => {
   state.results["billing:checkout"] = () =>
     Promise.reject(new ConvexError({ code: "CHECKOUT_UNCONFIRMED" }));

@@ -319,6 +319,11 @@ export function Hire({
     );
 
   const plan = PLATFORM_PLANS[tier];
+  // In Production the Essencial limits new notes; its `imports` are the Sandbox's (ADR 0010).
+  const volume =
+    "notes" in plan.limits
+      ? `${count(plan.limits.notes, "nota nova", "notas novas")} em Produção por mês, somando importação e captura`
+      : `${count(plan.limits.imports, "importação", "importações")} por mês`;
   const today = cycle === "annual" ? annual[tier] : monthly[tier];
   const unpaidRenewal = unpaidRenewalHelp(data, cycle);
   async function pay() {
@@ -361,7 +366,7 @@ export function Hire({
               },
               {
                 term: "Inclui",
-                value: `Produção fiscal, ${count(plan.capacity.companies, "empresa", "empresas")}, ${count(plan.capacity.members, "membro", "membros")} e ${count(plan.limits.imports, "importação", "importações")} por mês`,
+                value: `Produção fiscal, ${count(plan.capacity.companies, "empresa", "empresas")}, ${count(plan.capacity.members, "membro", "membros")} e ${volume}`,
               },
             ]}
           />

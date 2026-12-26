@@ -4,7 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
 import { getFunctionName } from "convex/server";
 import { ConvexError } from "convex/values";
 import type { Organization } from "../organizations/organizations";
-import { PlanBilling, cardState, type BillingOverview } from "./plans-billing";
+import { Billing, PlanBilling, cardState, type BillingOverview } from "./plans-billing";
 
 const state = vi.hoisted(() => ({
   data: undefined as unknown,
@@ -76,8 +76,14 @@ const subscribed = (patch: Partial<NonNullable<BillingOverview["account"]>> = {}
     },
   });
 const assign = vi.fn();
+const address = window.location;
+/** Opens the page at a real address, which the page may rewrite. */
+function arrive(search: string) {
+  vi.stubGlobal("location", address);
+  window.history.replaceState({ key: "entry" }, "", `/app/equipe/usage${search}#usage-plans`);
+}
 beforeEach(() => {
-  vi.stubGlobal("location", { search: "", assign });
+  vi.stubGlobal("location", { href: address.origin, search: "", assign });
 });
 afterEach(() => {
   cleanup();
@@ -164,7 +170,7 @@ it("a troca que o Stripe não confirmou não vira a próxima cobrança, e pode s
 });
 
 it("o retorno do Stripe só pede ao servidor para conferir", async () => {
-  vi.stubGlobal("location", { search: "?cobranca=retorno", assign });
+  arrive("?cobranca=retorno&env=production");
   let finish!: () => void;
   state.results["billing:refresh"] = () =>
     new Promise<void>((resolve) => {
@@ -178,14 +184,55 @@ it("o retorno do Stripe só pede ao servidor para conferir", async () => {
   expect(screen.getByText("Assinatura ativa")).toBeTruthy();
   expect(screen.getByText(/Conferindo o pagamento/)).toBeTruthy();
   expect(screen.getByRole("button", { name: "Conferindo…" })).toBeTruthy();
+  // Stripe has not answered: a reload now still has to ask.
+  expect(address.search).toBe("?cobranca=retorno&env=production");
   await act(async () => finish());
   expect(screen.getByText("Assinatura ativa")).toBeTruthy();
   expect(screen.queryByText(/Conferindo o pagamento|Pagamento em confirmação/)).toBeNull();
   expect(state.calls).toEqual([{ name: "billing:refresh", args: { organizationId: "org-one" } }]);
+  // Read once: only the return leaves the address, and opening it again asks for nothing (#1403).
+  expect(address.search + address.hash).toBe("?env=production#usage-plans");
+  expect(window.history.state).toEqual({ key: "entry" });
+  view.unmount();
+  show();
+  expect(state.calls).toHaveLength(1);
+});
+
+it("a conferência do retorno que falha ou cai com a conexão fica no endereço até o Stripe responder (#1403)", async () => {
+  arrive("?cobranca=retorno");
+  const asked = () => state.calls.filter((call) => call.name === "billing:refresh").length;
+  const answers: Array<{ resolve: (value: null) => void; reject: (error: unknown) => void }> = [];
+  state.results["billing:refresh"] = () =>
+    new Promise((resolve, reject) => answers.push({ resolve, reject }));
+  state.data = subscribed();
+  // The connection drops with the request on its way: the page leaves, and the client rejects it.
+  const dropped = show();
+  dropped.unmount();
+  await act(async () =>
+    answers[0]!.reject(new Error("Connection lost while action was in flight")),
+  );
+  expect(address.search).toBe("?cobranca=retorno");
+  // Connected again, the page asks again, once; Stripe does not answer.
+  const view = show();
+  expect(asked()).toBe(2);
+  await act(async () => answers[1]!.reject(new ConvexError({ code: "BILLING_UNAVAILABLE" })));
+  expect(screen.getByText(/Não foi possível conferir o pagamento/)).toBeTruthy();
+  view.rerender(<PlanBilling org={{ ...owner }} contextKey="test" />);
+  expect(asked()).toBe(2);
+  expect(address.search).toBe("?cobranca=retorno");
+  // A reload asks again, and refused again the person asks by the button: that answer counts too.
+  view.unmount();
+  show();
+  expect(asked()).toBe(3);
+  await act(async () => answers[2]!.reject(new ConvexError({ code: "BILLING_UNAVAILABLE" })));
+  fireEvent.click(screen.getByRole("button", { name: "Conferir pagamento" }));
+  await act(async () => answers[3]!.resolve(null));
+  expect(screen.getByText("Situação conferida com o Stripe.")).toBeTruthy();
+  expect(address.search).toBe("");
 });
 
 it("a volta pelo link de cancelar não afirma nada sobre a cobrança nem consulta o Stripe, e a situação segue a assinatura (#1300)", () => {
-  vi.stubGlobal("location", { search: "?cobranca=cancelado", assign });
+  arrive("?cobranca=cancelado&env=production");
   // Still open, or paid in another tab before Stripe's event arrives: the same data.
   state.data = overview({ checkout: annualCheckout });
   const view = show();
@@ -197,13 +244,64 @@ it("a volta pelo link de cancelar não afirma nada sobre a cobrança nem consult
   view.rerender(<PlanBilling org={{ ...owner }} contextKey="test" />);
   expect(screen.getByText("Assinatura ativa")).toBeTruthy();
   expect(said()).toContain("não confirma se houve cobrança");
-  // A reload asks Stripe for nothing, and who does not manage billing sees none of it.
+  // Said once: a reload neither repeats it nor asks Stripe (#1403), and who does not manage billing
+  // sees none of it.
+  expect(address.search + address.hash).toBe("?env=production#usage-plans");
   view.unmount();
   show();
+  expect(screen.queryByText(/Você voltou da página de pagamento/)).toBeNull();
   expect(state.calls).toEqual([]);
   cleanup();
   show({ ...owner, role: "viewer" });
   expect(document.body.textContent).toBe("");
+});
+
+it("a descrição do cartão segue a assinatura: renova, cancelada, recusada ou nenhuma (#1403)", () => {
+  const description = (data: BillingOverview, org = owner) => {
+    const view = render(<Billing org={org} data={data} />);
+    const text = view.container.querySelector(".ui-card__description")!.textContent;
+    view.unmount();
+    return text;
+  };
+  const plan = { tier: "essential", endsAt: NOV_10 } as const;
+  const card = (
+    subscription: Partial<NonNullable<NonNullable<BillingOverview["account"]>["subscription"]>>,
+    patch: Partial<BillingOverview> = {},
+  ) => {
+    const base = subscribed({ renewalTier: "essential" });
+    Object.assign(base.account!.subscription!, { tier: "essential" }, subscription);
+    return { ...base, plan, ...patch } as BillingOverview;
+  };
+  const annualTerm = { plan: { ...plan, annual: true as const }, subscriptionTerm: true };
+  const monthly = "Cartão com renovação automática todo mês, no dia e horário da contratação.";
+  const yearly = "Cartão com renovação automática todo ano, no dia e horário da contratação.";
+  expect(description(card({}))).toBe(monthly);
+  expect(description(card({ annual: true }, annualTerm))).toBe(yearly);
+  // The role changes the buttons, not what the subscription does.
+  expect(description(card({}), { ...owner, role: "viewer" })).toBe(monthly);
+  const cancelled = "Cartão sem renovação automática: a renovação está cancelada.";
+  expect(description(card({ cancelAtPeriodEnd: true }))).toBe(cancelled);
+  expect(description(card({ annual: true, cancelAtPeriodEnd: true }, annualTerm))).toBe(cancelled);
+  // Refused: Stripe may still charge it, whether or not it renews after that.
+  const pending = " Há um pagamento pendente.";
+  const refused = (subscription: Parameters<typeof card>[0]) => {
+    const data = card({ status: "past_due", ...subscription });
+    data.account!.openInvoice = { id: "in_1", amountDueCents: 5_000, url: null, monthly: true };
+    return data;
+  };
+  expect(description(refused({}))).toBe(monthly + pending);
+  expect(description(refused({ annual: true }))).toBe(yearly + pending);
+  expect(description(refused({ cancelAtPeriodEnd: true }))).toBe(cancelled + pending);
+  // An annual that bought no term yet: "Próxima cobrança" says none meanwhile.
+  expect(description(card({ annual: true }))).toBe(
+    "Cartão com a cobrança anual em confirmação ou em análise pela equipe.",
+  );
+  // No subscription: never signed, ended by Stripe, or replaced by an annual.
+  const none = "Como a organização paga pelo plano.";
+  expect(description(overview())).toBe(none);
+  expect(description(overview({ card: false }))).toBe(none);
+  expect(description(card({ status: "canceled" }))).toBe(none);
+  expect(description(card({ cancelAtPeriodEnd: true }, { plan: null }))).toBe(none);
 });
 
 // The annual plan on the card (ADR 0010, decision 9, and ADR 0012, slice 2b). "Now" is 10 October
