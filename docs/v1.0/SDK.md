@@ -42,12 +42,12 @@ que leva a chave e recusa, antes do envio, a chave vazia ou fora do formato; a
 
 No 10.0.0, ainda não publicado, a NFS-e que o site emite entra em
 `documents/1` (#980), com `source: "issued-xml"`, a chave nacional de 50
-dígitos em `key` (também no filtro), `payload.verificationCode: null` e
+posições em `key` (também no filtro), `payload.verificationCode: null` e
 `companyRole` no resumo e no envelope
 ([DOCUMENTS.md](../plataforma/DOCUMENTS.md#campos-projetados-e-omitidos)).
 NF-e, CT-e e NFS-e ABRASF não mudam de forma. A 0.3.0 descarta `companyRole`,
 mas recusa com `INVALID_RESPONSE` o documento e a página que trazem essa NFS-e,
-porque a chave de 50 dígitos e o código nulo não cabem nos tipos dela.
+porque a chave de 50 posições e o código nulo não cabem nos tipos dela.
 
 O 10.0.0 também traz `documentId` na emissão NFS-e (#1042), só depois de o
 documento ser publicado
@@ -57,6 +57,10 @@ também na lista, na resposta do cancelamento, que o servidor já aceitou, e na 
 `createIssuance` repetido com a mesma chave; antes da publicação, como no `202`
 de uma emissão nova, ela continua lendo. No
 webhook, `resource.documentId` não muda o envelope, e as duas o ignoram.
+
+No 10.0.0, `accessKey` da emissão NFS-e aceita as letras do CNPJ do emitente
+(#1374). A 0.3.0 e a 0.2.0 só conhecem dígitos e recusam com `INVALID_RESPONSE`
+a emissão que as traz, possível hoje só no sandbox, e a página que a contém.
 
 O 10.0.0 também traz `cancellationUnread` no resumo do documento (#1056), só com
 `true` e só na NFS-e cujo cancelamento o fisco confirmou sem devolver o evento
@@ -94,7 +98,7 @@ recusa com `INVALID_RESPONSE`:
 
 E traz as conexões de captura de CT-e no sandbox (`/v1/connections/cte`, #542) e
 de NFS-e (`/v1/connections/nfse`, #982), com o erro
-`CAPTURE_COMPANY_UNSUPPORTED`. A NFS-e capturada tem a chave de 50 dígitos, que a
+`CAPTURE_COMPANY_UNSUPPORTED`. A NFS-e capturada tem a chave de 50 posições, que a
 0.3.0 também recusa. O `resource.service` dos webhooks `connection.*` não muda a
 leitura.
 

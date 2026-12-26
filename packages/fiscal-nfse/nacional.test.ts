@@ -439,7 +439,7 @@ describe("consultByDps", () => {
     );
   });
 
-  it("aceita a chave como Id da NFS-e (NFS + 50 dígitos) e devolve só os dígitos", async () => {
+  it("aceita a chave como Id da NFS-e (NFS + 50 posições) e devolve só a chave", async () => {
     const { transport } = recorder({
       status: 200,
       body: JSON.stringify({ chaveAcesso: `NFS${CHAVE}` }),
