@@ -1,6 +1,7 @@
 # SDK Freecorps
 
-Cliente TypeScript da API v1 da Freecorps NF-e, publicado no npm:
+Use o SDK TypeScript da API v1 da Freecorps para emitir NFS-e, importar XML de
+NF-e, consultar documentos e verificar webhooks em Node.js.
 
 ```sh
 npm install @freecorps/freecorpsnfe-sdk

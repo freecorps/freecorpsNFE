@@ -1,7 +1,17 @@
 {
   "name": "@freecorps/fiscal-nfe",
   "version": "0.1.0",
-  "description": "Independent NF-e and CT-e parsing, versioned normalization and technical validation",
+  "description": "Leitura, normalização e validação técnica de XML de NF-e e CT-e em TypeScript, com geração de DANFE para NF-e.",
+  "keywords": [
+    "ct-e",
+    "cte",
+    "danfe",
+    "nf-e",
+    "nfe",
+    "nota-fiscal",
+    "typescript",
+    "xml"
+  ],
   "license": "SEE LICENSE IN LICENSING.md",
   "files": [
     "dist",
