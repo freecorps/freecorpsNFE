@@ -12,7 +12,7 @@ import {
   type MutationCtx,
   type QueryCtx,
 } from "./_generated/server";
-import { decodeBoundCursor, handleCursorError, nextBoundCursor } from "./lib/boundCursor";
+import { paginateBound } from "./lib/boundCursor";
 import { checkCapacity, reserveCapacity } from "./lib/capacityCore";
 import { refuseArchivedRequest } from "./lib/companyArchive";
 import { issuanceCertificate, type CompanyIssuanceScope } from "./lib/issuanceCore";
@@ -254,7 +254,6 @@ export async function nfeIssuanceRows(
     // `INVALID_CURSOR`.
     ...(args.state ? ["state-index"] : []),
   ]);
-  const cursor = decodeBoundCursor(args.cursor, binding);
   const state = args.state;
   const projectId = scope.projectId;
   const issuances = ctx.db.query("nfeIssuances");
@@ -289,13 +288,13 @@ export async function nfeIssuanceRows(
             .eq("companyId", scope.companyId)
             .eq("environment", scope.environment),
         );
-  const batch = await query
-    .order("desc")
-    .paginate({ cursor, numItems: args.limit, maximumRowsRead: 100 })
-    .catch((error: unknown) => handleCursorError(cursor, error));
+  const batch = await paginateBound(query.order("desc"), binding, args.cursor, {
+    numItems: args.limit,
+    maximumRowsRead: 100,
+  });
   return {
     rows: batch.page.filter((row) => row.organizationId === scope.organizationId),
-    nextCursor: nextBoundCursor(binding, batch),
+    nextCursor: batch.nextCursor,
   };
 }
 

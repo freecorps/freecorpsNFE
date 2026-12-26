@@ -951,7 +951,10 @@ describe("REST /v1/nfe-issuances", () => {
     expect(data.nextCursor).toBeTruthy();
     // Of another organization, and of the same list without the filter.
     const own = (await (await page(f, null)).json()) as { data: { nextCursor: string } };
-    for (const refused of [page(f, data.nextCursor), page(f, own.data.nextCursor, "&state=queued")])
+    for (const refused of [
+      page(f, data.nextCursor),
+      page(f, own.data.nextCursor, "&state=authorized"),
+    ])
       expect(await (await refused).json()).toMatchObject({ error: { code: "INVALID_CURSOR" } });
   });
 

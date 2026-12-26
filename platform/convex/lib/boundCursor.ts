@@ -1,3 +1,4 @@
+import type { PaginationOptions, PaginationResult } from "convex/server";
 import { ConvexError } from "convex/values";
 
 /** Só a falha de leitura do cursor é erro do cliente. */
@@ -59,4 +60,23 @@ export function nextBoundCursor(
   batch: { isDone: boolean; continueCursor: string },
 ): string | null {
   return batch.isDone ? null : encodeBoundCursor(binding, batch.continueCursor);
+}
+
+/**
+ * Uma página de `query` com o cursor amarrado a `binding`: lê o cursor do chamador, pagina e
+ * devolve o seguinte. Toda lista da API ou do console com cursor amarrado passa por aqui, para que
+ * o cursor que o Convex não aceita responda `INVALID_CURSOR`, e não uma falha repetível (#1411).
+ */
+export async function paginateBound<Row>(
+  query: { paginate: (options: PaginationOptions) => Promise<PaginationResult<Row>> },
+  binding: string,
+  value: string | null,
+  options: Omit<PaginationOptions, "cursor">,
+  accept?: (cursor: string) => boolean,
+): Promise<{ page: Row[]; nextCursor: string | null }> {
+  const cursor = decodeBoundCursor(value, binding, accept);
+  const batch = await query
+    .paginate({ ...options, cursor })
+    .catch((error: unknown) => handleCursorError(cursor, error));
+  return { page: batch.page, nextCursor: nextBoundCursor(binding, batch) };
 }

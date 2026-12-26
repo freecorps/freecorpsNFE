@@ -531,6 +531,14 @@ describe("leitura, lista e artefatos", () => {
       `/v1/issuances?companyId=${f.scope.companyId}&state=authorized&cursor=${encodeURIComponent(first.nextCursor!)}`,
     );
     expect(await errorCode(wrong)).toBe("400:INVALID_CURSOR");
+    // Nor can another project of the same company, with its own key (#1411).
+    const project = await otherProject(f);
+    const borrowed = await f.call(
+      `/v1/issuances?companyId=${f.scope.companyId}&limit=1&cursor=${encodeURIComponent(first.nextCursor!)}`,
+      {},
+      project.secret,
+    );
+    expect(await errorCode(borrowed)).toBe("400:INVALID_CURSOR");
     expect(
       await cursorAnswers(f.t, (cursor) =>
         f.call(

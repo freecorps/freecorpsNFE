@@ -9,7 +9,7 @@ import { issueTicket } from "./exportDownloads";
 import { deny } from "./lib/organizationAccess";
 import { parseRequest } from "@freecorps/contracts/external";
 import { currentRow } from "./lib/coldArchiveCurrent";
-import { decodeBoundCursor, handleCursorError, nextBoundCursor } from "./lib/boundCursor";
+import { paginateBound } from "./lib/boundCursor";
 
 export const dispatch = internalMutation({
   args: {
@@ -66,20 +66,19 @@ export const dispatch = internalMutation({
       if (job.state !== "succeeded" || job.expiresAt <= Date.now()) return deny("NOT_FOUND");
       const value = url.searchParams.get("cursor");
       if (value === "") return deny("INVALID_CURSOR");
-      // Uma continuação vazia reinicia a lista em vez de avançar.
-      const cursor = decodeBoundCursor(value, job._id, (native) => native !== "");
-      const page = await ctx.db
-        .query("exportParts")
-        .withIndex("by_exportId_and_sequence", (q) => q.eq("exportId", job._id))
-        .paginate({
-          cursor,
-          numItems: Number(url.searchParams.get("limit") ?? 20),
-          maximumRowsRead: 50,
-        })
-        .catch((error: unknown) => handleCursorError(cursor, error));
+      const page = await paginateBound(
+        ctx.db
+          .query("exportParts")
+          .withIndex("by_exportId_and_sequence", (q) => q.eq("exportId", job._id)),
+        job._id,
+        value,
+        { numItems: Number(url.searchParams.get("limit") ?? 20), maximumRowsRead: 50 },
+        // Uma continuação vazia reinicia a lista em vez de avançar.
+        (native) => native !== "",
+      );
       return JSON.stringify({
         page: page.page.map(summarizePart),
-        nextCursor: nextBoundCursor(job._id, page),
+        nextCursor: page.nextCursor,
       });
     }
     return JSON.stringify(summarizeExport(job, Date.now()));
