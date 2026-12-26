@@ -193,6 +193,11 @@ describe("fatura mensal recusada depois de pago o anual (#1414)", () => {
   it("a mensal que ainda renova para de renovar, e a fatura recusada dela também é anulada", async () => {
     const { f, customer, monthly, refused } = await refusedMonthly({ cancel: false });
     payAnnual(f, customer);
+    // A void without an answer holds back neither the stop nor its reading.
+    f.fake.state.failPaths = [`/v1/invoices/${String(refused.id)}/void`];
+    await sync(f);
+    expect((await f.billing()).account?.syncError).toBeNull();
+    f.fake.state.failPaths = [];
     await sync(f);
     expect(monthly.cancel_at_period_end).toBe(true);
     expect(refused.status).toBe("void");

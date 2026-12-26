@@ -414,8 +414,10 @@ decidiu assim em 26/12/2026, com aviso na tela antes de assinar (#1414).
   não anula nada. Anular não tem volta, por isso `refusedMonthly` exige que a
   própria fatura prove ser a renovação recusada de uma mensal do catálogo, sem
   nada recebido; na dúvida, ela fica como está.
-- **Cobrada antes do anual, a mensalidade concede o mês**, que o anual substitui
-  sem desconto, como qualquer mensal em vigor. A tela diz isso antes de assinar.
+- **Cobrada antes do anual, a mensalidade concede o mês**, que o anual do mesmo
+  plano ou de um maior substitui sem desconto, como qualquer mensal em vigor. A
+  tela diz isso antes de assinar. Um anual menor, já aberto no Checkout e pago
+  depois dela, fica retido (`PLAN_UNAVAILABLE`).
 - **Cobrada depois do anual, o dinheiro fica retido.** O Stripe recusa anular
   fatura paga, e o pagamento fica `ANNUAL_TERM_ACTIVE`, sem reembolso
   automático. Por isso as faturas são pesadas na ordem em que foram pagas, não

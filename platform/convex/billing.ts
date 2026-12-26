@@ -1750,7 +1750,7 @@ export const weighedAny = internalQuery({
 /**
  * One whole conference; once it succeeds, the retries and the failed events it covers end. One
  * overtaken by a newer read did not do the whole work (the price switch is the newer one's), so it
- * leaves the retries as they are. So does one that could not void a replaced invoice. A failure is thrown and nothing here repeats it: only the callers
+ * leaves the retries as they are; so does one that could not void a replaced invoice. A failure is thrown and nothing here repeats it: only the callers
  * that schedule their own repetition (`sync`, `processEvent`) call this one, the others `syncAsked`.
  */
 async function syncOrganization(
@@ -1831,6 +1831,7 @@ async function syncOnce(
 ): Promise<number | "stale" | "unvoided"> {
   let readAt = Date.now();
   let rounds = 2;
+  let left: "unvoided" | null = null;
   for (let round = 0; round < rounds; round++) {
     const target = await ctx.runQuery(internal.billing.syncTarget, {
       organizationId,
@@ -1978,6 +1979,7 @@ async function syncOnce(
       }
     // Read once more to record what was voided, in the second round too: no event may ask for it.
     if (settled) rounds = Math.min(3, round + 2);
+    left = unvoided ? "unvoided" : null;
     if (unvoided) {
       console.error("billing.voidInvoice", unvoided.message);
       await ctx.runMutation(internal.billing.retrySync, {
@@ -1992,7 +1994,7 @@ async function syncOnce(
       return change;
     }
     if (change === "unpriced") throw new StripeApiError(0, "PRICE_MISMATCH");
-    if (!change && !replaced.length && !settled && !unvoided) return readAt;
+    if (!change && !replaced.length && !settled) return left ?? readAt;
     // Without proration: the period already paid keeps its plan, the next one bills the new
     // price. Both cycles say so explicitly: same interval, same anchor, so the renewal stays on
     // the anniversary of the signing (ADR 0012).
@@ -2009,9 +2011,8 @@ async function syncOnce(
         },
         change.key,
       );
-    if (unvoided) return "unvoided";
   }
-  return readAt;
+  return left ?? readAt;
 }
 /** Whether a term bought by a card subscription is in force or scheduled at `asOf`. */
 export const cardTermInForce = internalQuery({
