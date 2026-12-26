@@ -45,7 +45,7 @@ import { readNfeForDanfe, type DanfeData, type DanfeEvidence, type DanfeItem } f
  * Versão do leiaute e das regras deste gerador. Muda sempre que o mesmo XML e as mesmas
  * evidências passarem a produzir outro PDF; serve de chave de cache para quem guarda o arquivo.
  */
-export const DANFE_GENERATOR_VERSION = "6";
+export const DANFE_GENERATOR_VERSION = "7";
 
 const X = PAGE.margin;
 const TOP = PAGE.height - PAGE.margin;
@@ -128,19 +128,26 @@ function plainCells(item: DanfeItem): string[][] {
         .join("  "),
     ],
     [`${item.cstLabel} ${item.cst}`, `CFOP ${item.cfop}`],
-    [formatDecimal(item.quantity, { minScale: 0 }), item.unit],
+    [formatQuantity(item.quantity), item.unit],
     [formatDecimal(item.unitValue)],
     [formatDecimal(item.total)],
   ];
 }
 
+/** Base, alíquota e valor; `\n` força a quebra de linha, e `null` deixa a coluna vazia. */
+type TaxSlot = [string | null, string | null, string | null];
+
+/** Quantidade com as casas declaradas no XML, sem completar centavos. */
+const formatQuantity = (value: string) => formatDecimal(value, { minScale: 0 });
+
 /**
  * Uma faixa por tributo presente no item, com base, alíquota e valor na mesma altura: ICMS
  * sempre; IBS/CBS (três faixas: CBS, IBS UF e IBS MUN, com a base única na primeira), IS e IPI
- * só quando o XML traz o grupo.
+ * só quando o XML traz o grupo. No item monofásico, uma faixa por parcela do grupo, no lugar das
+ * três. "AD REM" marca a alíquota que é valor por unidade, sem "%" (NT 2026.010, 4.4 e 4.5).
  */
-function taxSlots(item: DanfeItem): Array<[string, string, string]> {
-  const slots: Array<[string, string, string]> = [
+function taxSlots(item: DanfeItem): TaxSlot[] {
+  const slots: TaxSlot[] = [
     [
       `ICMS ${formatDecimal(item.icms.base)}`,
       `ICMS ${formatRate(item.icms.rate)}`,
@@ -148,7 +155,19 @@ function taxSlots(item: DanfeItem): Array<[string, string, string]> {
     ],
   ];
   const rtc = item.ibsCbs;
-  if (rtc)
+  if (rtc?.monophase)
+    for (const { label, base, rate, value, adRem } of rtc.monophase)
+      slots.push([
+        // A base ad valorem do IBS é uma só para a UF e o município.
+        base &&
+          (adRem
+            ? `${label}\nQTD ${formatQuantity(base)}`
+            : `${label.replace(" UF", "")} ${formatDecimal(base)}`),
+        rate &&
+          (adRem ? `${label}\nAD REM ${formatDecimal(rate)}` : `${label} ${formatRate(rate)}`),
+        `${label} ${formatDecimal(value)}`,
+      ]);
+  else if (rtc)
     slots.push(
       [
         `IBS/CBS ${formatDecimal(rtc.base)}`,
@@ -163,6 +182,14 @@ function taxSlots(item: DanfeItem): Array<[string, string, string]> {
       `IS ${formatDecimal(item.is.base)}`,
       `IS ${formatRate(item.is.rate)}`,
       `IS ${formatDecimal(item.is.value)}`,
+    ]);
+  const specific = item.is?.specific;
+  if (specific)
+    slots.push([
+      specific.quantity && `IS QTD ${formatQuantity(specific.quantity)} ${specific.unit ?? ""}`,
+      specific.rate &&
+        `IS AD REM\n${formatDecimal(specific.rate)}${specific.unit ? `/${specific.unit}` : ""}`,
+      null,
     ]);
   if (item.ipi)
     slots.push([
@@ -183,7 +210,9 @@ function itemRow(item: DanfeItem, fonts: Fonts): Row {
   const row: Row = plainCells(item).map((texts, c) => texts.flatMap((text) => fit(text, c)));
   const tax: Row = [[], [], []];
   for (const slot of taxSlots(item)) {
-    const lines = slot.map((text, i) => (text ? fit(text, 5 + i) : []));
+    const lines = slot.map((text, i) =>
+      (text ?? "").split("\n").flatMap((line) => fit(line, 5 + i)),
+    );
     const height = Math.max(...lines.map((l) => l.length));
     lines.forEach((l, i) => tax[i]!.push(...l, ...Array<string>(height - l.length).fill("")));
   }
@@ -243,11 +272,30 @@ function protocolText(data: DanfeData) {
   return "NÃO AUTORIZADA - SEM PROTOCOLO VÁLIDO";
 }
 
+/** O que o leitor não acharia nos campos de costume do XML, com o campo de onde o valor veio. */
+function priceNotes(data: DanfeData): string[] {
+  const notes: string[] = [];
+  if (data.finalPrices)
+    notes.push(
+      "VLR UNIT, VLR TOTAL, produtos, frete, seguro, desconto e outras despesas: valores finais declarados no XML, com IBS, CBS e IS. " +
+        `vProd: ${formatDecimal(data.totals.vProd)}.`,
+    );
+  if (data.totalWithTaxes !== null)
+    notes.push(
+      `VALOR TOTAL DA NOTA: vNFTot do XML, com IBS, CBS e IS. vNF: ${formatDecimal(data.totals.vNF)}.` +
+        (data.finalPrices
+          ? ""
+          : " Os valores dos itens, dos produtos, de frete, seguro, desconto e outras despesas são os declarados em vUnCom, vProd, vFrete, vSeg, vDesc e vOutro."),
+    );
+  return notes;
+}
+
 function additionalText(data: DanfeData) {
   const parts: string[] = [];
   if (data.tpAmb === "2") parts.push("NF-e EMITIDA EM AMBIENTE DE HOMOLOGAÇÃO - SEM VALOR FISCAL.");
   if (data.tpEmis !== "1")
     parts.push(`Emitida em ${TP_EMIS[data.tpEmis] ?? `contingência (tpEmis ${data.tpEmis})`}.`);
+  parts.push(...priceNotes(data));
   if (data.additional.fisco) parts.push(`Inf. ao fisco: ${data.additional.fisco}`);
   if (data.additional.complementary) parts.push(data.additional.complementary);
   return parts.join("\n");
@@ -989,14 +1037,15 @@ function drawFirstPageBlocks(
   }
 
   const t = data.totals;
+  const invoice = data.invoiceTotals;
   section("TOTAL DOS PRODUTOS E TOTAL DA NOTA", [
     [
-      money("VALOR TOTAL DOS PRODUTOS", t.vProd!),
-      money("VALOR DO FRETE", t.vFrete!),
-      money("VALOR DO SEGURO", t.vSeg!),
-      money("DESCONTO", t.vDesc!),
-      money("OUTRAS DESPESAS ACESSÓRIAS", t.vOutro!),
-      { ...money("VALOR TOTAL DA NOTA", t.vNF!), bold: true },
+      money("VALOR TOTAL DOS PRODUTOS", invoice.vProd),
+      money("VALOR DO FRETE", invoice.vFrete),
+      money("VALOR DO SEGURO", invoice.vSeg),
+      money("DESCONTO", invoice.vDesc),
+      money("OUTRAS DESPESAS ACESSÓRIAS", invoice.vOutro),
+      { ...money("VALOR TOTAL DA NOTA", invoice.vNF), bold: true },
     ],
   ]);
   const icms: Cell[] = [
@@ -1006,7 +1055,7 @@ function drawFirstPageBlocks(
     money("VALOR DO ICMS ST", t.vST!),
     money("VALOR DO IPI", t.vIPI!),
   ];
-  // Campos de exibição condicionada (NT 2026.010, 4.4): só quando a tag existe no XML.
+  // Campos de exibição condicionada (NT 2026.010, 4.6): só quando a tag existe no XML.
   for (const [field, label] of [
     ["vFCP", "VALOR DO FCP"],
     ["vFCPST", "VALOR DO FCP RETIDO POR ST"],

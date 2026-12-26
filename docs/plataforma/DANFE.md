@@ -85,11 +85,11 @@ em `platform/convex/danfe.test.ts`.
 
 ## Leiaute atendido
 
-Um único leiaute: A4 retrato do modelo de referência da NT 2026.010 v1.00
-("DANFE - Modelo55 - Vertical"), que mantém os quadros do MOC e acrescenta os
-campos da Reforma Tributária. Os quadros e as colunas são os da NT; os campos
-que dependem do XML só são preenchidos quando a tag existe, como a NT determina
-no item 4.4. Data, hora e emissão saem como estão no XML, sem conversão de
+Um único leiaute: A4 retrato do modelo de referência da NT 2026.010 v1.10
+("DANFE - Modelo55 - Vertical", p. 11, igual ao da v1.00), que mantém os quadros
+do MOC e acrescenta os campos da Reforma Tributária. Os quadros e as colunas são
+os da NT; os campos que dependem do XML só são preenchidos quando a tag existe,
+como a NT determina no item 4.6. Data, hora e emissão saem como estão no XML, sem conversão de
 fuso. O campo reservado ao tipo de regime de apuração do IBS e da CBS sai
 vazio, porque a NT ainda não definiu a tag.
 
@@ -104,6 +104,35 @@ CST 02, 15, 53 e 61 no combustível monofásico.
 Quando o item tem `gRed`, as alíquotas de IBS UF, IBS Município e CBS
 impressas são a `pAliqEfet`; sem `gRed`, a alíquota vigente (`pIBSUF`,
 `pIBSMun`, `pCBS`). O IS usa `pIS`. É a regra do item 4.3 da NT.
+
+### Regras da NT 2026.010 v1.10
+
+Valem para a nota com `dhEmi` a partir de 01/01/2027, na data escrita no XML. A
+NT dá só o prazo de produção, "Até 01/2027" (p. 3), e não diz o que fazer com a
+nota já emitida. Por isso a data de emissão escolhe a regra, e não a de geração:
+a nota de 2026 refeita depois mantém o conteúdo que tinha (prova:
+`packages/fiscal-nfe/danfe.test.ts` › "nota emitida até 31/12/2026 mantém o
+conteúdo de antes, mesmo gerada depois").
+
+- **Monofásico (4.4, p. 6).** O item com `gIBSCBSMono` troca as faixas de CBS,
+  IBS UF e IBS MUN pelas parcelas do grupo. "QTD" marca a base em quantidade, e
+  "AD REM", a alíquota em valor por unidade, sem "%". O grupo não informa a
+  unidade de medida, então o DANFE não a imprime. "RETIDA ANTES" é o `gMonoRet`,
+  que é informativo e não entra no total do item.
+- **IS por unidade (4.5, p. 6).** Com `adRemIS`, o item ganha uma segunda faixa
+  com `qTrib`, `uTrib` e a alíquota por unidade. O `vIS` aparece uma vez, na
+  primeira faixa, porque é o total das duas parcelas. O leitor aceita também o
+  grupo `gIS` da NT 2026.013. A alíquota percentual é sempre `pIS`, mesmo com a
+  redução que a NT 2026.013 criou para o IS: é o que manda o item 4.3 (p. 5).
+- **Valor total da nota (4.11, p. 9).** É o `vNFTot`, quando o XML o informa.
+  Se ele difere do `vNF`, os dados adicionais dizem de onde veio o valor e
+  mostram o `vNF`.
+- **Preço comercial (4.8 a 4.11, p. 7 a 9).** Saem os valores finais que o XML
+  declara nos campos da NT 2026.012 v1.00 (itens 5.1 e 5.2, p. 8 e 9):
+  `vUnComFinal`, `vProdFinal` e os totais `v*FinalTot`. É tudo ou nada: se falta
+  o valor final de um item, de um frete ou de um total, a nota inteira sai com
+  `vUnCom`, `vProd` e os demais campos de sempre, porque uma coluna misturada
+  não diria ao leitor o que está vendo. O gerador nunca calcula preço.
 
 As folhas seguintes repetem o cabeçalho e a tabela de produtos, com FOLHA N/M.
 Um item não é dividido entre folhas, salvo se for maior que uma folha inteira.
@@ -200,41 +229,57 @@ As marcas aparecem em todas as folhas.
   console.
 - Regras próprias de contingência além da indicação nos dados adicionais: o
   segundo código de barras do FS-DA e os textos de EPEC do MOC.
-- QR Code do grupo `infNFeSupl`: a NT 2026.010, item 4.5, deixa a regra para
-  uma NT futura. O quadro não é impresso.
-- Campos que a NT 2026.010 não lista no quadro de totais, como valor do II,
-  valor aproximado dos tributos e `vNFTot`.
+- Preço comercial quando o XML não traz os campos da NT 2026.012. A NT 2026.010
+  pede o preço "efetivamente anunciado ou pactuado" (4.8, p. 7), que esse XML
+  não informa, e não diz como derivá-lo. Calcular exigiria ratear frete e
+  desconto, arredondar uma divisão e saber se o tributo já está no preço, como
+  no Simples (NT 2026.012, 4.3, p. 6). O DANFE imprime `vUnCom` e `vProd`. A
+  escolha espera decisão do dono do projeto na #1344; os campos passam a ser
+  obrigatórios em 05/04/2027 (NT 2026.012, regra I11d-30, p. 9).
+- Nota com os campos das NT 2026.012 e 2026.013 sai como não autorizada: o XSD
+  fixado ainda não os conhece ([NFE-SCHEMAS.md](NFE-SCHEMAS.md)). O leitor já os
+  imprime quando o pacote de schemas for atualizado.
+- QR Code do grupo `infNFeSupl`: a NT 2026.010, item 4.7 (p. 7), deixa a regra
+  para uma NT futura. O quadro não é impresso.
+- Campos que a NT 2026.010 não lista no quadro de totais, como valor do II e
+  valor aproximado dos tributos.
+- Valor unitário e unidade tributáveis (`vUnTrib`, `uTrib`) quando diferem dos
+  comerciais: o MOC 7.0, Anexo II, item 3.1.7 (p. 11), manda mostrar os dois.
+- Tipografia do MOC 7.0, Anexo II, item 3.7 (p. 15 e 16), e impressora de
+  impacto: veja a conferência abaixo.
 
 ## Fontes e suposições
 
-Fontes conferidas em 31/10/2026, baixadas do portal nacional:
+Fontes oficiais lidas na íntegra em 25/12/2026, baixadas do Portal da NF-e e do
+Confaz:
 
-- NT 2026.010 v1.00 (DANFE com IBS, CBS e IS; produção em 01/12/2026): lida
-  na íntegra, incluindo os dois modelos de referência.
-- NT Conjunta 2025.001 v1.00 (CNPJ alfanumérico), seção 6: código de barras.
-- O link de MOC 7.0 da #402 abre o "Visão Geral" (150 páginas), não o Anexo
-  II. Dele se confirmou que o DANFE é documento auxiliar e não substitui a
-  NF-e (item 2.2.4) e que o Anexo II especifica DANFE e código de barras.
+- NT 2026.010 v1.10 (07/12/2026), que substitui a v1.00.
+- NT 2026.012 v1.00 (23/12/2026), valor final do produto, e NT 2026.013 v1.00
+  (18/12/2026), Imposto Seletivo.
+- [MOC 7.0, Anexo II](https://www.confaz.fazenda.gov.br/legislacao/arquivo-manuais/moc7-anexo-ii-manual-especificacoes-tecnicas-danfe-codigo-barras.pdf),
+  Manual de Especificações Técnicas do DANFE e Código de Barras.
 
-O [Anexo II do MOC 7.0](https://www.confaz.fazenda.gov.br/legislacao/arquivo-manuais/moc7-anexo-ii-manual-especificacoes-tecnicas-danfe-codigo-barras.pdf),
-Manual de Especificações Técnicas do DANFE e Código de Barras, foi localizado no
-Confaz em 25/12/2026 e, até aqui, conferido só para o rótulo do CST e do CSOSN
-(#1257). Estas escolhas foram feitas sem ele e seguem como suposições:
+Da NT Conjunta 2025.001 v1.00 (CNPJ alfanumérico), a seção 6 foi conferida em
+31/10/2026.
 
-- Margem de 14 pt (cerca de 5 mm), fonte Helvetica e corpos de 4,5 a 14 pt.
-- Textos das marcas de situação e do campo de protocolo sem autorização.
-- Repetição dos quadros de cabeçalho nas folhas seguintes e continuação dos
-  dados adicionais depois do último item.
-- `infAdFisco` impresso nas informações complementares, com o prefixo
-  "Inf. ao fisco:", e o quadro "Reservado ao fisco" em branco.
-- Limites da folha 1 para duplicatas (seis) e volumes (dois) e a ordem das
-  seções de continuação.
+### Conferência com o Anexo II do MOC 7.0
 
-Pendente: a largura do código de barras. Ele ocupa 8,1 cm no quadro da
-direita, com módulo entre 0,021 cm e 0,027 cm. A NT 2025.001 pede módulo
-mínimo de 0,02 cm, atendido, e cita "largura mínima total" de 11,5 cm, que não
-cabe no quadro do modelo da NT 2026.010. A divergência precisa ser conferida
-com o Anexo II antes da entrega.
+| Ponto                                                     | Anexo II                                                                                           | Situação                                                                                                                   |
+| --------------------------------------------------------- | -------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| Largura do código de barras, 8,1 cm com as margens claras | 6 cm para laser e jato de tinta; 11,5 cm só para impressora de impacto (item 2, p. 7)              | Atende em laser e jato de tinta. Não atende em impacto: o quadro do modelo não comporta 11,5 cm                            |
+| Módulo de 0,021 a 0,027 cm e barra de 1,1 cm              | Módulo de 0,02 cm e altura de 0,8 cm (item 2, p. 7)                                                | Atende                                                                                                                     |
+| Margem de 14 pt (0,49 cm)                                 | De 0,2 a 0,8 cm (3.6.2, p. 15)                                                                     | Atende                                                                                                                     |
+| "SEM VALOR FISCAL" em homologação                         | Nas informações complementares ou em marca d'água (item 3, p. 8)                                   | Atende, nos dois lugares. O texto das demais marcas é escolha nossa, sem regra no Anexo                                    |
+| Cabeçalho repetido nas folhas seguintes                   | Obrigatório (3.5, p. 14)                                                                           | Atende                                                                                                                     |
+| `infAdFisco` nas informações complementares               | Obrigatório, com o `infCpl` (3.1.8, p. 11)                                                         | Atende; o prefixo "Inf. ao fisco:" é nosso                                                                                 |
+| "Reservado ao fisco" em branco                            | O contribuinte não preenche (3.1.9, p. 12)                                                         | Atende                                                                                                                     |
+| Dados adicionais continuam depois do último item          | Na folha seguinte, no mesmo quadro ou no de produtos (3.1.8, p. 12)                                | Atende                                                                                                                     |
+| Duplicatas e volumes continuam em outra folha             | A folha adicional recebe só itens e informações complementares (3.5, p. 14)                        | Não atende. A nota com mais de seis duplicatas ou dois volumes não cabe na folha 1, e cortar perderia dado do XML          |
+| Fonte Helvetica                                           | Times New Roman ou Courier New (3.7, p. 15)                                                        | Não atende. O modelo da NT 2026.010, mais novo, também usa fonte sem serifa                                                |
+| Corpos de 4,5 a 14 pt                                     | Mínimos de 6 pt nos rótulos, 10 pt no conteúdo, 12 pt no nome do emitente e 8 pt no endereço (3.7) | Não atende nesses campos nem em número, série e folha (10 pt). Os quadros da reforma não cabem na folha com esses tamanhos |
+
+O conteúdo dos itens e das informações complementares (6,5 pt) atende ao mínimo
+de 6 pt.
 
 ## Prova
 
