@@ -236,7 +236,7 @@ export function cardState(data: BillingOverview) {
   const renewing = !!live && !live.cancelAtPeriodEnd;
   // The refused renewal of this subscription, which Stripe keeps trying even after "Cancelar
   // renovação" (#1251). Only while `past_due`: then `periodEnd` closes the period not paid yet.
-  // In another status the open invoice is an earlier subscription's: the account does not say which
+  // In another status it is usually an earlier subscription's: the account does not say which
   // one, nor whether Stripe still tries it, so only "Pagamento recusado" tells it.
   const owed = live?.status === "past_due" ? (data.account?.openInvoice ?? null) : null;
   const current = data.plan && data.plan.tier in monthly ? (data.plan.tier as PaidTier) : null;
@@ -774,7 +774,7 @@ export function Billing({
                       ? termless
                         ? "Sem multa. Esta assinatura anual não concedeu um plano anual: a cobrança está em confirmação ou em análise pela equipe, que decide o reembolso. A assinatura deixa de renovar. Os documentos continuam guardados."
                         : "Sem multa. Os meses pagos do plano anual continuam até o fim, sem reembolso. Para rescindir com reembolso, fale com o suporte. Os documentos continuam guardados."
-                      : "Sem multa. O período pago continua até o fim, sem reembolso proporcional. Os documentos continuam guardados."
+                      : `Sem multa. ${data.plan ? "O período pago continua até o fim" : "A assinatura deixa de renovar"}, sem reembolso proporcional. Os documentos continuam guardados.`
                   : pending?.kind === "renewal" && pending.change === "resume"
                     ? `${
                         live?.annual

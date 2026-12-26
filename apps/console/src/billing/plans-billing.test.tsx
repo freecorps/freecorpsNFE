@@ -439,6 +439,15 @@ it.each([
       });
       expect(status()).toBe("Renovação cancelada.");
       expect(nextCharge()).toBe("Próxima cobrançaNenhuma");
+      // Renewing again, the dialog promises no paid period either.
+      const held = refused({ status: "active" });
+      update({
+        ...held,
+        account: { ...held.account!, openInvoice: null },
+        reviews: [{ source: "grant", code: "QUOTA_EXCEEDED", amountCents: 14_900, createdAt: 1 }],
+      });
+      expect(ask("Cancelar renovação")).toContain("A assinatura deixa de renovar");
+      fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
     }
 
     // The attempts ran out instead: Stripe ends the subscription and stops trying.
