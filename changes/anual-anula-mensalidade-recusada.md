@@ -1,0 +1,1 @@
+- Quem assina o plano anual com uma mensalidade recusada em aberto não corre mais o risco de pagar as duas: confirmado o pagamento do anual, a fatura recusada é anulada no Stripe. A tela avisa antes de assinar e diz quando a anulação foi confirmada (#1414).

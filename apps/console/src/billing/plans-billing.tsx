@@ -253,6 +253,16 @@ export function cardState(data: BillingOverview) {
 }
 
 /**
+ * What happens to the refused renewal of the monthly when an annual is signed (#1414), or null when
+ * none is owed. Stripe voids it only after the annual is paid, and may still charge it until then.
+ */
+export function refusedMonthlyHelp(data: BillingOverview) {
+  const owed = data.account?.openInvoice;
+  if (!owed?.monthly || data.annualBlocked) return null;
+  return `Se você assinar o anual, a mensalidade recusada de ${price(owed.amountDueCents)} deixa de ser necessária: depois de confirmado o pagamento do anual, pedimos ao Stripe que anule essa fatura. Até a anulação, o Stripe ainda pode cobrá-la; se isso acontecer com o anual já pago, o pagamento fica em análise pela equipe.`;
+}
+
+/**
  * The card action billing offers for one tier and cycle, shared by the Cobrança card and the plan
  * rows (#759), or null when there is none. `held` says why it waits.
  */
@@ -445,6 +455,11 @@ export function Billing({
           : ""
       }`
     : null;
+  const openInvoice = data.account?.openInvoice ?? null;
+  // The annual replaced its monthly: paying it would buy nothing, so no link to pay is given (#1414).
+  const replacedInvoice = openInvoice?.monthly && data.annualBlocked ? openInvoice : null;
+  const voidedCents = data.account?.voidedRenewalCents ?? null;
+  const annualHelp = data.catalog && data.annualEnabled ? refusedMonthlyHelp(data) : null;
   const shown =
     message !== renewalCancelled
       ? message
@@ -572,6 +587,14 @@ export function Billing({
                     ? `Nenhuma. O plano termina em ${formatBrasiliaInstant(live.periodEnd)}`
                     : "Nenhuma",
           },
+          ...(voidedCents !== null
+            ? [
+                {
+                  term: "Mensalidade recusada",
+                  value: `${price(voidedCents)}, anulada no Stripe. O plano anual a substituiu, e ela não será cobrada.`,
+                },
+              ]
+            : []),
           {
             term: "Última conferência com o Stripe",
             value: data.account?.syncedAt
@@ -580,17 +603,25 @@ export function Billing({
           },
         ]}
       />
-      {data.account?.openInvoice ? (
+      {replacedInvoice ? (
+        <Callout tone="warning" title="Mensalidade recusada em anulação">
+          O plano anual substituiu a mensalidade recusada de {price(replacedInvoice.amountDueCents)}
+          . O Stripe ainda não confirmou a anulação dessa fatura: não a pague. Se ele a cobrar antes
+          disso, o pagamento fica em análise pela equipe. Use “Conferir pagamento” para ver a
+          situação.
+        </Callout>
+      ) : openInvoice ? (
         <Callout tone="warning" title="Pagamento recusado">
-          A cobrança de {price(data.account.openInvoice.amountDueCents)} não foi aprovada. Sem
-          carência: o plano vence no fim do mês pago. Um pagamento feito depois do fim do período
-          cobrado, ou do primeiro mês dele no plano anual, fica em análise e não reativa o plano:
-          nesse caso, antes de pagar, fale com o suporte em <SupportLink />.
+          A cobrança de {price(openInvoice.amountDueCents)} não foi aprovada. Sem carência: o plano
+          vence no fim do mês pago. Um pagamento feito depois do fim do período cobrado, ou do
+          primeiro mês dele no plano anual, fica em análise e não reativa o plano: nesse caso, antes
+          de pagar, fale com o suporte em <SupportLink />.
           {data.paymentHeld
             ? " Já há outro pagamento em análise: fale com o suporte antes de pagar esta fatura."
-            : null}{" "}
-          {data.account.openInvoice.url ? (
-            <a href={data.account.openInvoice.url} target="_blank" rel="noreferrer">
+            : null}
+          {annualHelp && !data.paymentHeld ? ` ${annualHelp}` : null}{" "}
+          {openInvoice.url ? (
+            <a href={openInvoice.url} target="_blank" rel="noreferrer">
               Pagar fatura no Stripe
             </a>
           ) : null}
@@ -783,7 +814,7 @@ export function Billing({
         }
         description={
           pending?.kind === "checkout" && pending.cycle === "annual"
-            ? `Você será levado ao Stripe. ${price(annual[pending.tier])} são cobrados no pagamento, e os 12 meses vão até o mesmo dia e horário do ano seguinte.${replaces(pending.tier) ? ` O ${tierNames[current!]} mensal em vigor é substituído na hora, sem desconto dos dias restantes.` : ""} Depois, a renovação é anual, nesse dia e horário.`
+            ? `Você será levado ao Stripe. ${price(annual[pending.tier])} são cobrados no pagamento, e os 12 meses vão até o mesmo dia e horário do ano seguinte.${replaces(pending.tier) ? ` O ${tierNames[current!]} mensal em vigor é substituído na hora, sem desconto dos dias restantes.` : ""} Depois, a renovação é anual, nesse dia e horário.${annualHelp ? ` ${annualHelp}` : ""}`
             : pending?.kind === "checkout"
               ? live
                 ? `Você será levado ao Stripe para pagar a diferença integral do mês do plano${data.plan?.endsAt ? `, que termina em ${formatBrasiliaInstant(data.plan.endsAt)}` : ""}. O plano muda quando o Stripe confirmar o pagamento, até essa mesma data, e a renovação passa a ser pelo novo plano.`

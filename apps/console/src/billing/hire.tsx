@@ -20,6 +20,7 @@ import {
   failure,
   leftCheckout,
   monthly,
+  refusedMonthlyHelp,
   type BillingOverview,
   type PaidTier,
 } from "./plans-billing";
@@ -319,6 +320,7 @@ export function Hire({
 
   const plan = PLATFORM_PLANS[tier];
   const today = cycle === "annual" ? annual[tier] : monthly[tier];
+  const refusedMonthly = cycle === "annual" ? refusedMonthlyHelp(data) : null;
   async function pay() {
     // The same key after an uncertain answer, so the server returns the same Checkout.
     const key = (keys.current[checkoutState.generation] ??= crypto.randomUUID());
@@ -378,6 +380,7 @@ export function Hire({
             {data.checkout && !action.busy ? usage : null}
           </div>
           {refusal}
+          {refusedMonthly ? <p className="gestao-help">{refusedMonthly}</p> : null}
           <p className="gestao-help">
             Você digita o cartão na página do Stripe; ele não passa pela Freecorps. Sem multa para
             cancelar a renovação depois.

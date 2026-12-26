@@ -68,6 +68,7 @@ const subscribed = (patch: Partial<NonNullable<BillingOverview["account"]>> = {}
         periodEnd: NOV_10,
       },
       openInvoice: null,
+      voidedRenewalCents: null,
       syncedAt: Date.UTC(2026, 9, 10, 12),
       syncError: null,
       ...patch,
@@ -465,6 +466,52 @@ it.each([
     expect(screen.getByText("Pagamento recusado")).toBeTruthy();
   },
 );
+
+it("com a mensalidade recusada, assinar o anual avisa da anulação antes, e a tela só a afirma depois do Stripe (#1414)", () => {
+  const promise =
+    /depois de confirmado o pagamento do anual, pedimos ao Stripe que anule essa fatura/;
+  const url = "https://invoice.stripe.com/i/2";
+  const invoice = { id: "in_2", amountDueCents: 14_900, url };
+  const owing = refused({ cancelAtPeriodEnd: true });
+  const show1414 = (patch: Partial<BillingOverview>, monthly = true) => {
+    cleanup();
+    state.data = {
+      ...owing,
+      annualEnabled: true,
+      account: {
+        ...owing.account!,
+        openInvoice: { ...invoice, ...(monthly ? { monthly: true as const } : {}) },
+      },
+      ...patch,
+    };
+    return show().container;
+  };
+  // Before: said beside the refused charge and in the confirmation of the annual.
+  expect(show1414({}).textContent).toMatch(promise);
+  expect(ask("Assinar Intermediário anual no cartão")).toMatch(promise);
+  // Nothing is promised of another invoice, nor with the annual off sale.
+  expect(show1414({}, false).textContent).not.toMatch(promise);
+  expect(ask("Assinar Intermediário anual no cartão")).not.toMatch(/anule|anula/);
+  expect(show1414({ annualEnabled: false }).textContent).not.toMatch(promise);
+
+  // Paid, and not void yet: neither a promise nor a link to pay what would buy nothing.
+  const signed = subscribed().account!;
+  const annualSub = { ...signed.subscription!, id: "sub_2", annual: true as const };
+  const paid = { plan: owing.plan, subscriptionTerm: true, annualBlocked: true };
+  const waiting = show1414({
+    ...paid,
+    account: { ...signed, subscription: annualSub, openInvoice: { ...invoice, monthly: true } },
+  });
+  expect(waiting.textContent).toContain("ainda não confirmou a anulação dessa fatura");
+  expect(waiting.textContent).not.toContain("anulada no Stripe");
+  expect(screen.queryByRole("link", { name: "Pagar fatura no Stripe" })).toBeNull();
+  const done = show1414({
+    ...paid,
+    account: { ...signed, subscription: annualSub, voidedRenewalCents: 14_900 },
+  });
+  expect(done.textContent).toMatch(/Mensalidade recusadaR\$\s149,00, anulada no Stripe/);
+  expect(done.textContent).not.toContain("ainda não confirmou");
+});
 
 it("a fatura aberta de uma assinatura anterior não vira a próxima cobrança da que está em dia (#1251)", () => {
   state.data = subscribed({ openInvoice: { id: "in_old", amountDueCents: 5_000, url: null } });

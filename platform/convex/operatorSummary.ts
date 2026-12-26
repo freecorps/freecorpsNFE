@@ -572,7 +572,12 @@ export const billingOrganization = internalQuery({
         ),
         openInvoice: v.union(
           v.null(),
-          v.object({ amountDueCents: v.number(), hasUrl: v.boolean() }),
+          v.object({
+            amountDueCents: v.number(),
+            hasUrl: v.boolean(),
+            /** The refused renewal of a monthly: voided once an annual is paid (#1414). */
+            monthly: v.boolean(),
+          }),
         ),
         syncError: v.union(v.string(), v.null()),
         syncRetry: v.union(
@@ -705,6 +710,7 @@ export const billingOrganization = internalQuery({
           ? {
               amountDueCents: account.openInvoice.amountDueCents,
               hasUrl: account.openInvoice.url !== null,
+              monthly: account.openInvoice.monthly === true,
             }
           : null,
         syncError: account.syncError ?? null,
