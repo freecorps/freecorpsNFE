@@ -345,13 +345,13 @@ como diagnóstico; o próximo setup substitui seu resultado.
 
 Um worktree criado dentro de outro checkout, como os de `.claude/worktrees/`,
 recebia de `vp fmt --check` um resultado diferente do CI para o mesmo commit
-(#570). O vite-plus procura `oxfmt`, `oxlint` e `oxlint-tsgolint` a partir do
+(#570). O vite-plus procura `oxfmt` e `oxlint` a partir do
 diretório atual, o Node sobe pelos diretórios pais, e o linker isolado do Bun
 só põe na raiz o que o manifest declara: a busca saía do worktree e encontrava
 a ferramenta do checkout de fora, de outra versão. Por isso `package.json`
-declara as três na versão exata que o vite-plus exige, e
+declara as duas na versão exata que o vite-plus exige, e
 `tests/ci.toolchain.test.ts` falha quando elas divergem. Ao atualizar o
-vite-plus, atualize as três junto.
+vite-plus, atualize as duas junto.
 
 Um worktree com o `node_modules` desatualizado ou sem instalação continua
 sujeito a resolver ferramentas de fora. Se o formatador local discordar do

@@ -3,8 +3,9 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "no
 import { tmpdir } from "node:os";
 import { join, posix, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import ts from "typescript";
 import { expect, it } from "vite-plus/test";
-import config, { runTasks } from "../vite.config";
+import config from "../vite.config";
 import { sanitizeReport } from "../scripts/lib/ci.mjs";
 import { subprocessEnvironment } from "../scripts/lib/subprocess-environment.mjs";
 import {
@@ -36,9 +37,7 @@ type Project = {
   setupFiles?: string[];
 };
 const projects = (config.test!.projects as Array<{ test: Project }>).map(({ test }) => test);
-// The graph of the CI, on Linux: on Windows `tooling` has no cache, which
-// tests/ci.changes.test.ts covers (#1341).
-const tasks = runTasks([], null, null, "linux") as Record<
+const tasks = config.run!.tasks! as Record<
   string,
   { command?: string; cache?: unknown; dependsOn?: string[] }
 >;
@@ -405,4 +404,28 @@ it("checks the types of every TypeScript file through the lint", () => {
   expect(
     tracked.filter((file) => ignorePatterns.some((pattern) => posix.matchesGlob(file, pattern))),
   ).toEqual([]);
+});
+
+it("checks each package with the strict options of the root", () => {
+  // The lint reads the tsconfig nearest to the file, so an option missing in a package is an
+  // error `tsc -p tsconfig.platform.json` reports and CI lets through (#1345).
+  const options = (file: string) =>
+    ts.readConfigFile(file, (path) => ts.sys.readFile(path)).config.compilerOptions as Record<
+      string,
+      unknown
+    >;
+  const strict = Object.entries(options("tsconfig.json")).filter(([name]) =>
+    /^(strict|erasable|verbatim|no(?!Emit))/.test(name),
+  );
+  expect(strict.map(([name]) => name)).toEqual(
+    expect.arrayContaining(["strict", "verbatimModuleSyntax", "noUncheckedIndexedAccess"]),
+  );
+  const packages = execFileSync("git", ["ls-files", "packages/*/tsconfig.json"], {
+    encoding: "utf8",
+  })
+    .split("\n")
+    .filter(Boolean);
+  expect(packages).toContain("packages/sdk/tsconfig.json");
+  for (const file of packages)
+    expect(options(file), file).toMatchObject(Object.fromEntries(strict));
 });

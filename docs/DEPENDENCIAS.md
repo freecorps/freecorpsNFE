@@ -100,6 +100,9 @@ A raiz instala o TypeScript duas vezes, e as duas têm uso:
   inventário de licenças, camadas do backend); o 7 só traz uma API instável,
   em `typescript/unstable/*`.
 
+O lint com tipos do `vp check` não usa nenhuma das duas: usa o `tsrs`, que vem com o
+Vite+ ([ci.md](desenvolvimento/ci.md#tipos)).
+
 Nenhuma das duas sai por ora: tirar o 6.0 quebra as builds e as provas que
 leem o código, que dependem da API estável; tirar o 7 só deixa as checagens
 mais lentas. [ci.md](desenvolvimento/ci.md#tipos) descreve o uso de cada uma no
