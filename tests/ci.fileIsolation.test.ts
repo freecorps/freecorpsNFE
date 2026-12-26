@@ -54,7 +54,9 @@ it("fails the test that gives a real timer a delay past 32 bits", () => {
   const result = run(true, "overflow.case.ts");
   const output = stripVTControlCharacters(result.stdout + result.stderr);
   expect(result.status, output).toBe(1);
-  expect(output).toContain("Timer real de 2592000000 ms");
+  expect(output).toContain(
+    'Timer real de 2592000000 ms, criado em "schedules a month ahead on a real timer"',
+  );
   expect(output).toContain("Timer real de 2592000001 ms");
   expect(output).not.toContain("TimeoutOverflowWarning");
   expect(output).toMatch(/Tests +2 failed \| 1 passed/);

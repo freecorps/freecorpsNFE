@@ -1,4 +1,4 @@
-import { afterAll, afterEach, vi } from "vite-plus/test";
+import { afterAll, afterEach, expect, vi } from "vite-plus/test";
 
 /**
  * Cancela, no fim de cada arquivo de teste, os timers reais que ele criou e deixou pendentes. Um
@@ -29,7 +29,7 @@ if (!state.__fileTimers) {
     if (!(Number(delay) > MAX_DELAY)) return delay;
     overflowed.push(
       new RangeError(
-        `Timer real de ${delay} ms: o Node o dispararia em 1 ms. Use timers falsos ("setTimeout" e "clearTimeout" no toFake); na plataforma, basta fixar a data antes de platformTest().`,
+        `Timer real de ${delay} ms, criado em "${expect.getState().currentTestName}" ou por trabalho que ele deixou em andamento: o Node o dispararia em 1 ms. Use timers falsos ("setTimeout" e "clearTimeout" no toFake); na plataforma, basta fixar a data antes de platformTest().`,
       ),
     );
     return MAX_DELAY;

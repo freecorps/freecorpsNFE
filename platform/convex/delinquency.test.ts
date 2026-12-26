@@ -184,6 +184,8 @@ async function pass(t: PlatformTest, ms: number) {
       vi.advanceTimersByTime(1);
     }
   }
+  // The last millisecond may have started a job: left running, it would outlive the test.
+  await t.finishInProgressScheduledFunctions();
 }
 
 /** Runs the closure purge and the early removal that follows it. */
