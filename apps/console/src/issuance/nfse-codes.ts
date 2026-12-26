@@ -6,7 +6,7 @@
 const nfseCodes: Readonly<Record<string, string>> = {
   ADN_REJECTED: "Rejeitada pelo fisco",
   ADN_UNAVAILABLE: "Fisco indisponível",
-  ADN_RATE_LIMITED: "Fisco limitou a frequência de envios",
+  ADN_RATE_LIMITED: "Fisco limitou a frequência de chamadas",
   ADN_ACCESS_DENIED: "Fisco recusou o acesso do certificado",
   TRANSPORT_UNCERTAIN: "Resposta do fisco perdida",
   RESPONSE_UNREADABLE: "Resposta do fisco ilegível",
@@ -19,11 +19,12 @@ const nfseCodes: Readonly<Record<string, string>> = {
   NFSE_XML_LIMIT: "XML acima do tamanho que o painel guarda",
   PTAX_UNAVAILABLE: "Cotação PTAX indisponível",
   ISSUANCE_TRANSPORT_DISABLED: "Transporte fiscal desligado",
-  ISSUANCE_RESEND_BLOCKED: "Reenvio não saiu: transporte fiscal desligado, com um envio anterior",
+  ISSUANCE_RESEND_BLOCKED:
+    "Reenvio não saiu: emissão sem liberação para reenviar, com um envio anterior",
   ISSUANCE_TARGET_INVALID: "Destino do envio não configurado para esta emissão",
   ISSUANCE_CHANGED: "Emissão alterada durante a tentativa",
   CERTIFICATE_UNAVAILABLE: "Certificado indisponível",
-  DPS_UNAVAILABLE: "DPS guardada não pôde ser lida",
+  DPS_UNAVAILABLE: "DPS guardada não foi encontrada ou não pôde ser lida",
   DPS_FIELD_INVALID: "Campo da DPS inválido",
   DPS_SCHEMA_INVALID: "DPS fora do XSD oficial, não enviada",
   DPS_COMPETENCE_FUTURE: "Competência da DPS posterior à emissão",

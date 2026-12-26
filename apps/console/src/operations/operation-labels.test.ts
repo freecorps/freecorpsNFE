@@ -120,9 +120,15 @@ const open: { at: RegExp; text: RegExp; status?: true; why?: string }[] = [
   { at: /webhook/, text: /new Promise<\{ status: number/, status: true },
   {
     at: /lib\/manifestation|manifestationProcessing/,
-    text: /[sS]tatus$|codeOf/,
+    text: /[sS]tatus$/,
     status: true,
   },
+  {
+    at: /lib\/manifestationValues/,
+    text: /codeOf/,
+    why: "o número do fisco ou o `unreadable` e o `failure`, lidos em `manifestationWorker.ts`",
+  },
+  { at: /\/(documents|exportSource)\.ts/, text: /./, why: "a leitura do documento, sem operação" },
   { at: /nfeEvent|nfeIssuance/, text: /./, why: "NFE_*: `nfe-codes.test.ts` lê os arquivos" },
   { at: /operations\.ts/, text: /^result\.code$/, why: "o desfecho, lido onde o worker o monta" },
   { at: /issuanceWorker/, text: /^await nacional\./, why: "lido em `fiscal-nfse/src/nacional.ts`" },
@@ -260,19 +266,31 @@ it("a leitura acha o código que o worker devolve e acusa o que não resolve (#1
       if (error === 2) return { kind: "success", code: "NOT_AN_OUTCOME" };
       if (error instanceof Refused) return { kind: "definitive", code: error.code };
       ctx.runMutation(internal.box.stop, { code: "FROM_CALLER" });
+      const kind = "wait";
+      if (error === 3) return { kind, ["code"]: "FROM_SHORTHAND" };
+      if (error === 4) return { kind: answer.code, code: "FROM_UNREAD_KIND" };
+      const later = { kind: "transient", code: "FROM_FIRST" };
+      later.code = "FROM_LATER";
       return { kind: "uncertain", code: answer.code };
     }
     export const stop = internalMutation({
       handler: async (_: unknown, args: { code: string }) => {
         ctx.db.patch("operations", "id", { code: args.code });
         ctx.db.patch("companies", "id", { code: "NOT_A_STATE" });
+        const state = { code: "FROM_STATE_VARIABLE" };
+        ctx.db.patch("operations", "id", state);
       },
     });
   `);
   expect(read.codes.filter((item) => !item.dynamic).map(({ value }) => value)).toEqual([
     "FROM_LITERAL",
     "FROM_ERROR",
+    "FROM_SHORTHAND",
+    "FROM_UNREAD_KIND",
+    "FROM_FIRST",
+    "FROM_LATER",
     "FROM_CALLER",
+    "FROM_STATE_VARIABLE",
   ]);
   expect(read.codes.flatMap((item) => item.dynamic?.text ?? [])).toEqual(["answer.code"]);
 });

@@ -26,11 +26,20 @@ export function convexSources(dir: string): string[] {
 }
 
 /**
- * Os desfechos que levam um código (`outcome`, em `lib/operationValues.ts`) e os dois da Ciência
+ * Os desfechos que levam um código (`outcome`, em `lib/operationValues.ts`) e os três da Ciência
  * que não passam por eles: o `stop`, que encerra a operação (`Step`, em `lib/manifestation.ts`), e
- * o `unreadable` da resposta guardada (`manifestationWorker.ts`).
+ * o `unreadable` e o `failure` da resposta guardada (`manifestationWorker.ts`).
  */
-const OUTCOMES = ["absent", "transient", "definitive", "wait", "uncertain", "stop", "unreadable"];
+const OUTCOMES = [
+  "absent",
+  "transient",
+  "definitive",
+  "wait",
+  "uncertain",
+  "stop",
+  "unreadable",
+  "failure",
+];
 /** As linhas cujo `code` a tela mostra na "Situação" ou a trilha copia depois. */
 const STATES = ["operations", "captureStreams"];
 
@@ -73,6 +82,8 @@ export function readBackend(files: string[], options: ts.CompilerOptions = {}) {
   /** O argumento de cada chamada a uma função do Convex, por `arquivo.função`. */
   const remotes = new Map<string, ts.Expression[]>();
   const literals: ts.ObjectLiteralExpression[] = [];
+  /** O que cada `ctx.db.insert`, `patch` ou `replace` grava em `STATES`. */
+  const saved: ts.Expression[] = [];
   /** O que se atribui a cada variável ou parâmetro e, em `fields`, a `variável.campo`. */
   const assigned = new Map<ts.Symbol, ts.Expression[]>();
   /** De onde a desestruturação tira a variável: `({ code } = passo)`. */
@@ -95,12 +106,21 @@ export function readBackend(files: string[], options: ts.CompilerOptions = {}) {
   const index = (node: ts.Node) => {
     if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) return;
     if (ts.isObjectLiteralExpression(node)) literals.push(node);
-    if (ts.isCallExpression(node))
+    if (ts.isCallExpression(node)) {
+      const [table] = node.arguments;
+      if (
+        /\.(insert|patch|replace)$/.test(node.expression.getText()) &&
+        table &&
+        ts.isStringLiteral(table) &&
+        STATES.includes(table.text)
+      )
+        saved.push(node.arguments.at(-1)!);
       node.arguments.forEach((argument, at) => {
         const remote = /^internal\.([\w.]+)$/.exec(argument.getText())?.[1];
         const input = node.arguments[at + 1];
         if (remote && input) add(remotes, remote, input);
       });
+    }
     if ((ts.isCallExpression(node) || ts.isNewExpression(node)) && ts.isIdentifier(node.expression))
       add(calls, symbolOf(node.expression), node);
     else if (ts.isBinaryExpression(node) && assignments.includes(node.operatorToken.kind)) {
@@ -176,6 +196,11 @@ export function readBackend(files: string[], options: ts.CompilerOptions = {}) {
     return argumentsOf(name && symbolOf(name), at);
   }
 
+  /** O nome do campo, também em `"code"` e `["code"]`. */
+  const nameOf = (name: ts.PropertyName) => {
+    const node = ts.isComputedPropertyName(name) ? name.expression : name;
+    return ts.isStringLiteralLike(node) ? node.text : node.getText();
+  };
   const awaited = (node: ts.Expression): ts.Expression =>
     ts.isAwaitExpression(node) || ts.isParenthesizedExpression(node)
       ? awaited(node.expression)
@@ -385,7 +410,7 @@ export function readBackend(files: string[], options: ts.CompilerOptions = {}) {
       if (ts.isSpreadAssignment(property)) {
         const spread = field(property.expression, name);
         if (spread) found = [...(found ?? []), ...spread];
-      } else if (property.name?.getText() === name)
+      } else if (property.name && nameOf(property.name) === name)
         found = ts.isShorthandPropertyAssignment(property)
           ? resolve(property.name)
           : ts.isPropertyAssignment(property)
@@ -406,21 +431,20 @@ export function readBackend(files: string[], options: ts.CompilerOptions = {}) {
     ...lost.map((use) => ({ actions: [unread(use)], codes: [] })),
   ];
 
-  const property = (node: ts.ObjectLiteralExpression, name: string) =>
-    node.properties.find((item) => item.name?.getText() === name);
-  const isOutcome = (node: ts.ObjectLiteralExpression) => {
-    const kind = property(node, "kind");
-    if (!kind || !ts.isPropertyAssignment(kind)) return false;
-    return resolve(kind.initializer).some(({ value }) => OUTCOMES.includes(value));
-  };
-  const isState = ({ parent }: ts.ObjectLiteralExpression) =>
-    ts.isCallExpression(parent) &&
-    /\.(insert|patch|replace)$/.test(parent.expression.getText()) &&
-    parent.arguments[0] !== undefined &&
-    ts.isStringLiteral(parent.arguments[0]) &&
-    STATES.includes(parent.arguments[0].text);
-  const codes = literals
-    .filter((node) => isOutcome(node) || isState(node))
-    .flatMap((node) => field(node, "code") ?? []);
-  return { audit, codes };
+  // O desfecho cujo `kind` a leitura não resolve conta como desfecho, para não sumir calado. O
+  // validator (`kind: v.string()`) descreve o objeto, não o monta.
+  const outcomes = literals
+    .filter((node) =>
+      field(node, "kind")?.some((kind) =>
+        kind.dynamic ? !/^v\.\w+\(/.test(kind.dynamic.text) : OUTCOMES.includes(kind.value),
+      ),
+    )
+    .flatMap((node) => {
+      // `const saida = { … }; saida.code = …`: vale também o que se atribui depois.
+      const { parent } = node;
+      const named = ts.isVariableDeclaration(parent) && ts.isIdentifier(parent.name);
+      return field(named ? (parent.name as ts.Identifier) : node, "code") ?? [];
+    });
+  const states = saved.flatMap((value) => field(value, "code") ?? []);
+  return { audit, codes: [...outcomes, ...states] };
 }
