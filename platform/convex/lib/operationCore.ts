@@ -313,6 +313,7 @@ function boundedDiagnostic(diagnostic: Diagnostic): Diagnostic {
     body: diagnostic.body.slice(0, 16),
     keys: diagnostic.keys.slice(0, 20).map((key) => key.slice(0, 64)),
     ...(diagnostic.codes ? { codes: diagnostic.codes.slice(0, 10).map((c) => c.slice(0, 8)) } : {}),
+    ...(diagnostic.xmlError ? { xmlError: diagnostic.xmlError } : {}),
   };
 }
 export async function finishAttempt(

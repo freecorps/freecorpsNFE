@@ -443,7 +443,8 @@ Todo desfecho `uncertain` que teve resposta traz `diagnostic`
 parâmetros, opcional em `NfseHttpResponse`), `body` (`empty`, `json-object`,
 `json-other`, `html`, `xml` ou `text`) e `keys`, até 20 nomes das chaves de
 topo do JSON que tenham forma de identificador. Nunca valores: o corpo pode
-trazer XML fiscal, chave de acesso ou dados do tomador. Sem resposta
+trazer XML fiscal, chave de acesso ou dados do tomador. `xmlError` diz que a
+NFS-e veio e não pôde ser descompactada nem lida. Sem resposta
 (`TRANSPORT_UNCERTAIN`), `diagnostic` é `null`.
 
 A rejeição, os códigos do diagnóstico e essa prova de ausência leem os mesmos

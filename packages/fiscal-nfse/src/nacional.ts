@@ -84,6 +84,8 @@ export interface ResponseDiagnostic {
   body: "empty" | "json-object" | "json-other" | "html" | "xml" | "text";
   keys: string[];
   codes?: string[];
+  /** A NFS-e veio, mas em base64, gzip ou UTF-8 inválido, ou acima do teto. */
+  xmlError?: "XML_DECOMPRESS_INVALID";
 }
 
 /** Campos comuns: o que o chamador persiste para reconciliar. */
@@ -336,6 +338,8 @@ export function diagnose(response: NfseHttpResponse): ResponseDiagnostic {
   };
 }
 
+const XML_ERROR = { xmlError: "XML_DECOMPRESS_INVALID" } as const;
+
 function isJson(text: string): boolean {
   try {
     JSON.parse(text);
@@ -586,11 +590,12 @@ async function submitDps(input: SignedDps, ctx: NfseQueryContext): Promise<Issue
   if (result.kind === "ok") {
     const chave = accessKeyOf(result.body?.chaveAcesso);
     const gz = str(result.body?.nfseXmlGZipB64);
-    let nfseXml: string | null = null;
+    let nfseXml: string | null = null,
+      unpacked = true;
     try {
       nfseXml = gz ? gunzipB64(gz) : null;
     } catch {
-      nfseXml = null;
+      unpacked = false;
     }
     if (chave && nfseXml)
       return { ...base, kind: "success", httpStatus: result.status, chaveAcesso: chave, nfseXml };
@@ -601,7 +606,7 @@ async function submitDps(input: SignedDps, ctx: NfseQueryContext): Promise<Issue
       code: "RESPONSE_UNREADABLE",
       httpStatus: result.status,
       rejections: [],
-      diagnostic: diagnose(response),
+      diagnostic: { ...diagnose(response), ...(unpacked ? {} : XML_ERROR) },
     };
   }
   if (result.kind === "transient")
@@ -718,13 +723,14 @@ async function consultByAccessKey(
   const result = classify(response);
   if (result.kind === "transient")
     return { kind: "transient", chaveAcesso, code: result.code, httpStatus: result.status };
+  let unpacked = true;
   if (result.kind === "ok") {
     const gz = str(result.body?.nfseXmlGZipB64);
     try {
       if (gz)
         return { kind: "found", chaveAcesso, nfseXml: gunzipB64(gz), httpStatus: result.status };
     } catch {
-      /* corpo ilegível abaixo */
+      unpacked = false;
     }
   }
   return {
@@ -732,7 +738,7 @@ async function consultByAccessKey(
     chaveAcesso,
     code: result.kind === "uncertain" ? result.code : "CONSULT_INCONCLUSIVE",
     httpStatus: result.status,
-    diagnostic: diagnose(response),
+    diagnostic: { ...diagnose(response), ...(unpacked ? {} : XML_ERROR) },
   };
 }
 

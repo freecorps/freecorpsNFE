@@ -563,6 +563,9 @@ describe("produção restrita (fase 3)", () => {
           code: "RESPONSE_UNREADABLE",
           uncertain: true,
         });
+        expect((await attemptsOf(f, operationId))[0]!.diagnostic).toMatchObject({
+          xmlError: "XML_DECOMPRESS_INVALID",
+        });
         expect((await view(f, accepted.issuance.id)).state).toBe("processing");
         expect(await xmlOf(f.t, id, "nfse")).toEqual([]);
 
@@ -614,7 +617,11 @@ describe("produção restrita (fase 3)", () => {
         const last = (await attemptsOf(f, operationId)).at(-1);
         expect(last).toMatchObject({
           code: "NFSE_DOWNLOAD_PENDING",
-          diagnostic: { httpStatus: 200, keys: ["nfseXmlGZipB64"] },
+          diagnostic: {
+            httpStatus: 200,
+            keys: ["nfseXmlGZipB64"],
+            xmlError: "XML_DECOMPRESS_INVALID",
+          },
         });
 
         const resume = async () => {
