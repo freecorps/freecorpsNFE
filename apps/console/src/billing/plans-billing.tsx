@@ -259,7 +259,7 @@ export function cardState(data: BillingOverview) {
 export function refusedMonthlyHelp(data: BillingOverview) {
   const owed = data.account?.openInvoice;
   if (!owed?.monthly || data.annualBlocked) return null;
-  return `Se você assinar o anual, a mensalidade recusada de ${price(owed.amountDueCents)} deixa de ser necessária: depois de confirmado o pagamento do anual, pedimos ao Stripe que anule essa fatura. Até a anulação, o Stripe ainda pode cobrá-la; se isso acontecer com o anual já pago, o pagamento fica em análise pela equipe.`;
+  return `Se você assinar o anual, não precisa pagar a mensalidade recusada de ${price(owed.amountDueCents)}: confirmado o pagamento do anual, pedimos ao Stripe que anule essa fatura. Até a anulação, ele ainda pode cobrá-la; se cobrar com o anual já pago, o pagamento fica em análise pela equipe.`;
 }
 
 /**
@@ -618,13 +618,13 @@ export function Billing({
           de pagar, fale com o suporte em <SupportLink />.
           {data.paymentHeld
             ? " Já há outro pagamento em análise: fale com o suporte antes de pagar esta fatura."
-            : null}
-          {annualHelp && !data.paymentHeld ? ` ${annualHelp}` : null}{" "}
+            : null}{" "}
           {openInvoice.url ? (
             <a href={openInvoice.url} target="_blank" rel="noreferrer">
               Pagar fatura no Stripe
             </a>
           ) : null}
+          {annualHelp && !data.paymentHeld ? <p>{annualHelp}</p> : null}
         </Callout>
       ) : null}
       {unconfirmed && renewal && !action.busy ? (

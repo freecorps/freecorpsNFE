@@ -468,8 +468,7 @@ it.each([
 );
 
 it("com a mensalidade recusada, assinar o anual avisa da anulação antes, e a tela só a afirma depois do Stripe (#1414)", () => {
-  const promise =
-    /depois de confirmado o pagamento do anual, pedimos ao Stripe que anule essa fatura/;
+  const promise = /confirmado o pagamento do anual, pedimos ao Stripe que anule essa fatura/;
   const url = "https://invoice.stripe.com/i/2";
   const invoice = { id: "in_2", amountDueCents: 14_900, url };
   const owing = refused({ cancelAtPeriodEnd: true });
