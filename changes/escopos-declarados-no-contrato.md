@@ -1,0 +1,1 @@
+- A referência da API e o OpenAPI agora dizem todos os escopos que a chave precisa ter para reprocessar um documento (`documents:read` e `documents:import`) e para criar ou editar um destino de webhook (`webhooks:manage` e o escopo de cada evento). As exigências do servidor não mudaram (#1413).

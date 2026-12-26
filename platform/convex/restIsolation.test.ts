@@ -11,6 +11,7 @@ import { undeclaredError } from "../../tests/helpers/declared-errors";
 import { refusals } from "../../tests/helpers/isolation-sweep";
 import {
   restOperations,
+  sweepDeclaredScopes,
   sweepRestIsolation,
   sweepWrongEnvironment,
   type RestOutcome,
@@ -197,6 +198,27 @@ it("keeps every REST route of an API key inside its project's company grants", a
 it("answers ENVIRONMENT_DENIED on every REST route before looking at company, resource or scope", async () => {
   const findings = await sweepWrongEnvironment(restOperations(), { overrides });
   expect(findings.map(line).join("\n")).toBe("");
+}, 300_000);
+
+it("exige da chave o escopo que o contrato declara, e nenhum outro até onde os dados gerados chegam (#1413)", async () => {
+  const findings = await sweepDeclaredScopes(restOperations(), {
+    overrides,
+    named: {
+      "chave válida": [],
+      // O da tarefa gerada: o primeiro da lista de escopos.
+      "escopo da operação": ["companies:read"],
+      // O evento de `webhook`, acima.
+      "o escopo de cada evento": ["documents:read"],
+    },
+  });
+  expect(findings.map(line).sort()).toEqual([
+    // A exportação gerada não é da chave, e a recusa vem antes do escopo: exports.test.ts, 'refuses
+    // another project and organization and read scope cannot be inferred from import'.
+    "GET /v1/exports/{exportId} [sem documents:read] 503 UNAVAILABLE",
+    "GET /v1/exports/{exportId}/parts [sem documents:read] 404 NOT_FOUND",
+    "POST /v1/export-parts/{partId}/ticket [sem documents:read] 404 NOT_FOUND",
+    "POST /v1/exports/{exportId}/revoke [sem documents:read] 503 UNAVAILABLE",
+  ]);
 }, 300_000);
 
 // Rotas do roteador que não se autenticam por API key; httpSurface.test.ts dá a classe de cada

@@ -62,13 +62,13 @@ Os escopos da chave precisam caber na concessão do projeto para a empresa.
 
 | Escopo              | Libera                                                                                        |
 | ------------------- | --------------------------------------------------------------------------------------------- |
-| `documents:import`  | Reservar, enviar, confirmar e reprocessar importações                                         |
+| `documents:import`  | Importar XML e reprocessar importações; com `documents:read`, reprocessar documentos          |
 | `documents:read`    | Consultar documentos, itens, eventos, arquivos e exportações                                  |
 | `documents:issue`   | Emitir NFS-e e consultar emissões                                                             |
 | `documents:cancel`  | Cancelar NFS-e e consultar emissões                                                           |
 | `nfe:issue`         | Pedir a nota modelo 55 no sandbox, sem validade fiscal, e consultar os pedidos                |
 | `nfe:cancel`        | Cancelar a nota modelo 55 do sandbox, inutilizar o número rejeitado e consultar os pedidos    |
-| `webhooks:manage`   | Criar, editar, testar e rotacionar destinos de webhook                                        |
+| `webhooks:manage`   | Criar, editar, testar e rotacionar destinos de webhook; cada evento pede também o seu escopo  |
 | `connections:read`  | Consultar as capturas de NF-e e de NFS-e e, no sandbox, a de CT-e                             |
 | `connections:write` | Ativar, sincronizar, pausar e retomar as capturas de NF-e e de NFS-e e, no sandbox, a de CT-e |
 | `companies:read`    | Listar e consultar empresas                                                                   |

@@ -16217,7 +16217,7 @@
             "example": "pedido-2026-12-10-0001"
           }
         ],
-        "x-scope": "documents:import",
+        "x-scope": "documents:read e documents:import",
         "x-retry-policy": "idempotent",
         "requestBody": {
           "required": true,
@@ -20878,7 +20878,7 @@
       "post": {
         "operationId": "createWebhookEndpoint",
         "summary": "Criar destino",
-        "description": "Cria o destino HTTPS que recebe os eventos escolhidos. O `secret` de assinatura não aparece em nenhuma consulta: guarde-o no cofre do receptor. Aceita `Idempotency-Key` opcional, de 8 a 128 caracteres alfanuméricos, `_` ou `-`: repetir o mesmo pedido com a mesma chave devolve o mesmo destino e o mesmo segredo; sem a chave, cada pedido cria outro destino. Depois de rotacionar o segredo ou excluir o destino, a repetição responde `ENDPOINT_CHANGED`. Endereço recusado responde `INVALID_REQUEST` com `field: url`.",
+        "description": "Cria o destino HTTPS que recebe os eventos escolhidos. Além de `webhooks:manage`, a chave precisa do escopo de cada evento. O `secret` de assinatura não aparece em nenhuma consulta: guarde-o no cofre do receptor. Aceita `Idempotency-Key` opcional, de 8 a 128 caracteres alfanuméricos, `_` ou `-`: repetir o mesmo pedido com a mesma chave devolve o mesmo destino e o mesmo segredo; sem a chave, cada pedido cria outro destino. Depois de rotacionar o segredo ou excluir o destino, a repetição responde `ENDPOINT_CHANGED`. Endereço recusado responde `INVALID_REQUEST` com `field: url`.",
         "tags": ["Webhooks"],
         "parameters": [
           {
@@ -20904,7 +20904,7 @@
             "example": "teste-destino-0001"
           }
         ],
-        "x-scope": "webhooks:manage",
+        "x-scope": "webhooks:manage e o escopo de cada evento",
         "x-retry-policy": "with-key",
         "requestBody": {
           "required": true,
@@ -21509,7 +21509,7 @@
       "patch": {
         "operationId": "editWebhookEndpoint",
         "summary": "Editar destino",
-        "description": "Troca nome, URL, eventos e `active` do destino. `expectedVersion` é a versão lida; outra versão responde `ENDPOINT_CHANGED`. O segredo não muda; para trocá-lo, use `rotateWebhookSecret`.",
+        "description": "Troca nome, URL, eventos e `active` do destino. `expectedVersion` é a versão lida; outra versão responde `ENDPOINT_CHANGED`. Além de `webhooks:manage`, a chave precisa do escopo de cada evento, salvo para deixar o destino desativado sem trocar os eventos. O segredo não muda; para trocá-lo, use `rotateWebhookSecret`.",
         "tags": ["Webhooks"],
         "parameters": [
           {
@@ -21536,7 +21536,7 @@
             "example": "jw86e3r7t0y4u8i1o5p9a2s6d0f3g7h1"
           }
         ],
-        "x-scope": "webhooks:manage",
+        "x-scope": "webhooks:manage e o escopo de cada evento",
         "x-retry-policy": "never",
         "requestBody": {
           "required": true,

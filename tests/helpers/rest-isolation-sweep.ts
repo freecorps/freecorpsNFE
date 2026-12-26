@@ -49,6 +49,7 @@ type OpenApiOperation = {
   parameters?: (Parameter | { $ref: string })[];
   requestBody?: { content: Record<string, { schema: Schema }> };
   security?: Record<string, string[]>[];
+  "x-scope"?: string;
 };
 type OpenApi = {
   paths: Record<string, Record<string, OpenApiOperation>>;
@@ -62,6 +63,8 @@ export type RestOperation = {
   path: string;
   parameters: Parameter[];
   body?: Schema;
+  /** O escopo declarado (`x-scope`), como o integrador o lê. */
+  scope: string;
 };
 
 const contract = JSON.parse(
@@ -88,6 +91,7 @@ export function restOperations(document: OpenApi = contract): RestOperation[] {
         method: method.toUpperCase(),
         path,
         parameters,
+        scope: operation["x-scope"] ?? "",
         ...(json ? { body: json.schema } : {}),
       });
     }
@@ -747,6 +751,82 @@ export async function sweepWrongEnvironment(
       if (!id.endsWith("operationalAudit"))
         findings.push({ op: op.name, case: "todas", problem: `escreveu em ${id}` });
     before = after;
+  }
+  return findings;
+}
+
+type IntegrationScope = (typeof integrationScopes)[number];
+const isScope = (value: string): value is IntegrationScope =>
+  (integrationScopes as readonly string[]).includes(value);
+
+/**
+ * Compara o escopo declarado de cada operação com o que o servidor exige da chave (#1413). Com a
+ * concessão completa, a chave que tem só os escopos declarados não recebe `SCOPE_DENIED`, e a que
+ * tem todos os outros recebe. `named` traduz o texto que não é nome de escopo. Os ids são os de A;
+ * a rota que recusa os dados gerados antes de um segundo escopo só prova o primeiro.
+ */
+export async function sweepDeclaredScopes(
+  operations: RestOperation[],
+  options: {
+    overrides?: NonNullable<Parameters<typeof sweepRestIsolation>[1]>["overrides"];
+    named: Record<string, IntegrationScope[]>;
+  },
+) {
+  const findings: { op: string; case: string; problem: string }[] = [];
+  let env: Awaited<ReturnType<typeof tenantsTest>> | null = null;
+  let secret = "";
+  let calls = 0;
+  for (const op of operations) {
+    if (!env) {
+      env = await tenantsTest();
+      secret = (await prepareKeys(env.t, env.a, env.b)).granted;
+    }
+    const { t, a, b } = env;
+    // O limite de requisições por minuto viria antes da recusa; o relógio é o simulado do teste.
+    vi.setSystemTime(Date.now() + 60_000);
+    const forms = selectorForms(a, b);
+    const by = (selector: string) => {
+      const [table, form] = selector.split("#") as [string, string | undefined];
+      const id = a.ids[table]?.[0];
+      if (!id) throw new Error(`${op.name}: tabela ${table} sem documento`);
+      return form ? forms[form]!(id) : id;
+    };
+    // "x ou y": qualquer um basta. "x e y": os dois.
+    const alternatives = op.scope.split(" ou ").map((alternative) =>
+      alternative.split(" e ").flatMap((name) => {
+        const scopes = isScope(name) ? [name] : options.named[name];
+        if (!scopes) throw new Error(`${op.name}: escopo ${name} sem tradução`);
+        return scopes;
+      }),
+    );
+    const codeWith = async (scopes: IntegrationScope[]) => {
+      await t.run((ctx) => ctx.db.patch("apiKeys", a.ids.apiKeys![0] as Id<"apiKeys">, { scopes }));
+      const { url, init } = requestFor(
+        op,
+        by,
+        `escopos-${(calls += 1)}`,
+        options.overrides?.[op.name],
+      );
+      const response = await t.fetch(url, {
+        ...init,
+        headers: { ...init.headers, Authorization: `Bearer ${secret}` },
+      });
+      return `${response.status} ${/"code":"([A-Z_]+)"/.exec(await response.text())?.[1] ?? ""}`;
+    };
+    // As recusas vêm primeiro: não escrevem, e a chamada aceita pode mudar o recurso.
+    const missing =
+      alternatives.length > 1 ? [alternatives.flat()] : alternatives[0]!.map((s) => [s]);
+    for (const absent of missing) {
+      const code = await codeWith(integrationScopes.filter((scope) => !absent.includes(scope)));
+      if (code !== "403 SCOPE_DENIED")
+        findings.push({ op: op.name, case: `sem ${absent.join(", ")}`, problem: code });
+    }
+    for (const declared of alternatives) {
+      const code = await codeWith(declared);
+      if (code.endsWith("SCOPE_DENIED"))
+        findings.push({ op: op.name, case: `só ${declared.join(", ")}`, problem: code });
+    }
+    if (op.method !== "GET") env = null;
   }
   return findings;
 }

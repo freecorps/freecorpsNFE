@@ -364,9 +364,9 @@ comuns da implementação:
   pedido: o mesmo pedido devolve o mesmo recurso, um pedido diferente devolve
   `409` (prova: `platform/convex/operations.test.ts` › "reserva equivalente
   recupera a mesma operação; conteúdo divergente retorna conflito 409"). A
-  reserva acontece antes do agendamento e dura 7 dias, em
-  `lib/operationCore.ts` (convenção, sem verificação); a deduplicação
-  documental é independente.
+  reserva da operação acontece antes do agendamento, em `operations.ts`, e não
+  expira: só sai no expurgo da organização encerrada (convenção, sem
+  verificação). A deduplicação documental é independente.
 - Paginação por cursor opaco, vinculado a filtros e escopo (prova:
   `platform/convex/documentRest.test.ts` › "cursor válido de outra organização,
   lista ou filtro é recusado nas listas de documentos (#1411)"), com desempate

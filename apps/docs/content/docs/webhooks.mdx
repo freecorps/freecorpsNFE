@@ -9,7 +9,7 @@ contract: true
 Um destino de webhook pertence a um projeto, numa empresa e num ambiente. Para cadastrá-lo, a concessão do projeto para a empresa precisa do grupo <Ui>Webhooks</Ui> (`webhooks:manage`), além do escopo de cada evento escolhido, na tabela abaixo. No percurso <Ui>Conectar meu sistema</Ui> da [primeira chamada](/docs/primeira-chamada#chave), escolha as permissões <Ui>Importar, consultar e receber webhooks</Ui>; a opção <Ui>Importar XML e consultar documentos</Ui> não inclui webhooks. Num projeto que já existe, acrescente o grupo <Ui>Webhooks</Ui> em <Ui>Projetos</Ui> → o projeto → aba <Ui>Empresas e acesso</Ui>.
 
 - **Pelo painel**, a aba <Ui>Webhooks</Ui> do mesmo projeto lista, cadastra e exclui os destinos de cada empresa concedida e ambiente; <Ui>Excluir destino</Ui> pede confirmação. Uma empresa sem `webhooks:manage` no ambiente aparece marcada como <Ui>sem permissão de webhooks</Ui>, com o link para editar o acesso.
-- **Pela API**, a chave também precisa de `webhooks:manage`. Uma chave gerada antes de ampliar a concessão não ganha o escopo: gere outra em <Ui>Chaves de API</Ui>. As chamadas estão em [Pela API](#api).
+- **Pela API**, a chave também precisa de `webhooks:manage` e do escopo de cada evento. Uma chave gerada antes de ampliar a concessão não ganha os escopos: gere outra em <Ui>Chaves de API</Ui>. As chamadas estão em [Pela API](#api).
 
 A URL do destino é HTTPS, na porta 443, sem query, sem credenciais e com um nome DNS público: IP literal, `localhost` e nomes `.local` ou `.internal` são recusados com `INVALID_REQUEST` e `field: "url"`. Um túnel como o do [teste na sua máquina](#testar) atende a essas regras.
 
@@ -159,7 +159,7 @@ A tolerância padrão é de <Tolerance /> minutos para passado e futuro, então 
 
 ## Pela API [#api]
 
-As rotas de destino e de entrega pedem `webhooks:manage` na chave e na concessão, e o corpo JSON vai até 8 KiB. Os exemplos usam as variáveis do [passo a passo com curl](/docs/importar-xml#curl); no SDK, os métodos ficam em `client.webhooks`, como `client.webhooks.createEndpoint`.
+As rotas de destino e de entrega pedem `webhooks:manage` na chave e na concessão; assinar um evento pede também o escopo dele. O corpo JSON vai até 8 KiB. Os exemplos usam as variáveis do [passo a passo com curl](/docs/importar-xml#curl); no SDK, os métodos ficam em `client.webhooks`, como `client.webhooks.createEndpoint`.
 
 <Op id="createWebhookEndpoint" /> cadastra o destino e devolve o segredo, que nenhuma consulta
 mostra depois:

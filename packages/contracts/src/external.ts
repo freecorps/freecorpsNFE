@@ -1303,6 +1303,8 @@ export const nfeIssuance = object({
 });
 const nfeIssuanceAccepted = object({ reused: z.boolean(), issuance: nfeIssuance });
 const nfeIssuanceRead = "nfe:issue ou nfe:cancel";
+/** Subscribing also takes the scope of each event (`webhookEventScope`). */
+const webhookSubscription = "webhooks:manage e o escopo de cada evento";
 export const routes = {
   createExport: w(
     "/v1/exports",
@@ -1719,7 +1721,7 @@ export const routes = {
     "/v1/documents/{documentId}/reprocess",
     request(documentPath, companyQuery, empty),
     dataResponse(accepted),
-    "documents:import",
+    "documents:read e documents:import",
     "idempotent",
     202,
   ),
@@ -1825,7 +1827,7 @@ export const routes = {
     "/v1/webhook-endpoints",
     post({}, object({ companyId: id, ...endpointFields })),
     object({ endpoint, secret: text }),
-    "webhooks:manage",
+    webhookSubscription,
     "with-key",
   ),
   editWebhookEndpoint: route(
@@ -1836,7 +1838,7 @@ export const routes = {
       object({ ...endpointFields, active: z.boolean(), expectedVersion: positive }),
     ),
     dataResponse(endpoint),
-    "webhooks:manage",
+    webhookSubscription,
   ),
   rotateWebhookSecret: w(
     "/v1/webhook-endpoints/{endpointId}/rotate-secret",
