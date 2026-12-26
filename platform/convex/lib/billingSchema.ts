@@ -220,6 +220,11 @@ export const billingTables = {
       "planVersion",
     ])
     .index("by_organizationId", ["organizationId"]),
+  /**
+   * The running chain of the daily reminder of held payments (`billing:remindHeldPayments`,
+   * #1432): at most one row, gone when no payment waits. Only the job carrying `dueAt` acts.
+   */
+  billingReminders: defineTable({ dueAt: v.number() }),
   /** Authenticated Stripe events, deduplicated by id. `review` waits for a person (refund, dispute). */
   billingEvents: defineTable({
     stripeEventId: v.string(),

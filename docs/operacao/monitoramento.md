@@ -115,16 +115,18 @@ depois da última ocorrência.
 
 ### Pagamento retido
 
-`HeldPayment` e `ClosedOrganizationHeldPayment` não são defeitos: um pagamento
-recebido espera uma pessoa. No primeiro, a organização está aberta e não
+`HeldPayment`, `ClosedOrganizationHeldPayment` e `HeldPaymentReminder` não são
+defeitos: um pagamento recebido espera uma pessoa. No primeiro, a organização está aberta e não
 contrata pelo cartão até alguém resolver (#1333). No segundo, o owner a encerrou
-com o pagamento retido, ou ele ficou assim depois do encerramento (#1312). Rode
+com o pagamento retido, ou ele ficou assim depois do encerramento (#1312). O
+terceiro é o [lembrete diário](../plataforma/BILLING.md#lembrete-diário) de que
+algum continua sem solução há mais de um dia (#1432). Rode
 `operatorSummary:heldPayments`, faça o acerto e marque com `billing:resolveReview`
 ([como](../plataforma/BILLING.md#pagamento-retido-e-encerramento)). Cada
 conjunto de pagamentos retidos é um aviso próprio, mesmo no mesmo dia, e o
 e-mail que não sai (teto da hora, endereço ausente, recusa do provedor) tem
-novas chances só nas horas seguintes. A lista mostra o pagamento mesmo sem
-e-mail: rode-a também de tempos em tempos.
+novas chances nas horas seguintes e, depois, no lembrete de cada dia. A lista
+mostra o pagamento mesmo sem e-mail.
 
 ## Site fora do ar
 

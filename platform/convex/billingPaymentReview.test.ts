@@ -235,7 +235,7 @@ describe("a análise que chega durante a contratação (#1333)", () => {
     const id = await grant(f);
     answer.release();
     expect(await buying).toBe("PAYMENT_UNDER_REVIEW");
-    await f.t.finishAllScheduledFunctions(vi.runAllTimers);
+    await due(f);
     expect([...f.fake.state.sessions.values()]).toMatchObject([{ status: "expired" }]);
     expect((await f.billing()).checkout).toBeNull();
     await resolve(f, id);
@@ -486,4 +486,46 @@ it("a equipe é avisada do pagamento que segura a contratação, sem dizer de qu
   const alerts = await f.t.run((ctx) => ctx.db.query("platformErrors").collect());
   expect(alerts).toMatchObject([{ kind: "HeldPayment", channel: "server", count: 1 }]);
   expect(JSON.stringify(alerts)).not.toContain(f.organizationId);
+});
+
+it("o reembolso não encerra a espera e põe para lembrar o pagamento retido desde antes do lembrete (#1432)", async () => {
+  const f = await fixture();
+  const { customer } = await startCard(f);
+  const held = await grant(f);
+  const chain = () =>
+    f.t.run(async (ctx) => ({
+      rows: await ctx.db.query("billingReminders").collect(),
+      jobs: (await ctx.db.system.query("_scheduled_functions").collect()).filter(
+        (job) => job.name.endsWith(":remindHeldPayments") && job.state.kind === "pending",
+      ),
+    }));
+  expect(await chain()).toEqual({ rows: [], jobs: [] });
+  const refund = {
+    id: "evt_refund",
+    type: "charge.refunded",
+    data: { object: { id: "ch_1", customer, amount: 14900, amount_refunded: 14900 } },
+  };
+  for (let i = 0; i < 2; i++) {
+    await deliver(f, refund);
+    await processEvents(f);
+  }
+  await f.t.action(internal.billing.sync, { organizationId: f.organizationId });
+  const { rows, jobs } = await chain();
+  expect(rows).toHaveLength(1);
+  expect(jobs).toHaveLength(1);
+  const reminders = () =>
+    f.t.run(async (ctx) =>
+      (await ctx.db.query("platformErrors").collect()).filter(
+        (row) => row.kind === "HeldPaymentReminder",
+      ),
+    );
+  vi.setSystemTime(rows[0]!.dueAt);
+  await f.t.mutation(internal.billing.remindHeldPayments, { dueAt: rows[0]!.dueAt });
+  expect(await reminders()).toMatchObject([{ channel: "server", count: 1 }]);
+  await resolve(f, held);
+  const { dueAt } = (await chain()).rows[0]!;
+  vi.setSystemTime(dueAt);
+  await f.t.mutation(internal.billing.remindHeldPayments, { dueAt });
+  expect(await reminders()).toMatchObject([{ count: 1 }]);
+  expect((await chain()).rows).toEqual([]);
 });

@@ -189,6 +189,8 @@ export const retentionClass = {
   operationRecovery: "control",
   // Of no organization (#665): leaves 30 days after its last occurrence, by its own job.
   platformErrors: "control",
+  // Of no organization (#1432): one row while a payment waits for a person, gone with the last.
+  billingReminders: "control",
   // #900: aggregate counts per authority, of no organization (company only as a hash); rows older
   // than 24 hours leave when a new row is written.
   authorityCalls: "control",

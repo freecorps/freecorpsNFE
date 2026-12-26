@@ -88,6 +88,69 @@ export async function allHeldPayments(ctx: QueryCtx, limit: number) {
   // The code belongs to applied grants; a blocked one with it is already above.
   return [...blocked, ...below.filter((grant) => grant.state !== "blocked" && needsPerson(grant))];
 }
+const REMINDER_INTERVAL = 24 * 60 * 60 * 1000;
+/**
+ * The oldest payment, of any organization, the operator was told of and nobody settled: a blocked
+ * one, or a `RENEWAL_BELOW_UPGRADE` of a closed organization, as `applyInvoice` and
+ * `organizationClosure.close` report. The same renewal of an open one holds no sale and was never
+ * told by e-mail.
+ */
+async function oldestReported(ctx: QueryCtx) {
+  const blocked = await ctx.db
+    .query("billingGrants")
+    .withIndex("by_state_and_resolvedBy", (q) =>
+      q.eq("state", "blocked").eq("resolvedBy", undefined),
+    )
+    .first();
+  if (blocked) return blocked;
+  for await (const grant of ctx.db
+    .query("billingGrants")
+    .withIndex("by_code_and_resolvedBy", (q) =>
+      q.eq("code", "RENEWAL_BELOW_UPGRADE").eq("resolvedBy", undefined),
+    ))
+    if (needsPerson(grant) && (await closureOf(ctx, grant.organizationId))) return grant;
+  return null;
+}
+async function scheduleReminder(
+  ctx: MutationCtx,
+  row: Doc<"billingReminders"> | null,
+  dueAt: number,
+) {
+  if (row) await ctx.db.patch("billingReminders", row._id, { dueAt });
+  else await ctx.db.insert("billingReminders", { dueAt });
+  await ctx.scheduler.runAt(dueAt, internal.billing.remindHeldPayments, { dueAt });
+}
+/**
+ * Starts the daily reminder of the payments still held (#1432) unless it already runs: one chain
+ * for the whole platform, so several payments make one e-mail. Every conference calls it, which
+ * also reaches a payment held before the reminder existed. A chain an hour late has died and
+ * starts again; its old job, if it still comes, finds another `dueAt` and does nothing.
+ */
+export async function armHeldReminder(ctx: MutationCtx) {
+  const now = Date.now();
+  const row = await ctx.db.query("billingReminders").first();
+  if (row && row.dueAt > now - 60 * 60 * 1000) return;
+  if (await oldestReported(ctx)) await scheduleReminder(ctx, row, now + REMINDER_INTERVAL);
+}
+/**
+ * One turn of the chain. Returns the key of today's reminder, or null when there is nothing to
+ * send: a repeated or early job, a payment held for less than a day (its own alert is recent), or
+ * none left, which ends the chain. The key lasts while the chain does, so the e-mail counts the
+ * reminders of this wait.
+ */
+export async function nextHeldReminder(ctx: MutationCtx, dueAt: number) {
+  const now = Date.now();
+  const row = await ctx.db.query("billingReminders").first();
+  if (row?.dueAt !== dueAt || now < dueAt) return null;
+  const oldest = await oldestReported(ctx);
+  if (!oldest) {
+    await ctx.db.delete("billingReminders", row._id);
+    return null;
+  }
+  const from = oldest.createdAt + REMINDER_INTERVAL;
+  await scheduleReminder(ctx, row, from > now ? from : now + REMINDER_INTERVAL);
+  return from > now ? null : row._id;
+}
 /** What an organization's billing still waits for, for its own screen: the newest of each kind. */
 export async function pendingGrants(ctx: QueryCtx, organizationId: Id<"organizations">) {
   const blocked = await ctx.db
