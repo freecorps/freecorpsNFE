@@ -49,13 +49,14 @@ import { referenceSearch } from "../../packages/contracts/src/references";
 import { awaitsConfirmation } from "./lib/stripeAccess";
 import { encryptSecret } from "./lib/webhookSecrets";
 import {
-  coversCharge,
+  coverageOf,
+  coversPayment,
   invoiceDateOf,
   planIssuance,
   scopeOf,
   type ChargeReading,
 } from "./lib/stripeEvent";
-import { refundActionOf, reversalCode } from "./lib/stripeReversal";
+import { MAX_CHARGE_ROWS, refundActionOf, reversalCode } from "./lib/stripeReversal";
 import {
   MAX_CONNECTIONS,
   MAX_SCOPE_PRODUCTS,
@@ -65,6 +66,7 @@ import {
   stripeEventState,
   nextStripeState,
   stripeRefundAction,
+  stripeMoney,
   stripeReversal,
   type StripeCharge,
   type StripeConnectionConfig,
@@ -776,6 +778,7 @@ const reading = v.union(
     kind: v.literal("link"),
     invoiceId: v.string(),
     paymentIntentId: v.string(),
+    paid: v.optional(stripeMoney),
   }),
   v.object({ kind: v.literal("ignored"), code: v.string() }),
 );
@@ -900,33 +903,25 @@ async function recordEvent(
     // The endpoint sends the link: the console stops asking for it.
     if (!connection.paymentLinkAt)
       await ctx.db.patch("stripeConnections", connection._id, { paymentLinkAt: now });
-    // A full refund or lost dispute that came before the link found no NFS-e: settle it now.
-    // One settles the charge; a second one (refund and lost dispute) stays `NO_ISSUANCE`. A lost
-    // dispute of part of the charge becomes `DISPUTE_PARTIAL` and lets the next one settle (#392).
-    // The policy is the one of its arrival (#1347); off now, the connection cancels nothing.
-    const waiting = (await totalReversalsOf(ctx, connection._id, r.paymentIntentId)).filter(
-      (e) => e.code === "NO_ISSUANCE",
-    );
-    for (const row of waiting) {
-      let written = "";
-      const write = async (code: string, extra: Partial<Doc<"stripeEvents">> = {}) => {
-        written = code;
-        await ctx.db.patch("stripeEvents", row._id, { ...extra, code, updatedAt: now });
-        return row._id;
-      };
-      const policy = connection.active ? (row.refundPolicy ?? "notify") : "notify";
-      const settled = await settleReversal(ctx, connection._id, policy, row.reversal!, now, write);
-      if (settled.next)
-        await ctx.scheduler.runAfter(0, internal.stripe.processEvent, {
-          eventId: settled.eventId,
-          step: settled.next,
-        });
-      if (written !== "DISPUTE_PARTIAL") break;
-    }
-    return ignore("PAYMENT_LINKED", {
+    const eventId = await ctx.db.insert("stripeEvents", {
+      ...base,
       chargeId: r.invoiceId,
       paymentIntentId: r.paymentIntentId,
+      ...(r.paid ? { linkPaid: r.paid } : {}),
+      state: nextStripeState("initial", "ignored"),
+      code: "PAYMENT_LINKED",
     });
+    // A full refund or lost dispute that came before the link found no NFS-e: settle it now. The
+    // link may also tell what the reversals of the invoice's other payments left in doubt (#1349).
+    const [charged] = await liveChargesOf(ctx, connection._id, r.paymentIntentId);
+    if (charged?.charge) {
+      const payments = await paymentsOf(ctx, connection._id, charged.charge);
+      const linked = (p: (typeof payments)[number]) => p.paymentIntentId === r.paymentIntentId;
+      // The payment just linked settles first: its reversal is the one that was waiting.
+      const ordered = [...payments.filter(linked), ...payments.filter((p) => !linked(p))];
+      await settleWaiting(ctx, connection, { chargeId: charged.charge.id, payments: ordered }, now);
+    }
+    return { eventId, next: null };
   }
   if (r.kind === "charge") {
     const found = r.charge;
@@ -1029,11 +1024,81 @@ async function recordEvent(
       (code, extra) => refundRow(code === "NO_ISSUANCE" ? "STRIPE_SECRET_CHANGED" : code, extra),
     );
   return settleReversal(ctx, connection._id, refundPolicy, reversal, now, async (code, extra) =>
-    refundRow(
-      code,
-      code === "NO_ISSUANCE" ? { refundPolicy: await waitingPolicy(ctx, connection) } : extra,
-    ),
+    refundRow(code, {
+      ...extra,
+      ...(OPEN_REVERSAL.has(code) ? { refundPolicy: await waitingPolicy(ctx, connection) } : {}),
+    }),
   );
+}
+
+/** Codes of a full reversal that did not settle its charge: another payment may still do it. */
+const OPEN_REVERSAL: ReadonlySet<string> = new Set([
+  "NO_ISSUANCE",
+  "PARTIAL_REFUND",
+  "DISPUTE_PARTIAL",
+  "CANCEL_UNCONFIRMED",
+  "ISSUANCE_REJECTED",
+]);
+/**
+ * Those a link or an issuance may change. `ISSUANCE_REJECTED` is one because a charge returned in
+ * part can be issued again; `DISPUTE_PARTIAL`, because the dispute may have come before the link that
+ * tells it took its whole payment.
+ */
+const WAITING_REVERSAL: ReadonlySet<string> = new Set([
+  "NO_ISSUANCE",
+  "DISPUTE_PARTIAL",
+  "CANCEL_UNCONFIRMED",
+  "ISSUANCE_REJECTED",
+]);
+/** A reversal already settled the charge: a later link never asks for a second cancellation. */
+const settledRow = (row: Doc<"stripeEvents">) =>
+  row.refundAction === "failed" ||
+  [
+    "CANCEL_SUGGESTED",
+    "CANCEL_QUEUED",
+    "CANCEL_WAITING",
+    "CANCEL_REQUESTED",
+    "ALREADY_CANCELLED",
+  ].includes(row.code ?? "");
+
+/**
+ * Settles the waiting reversals of the charge's payments, in this order, until one settles the charge; the
+ * ones left (a refund and a lost dispute of the same payment) keep their code. The policy is the
+ * one of its arrival (#1347); off now, the connection cancels nothing.
+ */
+async function settleWaiting(
+  ctx: MutationCtx,
+  connection: Doc<"stripeConnections">,
+  known: KnownPayments,
+  now: number,
+) {
+  if (known.payments.some((p) => p.rows.some(settledRow))) return;
+  for (const { rows } of known.payments)
+    for (const row of rows) {
+      if (!WAITING_REVERSAL.has(row.code ?? "")) continue;
+      let written = "";
+      const write = async (code: string, extra: Partial<Doc<"stripeEvents">> = {}) => {
+        written = code;
+        await ctx.db.patch("stripeEvents", row._id, { ...extra, code, updatedAt: now });
+        return row._id;
+      };
+      const policy = connection.active ? (row.refundPolicy ?? "notify") : "notify";
+      const settled = await settleReversal(
+        ctx,
+        connection._id,
+        policy,
+        row.reversal!,
+        now,
+        write,
+        known,
+      );
+      if (settled.next)
+        await ctx.scheduler.runAfter(0, internal.stripe.processEvent, {
+          eventId: settled.eventId,
+          step: settled.next,
+        });
+      if (!OPEN_REVERSAL.has(written)) return;
+    }
 }
 
 /**
@@ -1060,7 +1125,8 @@ async function waitingPolicy(
 
 /**
  * What a full refund or lost dispute does: cancel or suggest cancelling the NFS-e, stop a charge
- * not issued yet, or say there is no NFS-e. `write` records the reversal row with its code (a new
+ * not issued yet, or say there is no NFS-e. It cancels or stops only when the whole charge is known
+ * to be returned (`coverageOf`); in doubt, it suggests (#1349). `write` records the reversal row with its code (a new
  * row, or the waiting one when the link to the invoice arrives later) and returns its id.
  */
 async function settleReversal(
@@ -1070,30 +1136,65 @@ async function settleReversal(
   reversal: Doc<"stripeEvents">["reversal"] & {},
   now: number,
   write: (code: string, extra?: Partial<Doc<"stripeEvents">>) => Promise<Id<"stripeEvents">>,
+  /** Already read by the caller, so many waiting reversals do not each read them all again. */
+  known?: KnownPayments,
 ): Promise<{ eventId: Id<"stripeEvents">; next: "cancel" | null }> {
   const rows = reversal.paymentIntentId
-    ? await chargeRowsOf(ctx, connectionId, reversal.paymentIntentId, LIVE)
+    ? await liveChargesOf(ctx, connectionId, reversal.paymentIntentId)
     : [];
   const charged = rows.find((e) => e.state === "issued" && e.issuanceId);
   // The charge may still be held (missing data, refused, or on its way).
   const held = rows.filter(
     (e) => e.state === "pending_data" || e.state === "failed" || e.state === "queued",
   );
-  // A lost dispute of part of the charge stays on record, like a partial refund (#392).
   const target = charged ?? held[0];
-  if (target?.charge && !coversCharge(reversal, target.charge))
+  const charge = target?.charge;
+  if (!charge) return { eventId: await write("NO_ISSUANCE"), next: null };
+  const partOf = {
+    chargeId: target.chargeId,
+    ...(charged?.issuanceId ? { issuanceId: charged.issuanceId } : {}),
+  };
+  const payments =
+    known?.chargeId === charge.id ? known.payments : await paymentsOf(ctx, connectionId, charge);
+  const own = payments.find((p) => p.paymentIntentId === reversal.paymentIntentId);
+  // A lost dispute of part of the payment stays on record, like a partial refund (#392).
+  if (reversal.kind === "dispute" && !coversPayment(reversal, own?.paid ?? charge))
     return {
       eventId: await write("DISPUTE_PARTIAL", {
-        reversal: { ...reversal, total: false },
-        chargeId: target.chargeId,
-        ...(charged?.issuanceId ? { issuanceId: charged.issuanceId } : {}),
+        ...partOf,
+        // Compared with the invoice for want of the payment's amount, it may still be all of the
+        // payment: it counts when the others are known (#1349).
+        ...(own?.paid || charge.kind === "checkout"
+          ? { reversal: { ...reversal, total: false } }
+          : {}),
       }),
       next: null,
     };
+  // The row of this reversal may not be written yet; `coverageOf` counts a repeated one once.
+  const coverage = coverageOf(
+    charge,
+    payments.map((p) => ({
+      ...p,
+      reversals: [...p.rows.map((e) => e.reversal!), ...(p === own ? [reversal] : [])],
+    })),
+  );
+  if (coverage === "part") {
+    const code = reversal.kind === "refund" ? "PARTIAL_REFUND" : "DISPUTE_PARTIAL";
+    const eventId = await write(code, partOf);
+    // The suggestion made in doubt does not stand.
+    if (charged?.refundEventId === eventId)
+      await ctx.db.patch("stripeEvents", charged._id, {
+        refundAction: undefined,
+        refundEventId: undefined,
+        updatedAt: now,
+      });
+    return { eventId, next: null };
+  }
   if (!charged) {
+    // In doubt the charge stays held: a person may release it, and `issueEvent` then suggests.
+    if (coverage === "unknown") return { eventId: await write("NO_ISSUANCE"), next: null };
     // A held charge must never become an NFS-e. `issueEvent` checks the same reversal, so a
     // later release stops too.
-    if (!held.length) return { eventId: await write("NO_ISSUANCE"), next: null };
     const eventId = await write("ISSUANCE_STOPPED", { chargeId: held[0]!.chargeId });
     for (const e of held)
       await ctx.db.patch("stripeEvents", e._id, {
@@ -1108,13 +1209,28 @@ async function settleReversal(
   const link = { chargeId: charged.chargeId, issuanceId: charged.issuanceId };
   // A rejected issuance has no NFS-e; one still processing waits for the tax authority.
   const issuance = await ctx.db.get("issuances", charged.issuanceId!);
-  const code = reversalCode(policy, issuance?.state);
+  // Cancels by itself only if the reversals of the other payments arrived allowing it too (#1347).
+  const others = payments.filter((p) => p !== own && p.rows.length);
+  const allowed =
+    (reversal.amount !== undefined || !!own?.paid) &&
+    others.every((p) => p.rows.some((e) => e.refundPolicy === "cancel"));
+  let code = reversalCode(coverage === "all" && allowed ? policy : "notify", issuance?.state);
+  if (coverage === "unknown" && code === "CANCEL_SUGGESTED") code = "CANCEL_UNCONFIRMED";
   const eventId = await write(code, link);
+  // Settled now, the doubt of the earlier ones is over: each returned its part.
+  if (coverage === "all")
+    for (const row of payments.flatMap((p) => p.rows))
+      if (row._id !== eventId && row.code === "CANCEL_UNCONFIRMED")
+        await ctx.db.patch("stripeEvents", row._id, {
+          code: row.reversal!.kind === "refund" ? "PARTIAL_REFUND" : "DISPUTE_PARTIAL",
+          updatedAt: now,
+        });
   // A second reversal of a note already cancelled keeps the mark of the first one.
   if (code === "ALREADY_CANCELLED" && charged.refundEventId) return { eventId, next: null };
   await ctx.db.patch("stripeEvents", charged._id, {
     refundAction: refundActionOf(code),
-    refundEventId: eventId,
+    // Rejected and not known to be returned, the charge may still be issued again.
+    refundEventId: coverage === "unknown" && code === "ISSUANCE_REJECTED" ? undefined : eventId,
     updatedAt: now,
   });
   return { eventId, next: code === "CANCEL_QUEUED" ? "cancel" : null };
@@ -1156,9 +1272,63 @@ async function chargeRowsOf(
 }
 
 /**
+ * Live charge rows of a payment: by its PaymentIntent, or by the link that names its invoice. The
+ * charge row keeps one PaymentIntent, and an invoice may have several (#1349).
+ */
+async function liveChargesOf(
+  ctx: QueryCtx,
+  connectionId: Id<"stripeConnections">,
+  paymentIntentId: string,
+) {
+  const rows = await chargeRowsOf(ctx, connectionId, paymentIntentId, LIVE);
+  if (rows.length) return rows;
+  const links = await chargeRowsOf(ctx, connectionId, paymentIntentId, ["ignored"]);
+  for (const link of links) {
+    if (link.code !== "PAYMENT_LINKED") continue;
+    const found = await ctx.db
+      .query("stripeEvents")
+      .withIndex("by_connectionId_and_chargeId", (q) =>
+        q.eq("connectionId", connectionId).eq("chargeId", link.chargeId),
+      )
+      .take(MAX_CHARGE_ROWS);
+    const live = found.filter((e) => e.charge && LIVE.includes(e.state));
+    if (live.length) return live;
+  }
+  return [];
+}
+
+type KnownPayments = { chargeId: string; payments: Awaited<ReturnType<typeof paymentsOf>> };
+
+/** The payments known of a charge, each with its full reversals (#1349). */
+async function paymentsOf(
+  ctx: QueryCtx,
+  connectionId: Id<"stripeConnections">,
+  charge: StripeCharge,
+) {
+  const paid = new Map<string, Doc<"stripeEvents">["linkPaid"]>();
+  if (charge.paymentIntentId) paid.set(charge.paymentIntentId, undefined);
+  if (charge.kind === "invoice")
+    for (const e of await ctx.db
+      .query("stripeEvents")
+      .withIndex("by_connectionId_and_chargeId", (q) =>
+        q.eq("connectionId", connectionId).eq("chargeId", charge.id),
+      )
+      .take(MAX_CHARGE_ROWS))
+      if (e.code === "PAYMENT_LINKED" && e.paymentIntentId)
+        paid.set(e.paymentIntentId, e.linkPaid ?? paid.get(e.paymentIntentId));
+  return Promise.all(
+    [...paid].map(async ([paymentIntentId, amount]) => ({
+      paymentIntentId,
+      ...(amount ? { paid: amount } : {}),
+      rows: await totalReversalsOf(ctx, connectionId, paymentIntentId),
+    })),
+  );
+}
+
+/**
  * Full refunds and lost disputes of the payment, apart from its partial refunds (#1007). A charge
- * is refunded in full once and disputed once, so a few rows at most. A lost dispute of part of the
- * charge is recorded with `total: false` and stays out.
+ * is refunded in full once and disputed once, so a few rows at most. A lost dispute known
+ * to be of part of its payment is recorded with `total: false` and stays out.
  */
 function totalReversalsOf(
   ctx: QueryCtx,
@@ -1177,12 +1347,16 @@ function totalReversalsOf(
     .take(20);
 }
 
-/** Whether a full refund or a lost dispute of the whole charge already arrived. */
+/** Whether full refunds or lost disputes of the whole charge already arrived. */
 async function reversed(ctx: QueryCtx, event: Doc<"stripeEvents">) {
-  const charge = event.charge;
-  if (!charge?.paymentIntentId) return false;
-  return (await totalReversalsOf(ctx, event.connectionId, charge.paymentIntentId)).some(
-    (e) => !!e.reversal && coversCharge(e.reversal, charge),
+  const { charge } = event;
+  if (!charge) return false;
+  const payments = await paymentsOf(ctx, event.connectionId, charge);
+  return (
+    coverageOf(
+      charge,
+      payments.map((p) => ({ ...p, reversals: p.rows.map((e) => e.reversal!) })),
+    ) === "all"
   );
 }
 
@@ -1399,6 +1573,9 @@ export const issueEvent = internalMutation({
       issuanceId: issuance.id as Id<"issuances">,
       updatedAt: now,
     });
+    // A reversal that did not prove to return the whole charge now finds its NFS-e (#1349).
+    const payments = await paymentsOf(ctx, connection._id, event.charge);
+    await settleWaiting(ctx, connection, { chargeId: event.charge.id, payments }, now);
     return null;
   },
 });
@@ -1459,7 +1636,7 @@ async function chargeRowOf(ctx: QueryCtx, refund: Doc<"stripeEvents">) {
   const rows = await ctx.db
     .query("stripeEvents")
     .withIndex("by_issuanceId", (q) => q.eq("issuanceId", refund.issuanceId))
-    .take(20);
+    .take(MAX_CHARGE_ROWS);
   return rows.find((e) => e.state === "issued") ?? null;
 }
 

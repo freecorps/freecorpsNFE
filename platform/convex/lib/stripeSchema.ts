@@ -6,6 +6,7 @@ import {
   stripeCharge,
   stripeConnectionConfig,
   stripeEventState,
+  stripeMoney,
   stripeRefundAction,
   stripeRefundPolicy,
   stripeReversal,
@@ -71,11 +72,13 @@ export const stripeTables = {
     chargeId: v.optional(v.string()),
     paymentIntentId: v.optional(v.string()),
     reversal: v.optional(stripeReversal),
+    /** On the link row of an `invoice_payment.paid`: what the payment paid of the invoice (#1349). */
+    linkPaid: v.optional(stripeMoney),
     /**
-     * On a reversal waiting for the link to its invoice (`NO_ISSUANCE`): what the connection could
-     * do when it arrived, `notify` if the cancellation would have been refused then. The
-     * link settles it by this, not by the policy of then (#1347). Absent on rows recorded before,
-     * which at most suggest the cancellation.
+     * On a reversal that did not settle its invoice yet (waiting for the link, or for the invoice's
+     * other payments): what the connection could do when it arrived, `notify` if the cancellation
+     * would have been refused then. What settles it later goes by this, not by the policy of then
+     * (#1347). Absent on rows recorded before, which at most suggest the cancellation.
      */
     refundPolicy: v.optional(stripeRefundPolicy),
     /** Fields still missing for an issuance (`pending_data`). */

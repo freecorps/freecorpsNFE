@@ -146,6 +146,8 @@ export const stripeCharge = v.object({
   customer: stripeCustomer,
 });
 export type StripeCharge = Infer<typeof stripeCharge>;
+/** Exact decimal text in the currency's unit and its ISO 4217 code in upper case. */
+export const stripeMoney = v.object({ amount: v.string(), currency: v.string() });
 /** Full refund or lost dispute, keyed by the payment intent of the charge. */
 export const stripeReversal = v.object({
   kind: v.union(v.literal("refund"), v.literal("dispute")),
@@ -158,9 +160,9 @@ export const stripeReversal = v.object({
    */
   total: v.boolean(),
   /**
-   * Dispute only: the disputed amount, exact decimal text in the currency's unit, and its ISO 4217 code in
-   * upper case. A lost dispute settles the charge only when it covers the whole amount (#392).
-   * Absent on disputes recorded before.
+   * What was refunded or disputed, exact decimal text in the currency's unit, and its ISO 4217 code
+   * in upper case. It settles the charge only when, with the other payments of the invoice, it
+   * covers the whole amount (#392, #1349). Absent on reversals recorded before.
    */
   amount: v.optional(v.string()),
   currency: v.optional(v.string()),

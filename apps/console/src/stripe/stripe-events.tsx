@@ -106,6 +106,8 @@ const eventCodes: Record<string, string> = {
   PAYMENT_NOT_LINKED: "Fatura paga fora do Stripe: um reembolso não acha a nota sozinho.",
   CHARGE_REVERSED: "Reembolso total ou disputa perdida antes da emissão: não há nota.",
   CANCEL_SUGGESTED: "Reembolso total ou disputa perdida: o cancelamento da nota foi sugerido.",
+  CANCEL_UNCONFIRMED:
+    "Reembolso ou disputa de um pagamento, sem confirmação de que a cobrança inteira foi devolvida. Confira no Stripe antes de cancelar a nota.",
   CANCEL_QUEUED: "O cancelamento da nota está sendo pedido.",
   CANCEL_REQUESTED: "O cancelamento da nota foi pedido ao fisco.",
   CANCEL_WAITING:

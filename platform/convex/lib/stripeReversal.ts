@@ -10,6 +10,8 @@ import type { StripeConnectionConfig } from "./stripeValues";
  */
 export type ReversalCode =
   | "CANCEL_SUGGESTED"
+  /** Suggested without knowing whether the whole invoice was returned (#1349). */
+  | "CANCEL_UNCONFIRMED"
   | "CANCEL_QUEUED"
   | "CANCEL_WAITING"
   | "ISSUANCE_REJECTED"
@@ -27,10 +29,16 @@ export function reversalCode(
 
 /** The mark the charge row carries for each outcome; none when there is nothing to cancel. */
 export function refundActionOf(code: ReversalCode): Doc<"stripeEvents">["refundAction"] {
-  if (code === "CANCEL_SUGGESTED") return "suggested";
+  if (code === "CANCEL_SUGGESTED" || code === "CANCEL_UNCONFIRMED") return "suggested";
   if (code === "CANCEL_WAITING") return "waiting";
   return undefined;
 }
+
+/**
+ * Rows of one charge read at once: an invoice has one link and up to two reversals per payment
+ * (#1349). Past it a link is missed, and the coverage stays in doubt.
+ */
+export const MAX_CHARGE_ROWS = 100;
 
 /**
  * Called when an issuance leaves `processing`. A reversal that was waiting for the NFS-e asks for
@@ -45,7 +53,7 @@ export async function settleReversals(
   const rows = await ctx.db
     .query("stripeEvents")
     .withIndex("by_issuanceId", (q) => q.eq("issuanceId", issuanceId))
-    .take(20);
+    .take(MAX_CHARGE_ROWS);
   const now = Date.now();
   for (const row of rows) {
     if (row.state !== "refund") continue;
@@ -57,13 +65,17 @@ export async function settleReversals(
       });
     } else if (
       state === "rejected" &&
-      (row.code === "CANCEL_WAITING" || row.code === "CANCEL_SUGGESTED")
+      (row.code === "CANCEL_WAITING" ||
+        row.code === "CANCEL_SUGGESTED" ||
+        row.code === "CANCEL_UNCONFIRMED")
     ) {
       await ctx.db.patch("stripeEvents", row._id, { code: "ISSUANCE_REJECTED", updatedAt: now });
       for (const charged of rows)
         if (charged.state === "issued" && charged.refundEventId === row._id)
           await ctx.db.patch("stripeEvents", charged._id, {
             refundAction: undefined,
+            // In doubt, the charge may still be issued again.
+            ...(row.code === "CANCEL_UNCONFIRMED" ? { refundEventId: undefined } : {}),
             updatedAt: now,
           });
     }

@@ -1,12 +1,14 @@
 import { createHmac } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import { settleReversals } from "./lib/stripeReversal";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { hashApiKey } from "./lib/apiKeyCrypto";
 import { encryptCertificate } from "./lib/certificateCrypto";
 import { syntheticCertificate } from "../../tests/helpers/certificates";
 import {
-  coversCharge,
+  coverageOf,
+  coversPayment,
   minorToDecimal,
   planIssuance,
   readCharge,
@@ -189,6 +191,7 @@ const refund = (total = true, id = "evt_refund_1") => ({
       object: "charge",
       amount: 30000,
       amount_refunded: total ? 30000 : 1000,
+      currency: "cad",
       refunded: total,
       payment_intent: "pi_1",
     },
@@ -330,17 +333,53 @@ describe("leitura do evento do Stripe", () => {
       amount: "100.00",
       currency: "CAD",
     });
-    expect(coversCharge(lost(10000), charge)).toBe(false);
-    expect(coversCharge(lost(29999), charge)).toBe(false);
-    expect(coversCharge(lost(30000), charge)).toBe(true);
-    expect(coversCharge(lost(30000, { currency: "usd" }), charge)).toBe(false);
-    expect(coversCharge(lost(30000, { status: "won" }), charge)).toBe(false);
+    expect(coversPayment(lost(10000), charge)).toBe(false);
+    expect(coversPayment(lost(29999), charge)).toBe(false);
+    expect(coversPayment(lost(30000), charge)).toBe(true);
+    expect(coversPayment(lost(30000, { currency: "usd" }), charge)).toBe(false);
+    expect(coverageOf(charge, [{ reversals: [lost(30000, { status: "won" })] }])).toBe("unknown");
     // Recorded before the amount was read: it keeps what it said.
-    expect(coversCharge({ kind: "dispute", id: "dp_1", total: true }, charge)).toBe(true);
+    expect(coversPayment({ kind: "dispute", id: "dp_1", total: true }, charge)).toBe(true);
     expect(readCharge(envelope(dispute(30000, "evt_x", { amount: undefined })))).toEqual({
       kind: "ignored",
       code: "EVENT_MALFORMED",
     });
+  });
+
+  it("só diz que a fatura voltou inteira quando os pagamentos dela somam o valor pago (#1349)", () => {
+    const { charge } = readCharge(envelope(basilInvoicePaid())) as { charge: StripeCharge };
+    const cad = (amount: string) => ({ amount, currency: "CAD" });
+    const back = (amount?: string, currency = "CAD") => ({
+      kind: "refund" as const,
+      id: "ch_1",
+      total: true,
+      ...(amount ? { amount, currency } : {}),
+    });
+    const known = { paid: cad("200.00"), reversals: [] };
+    for (const [payments, coverage] of [
+      [[{ reversals: [back("300.00")] }], "all"],
+      [[{ paid: cad("100.00"), reversals: [back("100.00")] }, known], "part"],
+      [[{ paid: cad("100.00"), reversals: [back("100.00")] }], "unknown"],
+      // One cent short is not the whole invoice.
+      [[{ reversals: [back("299.99")] }], "unknown"],
+      // A payment shared with another invoice returns only what it paid of this one.
+      [[{ paid: cad("100.00"), reversals: [back("300.00")] }, known], "part"],
+      // The refund and the lost dispute of one payment count once.
+      [
+        [
+          { paid: cad("100.00"), reversals: [back("100.00"), { ...back("100.00"), id: "dp_1" }] },
+          known,
+        ],
+        "part",
+      ],
+      [[{ paid: cad("300.00"), reversals: [back("300.00", "USD")] }], "unknown"],
+      [[{ paid: { amount: "300.00", currency: "USD" }, reversals: [] }], "unknown"],
+      // Recorded before the amount was read.
+      [[{ reversals: [back()] }], "all"],
+      [[{ reversals: [] }, { reversals: [back()] }], "unknown"],
+      [[{ paid: cad("100.00"), reversals: [back()] }, known], "part"],
+    ] as const)
+      expect(coverageOf(charge, payments as never), JSON.stringify(payments)).toBe(coverage);
   });
 
   it("marca o checkout que também gera fatura, mesmo antes de a sessão nomeá-la", () => {
@@ -2640,7 +2679,7 @@ describe("conexão Stripe", () => {
       ["evt_invoice_1", "issued", null, null],
       ["evt_dispute_1", "refund", "DISPUTE_PARTIAL", null],
     ]);
-    expect(rows[1]).toMatchObject({ issuanceId: issuance!._id, reversal: { total: false } });
+    expect(rows[1]).toMatchObject({ issuanceId: issuance!._id });
     expect(await f.t.run((ctx) => ctx.db.query("issuanceCancellations").collect())).toHaveLength(0);
     // A charge still held stays held, not stopped: it can still be completed and issue.
     await deliver(
@@ -2908,6 +2947,364 @@ describe("conexão Stripe", () => {
     ]);
     expect(rows[1]!.code).not.toBe("CANCEL_QUEUED");
     expect(await f.t.run((ctx) => ctx.db.query("issuanceCancellations").collect())).toHaveLength(0);
+  });
+
+  describe("fatura paga por mais de um pagamento (#1349)", () => {
+    // Shapes and amounts of a real test-mode invoice on API 2026-11-18.endive.
+    const link = (n: 1 | 2, object: object = {}) => ({
+      ...invoicePaymentPaid(`evt_link_${n}`),
+      data: {
+        object: {
+          ...invoicePaymentPaid().data.object,
+          id: `inpay_${n}`,
+          amount_paid: n * 10000,
+          amount_requested: n * 10000,
+          currency: "cad",
+          is_default: false,
+          payment: { type: "payment_intent", payment_intent: `pi_${n}` },
+          ...object,
+        },
+      },
+    });
+    const refundOf = (n: 1 | 2, object: object = {}) => {
+      const event = refund(true, `evt_refund_${n}`);
+      return {
+        ...event,
+        data: {
+          object: {
+            ...event.data.object,
+            id: `ch_${n}`,
+            amount: n * 10000,
+            amount_refunded: n * 10000,
+            payment_intent: `pi_${n}`,
+            ...object,
+          },
+        },
+      };
+    };
+    const lost = (n: 1 | 2) =>
+      dispute(n * 10000, `evt_dispute_${n}`, { id: `dp_${n}`, payment_intent: `pi_${n}` });
+    const authorized = async (invoice: object = basilInvoicePaid(), policy = "cancel" as const) => {
+      const f = await fixture();
+      const id = await connect(f, { refundPolicy: policy });
+      await deliver(f, id, invoice);
+      await drive(f.t, (await issuances(f))[0]!.operationId);
+      return { f, id };
+    };
+    const outcome = async (f: Fixture) => {
+      const rows = await events(f);
+      return {
+        charge: rows.find((e) => e.charge)!.refundAction ?? null,
+        reversals: Object.fromEntries(
+          rows.filter((e) => e.reversal).map((e) => [e.stripeEventId.slice(4), e.code]),
+        ),
+        cancellations: (await f.t.run((ctx) => ctx.db.query("issuanceCancellations").collect()))
+          .length,
+      };
+    };
+
+    it.each([
+      ["ligações antes", () => [link(1), link(2), refundOf(1), refundOf(2)], "refund_2"],
+      ["na ordem inversa", () => [link(1), link(2), refundOf(2), refundOf(1)], "refund_1"],
+      // The order Stripe delivered: both refunds seconds before the links.
+      [
+        "reembolsos antes das ligações",
+        () => [refundOf(1), refundOf(2), link(1), link(2)],
+        "refund_2",
+      ],
+      ["um de cada vez", () => [link(1), refundOf(1), refundOf(2), link(2)], "refund_2"],
+      ["ligações trocadas", () => [refundOf(1), link(2), refundOf(2), link(1)], "refund_1"],
+      ["reembolso e disputa", () => [link(1), link(2), refundOf(1), lost(2)], "dispute_2"],
+    ] as const)(
+      "os dois devolvidos cancelam a nota uma vez, só no último: %s",
+      async (_, sent, last) => {
+        const { f, id } = await authorized();
+        const all = sent();
+        for (const event of all.slice(0, -1)) {
+          await deliver(f, id, event);
+          expect((await outcome(f)).cancellations).toBe(0);
+        }
+        await deliver(f, id, all.at(-1)!);
+        const settled = await outcome(f);
+        const other = Object.keys(settled.reversals).find((k) => k !== last)!;
+        expect(settled).toEqual({
+          charge: "requested",
+          reversals: { [last]: "CANCEL_REQUESTED", [other]: "PARTIAL_REFUND" },
+          cancellations: 1,
+        });
+        for (const event of all) await deliver(f, id, event);
+        expect(await outcome(f)).toEqual(settled);
+      },
+    );
+
+    it.each([
+      ["ligações antes", () => [link(1), link(2), refundOf(1)]],
+      ["reembolso antes", () => [refundOf(1), link(1), link(2)]],
+      ["ligação do outro pagamento por último", () => [link(1), refundOf(1), link(2)]],
+    ] as const)("um só reembolsado não cancela nem sugere: %s", async (_, sent) => {
+      const { f, id } = await authorized();
+      for (const event of sent()) await deliver(f, id, event);
+      expect(await outcome(f)).toEqual({
+        charge: null,
+        reversals: { refund_1: "PARTIAL_REFUND" },
+        cancellations: 0,
+      });
+      // Nor does the partial refund of the other one complete the invoice.
+      await deliver(f, id, refundOf(2, { amount_refunded: 19999, refunded: false }));
+      expect(await outcome(f)).toMatchObject({ charge: null, cancellations: 0 });
+    });
+
+    const payments = (hasMore: boolean) => ({
+      object: "list",
+      has_more: hasMore,
+      data: [{ amount_paid: 10000, payment: { type: "payment_intent", payment_intent: "pi_1" } }],
+    });
+    it.each([
+      ["lista ausente, com uma ligação só", {}, () => [link(1), refundOf(1)]],
+      ["lista truncada", { payments: payments(true) }, () => [refundOf(1)]],
+      ["lista sem o outro pagamento", { payments: payments(false) }, () => [refundOf(1)]],
+      ["ligação sem valor", {}, () => [link(1, { amount_paid: null }), refundOf(1)]],
+      [
+        "reembolso em outra moeda",
+        {},
+        () => [
+          link(1, { amount_paid: 30000 }),
+          refundOf(1, { amount: 30000, amount_refunded: 30000, currency: "usd" }),
+        ],
+      ],
+    ] as const)("sem saber se voltou tudo, só sugere: %s", async (_, invoice, sent) => {
+      const { f, id } = await authorized(invoicePaid({ payment_intent: undefined, ...invoice }));
+      for (const event of sent()) await deliver(f, id, event);
+      expect(await outcome(f)).toEqual({
+        charge: "suggested",
+        reversals: { refund_1: "CANCEL_UNCONFIRMED" },
+        cancellations: 0,
+      });
+    });
+
+    it("um pagamento só, com o valor na ligação, continua cancelando", async () => {
+      const { f, id } = await authorized();
+      await deliver(f, id, link(1, { amount_paid: 30000 }));
+      await deliver(f, id, refundOf(1, { amount: 30000, amount_refunded: 30000 }));
+      expect(await outcome(f)).toEqual({
+        charge: "requested",
+        reversals: { refund_1: "CANCEL_REQUESTED" },
+        cancellations: 1,
+      });
+    });
+
+    it("só cancela sozinha se todos os reembolsos chegaram com a política de cancelar (#1347)", async () => {
+      const { f, id } = await authorized();
+      const policy = (refundPolicy: "cancel" | "notify") =>
+        f.t.run(async (ctx) => {
+          const { config: current } = (await ctx.db.get("stripeConnections", id))!;
+          await ctx.db.patch("stripeConnections", id, { config: { ...current, refundPolicy } });
+        });
+      for (const event of [link(1), link(2)]) await deliver(f, id, event);
+      await policy("notify");
+      await deliver(f, id, refundOf(1));
+      await policy("cancel");
+      await deliver(f, id, refundOf(2));
+      expect(await outcome(f)).toEqual({
+        charge: "suggested",
+        reversals: { refund_1: "PARTIAL_REFUND", refund_2: "CANCEL_SUGGESTED" },
+        cancellations: 0,
+      });
+    });
+
+    it("a cobrança retida só para de sair com os dois devolvidos; na dúvida, sai com a sugestão", async () => {
+      const f = await fixture();
+      const id = await connect(f, { refundPolicy: "cancel" });
+      const incomplete = invoicePaid({
+        payment_intent: undefined,
+        customer_address: { country: "CA" },
+      });
+      await deliver(f, id, incomplete);
+      await deliver(f, id, link(1));
+      await deliver(f, id, refundOf(1));
+      let rows = await events(f);
+      expect(rows[0]).toMatchObject({ state: "pending_data" });
+      expect(rows[2]).toMatchObject({ code: "NO_ISSUANCE" });
+      // Paid outside Stripe, the rest never gets a link: a person may still issue it.
+      await f.t.run((ctx) =>
+        ctx.db.patch("stripeEvents", rows[0]!._id, {
+          charge: { ...rows[0]!.charge!, customer: { ...rows[0]!.charge!.customer, ...taker } },
+          state: "queued",
+        }),
+      );
+      await f.t.mutation(internal.stripe.processEvent, { eventId: rows[0]!._id, step: "issue" });
+      expect((await events(f))[0]).toMatchObject({ state: "issued" });
+      expect(await outcome(f)).toEqual({
+        charge: "suggested",
+        reversals: { refund_1: "CANCEL_UNCONFIRMED" },
+        cancellations: 0,
+      });
+
+      const g = await fixture();
+      const other = await connect(g, { refundPolicy: "cancel" });
+      for (const event of [incomplete, link(1), link(2), refundOf(1)])
+        await deliver(g, other, event);
+      rows = await events(g);
+      expect(rows[0]).toMatchObject({ state: "pending_data" });
+      expect(rows[3]).toMatchObject({ code: "PARTIAL_REFUND" });
+      await deliver(g, other, refundOf(2));
+      rows = await events(g);
+      expect(rows[0]).toMatchObject({ state: "ignored", code: "CHARGE_REVERSED" });
+      expect(rows[4]).toMatchObject({ code: "ISSUANCE_STOPPED" });
+      expect(await issuances(g)).toHaveLength(0);
+    });
+    const taker = { city: "Toronto", line1: "548 Market St", postalCode: "M5V 2T6", state: "ON" };
+
+    it("os dois devolvidos antes da fatura impedem a nota", async () => {
+      const f = await fixture();
+      const id = await connect(f, { refundPolicy: "cancel" });
+      for (const event of [link(1), link(2), refundOf(1), refundOf(2), basilInvoicePaid()])
+        await deliver(f, id, event);
+      expect((await events(f)).at(-1)).toMatchObject({ state: "ignored", code: "CHARGE_REVERSED" });
+      expect(await issuances(f)).toHaveLength(0);
+    });
+
+    it("a nota rejeitada pelo fisco retira a sugestão feita na dúvida", async () => {
+      const f = await fixture();
+      const id = await connect(f, { refundPolicy: "cancel" });
+      for (const event of [basilInvoicePaid(), link(1), refundOf(1)]) await deliver(f, id, event);
+      expect(await outcome(f)).toMatchObject({ charge: "suggested" });
+      const [issuance] = await issuances(f);
+      await f.t.run((ctx) => settleReversals(ctx, issuance!._id, "rejected"));
+      expect(await outcome(f)).toMatchObject({
+        charge: null,
+        reversals: { refund_1: "ISSUANCE_REJECTED" },
+      });
+    });
+
+    it("a nota rejeitada de cobrança devolvida em parte pode ser reemitida, e o último reembolso cancela", async () => {
+      const f = await fixture();
+      const id = await connect(f, { refundPolicy: "cancel" });
+      await deliver(f, id, basilInvoicePaid());
+      await deliver(f, id, link(1));
+      const first = (await issuances(f))[0]!;
+      await f.t.run((ctx) => ctx.db.patch("issuances", first._id, { state: "rejected" }));
+      await deliver(f, id, refundOf(1));
+      expect(await outcome(f)).toMatchObject({ reversals: { refund_1: "ISSUANCE_REJECTED" } });
+      const owner = await person(f.t, f.scope.organizationId, "owner");
+      const listed = await owner.query(api.stripe.listEvents, {
+        connectionId: id,
+        state: "issued",
+        paginationOpts: { numItems: 5, cursor: null },
+      });
+      // The panel offers the same new attempt the server accepts.
+      expect(listed.page[0]).toMatchObject({ reversed: false });
+      await owner.mutation(api.stripe.retryEvent, { eventId: (await events(f))[0]!._id });
+      vi.runOnlyPendingTimers();
+      await f.t.finishInProgressScheduledFunctions();
+      expect(await outcome(f)).toMatchObject({
+        charge: "suggested",
+        reversals: { refund_1: "CANCEL_UNCONFIRMED" },
+      });
+      await drive(f.t, (await issuances(f))[1]!.operationId);
+      await deliver(f, id, link(2));
+      await deliver(f, id, refundOf(2));
+      expect(await outcome(f)).toEqual({
+        charge: "requested",
+        reversals: { refund_1: "PARTIAL_REFUND", refund_2: "CANCEL_REQUESTED" },
+        cancellations: 1,
+      });
+    });
+
+    it("disputa perdida antes da ligação conta quando o outro pagamento volta", async () => {
+      const { f, id } = await authorized(
+        invoicePaid({ payment_intent: undefined, payments: payments(true) }),
+      );
+      for (const event of [lost(1), link(1), link(2)]) await deliver(f, id, event);
+      expect(await outcome(f)).toMatchObject({ charge: null, cancellations: 0 });
+      await deliver(f, id, refundOf(2));
+      expect(await outcome(f)).toEqual({
+        charge: "requested",
+        reversals: { dispute_1: "DISPUTE_PARTIAL", refund_2: "CANCEL_REQUESTED" },
+        cancellations: 1,
+      });
+    });
+
+    it("disputa perdida antes da ligação vira sugestão quando ela mostra que levou o pagamento inteiro", async () => {
+      const { f, id } = await authorized(
+        invoicePaid({ payment_intent: undefined, payments: payments(true) }),
+      );
+      await deliver(f, id, lost(1));
+      await deliver(f, id, link(1));
+      expect(await outcome(f)).toEqual({
+        charge: "suggested",
+        reversals: { dispute_1: "CANCEL_UNCONFIRMED" },
+        cancellations: 0,
+      });
+    });
+
+    it("uma ligação depois do cancelamento pedido não pede outro", async () => {
+      const { f, id } = await authorized();
+      for (const event of [refundOf(1), lost(1), refundOf(2), link(1), link(2)])
+        await deliver(f, id, event);
+      const settled = await outcome(f);
+      expect(settled).toMatchObject({ charge: "requested", cancellations: 1 });
+      for (const n of [1, 2] as const)
+        await deliver(f, id, { ...link(n), id: `evt_link_again_${n}` });
+      expect(await outcome(f)).toEqual(settled);
+    });
+
+    it("reembolso e ligação gravados sem valor não valem pela fatura inteira", async () => {
+      const { f, id } = await authorized(invoicePaid());
+      await deliver(f, id, refundOf(2));
+      await deliver(f, id, link(2, { amount_paid: null }));
+      const row = (await events(f)).find((e) => e.stripeEventId === "evt_refund_2")!;
+      await f.t.run(async (ctx) => {
+        const { amount: _, currency: __, ...old } = row.reversal!;
+        await ctx.db.patch("stripeEvents", row._id, { reversal: old, code: "NO_ISSUANCE" });
+      });
+      await deliver(f, id, link(1));
+      expect(await outcome(f)).toEqual({
+        charge: "suggested",
+        reversals: { refund_2: "CANCEL_UNCONFIRMED" },
+        cancellations: 0,
+      });
+    });
+
+    it("muitos pagamentos devolvidos à espera da última ligação cabem numa transação", async () => {
+      const { f, id } = await authorized();
+      const [charge] = await events(f);
+      const count = 45;
+      const { _id, _creationTime, charge: __, issuanceId: ___, ...base } = charge!;
+      await f.t.run(async (ctx) => {
+        for (let n = 1; n < count; n++) {
+          const keys = { ...base, chargeId: "in_1", paymentIntentId: `pi_n${n}` };
+          await ctx.db.insert("stripeEvents", {
+            ...keys,
+            stripeEventId: `evt_link_n${n}`,
+            state: "ignored",
+            code: "PAYMENT_LINKED",
+            linkPaid: { amount: "5.00", currency: "CAD" },
+          });
+          await ctx.db.insert("stripeEvents", {
+            ...keys,
+            chargeId: undefined,
+            stripeEventId: `evt_refund_n${n}`,
+            state: "refund",
+            code: "NO_ISSUANCE",
+            refundPolicy: "cancel",
+            reversal: {
+              kind: "refund",
+              id: `ch_n${n}`,
+              paymentIntentId: `pi_n${n}`,
+              total: true,
+              amount: "5.00",
+              currency: "CAD",
+            },
+          });
+        }
+      });
+      // 44 × 5.00 returned; the last payment, of 80.00, was not.
+      await deliver(f, id, link(1, { amount_paid: 8000 }));
+      const { reversals, ...rest } = await outcome(f);
+      expect(rest).toEqual({ charge: null, cancellations: 0 });
+      expect(new Set(Object.values(reversals))).toEqual(new Set(["PARTIAL_REFUND"]));
+    });
   });
 
   describe("conexão desligada (#1087)", () => {
