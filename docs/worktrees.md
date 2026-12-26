@@ -383,6 +383,16 @@ setup ou sync do mesmo worktree está em andamento. `bun run dev` repassa
 SIGINT, SIGTERM e SIGHUP à sessão, então parar só o processo de topo também
 encerra Convex e Vite.
 
+Em Linux e macOS, setup, cleanup, a remoção de um worktree e `bun run worktree
+reap` também encerram a sessão de dev que um worktree apagado deixou rodando, e
+dizem quais processos pararam: o backend com `--local-storage` naquele
+worktree, os executores Node do Convex, o que roda com o Node privado de
+`.convex/runtime` e o Vite de `vp dev`. O diretório atual num worktree apagado
+não basta: shell, editor e agente parados ali ficam vivos, assim como todo
+processo que a coleta não reconhece. Apagado é o worktree sem `.git` nem
+`package.json`: o Vite que sobrou recria pastas de cache nele. No Windows essa
+busca não roda.
+
 Os comandos locais de ambiente do Convex (`env list`, `env set`,
 `env remove`) têm limite de tempo; se o backend sair durante o bootstrap, a
 espera termina com erro. Espere o comando terminar antes de repetir `dev`:
@@ -450,8 +460,8 @@ usar `taskkill /T`.
 
 Limites. Um descendente que crie a própria sessão escapa do grupo; isto não é um
 gerenciador geral de processos. Um SIGKILL externo no supervisor pode exigir
-limpeza manual, e o cleanup não adota grupos antigos nem procura processos por
-nome. O comportamento POSIX foi provado só em Linux; macOS usa o mesmo
+limpeza manual, e o cleanup não adota grupos antigos nem procura processos só
+pelo nome. O comportamento POSIX foi provado só em Linux; macOS usa o mesmo
 contrato de `ps -g` e de grupos, sem execução real registrada.
 `tests/worktreeProcesses.test.ts` prova a porta liberada com um CLI sintético;
 no Windows os casos POSIX são pulados, e num Linux ou macOS preparado rode

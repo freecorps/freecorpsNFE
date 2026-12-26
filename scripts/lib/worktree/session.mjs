@@ -534,7 +534,7 @@ export async function cleanup(options = {}) {
           { flag: "wx" },
         );
       }
-    } else reapDeletedWorktrees(currentPaths.root, { quiet: options.quiet });
+    } else reapDeletedWorktrees(currentPaths.root);
   }
   const sweep = () => sweepLocal(worktreePaths(paths.root));
   // `remove` já possui exclusão nesta mesma execução. Não libera nem readquire.

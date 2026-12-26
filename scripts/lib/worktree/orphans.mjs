@@ -1,11 +1,11 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, readdirSync, readlinkSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, readlinkSync } from "node:fs";
 import { homedir } from "node:os";
-import { basename, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 
 import { sleepSync } from "./exec.mjs";
 import { resolveWorktreesRoot } from "./location.mjs";
-import { defaultWorktreesRoot, isWindows } from "./paths.mjs";
+import { defaultWorktreesRoot, displayPath, isWindows } from "./paths.mjs";
 import { mainWorktreePath } from "./registry.mjs";
 
 /**
@@ -39,20 +39,69 @@ export function owningWorktree(path, parents) {
 }
 
 /**
- * Processos cujo executável ou diretório de trabalho pertence a um worktree
- * apagado. `processes` é `[{ pid, paths: string[] }]`.
+ * O que um processo da sessão de dev é e o caminho que o liga ao worktree, ou
+ * `null`. O diretório de trabalho não basta: o shell, o editor e o agente
+ * parados no worktree apagado têm o mesmo. Na dúvida, `null`, e o processo fica.
+ */
+function devSessionProcess({ executable, cwd, argv }) {
+  const [command = "", script = ""] = argv;
+  if (basename(executable) === "convex-local-backend") {
+    // O banco identifica o backend, como em `backendPidsFromProcessList`.
+    // No macOS um caminho com espaço chega partido: vale até a próxima opção, e
+    // só inteiro, porque cortado ele apontaria para outro worktree.
+    const start = argv.indexOf("--local-storage") + 1;
+    if (start === 0) return null;
+    const end = argv.findIndex((arg, index) => index >= start && arg.startsWith("--"));
+    const storage = argv.slice(start, end === -1 ? undefined : end).join(" ");
+    return basename(storage) === "convex_local_storage"
+      ? { kind: "backend Convex", path: storage }
+      : null;
+  }
+  if (basename(command) === "node") {
+    // No macOS o executável pode chegar só como `node`; aí resta o diretório.
+    if (
+      basename(script) === "local.cjs" &&
+      argv.includes("--ipc-path") &&
+      argv.includes("--tempdir")
+    )
+      return { kind: "executor Node do Convex", path: isAbsolute(executable) ? executable : cwd };
+    if (displayPath(script).endsWith("/node_modules/.bin/vp") && argv[2] === "dev")
+      return { kind: "Vite", path: script };
+  }
+  // Supervisores e CLI do Convex: só a sessão usa o Node privado do worktree.
+  if (/\/\.convex\/runtime\/(?:.+\/)?bin\/node$/.test(displayPath(executable)))
+    return { kind: "Node da sessão de dev", path: executable };
+  return null;
+}
+
+/**
+ * Há um checkout em uso entre `path` e a pasta `worktree`, inclusive num nível
+ * abaixo dela. Só a pasta não basta: o Vite vivo recria `apps/console/.vite`
+ * num worktree apagado.
+ */
+function insideCheckout(path, worktree, exists) {
+  for (let dir = resolve(path); dir.length >= worktree.length; dir = dirname(dir)) {
+    if (exists(join(dir, ".git")) || exists(join(dir, "package.json"))) return true;
+    if (dir === dirname(dir)) break;
+  }
+  return false;
+}
+
+/**
+ * Processos da sessão de dev de um worktree apagado. `processes` é
+ * `[{ pid, executable, cwd, argv }]`. Os argumentos e o diretório atual precisam
+ * concordar: depois de um `git worktree move`, só o segundo segue a mudança.
  */
 export function findOrphanedProcesses(processes, parents, exists = existsSync) {
   const orphans = [];
-  for (const { pid, paths } of processes) {
-    if (pid === process.pid || pid === process.ppid) continue;
-    for (const path of paths) {
-      const worktree = owningWorktree(path, parents);
-      if (worktree && !exists(worktree)) {
-        orphans.push({ pid, worktree });
-        break;
-      }
-    }
+  for (const entry of processes) {
+    if (entry.pid === process.pid || entry.pid === process.ppid) continue;
+    const found = devSessionProcess(entry);
+    const worktree = found && owningWorktree(found.path, parents);
+    if (!worktree || owningWorktree(entry.cwd, parents) !== worktree) continue;
+    if (exists(found.path)) continue;
+    if ([found.path, entry.cwd].some((path) => insideCheckout(path, worktree, exists))) continue;
+    orphans.push({ pid: entry.pid, worktree, kind: found.kind });
   }
   return orphans;
 }
@@ -73,7 +122,44 @@ function run(command, args) {
   return spawnSync(command, args, { encoding: "utf8" }).stdout ?? "";
 }
 
-/** Todo processo do usuário atual, com executável e diretório de trabalho. */
+/** Lê uma saída `pid valor` do `ps` em pid -> valor. */
+function parsePsColumn(output) {
+  const byPid = new Map();
+  for (const line of output.split("\n")) {
+    const match = line.match(/^\s*(\d+)\s+(.+)$/);
+    if (match) byPid.set(Number(match[1]), match[2].trim());
+  }
+  return byPid;
+}
+
+/**
+ * Junta `ps -o pid=,comm=` e `ps -o pid=,command=`. O macOS não separa os
+ * argumentos; o `comm` diz onde o executável termina quando ele tem espaço. Um
+ * argumento com espaço chega partido em vários.
+ */
+export function parsePsProcesses(commOutput, commandOutput) {
+  const commands = parsePsColumn(commandOutput);
+  return [...parsePsColumn(commOutput)].map(([pid, executable]) => {
+    const command = commands.get(pid);
+    let argv = [];
+    if (command === executable) argv = [executable];
+    else if (command?.startsWith(`${executable} `))
+      argv = [executable, ...command.slice(executable.length + 1).split(" ")];
+    else if (command) argv = command.split(" ");
+    return { pid, executable, argv };
+  });
+}
+
+function readQuietly(read) {
+  try {
+    return read();
+  } catch {
+    // Processo de outro usuário, ou já saiu.
+    return "";
+  }
+}
+
+/** Todo processo do usuário atual: executável, diretório de trabalho e argumentos. */
 export function listUserProcesses() {
   if (isWindows) return [];
   const uid = String(process.getuid());
@@ -83,38 +169,25 @@ export function listUserProcesses() {
     for (const entry of readdirSync("/proc")) {
       const pid = Number(entry);
       if (!Number.isSafeInteger(pid)) continue;
-      const paths = [];
-      for (const link of ["exe", "cwd"]) {
-        try {
-          // Alvo apagado volta como "/caminho (deleted)".
-          paths.push(readlinkSync(`/proc/${pid}/${link}`).replace(/ \(deleted\)$/, ""));
-        } catch {
-          // Processo de outro usuário, ou já saiu.
-        }
-      }
-      if (paths.length > 0) processes.push({ pid, paths });
+      // Alvo apagado volta como "/caminho (deleted)".
+      const [executable, cwd] = ["exe", "cwd"].map((link) =>
+        readQuietly(() => readlinkSync(`/proc/${pid}/${link}`)).replace(/ \(deleted\)$/, ""),
+      );
+      if (!executable && !cwd) continue;
+      const commandLine = readQuietly(() => readFileSync(`/proc/${pid}/cmdline`, "utf8"));
+      const argv = commandLine ? commandLine.replace(/\0$/, "").split("\0") : [];
+      processes.push({ pid, executable, cwd, argv });
     }
     return processes;
   }
 
-  // macOS: `comm` é o caminho completo do executável; o lsof dá o cwd, mesmo
-  // quando o diretório foi apagado.
-  const byPid = new Map();
-  for (const line of run("ps", ["-U", uid, "-o", "pid=,comm="]).split("\n")) {
-    const match = line.match(/^\s*(\d+)\s+(.+)$/);
-    if (match) byPid.set(Number(match[1]), [match[2].trim()]);
-  }
+  // macOS: o lsof dá o cwd, mesmo quando o diretório foi apagado.
+  const list = (column) => run("ps", ["-ww", "-U", uid, "-o", `pid=,${column}=`]);
   const cwds = parseLsofFields(run("lsof", ["-a", "-u", uid, "-d", "cwd", "-F", "pn"]));
-  for (const [pid, cwd] of cwds) byPid.set(pid, [...(byPid.get(pid) ?? []), cwd]);
-  return [...byPid].map(([pid, paths]) => ({ pid, paths }));
-}
-
-/** SIGTERM, um segundo de prazo e SIGKILL em quem não saiu. */
-function terminate(pids) {
-  for (const pid of pids) signalQuietly(pid, "SIGTERM");
-  if (pids.length === 0) return;
-  sleepSync(1000);
-  for (const pid of pids) signalQuietly(pid, "SIGKILL");
+  return parsePsProcesses(list("comm"), list("command")).map((entry) => ({
+    ...entry,
+    cwd: cwds.get(entry.pid) ?? "",
+  }));
 }
 
 function signalQuietly(pid, signal) {
@@ -126,22 +199,26 @@ function signalQuietly(pid, signal) {
 }
 
 /**
- * Para todo processo deixado por um worktree apagado deste checkout e limpa o
- * registro do Git desses worktrees. Só toca processos cujo diretório de
- * worktree sumiu. A busca de processos é POSIX; o `git worktree prune` roda em
- * toda plataforma.
+ * Para os processos da sessão de dev deixados por um worktree apagado deste
+ * checkout, diz quais parou e limpa o registro do Git desses worktrees. A busca
+ * de processos é POSIX; o `git worktree prune` roda em toda plataforma.
  */
-export function reapOrphanedWorktrees(mainRoot, { quiet = false, parents } = {}) {
-  let orphans = [];
-  if (!isWindows) {
-    orphans = findOrphanedProcesses(listUserProcesses(), parents ?? worktreeParentDirs(mainRoot));
-    terminate(orphans.map(({ pid }) => pid));
-    if (orphans.length > 0 && !quiet) {
-      const worktrees = [...new Set(orphans.map(({ worktree }) => basename(worktree)))];
-      console.log(
-        `Parei ${orphans.length} processo(s) deixados por worktrees apagados: ${worktrees.join(", ")}.`,
-      );
-    }
+export function reapOrphanedWorktrees(mainRoot, { parents = worktreeParentDirs(mainRoot) } = {}) {
+  const find = () => findOrphanedProcesses(listUserProcesses(), parents);
+  const orphans = find();
+  if (orphans.length > 0) {
+    for (const { pid } of orphans) signalQuietly(pid, "SIGTERM");
+    sleepSync(1000);
+    // Um PID que saiu no prazo pode já ser de outro programa: o SIGKILL só vai
+    // a quem continua identificado como órfão.
+    const remaining = new Set(find().map(({ pid }) => pid));
+    for (const { pid } of orphans) if (remaining.has(pid)) signalQuietly(pid, "SIGKILL");
+    const stopped = orphans.map(
+      ({ pid, kind, worktree }) => `${kind} (PID ${pid}, ${basename(worktree)})`,
+    );
+    console.log(
+      `Parei ${orphans.length} processo(s) deixados por worktrees apagados: ${stopped.join(", ")}.`,
+    );
   }
   spawnSync("git", ["worktree", "prune"], { cwd: mainRoot, stdio: "ignore" });
   return orphans;
@@ -154,7 +231,7 @@ export function reapOrphanedWorktrees(mainRoot, { quiet = false, parents } = {})
  * repositório Git, ou se a listagem falhar, não faz nada em vez de derrubar o
  * comando que a chamou.
  */
-export function reapDeletedWorktrees(root, options = {}) {
+export function reapDeletedWorktrees(root) {
   try {
     const mainRoot = mainWorktreePath(root);
     const parents = worktreeParentDirs(mainRoot);
@@ -163,7 +240,7 @@ export function reapDeletedWorktrees(root, options = {}) {
     } catch {
       // Configuração inválida: o `worktree config` já reclama dela.
     }
-    return reapOrphanedWorktrees(mainRoot, { ...options, parents: [...new Set(parents)] });
+    return reapOrphanedWorktrees(mainRoot, { parents: [...new Set(parents)] });
   } catch {
     return [];
   }
