@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
 import { internal } from "./_generated/api";
 import type { Doc, Id, TableNames } from "./_generated/dataModel";
+import { settle } from "../../tests/helpers/closure";
 import { platformTest } from "../../tests/helpers/platform";
 import { drive } from "../../tests/helpers/issuance";
 import { nfeFixture, nfeRequest, nfeView } from "../../tests/helpers/nfeIssuance";
@@ -505,7 +506,8 @@ it("downloads an NF-e issuance's preserved XML by the IDs from before the reacti
     [before.proc, before.cancelProc].map(async (id) => (await download(id)).text()),
   );
 
-  await t.finishInProgressScheduledFunctions();
+  // The projections of both notes, scheduled by the import, end before the archive.
+  await settle({ t });
   const org = { ...f.scope, runId: await noticedRun(t, f.scope.organizationId) } as Org;
   await rehydrateWith(t, org, await archive(t, org));
   const after = await nfeView(f, before.id);

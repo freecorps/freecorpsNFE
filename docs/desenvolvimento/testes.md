@@ -244,7 +244,8 @@ que agendar nele um prazo acima de 2^31 ms reprova
 - os timers falsos encurtam para 1 ms todo atraso acima de 2^31 ms (cerca de
   24 dias). Um avanço de 1 ms dispara um prazo de 30 dias, e o handler roda
   em "agora + 1 ms", não no instante do prazo. Para manter um prazo longo
-  pendente, avance 0 ms, como `settleNow`;
+  pendente, avance 0 ms, como `settleNow`. Um relógio com `shouldAdvanceTime`
+  avança sozinho e o dispara: não o use com `setTimeout` falso;
 - como no Convex real, o `convex-test` fixa `Date.now()` no início de cada
   transação e não o deixa atrás do último commit. Com o relógio falso parado,
   o segundo commit no mesmo milissegundo faz as transações seguintes lerem

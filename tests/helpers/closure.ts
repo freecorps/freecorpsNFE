@@ -29,7 +29,7 @@ export async function fixture() {
 }
 export type Fixture = Awaited<ReturnType<typeof fixture>>;
 /** Runs the jobs that are due now, including the continuations they schedule. */
-export async function settle(f: Fixture) {
+export async function settle(f: { t: Pick<Fixture["t"], "finishInProgressScheduledFunctions"> }) {
   for (let i = 0; i < 40; i++) {
     vi.advanceTimersByTime(1);
     await f.t.finishInProgressScheduledFunctions();

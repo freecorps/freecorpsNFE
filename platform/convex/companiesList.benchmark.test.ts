@@ -7,6 +7,7 @@ import { api } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import * as companies from "./companies";
 import { streamTaskOf } from "./lib/captureValues";
+import { settle } from "../../tests/helpers/closure";
 import { fixture, actor } from "../../tests/helpers/export-fixture";
 import { site, stub } from "../../tests/helpers/siteCapture";
 import { CAPTURE_TERMS_VERSION } from "./lib/fiscalCaptureRelease";
@@ -91,6 +92,8 @@ async function scenario(captures: "none" | "stopped" | "running") {
   const f = await fixture({
     "../../platform/convex/companies.ts": async () => ({ ...companies, list: measured }),
   });
+  // The projection of the imported note, which the import schedules.
+  await settle(f);
   const owner = await actor(f);
   await f.t.run(async (ctx) => {
     const company = (await ctx.db.get("companies", f.scope.companyId))!;

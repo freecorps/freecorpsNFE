@@ -29,7 +29,7 @@ if (!state.__fileTimers) {
     if (!(Number(delay) > MAX_DELAY)) return delay;
     overflowed.push(
       new RangeError(
-        `Timer real de ${delay} ms: o Node o dispararia em 1 ms. Inclua "setTimeout" e "clearTimeout" no toFake, ou fixe a data antes de platformTest().`,
+        `Timer real de ${delay} ms: o Node o dispararia em 1 ms. Use timers falsos ("setTimeout" e "clearTimeout" no toFake); na plataforma, basta fixar a data antes de platformTest().`,
       ),
     );
     return MAX_DELAY;
