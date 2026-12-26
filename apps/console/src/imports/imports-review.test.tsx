@@ -328,6 +328,28 @@ async function twoFileBatch() {
 }
 const ticket = { url: "http://localhost/upload", token: "synthetic", expiresAt: 1 };
 
+it("a lista dos arquivos escolhidos mostra o tamanho em bytes, KB ou MB (#1199)", async () => {
+  state.batch = undefined;
+  vi.stubGlobal("crypto", {
+    randomUUID: () => "intent",
+    subtle: { digest: async () => new Uint8Array(32).buffer },
+  });
+  render(<ImportFlow scope={scope} writable organizationSlug="organization" />);
+  await act(async () =>
+    fireEvent.change(screen.getByLabelText("Arraste os XMLs aqui ou escolha os arquivos"), {
+      target: {
+        files: [6, 9_805, 2 * 1024 * 1024].map((size) => xmlFile(`${size}.xml`, "x".repeat(size))),
+      },
+    }),
+  );
+  const list = screen.getByRole("list", { name: "Arquivos escolhidos" });
+  expect([...list.children].map((item) => item.lastElementChild!.textContent)).toEqual([
+    "6 bytes",
+    "9,6 KB",
+    "2 MB",
+  ]);
+});
+
 it.each([false, true])(
   "envia dois XMLs por vez e confirma em ordem ou aborta ambos ao sair (sair = %s)",
   async (leave) => {

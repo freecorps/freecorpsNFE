@@ -1,6 +1,9 @@
-import { beforeEach, describe, expect, it } from "vite-plus/test";
+import { afterEach, beforeEach, describe, expect, it } from "vite-plus/test";
+import { cdp, page } from "vite-plus/test/browser";
+import type {} from "vite-plus/test/browser-playwright";
 import { api } from "../../../../platform/convex/_generated/api";
 import { FakeConvex, render, type Rendered } from "../../test/render";
+import { AppShell } from "./app-shell";
 import { OrganizationStart } from "./organization-home";
 import type { Organization } from "./organizations";
 
@@ -109,5 +112,65 @@ describe("Início por tarefa (#510)", () => {
     expect(screen.router.state.location.pathname).toBe("/app/equipe");
     expect(screen.router.history.length).toBe(1);
     expect(storedTask()).toBe("capturar");
+  });
+});
+
+describe("lateral recolhida", () => {
+  const [width, height] = [innerWidth, innerHeight];
+  const touch = (enabled: boolean) => cdp().send("Emulation.setTouchEmulationEnabled", { enabled });
+  const shell = (
+    <AppShell
+      account={{ name: "Gestora sintética", role: "Conta" }}
+      tools={{ diagnostics: true, prototype: true, components: true }}
+      version="abcdef1234"
+      onSignOut={() => undefined}
+      signingOut={false}
+    >
+      <h1>Página</h1>
+    </AppShell>
+  );
+  beforeEach(() => localStorage.setItem("freecorps:sidebar", "collapsed"));
+  afterEach(async () => {
+    localStorage.clear();
+    await touch(false);
+    await page.viewport(width, height);
+  });
+
+  for (const pointer of ["mouse", "toque"])
+    it(`com ${pointer} em 768 px de altura, o último item aparece inteiro, acima do rodapé, com o nome`, async () => {
+      await touch(pointer === "toque");
+      await page.viewport(1280, 768);
+      await using screen = await render(shell);
+      const area = screen.container.querySelector<HTMLElement>(".app-sidebar__scroll")!;
+      // O menu de uma organização chega a 16 itens; sem organização, são cinco.
+      const items = area.querySelectorAll<HTMLElement>(".app-nav__item");
+      for (let i = items.length; i < 16; i += 1) items[0]!.after(items[0]!.cloneNode(true));
+      const last = items[items.length - 1]!;
+      last.focus();
+      const box = last.getBoundingClientRect();
+      const footer = screen.container.querySelector(".app-sidebar__footer")!;
+      expect(box.bottom).toBeLessThanOrEqual(footer.getBoundingClientRect().top);
+      expect(box.height).toBeGreaterThanOrEqual(pointer === "toque" ? 44 : 36);
+      // O balão do nome sai da lateral sem ser cortado, e a área que o recebe não pega o clique.
+      const name = last.querySelector(".app-nav__text")!.getBoundingClientRect();
+      expect(name.left).toBeGreaterThan(box.right);
+      expect(area.getBoundingClientRect().right).toBeGreaterThanOrEqual(name.right);
+      expect(
+        document.elementFromPoint(name.right + 4, box.top + 4)?.closest("main"),
+      ).not.toBeNull();
+    });
+
+  // O nome do botão sai do CSS: `display: none` no texto o apagava para o leitor de tela.
+  it("os menus só com a inicial mantêm o nome", async () => {
+    await page.viewport(1280, 900);
+    await using screen = await render(shell);
+    const account = screen.getByRole("button", {
+      name: "Gestora sintética Conta (menu da conta)",
+      exact: true,
+    });
+    await expect.element(account).toBeVisible();
+    // Some da tela, não do nome.
+    const text = account.element().querySelector<HTMLElement>(".app-switcher__text")!;
+    expect(text.offsetWidth).toBe(1);
   });
 });

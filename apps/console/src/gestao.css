@@ -327,6 +327,11 @@
     min-height: 0;
     padding: 0;
   }
+  @media (pointer: coarse) {
+    .gestao-details--plain > summary {
+      min-height: var(--control-h);
+    }
+  }
   .gestao-details--plain > :not(summary) {
     padding: var(--space-2) 0 0;
   }

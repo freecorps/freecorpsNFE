@@ -152,7 +152,7 @@ function Shortcut({
   if (!tabs.some((t) => t.id === tab)) return null;
   return (
     <Link
-      className={todo ? buttonClass({ size: "sm" }) : "ui-link"}
+      className={todo ? buttonClass({ size: "sm" }) : "ui-link ui-link--action"}
       to="/app/$organizationSlug/companies/$companyId"
       params={{ organizationSlug: org.slug, companyId: company.id }}
       search={tabSearch(tab)}

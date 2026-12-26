@@ -5,6 +5,7 @@ import type { FunctionReturnType } from "convex/server";
 import { useQuery } from "../lib/convex-query";
 import { REFUSED_FALLBACK, errorCode, messageForError } from "../lib/errors";
 import { controlProps, useFocusOnRequest } from "../lib/field";
+import { formatBytes } from "../billing/usage-format";
 import { formatDateTime } from "../lib/format";
 import { focusLost } from "../lib/screen";
 import { api } from "../../../../platform/convex/_generated/api";
@@ -449,7 +450,7 @@ export function NfeLogoCard({
               />
               <p className="ui-help">
                 {logo.format.toUpperCase()} de {logo.width} × {logo.height} pixels,{" "}
-                {Math.ceil(logo.size / 1024)} KB · enviada em {formatDateTime(logo.updatedAt)}
+                {formatBytes(logo.size)} · enviada em {formatDateTime(logo.updatedAt)}
               </p>
             </div>
           ) : (

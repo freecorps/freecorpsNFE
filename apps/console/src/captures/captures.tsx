@@ -724,7 +724,7 @@ function Capture({
                     ? "Nenhum certificado A1 ativo"
                     : "Confira a validade e a ativação do A1"}
             </span>
-            <Link className="ui-link" {...certificateTab}>
+            <Link className="ui-link ui-link--action" {...certificateTab}>
               Ver certificado
             </Link>
           </p>
@@ -859,7 +859,7 @@ function DocumentLinks({
     <ul className="capture-links">
       <li>
         <Link
-          className="ui-link"
+          className="ui-link ui-link--action"
           to="/app/$organizationSlug/documents"
           params={{ organizationSlug: org.slug }}
           search={search}
@@ -870,7 +870,7 @@ function DocumentLinks({
       {summaries?.count ? (
         <li>
           <Link
-            className="ui-link"
+            className="ui-link ui-link--action"
             to="/app/$organizationSlug/documents"
             params={{ organizationSlug: org.slug }}
             search={{ ...search, completeness: "summary" }}

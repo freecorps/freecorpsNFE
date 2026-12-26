@@ -202,7 +202,7 @@ function PublicText({
                 {name === version ? (
                   <span aria-current="page">{formatIsoDate(entry.since)}</span>
                 ) : (
-                  <a className="ui-link" href={href(name)}>
+                  <a className="ui-link ui-link--action" href={href(name)}>
                     {formatIsoDate(entry.since)}
                   </a>
                 )}{" "}

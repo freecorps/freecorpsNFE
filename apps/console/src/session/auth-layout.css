@@ -256,6 +256,11 @@
       background-color var(--duration-fast) ease,
       color var(--duration-fast) ease;
   }
+  @media (pointer: coarse) {
+    .signup-cycle__option {
+      min-height: var(--control-h);
+    }
+  }
   .signup-cycle__option:has(input:checked) {
     background: var(--color-surface-selected);
     color: var(--color-text);

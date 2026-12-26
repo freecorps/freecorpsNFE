@@ -823,6 +823,12 @@
     cursor: pointer;
     color: var(--color-text-muted);
   }
+  /* Padding, e não `display: flex`, que tiraria o marcador do `summary`. */
+  @media (pointer: coarse) {
+    .reference-rows details > summary {
+      padding-block: calc((44px - 1lh) / 2);
+    }
+  }
   .reference-rows details > p {
     margin: var(--space-1) 0 0;
     overflow-wrap: anywhere;
@@ -876,15 +882,21 @@
   }
 
   /* Página da emissão: âncoras do índice de seções, situação e rejeições. A margem de rolagem
-     da âncora desconta o índice que fica no topo ao rolar (`.fiscal-index`). */
+     da âncora desconta o que fica fixo no topo e o índice (`.fiscal-index`, 44px). */
   .fiscal-anchor {
     min-width: 0;
-    scroll-margin-top: calc(var(--space-12) + var(--space-2));
+    scroll-margin-top: calc(
+      var(--env-banner-h, 0px) + var(--app-topbar-h, 0px) + 44px + var(--space-4)
+    );
   }
+  /* Uma linha só, que rola de lado na tela estreita: em várias, a altura mudava com a largura e o
+     índice cobria a seção escolhida. */
   .fiscal-index > ul {
     display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-2) var(--space-6);
+    align-items: center;
+    gap: var(--space-6);
+    height: 44px;
+    white-space: nowrap;
     margin: 0;
     padding: 0;
     list-style: none;
@@ -1170,20 +1182,22 @@
     border-top: 1px solid var(--color-border-subtle);
     background: var(--color-bg);
   }
-  /* Índice das seções da emissão: continua à vista ao rolar a página, abaixo da faixa do Sandbox. */
+  /* Índice das seções da emissão: continua à vista ao rolar a página, abaixo da faixa do Sandbox
+     e, no telefone, da barra do menu. */
   .fiscal-index {
     position: sticky;
-    top: var(--env-banner-h, 0px);
+    top: calc(var(--env-banner-h, 0px) + var(--app-topbar-h, 0px));
     z-index: 2;
+    min-width: 0;
     margin-inline: calc(var(--space-4) * -1);
-    padding: var(--space-3) var(--space-4);
+    padding-inline: var(--space-4);
+    overflow-x: auto;
+    scrollbar-width: thin;
     background: var(--color-bg);
   }
-  @media (max-width: 960px) {
-    /* No telefone o topo é da barra do menu. */
-    .fiscal-index {
-      top: 56px;
-    }
+  /* A rolagem cortaria o contorno do foco por fora do link. */
+  .fiscal-index a {
+    outline-offset: -2px;
   }
   /* @emissoes-fim */
 }

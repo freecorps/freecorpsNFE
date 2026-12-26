@@ -11,6 +11,7 @@ import type { FunctionReturnType } from "convex/server";
 import { api } from "../../../../platform/convex/_generated/api";
 import type { Id } from "../../../../platform/convex/_generated/dataModel";
 import type { Organization } from "../organizations/organizations";
+import { formatBytes } from "../billing/usage-format";
 import { issuanceStatus } from "./issuance-status";
 import { nfseCodeText } from "./nfse-codes";
 import {
@@ -958,7 +959,7 @@ export function IssuanceDetail({
       value: correctable ? (
         "Corrija os dados e peça de novo em Corrigir e emitir de novo, acima: o novo pedido recebe outro número de DPS, e esta emissão continua rejeitada."
       ) : action.cancel ? (
-        <a className="ui-link" href="#issuance-cancellation-section">
+        <a className="ui-link ui-link--action" href="#issuance-cancellation-section">
           {action.label}
         </a>
       ) : (
@@ -975,7 +976,7 @@ export function IssuanceDetail({
           <CopyButton value={view.operationId} label="Copiar referência" />
           {organizationSlug ? (
             <Link
-              className="ui-link"
+              className="ui-link ui-link--action"
               to="/app/$organizationSlug/operations"
               params={{ organizationSlug }}
               search={{ ref: view.operationId }}
@@ -1077,7 +1078,7 @@ export function IssuanceDetail({
         <ul>
           {sections.map(([id, label]) => (
             <li key={id}>
-              <a className="ui-link" href={`#${id}`}>
+              <a className="ui-link ui-link--action" href={`#${id}`}>
                 {label}
               </a>
             </li>
@@ -1231,7 +1232,7 @@ export function IssuanceDetail({
                     <p className="fiscal-item__title">{artifactLabels[artifact.kind]}</p>
                     <p className="fiscal-note">
                       {artifact.signed ? "Assinado" : "Sem assinatura"} ·{" "}
-                      <span className="fiscal-num">{artifact.size} bytes</span> ·{" "}
+                      <span className="fiscal-num">{formatBytes(artifact.size)}</span> ·{" "}
                       {formatDateTime(artifact.createdAt)}
                     </p>
                     <p className="fiscal-note ui-mono" title={artifact.sha256}>
@@ -1256,7 +1257,7 @@ export function IssuanceDetail({
           {view.documentId ? (
             <p>
               <Link
-                className="ui-link"
+                className="ui-link ui-link--action"
                 to="/app/$organizationSlug/documents"
                 params={{ organizationSlug }}
                 search={{

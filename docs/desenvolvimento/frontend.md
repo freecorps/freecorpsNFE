@@ -645,10 +645,20 @@ laços de carregamento têm o próprio ritmo) e zeram com
 até a animação terminar, mostrando o conteúdo que tinha aberta
 (`useOpenSnapshot`).
 
-**Toque.** Com `pointer: coarse`, todo controle da lateral, das abas e dos
-menus e toda opção do `Combobox` medem pelo menos 44 px, e links de ação
-avulsos reservam essa altura no fluxo, sem sobrepor ações vizinhas; links em
-texto corrido acompanham a linha.
+**Toque.** Com `pointer: coarse`, todo controle mede pelo menos 44 px, também
+quando uma regra mais específica o encolhe com mouse. As classes compartilhadas
+têm prova (`apps/console/src/ui/touch-targets.browser.test.tsx` › "no toque, os
+controles medem pelo menos 44 px e o texto do campo não passa sob a seta"). Na
+documentação, têm prova o seletor de linguagem, o filtro e o "TypeScript" da
+referência, os downloads e a alternativa recolhida
+(`apps/console/src/site/docs-touch.browser.test.tsx` › "no toque, os controles
+da documentação medem pelo menos 44 px"). Nos outros controles do Fumadocs e nos
+de classe própria é convenção, sem verificação: meça no navegador. Link de ação
+avulso reserva essa altura no fluxo, sem sobrepor ações vizinhas: ao lado de
+botões (`.ui-actions`) ou sozinho numa célula de tabela, pelo contêiner; nos
+outros lugares, com `ui-link--action`. Links em texto corrido acompanham a
+linha. Na documentação, os controles do Fumadocs ganham a altura no fim de
+`apps/docs/app/app.css`.
 Realce de `:hover` fica dentro de `@media (hover: hover) and (pointer: fine)`,
 para não ficar preso depois do toque. Gaveta, diálogo e paleta travam a
 rolagem da página (`lockDocumentScroll` em `ui/focus.ts`), e as áreas roláveis

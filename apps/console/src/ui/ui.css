@@ -131,6 +131,21 @@
   .ui-link:hover {
     text-decoration-color: currentColor;
   }
+  /*
+   * Link que é uma ação avulsa, fora de texto corrido: no toque reserva 44px no fluxo. Os que
+   * ficam ao lado de botões ou sozinhos numa célula já entram pelo contêiner; os demais levam
+   * `ui-link--action`. O link dentro de uma frase acompanha a linha.
+   */
+  @media (pointer: coarse) {
+    .ui-link--action,
+    :is(.ui-actions, .auth-status, .ui-callout__actions, .ui-empty__actions, .ui-table__value)
+      > .ui-link {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--space-1);
+      min-height: var(--control-h);
+    }
+  }
   .ui-kbd {
     display: inline-flex;
     align-items: center;
@@ -768,13 +783,6 @@
     gap: var(--space-2);
     margin-top: var(--space-3);
   }
-  @media (pointer: coarse) {
-    .ui-callout__actions > .ui-link {
-      display: inline-flex;
-      align-items: center;
-      min-height: var(--control-h);
-    }
-  }
 
   /* ---------------------------------------------------------------- Aviso de conexão */
   /* Embaixo da tela, sobre o conteúdo, sem tirar a página do lugar (lib/connection-notice.tsx). */
@@ -966,6 +974,14 @@
   .ui-combobox__toggle:disabled {
     cursor: not-allowed;
   }
+  @media (pointer: coarse) {
+    .ui-combobox__input {
+      padding-right: 44px;
+    }
+    .ui-combobox__toggle {
+      width: 44px;
+    }
+  }
   .ui-combobox__popup {
     position: absolute;
     z-index: 60;
@@ -1089,6 +1105,13 @@
     padding: 0;
     accent-color: var(--color-primary);
     cursor: pointer;
+  }
+  /* O rótulo inteiro marca a caixa: no toque, uma linha só também chega a 44px. */
+  @media (pointer: coarse) {
+    .ui-checkbox {
+      align-content: center;
+      min-height: 44px;
+    }
   }
   .ui-checkbox__help {
     display: block;
@@ -1849,6 +1872,9 @@
     min-width: 0;
   }
   @media (pointer: coarse) {
+    .ui-palette__option {
+      min-height: 44px;
+    }
     .ui-palette__keys {
       display: none;
     }

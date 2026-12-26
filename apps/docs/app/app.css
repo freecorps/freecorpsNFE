@@ -734,6 +734,11 @@ figure.shiki button:hover {
 .prose details[open] > summary {
   color: var(--text);
 }
+@media (pointer: coarse) {
+  .prose details > summary {
+    min-height: 44px;
+  }
+}
 .prose details > figure.shiki {
   margin: 0 12px 12px;
 }
@@ -780,6 +785,11 @@ figure.shiki button:hover {
 }
 .prose ul.downloads a:active {
   transform: scale(0.97);
+}
+@media (pointer: coarse) {
+  .prose ul.downloads a {
+    height: 44px;
+  }
 }
 
 /* Tables, including the ones generated from the contract: a 16px panel,
@@ -881,6 +891,11 @@ figure.shiki button:hover {
 }
 #conteudo input[aria-label="Filtrar propriedades"] {
   min-height: 24px;
+}
+/* The filter shrinks: at its default width it pushed "TypeScript" out of the card at 320px. */
+#conteudo div:has(> label > input[aria-label="Filtrar propriedades"]),
+#conteudo label:has(> input[aria-label="Filtrar propriedades"]) {
+  min-width: 0;
 }
 
 /* The native controls of the schema cards (components/native-controls.tsx):
@@ -1021,6 +1036,9 @@ figure.shiki button:hover {
   }
   .api-example-copy:focus-visible {
     outline-offset: -2px;
+  }
+  .api-example-select {
+    min-height: 44px;
   }
 }
 .api-example-variants {
@@ -1432,5 +1450,105 @@ figure.shiki button:hover {
   *::after {
     transition-duration: 0ms !important;
     animation-duration: 0ms !important;
+  }
+}
+
+/* Touch: every control outside running text answers in at least 44px, as in the panel (#1198).
+   These are Fumadocs' own controls, sized for a mouse by its utility classes; the page's own
+   ones carry their rule beside them. The "Copiar link" of headings stays out: it only shows on
+   hover, which touch does not have. */
+@media (pointer: coarse) {
+  .skip {
+    padding-block: 12px;
+  }
+  .pill {
+    height: 44px;
+  }
+
+  /* Header, 56px high. */
+  :is(#nd-nav, #nd-subnav) :is(a, button:not(.theme-choice__option)) {
+    min-height: 44px;
+  }
+  #nd-nav a:not([class*="inline-flex"]),
+  #nd-subnav a:not([class*="inline-flex"]) {
+    display: inline-flex;
+    min-width: 44px;
+    align-items: center;
+    justify-content: center;
+  }
+  :is(#nd-nav, #nd-subnav) button:not(.theme-choice__option, [data-search-full]) {
+    min-width: 44px;
+  }
+  /* At 320px the two icons need the gap to the logo. */
+  @media (width < 48rem) {
+    #nd-subnav > div:first-child {
+      gap: 0;
+    }
+  }
+
+  /* Menu, its folders and the button that closes it on the phone. */
+  :is(#nd-sidebar, #nd-sidebar-mobile) :is(a, button):not(.theme-choice__option) {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  /* Table of contents: the bar on the phone (its row in the layout grows with it) and the list. */
+  @media (width < 80rem) {
+    #nd-notebook-layout:has([data-toc-popover]) {
+      --fd-toc-popover-height: 44px !important;
+    }
+  }
+  [data-toc-popover-trigger] {
+    height: 44px;
+  }
+  :is(#nd-toc, [data-toc-popover-content]) a {
+    padding-block: 12px;
+  }
+
+  /* Copy a guide's code: in the title bar, or over the code's corner. */
+  #conteudo figure > div:has(> div > button[aria-live="polite"]) {
+    height: 45px;
+  }
+  /* The property's "Copiar link" shows on touch; the same band keeps its row's height. */
+  #conteudo :is(figure button[aria-live="polite"], button[aria-live="polite"].ms-auto) {
+    position: relative;
+  }
+  #conteudo :is(figure button[aria-live="polite"], button[aria-live="polite"].ms-auto)::after {
+    content: "";
+    position: absolute;
+    inset: -10px;
+  }
+  /* The card's edge clips the right side: the band grows to the left instead. */
+  #conteudo figure button.inline-flex[aria-live="polite"]::after {
+    inset-inline: -13px -7px;
+  }
+
+  /* API reference: response tabs, property filter, types and the breadcrumb of a type. */
+  #conteudo [role="tab"],
+  #conteudo button.underline.decoration-dotted,
+  #conteudo label:has(> input[aria-label="Filtrar propriedades"]),
+  #conteudo div.h-9.pe-1 > button,
+  #conteudo div.not-prose.flex-wrap > button:not([aria-live]),
+  #conteudo .api-native-select,
+  #conteudo .api-crumb-menu {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  #conteudo div.h-9.pe-1 {
+    height: auto;
+    min-height: 44px;
+  }
+  .api-crumb-item {
+    min-height: 44px;
+  }
+
+  /* Search dialog. */
+  #fd-search-list [role="option"] {
+    min-height: 44px;
+    align-content: center;
+  }
+  [role="dialog"]:has(#fd-search-list) :is(input, button) {
+    min-width: 44px;
+    min-height: 44px;
   }
 }

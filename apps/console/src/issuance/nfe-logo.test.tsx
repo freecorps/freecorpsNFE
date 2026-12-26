@@ -27,7 +27,7 @@ const logo = {
   format: "png",
   width: 120,
   height: 40,
-  size: PNG.byteLength,
+  size: 9_805,
   updatedAt: Date.UTC(2026, 11, 20, 15),
 };
 
@@ -70,7 +70,7 @@ it("mostra a recusa do servidor e a prévia da logo atual, que pode ser retirada
   render(<NfeLogoCard scope={scope} manage demonstration={false} />);
   const preview = screen.getByAltText("Logomarca atual do DANFE") as HTMLImageElement;
   expect(preview.src.startsWith("data:image/png;base64,")).toBe(true);
-  expect(screen.getByText(/120 × 40 pixels/)).toBeTruthy();
+  expect(screen.getByText(/120 × 40 pixels, 9,6 KB ·/)).toBeTruthy();
   await choose(new File([PNG], "logo.svg", { type: "image/svg+xml" }));
   expect(screen.getByRole("alert").textContent).toContain("PNG ou JPEG");
   state.mutate.mockRejectedValueOnce(new ConvexError({ code: "NFE_LOGO_INCOMPLETE" }));

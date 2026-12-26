@@ -600,7 +600,12 @@ function Results({
               <div>
                 <dt>Fonte</dt>
                 <dd>
-                  <a className="ui-link" href={manifest.sourceUrl} target="_blank" rel="noreferrer">
+                  <a
+                    className="ui-link ui-link--action"
+                    href={manifest.sourceUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
                     {manifest.source}
                   </a>
                 </dd>

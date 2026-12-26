@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, expect, it, vi } from "vite-plus/test";
 import { getFunctionName } from "convex/server";
 import { ConvexError } from "convex/values";
-import { Certificates, certificateError } from "./certificates";
+import { Certificates, certificateError, uploadErrors } from "./certificates";
 
 const state = vi.hoisted(() => ({ upload: vi.fn(), revoke: vi.fn() }));
 vi.mock("convex/react", () => ({
@@ -84,6 +84,13 @@ it("desativar sem resposta fala da conexão, não do acesso", async () => {
     fireEvent.click(screen.getByRole("button", { name: "Confirmar desativação" }));
   });
   expect(screen.getByRole("alertdialog").textContent).toContain("Confira sua conexão");
+});
+
+it("o arquivo acima do limite sai em KB ou MB, sempre maior que o limite (#1199)", () => {
+  const message = (size: number) => uploadErrors({ name: "a1.pfx", size } as File, "").pfx;
+  expect(message(262_144)).toBeUndefined();
+  expect(message(262_145)).toBe("O arquivo tem 257 KB; o limite é 256 KB.");
+  expect(message(5_242_880)).toBe("O arquivo tem 5 MB; o limite é 256 KB.");
 });
 
 it("empresa arquivada não recebe certificado novo e ainda desativa o que tem (#1040)", () => {

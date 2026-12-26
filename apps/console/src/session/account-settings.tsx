@@ -387,7 +387,11 @@ function DeleteCard({ email }: { email: string }) {
               <li key={item.organizationId}>
                 <div className="gestao-row">
                   <p className="gestao-row__title">
-                    <Link to="/app/$organizationSlug" params={{ organizationSlug: item.slug }}>
+                    <Link
+                      className="ui-link--action"
+                      to="/app/$organizationSlug"
+                      params={{ organizationSlug: item.slug }}
+                    >
                       {item.name}
                     </Link>
                     <span className="gestao-meta">

@@ -489,7 +489,7 @@ function Followed({
   const search = { company: scope.companyId, env: scope.environment };
   const link: ReactNode = status.link ? (
     <Link
-      className="ui-link"
+      className="ui-link ui-link--action"
       to="/app/$organizationSlug/documents"
       params={{ organizationSlug: org.slug }}
       search={
