@@ -1110,6 +1110,28 @@ describe("nota capturada do ADN antes de a emissão publicar o documento (#1346)
     expect(await listed("distribution-xml")).toEqual([]);
   });
 
+  it("a mesma nota com leitura diferente converge sem esconder a divergência", async () => {
+    const t = platformTest();
+    const f = await issuer(t);
+    const asked = await ask(f, " [simular:timeout]");
+    await lost(f, asked);
+    const xml = (await authorityXml(f)).replace("Licença de uso", "Licenca de uso");
+    expect(await capture(f, [{ xml }])).toEqual(["IMPORTED"]);
+    const before = await state(f);
+    expect((await drive(t, asked.operationId)).state).toBe("succeeded");
+    const { artifact } = await authorized(f, asked.issuanceId);
+    const publication = await drive(t, artifact.processingOperationId!);
+    expect(JSON.parse(publication.response!).code).toBe("ARTIFACT_CONFLICT");
+    const after = await state(f);
+    expect(after.documents).toEqual([
+      expect.objectContaining({
+        direction: "emitted",
+        publishedVersionId: before.documents[0]!.publishedVersionId,
+      }),
+    ]);
+    expect(after.usage).toEqual(["documents:1", "issuances:1"]);
+  });
+
   it("captura ainda sem publicar, ou só o evento da nota: um documento, contado e avisado uma vez", async () => {
     const t = platformTest();
     const f = await issuer(t);

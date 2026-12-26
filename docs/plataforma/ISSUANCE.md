@@ -1000,7 +1000,9 @@ outro tipo), o cancelamento fica registrado sem o XML.
   resposta guardada não o executa. A captura já contou a nota e enviou
   `document.received`; a emissão soma só a unidade dela e `issuance.authorized`.
   O XML da emissão passa a ser a versão publicada, com a origem `issued-xml`, e
-  essa troca sai num `document.updated`.
+  essa troca sai num `document.updated`. Se a leitura dos dois XMLs diverge, a
+  versão capturada fica e a da emissão termina em `ARTIFACT_CONFLICT`, para a
+  divergência não sumir.
 - **Cancelamento no documento.** O `checkpointCancel` faz o mesmo com o XML do
   evento que o ADN devolve: vira outro original `issued-xml` do documento,
   processado por `documents.cancel_document`, sob `documents:cancel` para que

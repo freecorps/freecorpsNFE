@@ -440,10 +440,10 @@ function sameNote(xml: string, { accessKey, dpsId }: CapturedNote) {
   return event.ok && event.document.key === accessKey;
 }
 /**
- * The checkpoint of an issuance whose document already exists: the capture may have created the note's document while the
- * issuance waited, after a timeout or a pause (#1346). Read here because a mutation cannot open the
- * originals. True when the checkpoint is done; an original of another note leaves everything as it
- * is, and the ordinary checkpoint refuses it with `DOCUMENT_CONFLICT`.
+ * The checkpoint of an issuance whose document already exists: the capture may have created it
+ * while the issuance waited, after a timeout or a pause (#1346). Read here because a mutation
+ * cannot open the originals. True when the checkpoint is done; an original of another note leaves
+ * everything as it is, and the ordinary checkpoint refuses it with `DOCUMENT_CONFLICT`.
  */
 export const adoptCaptured = internalAction({
   args: { ...claimFields, note: capturedNote },
