@@ -86,10 +86,10 @@ function expectNotice(notice: Element, manager: boolean) {
 // #1290: a manager changes or renews the plan in Uso e plano, without asking Freecorps.
 describe("quem resolve a cota e a vigência", () => {
   it.each([
-    ["QUOTA_EXCEEDED", /mude o plano/, /para mudar o plano/, /mudam o plano em Uso e plano/],
+    ["QUOTA_EXCEEDED", /Mude o plano/, /para mudar o plano/, /mudam o plano em Uso e plano/],
     [
       "PLAN_INACTIVE",
-      /renove ou contrate/,
+      /Renove ou contrate/,
       /para renovar ou contratar/,
       /renovam ou contratam o plano em Uso e plano/,
     ],
