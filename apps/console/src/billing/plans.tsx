@@ -469,7 +469,7 @@ function PlanCatalog({ org, data }: { org: Organization; data: PlansOverview }) 
                     {!data.availability.canClaimFree ? (
                       <p className="gestao-help">
                         {data.availability.reason === "OWNER_ONLY" && !archived ? (
-                          "O Proprietário ativa o plano Sandbox."
+                          "O Proprietário ativa o plano Sandbox, se disponível."
                         ) : (
                           <>
                             Sandbox indisponível para esta organização. Consulte o plano atual ou

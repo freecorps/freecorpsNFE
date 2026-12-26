@@ -126,7 +126,7 @@ it("owner activates free only after confirmation and reflects the subscription",
 
 it("tells who activates the Sandbox apart from who cannot have it (#1444)", () => {
   const unavailable = /Sandbox indisponível para esta organização/;
-  const ownerActivates = /O Proprietário ativa o plano Sandbox/;
+  const ownerActivates = /^O Proprietário ativa o plano Sandbox, se disponível\.$/;
   const button = () => screen.getByRole<HTMLButtonElement>("button", { name: "Ativar Sandbox" });
   state.data = { ...overview(), availability: { canClaimFree: false, reason: "OWNER_ONLY" } };
   show("admin");

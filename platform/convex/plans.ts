@@ -307,7 +307,8 @@ export const overview = query({
         : null,
       availability: {
         canClaimFree,
-        // `OWNER_ONLY`: only the role is missing, and the console names who activates it (#1444).
+        // `OWNER_ONLY`: this person lacks the role, and the console names who activates it (#1444).
+        // Whether the owner still can (one Sandbox per person) is the owner's to read.
         reason: canClaimFree
           ? null
           : freeOpen && !isOwner

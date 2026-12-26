@@ -948,12 +948,13 @@ requisição, a resposta é descartada como incerta e a operação para com
 retoma sozinho, sem cron, um stream de Produção em atenção por causa que
 passou (no Sandbox, alguém retoma):
 
-| Código                    | Quando é conferido de novo                                                |
-| ------------------------- | ------------------------------------------------------------------------- |
-| `QUOTA_EXCEEDED`          | Início do período de uso seguinte (mês UTC) e a cada novo plano atribuído |
-| `PLAN_INACTIVE`           | Início da vigência de um plano futuro e a cada novo plano atribuído       |
-| `PLAN_REQUIRED`           | A cada novo plano atribuído com cotas finitas de capturas e bytes         |
-| `CERTIFICATE_UNAVAILABLE` | Quando o cofre ativa um certificado da empresa (`certificates.finish`)    |
+| Código                        | Quando é conferido de novo                                                       |
+| ----------------------------- | -------------------------------------------------------------------------------- |
+| `QUOTA_EXCEEDED`              | Início do período de uso seguinte (mês UTC) e a cada novo plano atribuído        |
+| `PLAN_INACTIVE`               | Início da vigência de um plano futuro e a cada novo plano atribuído              |
+| `PLAN_REQUIRED`               | A cada novo plano atribuído com cotas finitas de capturas e bytes                |
+| `CAPACITY_INVENTORY_REQUIRED` | Quando o inventário termina (`capacity:inventory`) e a cada novo plano atribuído |
+| `CERTIFICATE_UNAVAILABLE`     | Quando o cofre ativa um certificado da empresa (`certificates.finish`)           |
 
 A conferência é agendada pelo próprio stream para a versão atual dele: se
 alguém retomou, pausou ou transferiu nesse meio-tempo, ela não faz nada. Ela

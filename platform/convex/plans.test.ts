@@ -79,7 +79,7 @@ it("denies enrollment without rollout, unauthorized roles and cross-organization
   ).rejects.toThrow("ACCESS_DENIED");
 });
 
-it("says OWNER_ONLY to an administrator only while the owner can activate the Sandbox (#1444)", async () => {
+it("says OWNER_ONLY to an administrator while the Sandbox is open to the organization (#1444)", async () => {
   const f = await fixture();
   const admin = await person(f.t, f.organizationId, "admin");
   const availability = async (who: typeof admin, asOf = Date.now()) =>

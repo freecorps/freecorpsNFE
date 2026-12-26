@@ -365,7 +365,8 @@ Contas com dados anteriores ou restaurados exigem `capacity:inventory`, em
 páginas. O inventário reconcilia fontes, remove contabilidade órfã e reconta
 reservas e estoque; gravações concorrentes reiniciam a recontagem. Enquanto
 não terminar, `CAPACITY_INVENTORY_REQUIRED` recusa novas admissões. Plano e
-inventário concluídos reavaliam capturas pausadas. Estoque não renova no mês.
+inventário concluídos reavaliam as capturas de Produção pausadas; no Sandbox,
+alguém as retoma. Estoque não renova no mês.
 
 O mapa de IDs de uma organização reidratada do arquivo econômico
 (`coldArchiveIdMap`, ADR 0009, §6) conta em `databaseBytes`, como os registros
