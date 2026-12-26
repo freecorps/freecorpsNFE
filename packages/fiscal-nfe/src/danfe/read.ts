@@ -1,4 +1,4 @@
-import { accessKeyDigit, decimal, quantize } from "@freecorps/fiscal-core";
+import { accessKeyDigit, decimal } from "@freecorps/fiscal-core";
 import { NFE_NS, decodeXml, dom, fail } from "../xml.js";
 import { danfeSituation, type DanfeEvidence, type DanfeStatus } from "./situation.js";
 
@@ -97,8 +97,8 @@ export interface DanfeData {
   invoiceTotals: Record<InvoiceTotal, string | null>;
   /** Itens e quadro de totais trazem os valores finais da NT 2026.012, e não `vUnCom` e `vProd`. */
   finalPrices: boolean;
-  /** `vNFTot`, quando é ele o "VALOR TOTAL DA NOTA" impresso e difere do `vNF`. */
-  totalWithTaxes: string | null;
+  /** `vNFTot` declarado; `null` também na nota anterior à regra, que não o imprime. */
+  vNFTot: string | null;
   ibsCbsTotals: Record<string, string | null> | null;
   hasMonophase: boolean;
   issqn: {
@@ -252,8 +252,10 @@ function monophase(group: Node): DanfeMonophase[] {
         value: amount(blend, `v${tax}Diferenca`),
         adRem: true,
       });
-    // Uma parcela só já é o total do item.
-    if (rows.length !== 1) push(`${tax} MONO TOTAL`, group, null, null, `vTot${tax}MonoItem`);
+    // O total soma só a parcela padrão e a sujeita à retenção (NT 2025.002 v1.62, UB105a-10 e
+    // UB105b-10): ele só se repete quando uma delas é a única linha.
+    if (rows.length !== 1 || !(standard ?? withheld))
+      push(`${tax} MONO TOTAL`, group, null, null, `vTot${tax}MonoItem`);
     return rows;
   });
 }
@@ -277,8 +279,6 @@ function selectiveTax(is: Node, v110: boolean): DanfeItem["is"] {
 const CHARGES = ["vFrete", "vSeg", "vDesc", "vOutro"] as const;
 type InvoiceTotal = "vProd" | (typeof CHARGES)[number] | "vNF";
 const isZero = (value: string | null) => value === null || decimal(value).coefficient === "0";
-const sameAmount = (a: string, b: string) =>
-  quantize(decimal(a), 20, "reject") === quantize(decimal(b), 20, "reject");
 
 /**
  * Valores finais (com IBS, CBS e IS) dos campos da NT 2026.012, ou `null` quando falta algum: uma
@@ -422,7 +422,6 @@ export function readNfeForDanfe(xml: string | Uint8Array, evidence: DanfeEvidenc
   const total = one(inf, "total");
   const final = v110 ? finalPrices(dets, total) : null;
   const vNFTot = v110 ? amount(total, "vNFTot") : null;
-  const vNF = totals.vNF ?? null;
 
   return {
     key,
@@ -459,10 +458,10 @@ export function readNfeForDanfe(xml: string | Uint8Array, evidence: DanfeEvidenc
       vDesc: totals.vDesc ?? null,
       vOutro: totals.vOutro ?? null,
       ...final?.totals,
-      vNF: vNFTot ?? vNF,
+      vNF: vNFTot ?? totals.vNF ?? null,
     },
     finalPrices: final !== null,
-    totalWithTaxes: vNFTot !== null && (vNF === null || !sameAmount(vNFTot, vNF)) ? vNFTot : null,
+    vNFTot,
     ibsCbsTotals:
       ibsCbsTot || isTot
         ? {

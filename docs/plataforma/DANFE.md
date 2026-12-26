@@ -89,9 +89,9 @@ Um único leiaute: A4 retrato do modelo de referência da NT 2026.010 v1.10
 ("DANFE - Modelo55 - Vertical", p. 11, igual ao da v1.00), que mantém os quadros
 do MOC e acrescenta os campos da Reforma Tributária. Os quadros e as colunas são
 os da NT; os campos que dependem do XML só são preenchidos quando a tag existe,
-como a NT determina no item 4.6. Data, hora e emissão saem como estão no XML, sem conversão de
-fuso. O campo reservado ao tipo de regime de apuração do IBS e da CBS sai
-vazio, porque a NT ainda não definiu a tag.
+como a NT determina no item 4.6. Data, hora e emissão saem como estão no XML,
+sem conversão de fuso. O campo reservado ao tipo de regime de apuração do IBS e
+da CBS sai vazio, porque a NT ainda não definiu a tag.
 
 O código de situação tributária do ICMS sai com o nome da tag do item: `CSOSN`
 nos grupos do Simples, `CST` nos demais, seja qual for o CRT. São os dois campos
@@ -112,7 +112,8 @@ NT dá só o prazo de produção, "Até 01/2027" (p. 3), e não diz o que fazer 
 nota já emitida. Por isso a data de emissão escolhe a regra, e não a de geração:
 a nota de 2026 refeita depois mantém o conteúdo que tinha (prova:
 `packages/fiscal-nfe/danfe.test.ts` › "nota emitida até 31/12/2026 mantém o
-conteúdo de antes, mesmo gerada depois").
+conteúdo de antes, mesmo gerada depois"). O corte é o dia 1º porque nele a regra
+nova já é permitida, e assim nenhuma nota passa do prazo com a antiga.
 
 - **Monofásico (4.4, p. 6).** O item com `gIBSCBSMono` troca as faixas de CBS,
   IBS UF e IBS MUN pelas parcelas do grupo. "QTD" marca a base em quantidade, e
@@ -126,13 +127,16 @@ conteúdo de antes, mesmo gerada depois").
   redução que a NT 2026.013 criou para o IS: é o que manda o item 4.3 (p. 5).
 - **Valor total da nota (4.11, p. 9).** É o `vNFTot`, quando o XML o informa.
   Se ele difere do `vNF`, os dados adicionais dizem de onde veio o valor e
-  mostram o `vNF`.
+  mostram o `vNF`. O `total` da API continua a ser o `vNF`
+  ([DOCUMENTS.md](DOCUMENTS.md#totais-e-finalidade-da-nf-e)).
 - **Preço comercial (4.8 a 4.11, p. 7 a 9).** Saem os valores finais que o XML
   declara nos campos da NT 2026.012 v1.00 (itens 5.1 e 5.2, p. 8 e 9):
   `vUnComFinal`, `vProdFinal` e os totais `v*FinalTot`. É tudo ou nada: se falta
   o valor final de um item, de um frete ou de um total, a nota inteira sai com
   `vUnCom`, `vProd` e os demais campos de sempre, porque uma coluna misturada
-  não diria ao leitor o que está vendo. O gerador nunca calcula preço.
+  não diria ao leitor o que está vendo. O gerador nunca calcula preço. Se só
+  falta o `vNFTot`, os preços finais saem, o total é o `vNF` e os dados
+  adicionais avisam.
 
 As folhas seguintes repetem o cabeçalho e a tabela de produtos, com FOLHA N/M.
 Um item não é dividido entre folhas, salvo se for maior que uma folha inteira.
@@ -231,20 +235,25 @@ As marcas aparecem em todas as folhas.
   segundo código de barras do FS-DA e os textos de EPEC do MOC.
 - Preço comercial quando o XML não traz os campos da NT 2026.012. A NT 2026.010
   pede o preço "efetivamente anunciado ou pactuado" (4.8, p. 7), que esse XML
-  não informa, e não diz como derivá-lo. Calcular exigiria ratear frete e
-  desconto, arredondar uma divisão e saber se o tributo já está no preço, como
-  no Simples (NT 2026.012, 4.3, p. 6). O DANFE imprime `vUnCom` e `vProd`. A
-  escolha espera decisão do dono do projeto na #1344; os campos passam a ser
-  obrigatórios em 05/04/2027 (NT 2026.012, regra I11d-30, p. 9).
-- Nota com os campos das NT 2026.012 e 2026.013 sai como não autorizada: o XSD
-  fixado ainda não os conhece ([NFE-SCHEMAS.md](NFE-SCHEMAS.md)). O leitor já os
-  imprime quando o pacote de schemas for atualizado.
+  não informa. A regra transitória do item 4.6 (p. 7) admite valor derivado
+  "das informações da operação", mas nenhum item diz como. Calcular exigiria
+  ratear frete e desconto, arredondar uma divisão e saber se o tributo já está no
+  preço, como no Simples (NT 2026.012, 4.3, p. 6). Por decisão do dono do projeto
+  (#1344), o DANFE mantém `vUnCom` e `vProd`. Os campos passam a ser obrigatórios
+  em 05/04/2027 (NT 2026.012, regra I11d-30, p. 9).
+- Valor total cobrado quando o XML não traz o `vNFTot`: a NT 2026.010 pede o
+  valor final (4.11, p. 9), e o DANFE imprime o `vNF`, pelo mesmo motivo. O
+  `vNFTot` passa a ser obrigatório, com o grupo `IBSCBSTot`, em 26/04/2027
+  (NT 2025.002 v1.62, regra W60-05, p. 90).
+- Nota com os campos das NT 2026.012 (produção em 15/03/2027) e 2026.013
+  (02/02/2027) sai como não autorizada: o XSD fixado ainda não os conhece
+  ([NFE-SCHEMAS.md](NFE-SCHEMAS.md)). O leitor do DANFE já os imprime.
 - QR Code do grupo `infNFeSupl`: a NT 2026.010, item 4.7 (p. 7), deixa a regra
   para uma NT futura. O quadro não é impresso.
 - Campos que a NT 2026.010 não lista no quadro de totais, como valor do II e
   valor aproximado dos tributos.
-- Valor unitário e unidade tributáveis (`vUnTrib`, `uTrib`) quando diferem dos
-  comerciais: o MOC 7.0, Anexo II, item 3.1.7 (p. 11), manda mostrar os dois.
+- Valor unitário tributável (`vUnTrib`) quando difere do comercial: o MOC 7.0,
+  Anexo II, item 3.1.7 (p. 11), manda mostrar os dois.
 - Tipografia do MOC 7.0, Anexo II, item 3.7 (p. 15 e 16), e impressora de
   impacto: veja a conferência abaixo.
 
@@ -264,19 +273,19 @@ Da NT Conjunta 2025.001 v1.00 (CNPJ alfanumérico), a seção 6 foi conferida em
 
 ### Conferência com o Anexo II do MOC 7.0
 
-| Ponto                                                     | Anexo II                                                                                           | Situação                                                                                                                   |
-| --------------------------------------------------------- | -------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| Largura do código de barras, 8,1 cm com as margens claras | 6 cm para laser e jato de tinta; 11,5 cm só para impressora de impacto (item 2, p. 7)              | Atende em laser e jato de tinta. Não atende em impacto: o quadro do modelo não comporta 11,5 cm                            |
-| Módulo de 0,021 a 0,027 cm e barra de 1,1 cm              | Módulo de 0,02 cm e altura de 0,8 cm (item 2, p. 7)                                                | Atende                                                                                                                     |
-| Margem de 14 pt (0,49 cm)                                 | De 0,2 a 0,8 cm (3.6.2, p. 15)                                                                     | Atende                                                                                                                     |
-| "SEM VALOR FISCAL" em homologação                         | Nas informações complementares ou em marca d'água (item 3, p. 8)                                   | Atende, nos dois lugares. O texto das demais marcas é escolha nossa, sem regra no Anexo                                    |
-| Cabeçalho repetido nas folhas seguintes                   | Obrigatório (3.5, p. 14)                                                                           | Atende                                                                                                                     |
-| `infAdFisco` nas informações complementares               | Obrigatório, com o `infCpl` (3.1.8, p. 11)                                                         | Atende; o prefixo "Inf. ao fisco:" é nosso                                                                                 |
-| "Reservado ao fisco" em branco                            | O contribuinte não preenche (3.1.9, p. 12)                                                         | Atende                                                                                                                     |
-| Dados adicionais continuam depois do último item          | Na folha seguinte, no mesmo quadro ou no de produtos (3.1.8, p. 12)                                | Atende                                                                                                                     |
-| Duplicatas e volumes continuam em outra folha             | A folha adicional recebe só itens e informações complementares (3.5, p. 14)                        | Não atende. A nota com mais de seis duplicatas ou dois volumes não cabe na folha 1, e cortar perderia dado do XML          |
-| Fonte Helvetica                                           | Times New Roman ou Courier New (3.7, p. 15)                                                        | Não atende. O modelo da NT 2026.010, mais novo, também usa fonte sem serifa                                                |
-| Corpos de 4,5 a 14 pt                                     | Mínimos de 6 pt nos rótulos, 10 pt no conteúdo, 12 pt no nome do emitente e 8 pt no endereço (3.7) | Não atende nesses campos nem em número, série e folha (10 pt). Os quadros da reforma não cabem na folha com esses tamanhos |
+| Ponto                                                     | Anexo II                                                                                                     | Situação                                                                                                                                                                                                                                 |
+| --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Largura do código de barras, 8,1 cm com as margens claras | 6 cm para laser e jato de tinta; 11,5 cm só para impressora de impacto (item 2, p. 7)                        | Atende em laser e jato de tinta. Não atende em impacto: o quadro do modelo não comporta 11,5 cm                                                                                                                                          |
+| Módulo de 0,021 a 0,027 cm e barra de 1,1 cm              | Módulo de 0,02 cm e altura de 0,8 cm (item 2, p. 7)                                                          | Atende                                                                                                                                                                                                                                   |
+| Margem de 14 pt (0,49 cm)                                 | De 0,2 a 0,8 cm (3.6.2, p. 15)                                                                               | Atende                                                                                                                                                                                                                                   |
+| "SEM VALOR FISCAL" em homologação                         | Nas informações complementares ou em marca d'água (item 3, p. 8)                                             | Atende, nos dois lugares. O texto das demais marcas é escolha nossa, sem regra no Anexo                                                                                                                                                  |
+| Cabeçalho repetido nas folhas seguintes                   | Obrigatório (3.5, p. 14)                                                                                     | Atende                                                                                                                                                                                                                                   |
+| `infAdFisco` nas informações complementares               | Obrigatório, com o `infCpl` (3.1.8, p. 11)                                                                   | Atende; o prefixo "Inf. ao fisco:" e as frases "Nota do DANFE:" são nossos                                                                                                                                                               |
+| "Reservado ao fisco" em branco                            | O contribuinte não preenche (3.1.9, p. 12)                                                                   | Atende                                                                                                                                                                                                                                   |
+| Dados adicionais continuam depois do último item          | Na folha seguinte, no mesmo quadro ou no de produtos (3.1.8, p. 12)                                          | Atende                                                                                                                                                                                                                                   |
+| Duplicatas e volumes continuam em outra folha             | A folha adicional recebe só itens e informações complementares (3.5, p. 14)                                  | Não atende. A nota com mais de seis duplicatas ou dois volumes não cabe na folha 1, e cortar perderia dado do XML                                                                                                                        |
+| Fonte Helvetica                                           | Times New Roman ou Courier New (3.7, p. 15)                                                                  | Não atende. O modelo da NT 2026.010, mais novo, também usa fonte sem serifa                                                                                                                                                              |
+| Corpos de 4,5 a 14 pt                                     | Mínimos de 6 pt nos rótulos, 10 pt no conteúdo, 12 pt no nome do emitente e 8 pt no endereço (3.7.3 a 3.7.9) | Não atende nesses campos, nem em número, série e folha (10 pt), nem em "DOCUMENTO AUXILIAR…", "ENTRADA" e "SAÍDA" (8 pt). O endereço do emitente sai sem o negrito do 3.7.6. Os quadros da reforma não cabem na folha com esses tamanhos |
 
 O conteúdo dos itens e das informações complementares (6,5 pt) atende ao mínimo
 de 6 pt.

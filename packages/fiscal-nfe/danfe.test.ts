@@ -1167,6 +1167,95 @@ describe("NT 2026.010 v1.10 (#1344)", () => {
     expect(text).not.toContain("SEM VALOR FISCAL");
   });
 
+  it("cada subgrupo monofásico do XSD é lido do próprio campo, nos dois tributos", () => {
+    const subgroups = (tax: "IBS" | "CBS", standard: string, withheld: string) =>
+      `<gMonoPadrao>${standard}</gMonoPadrao><gMonoReten>${withheld}</gMonoReten>` +
+      `<gMonoRet><v${tax}MonoRet>7.07</v${tax}MonoRet></gMonoRet>` +
+      `<gpBioDiferenca><qBCBioComb>8.0000</qBCBioComb><v${tax}Diferenca>9.09</v${tax}Diferenca></gpBioDiferenca>`;
+    const group = (kind: "AdRem" | "AdValorem", ibs: string, cbs: string) =>
+      IBSCBS(
+        "620",
+        `<gIBSCBSMono><gIBSMono${kind}>${ibs}</gIBSMono${kind}><gCBSMono${kind}>${cbs}</gCBSMono${kind}>` +
+          `${monoTotals("10.10", "11.11")}</gIBSCBSMono>`,
+      );
+    const adRem = group(
+      "AdRem",
+      subgroups(
+        "IBS",
+        "<qBCMono>1.0000</qBCMono><adRemIBS>2.0000</adRemIBS><vIBSMono>3.03</vIBSMono>",
+        "<qBCMonoReten>4.0000</qBCMonoReten><adRemIBSReten>5.0000</adRemIBSReten><vIBSMonoReten>6.06</vIBSMonoReten>",
+      ),
+      subgroups(
+        "CBS",
+        "<qBCMono>1.1000</qBCMono><adRemCBS>2.1000</adRemCBS><vCBSMono>3.13</vCBSMono>",
+        "<qBCMonoReten>4.1000</qBCMonoReten><adRemCBSReten>5.1000</adRemCBSReten><vCBSMonoReten>6.16</vCBSMonoReten>",
+      ),
+    );
+    const adValorem = group(
+      "AdValorem",
+      subgroups(
+        "IBS",
+        "<vBCMono>1.20</vBCMono><pAliqMonoUF>2.2000</pAliqMonoUF><vIBSMonoUF>3.23</vIBSMonoUF>" +
+          "<pAliqMonoMun>2.3000</pAliqMonoMun><vIBSMonoMun>3.33</vIBSMonoMun><vIBSMono>6.56</vIBSMono>",
+        "<vBCMonoReten>4.20</vBCMonoReten><pAliqMonoReten>5.2000</pAliqMonoReten><vIBSMonoReten>6.26</vIBSMonoReten>",
+      ),
+      subgroups(
+        "CBS",
+        "<vBCMono>1.40</vBCMono><pAliqMonoCBS>2.4000</pAliqMonoCBS><vCBSMono>3.43</vCBSMono>",
+        "<vBCMonoReten>4.40</vBCMonoReten><pAliqMonoReten>5.4000</pAliqMonoReten><vCBSMonoReten>6.46</vCBSMonoReten>",
+      ),
+    );
+    const data = readNfeForDanfe(
+      xmlWith({ issuedAt: JANUARY, items: 2, edit: reform([adRem, adValorem], MONO_TOTAL) }),
+    );
+    expect(data.status.kind).toBe("authorized");
+    const rows = data.items.map((item) =>
+      item.ibsCbs!.monophase!.map(({ label, base, rate, value, adRem }) =>
+        [label, base, rate, value, adRem ? "ad rem" : "%"].join("|"),
+      ),
+    );
+    expect(rows[0]).toEqual([
+      "CBS MONO|1.1000|2.1000|3.13|ad rem",
+      "CBS MONO RETENÇÃO|4.1000|5.1000|6.16|ad rem",
+      "CBS MONO RETIDA ANTES|||7.07|ad rem",
+      "CBS DIF. BIOCOMB.|8.0000||9.09|ad rem",
+      "CBS MONO TOTAL|||11.11|ad rem",
+      "IBS MONO|1.0000|2.0000|3.03|ad rem",
+      "IBS MONO RETENÇÃO|4.0000|5.0000|6.06|ad rem",
+      "IBS MONO RETIDA ANTES|||7.07|ad rem",
+      "IBS DIF. BIOCOMB.|8.0000||9.09|ad rem",
+      "IBS MONO TOTAL|||10.10|ad rem",
+    ]);
+    expect(rows[1]).toEqual([
+      "CBS MONO|1.40|2.4000|3.43|%",
+      "CBS MONO RETENÇÃO|4.40|5.4000|6.46|%",
+      "CBS MONO RETIDA ANTES|||7.07|%",
+      "CBS DIF. BIOCOMB.|8.0000||9.09|ad rem",
+      "CBS MONO TOTAL|||11.11|%",
+      "IBS UF MONO|1.20|2.2000|3.23|%",
+      "IBS MUN MONO||2.3000|3.33|%",
+      "IBS MONO RETENÇÃO|4.20|5.2000|6.26|%",
+      "IBS MONO RETIDA ANTES|||7.07|%",
+      "IBS DIF. BIOCOMB.|8.0000||9.09|ad rem",
+      "IBS MONO TOTAL|||10.10|%",
+    ]);
+  });
+
+  it("imposto só retido antes mostra o total zero do item, para não parecer devido", async () => {
+    const withheldBefore = IBSCBS(
+      "620",
+      `<gIBSCBSMono><gCBSMonoAdRem><gMonoRet><vCBSMonoRet>2.22</vCBSMonoRet></gMonoRet></gCBSMonoAdRem>` +
+        `${monoTotals("0.00", "0.00")}</gIBSCBSMono>`,
+    );
+    const { text } = await render(
+      "nt110-mono-retida-antes",
+      xmlWith({ issuedAt: JANUARY, items: 1, edit: reform([withheldBefore], MONO_TOTAL) }),
+    );
+    expect(text.replace(/\s+/g, " ")).toContain("CBS MONO RETIDA ANTES 2,22");
+    expect(text).toContain("CBS MONO TOTAL 0,00");
+    expect(text).not.toContain("SEM VALOR FISCAL");
+  });
+
   it("IS percentual e por unidade no mesmo item saem separados, com a unidade e a quantidade", async () => {
     const { pages, text } = await render(
       "nt110-is",
@@ -1225,7 +1314,7 @@ describe("NT 2026.010 v1.10 (#1344)", () => {
     );
     expect(field(pages, "VALOR TOTAL DA NOTA")).toBe("1.234.585,49");
     expect(text).toContain(
-      "VALOR TOTAL DA NOTA: vNFTot do XML, com IBS, CBS e IS. vNF: 1.234.567,89.",
+      "VALOR TOTAL DA NOTA é o vNFTot do XML, com IBS, CBS e IS. vNF: 1.234.567,89.",
     );
     // Sem o preço final no XML, item e quadro continuam com o que o XML declara: nada é calculado.
     expect(field(pages, "VALOR TOTAL DOS PRODUTOS")).toBe("200,00");
@@ -1262,6 +1351,16 @@ describe("NT 2026.010 v1.10 (#1344)", () => {
     expect(field(pages, "DESCONTO")).toBe("1,78");
     expect(field(pages, "VALOR DO SEGURO")).toBe("0,00");
     expect(text).toContain("valores finais declarados no XML, com IBS, CBS e IS");
+    expect(text).toContain("VALOR TOTAL DA NOTA é o vNFTot do XML");
+
+    // Entre 15/03 e 26/04/2027 o XML pode trazer os preços finais sem o vNFTot.
+    const partial = await render(
+      "nt110-preco-final-sem-vnftot",
+      xmlWith({ issuedAt: JANUARY, edit: finals }),
+    );
+    expect(field(partial.pages, "VALOR TOTAL DOS PRODUTOS")).toBe("237,50");
+    expect(field(partial.pages, "VALOR TOTAL DA NOTA")).toBe("1.234.567,89");
+    expect(partial.text).toContain("VALOR TOTAL DA NOTA é o vNF; o XML não informa o vNFTot");
   });
 
   it.each([

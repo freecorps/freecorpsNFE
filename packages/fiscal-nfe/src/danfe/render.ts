@@ -272,17 +272,26 @@ function protocolText(data: DanfeData) {
   return "NÃO AUTORIZADA - SEM PROTOCOLO VÁLIDO";
 }
 
-/** O que o leitor não acharia nos campos de costume do XML, com o campo de onde o valor veio. */
+/**
+ * De onde veio o valor que não está nos campos de costume ou que não fecha com os outros. O texto
+ * é do gerador, não do emitente, e diz isso.
+ */
 function priceNotes(data: DanfeData): string[] {
   const notes: string[] = [];
   if (data.finalPrices)
     notes.push(
-      "VLR UNIT, VLR TOTAL, produtos, frete, seguro, desconto e outras despesas: valores finais declarados no XML, com IBS, CBS e IS. " +
+      "Nota do DANFE: VLR UNIT, VLR TOTAL, produtos, frete, seguro, desconto e outras despesas: valores finais declarados no XML, com IBS, CBS e IS. " +
         `vProd: ${formatDecimal(data.totals.vProd)}.`,
     );
-  if (data.totalWithTaxes !== null)
+  const vNF = formatDecimal(data.totals.vNF);
+  if (data.vNFTot === null) {
+    if (data.finalPrices)
+      notes.push(
+        "Nota do DANFE: VALOR TOTAL DA NOTA é o vNF; o XML não informa o vNFTot, o total com IBS, CBS e IS.",
+      );
+  } else if (formatDecimal(data.vNFTot) !== vNF)
     notes.push(
-      `VALOR TOTAL DA NOTA: vNFTot do XML, com IBS, CBS e IS. vNF: ${formatDecimal(data.totals.vNF)}.` +
+      `Nota do DANFE: VALOR TOTAL DA NOTA é o vNFTot do XML, com IBS, CBS e IS. vNF: ${vNF}.` +
         (data.finalPrices
           ? ""
           : " Os valores dos itens, dos produtos, de frete, seguro, desconto e outras despesas são os declarados em vUnCom, vProd, vFrete, vSeg, vDesc e vOutro."),
