@@ -205,39 +205,6 @@ export function Hire({
         </p>
       </Page>
     );
-  if (waiting)
-    return (
-      <Page>
-        <div className="hire">
-          {header(
-            `Confirmando o pagamento do ${name}`,
-            "O plano começa quando o Stripe confirmar a fatura paga. Esta página continua sozinha.",
-          )}
-          {data.paymentHeld ? (
-            underReview
-          ) : (
-            <Card className="hire__card">
-              <p className="hire__waiting" role="status" aria-busy="true">
-                <span className="ui-spinner" aria-hidden="true" />
-                Esperando a confirmação do Stripe…
-              </p>
-              <div className="ui-actions">
-                <Button
-                  disabled={action.busy}
-                  loading={action.busy}
-                  loadingLabel="Conferindo…"
-                  onClick={() => action.run(() => refresh({ organizationId: org.id }))}
-                >
-                  Conferir pagamento
-                </Button>
-                {usage}
-              </div>
-              {refusal}
-            </Card>
-          )}
-        </div>
-      </Page>
-    );
   // The server refuses any Checkout meanwhile (#1333): nothing is offered beside the review.
   if (data.paymentHeld)
     return (
@@ -248,6 +215,35 @@ export function Hire({
             "A situação da cobrança e os planos disponíveis ficam em Uso e plano.",
           )}
           {underReview}
+        </div>
+      </Page>
+    );
+  if (waiting)
+    return (
+      <Page>
+        <div className="hire">
+          {header(
+            `Confirmando o pagamento do ${name}`,
+            "O plano começa quando o Stripe confirmar a fatura paga. Esta página continua sozinha.",
+          )}
+          <Card className="hire__card">
+            <p className="hire__waiting" role="status" aria-busy="true">
+              <span className="ui-spinner" aria-hidden="true" />
+              Esperando a confirmação do Stripe…
+            </p>
+            <div className="ui-actions">
+              <Button
+                disabled={action.busy}
+                loading={action.busy}
+                loadingLabel="Conferindo…"
+                onClick={() => action.run(() => refresh({ organizationId: org.id }))}
+              >
+                Conferir pagamento
+              </Button>
+              {usage}
+            </div>
+            {refusal}
+          </Card>
         </div>
       </Page>
     );

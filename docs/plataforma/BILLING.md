@@ -670,8 +670,9 @@ expira no Stripe e a mesma chave não devolve a URL").
 **A espera só acaba com `billing:resolveReview`**, e então a contratação volta
 na hora, sem outra conferência. Nada a encerra pelo tempo, e o reembolso feito no
 painel do Stripe também não: marque logo depois do acerto, inclusive quando o
-acerto foi um plano por `usage:assignPlan`. O operador recebe um e-mail quando um pagamento fica
-retido ([monitoramento](../operacao/monitoramento.md#pagamento-retido)), e
+acerto foi um plano por `usage:assignPlan`. O operador recebe um e-mail quando
+um pagamento fica retido
+([monitoramento](../operacao/monitoramento.md#pagamento-retido)), e
 `operatorSummary:heldPayments` lista todos.
 
 Se a assinatura mensal do pagamento devolvido continua ativa no Stripe,

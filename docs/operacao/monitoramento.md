@@ -118,8 +118,8 @@ depois da última ocorrência.
 `HeldPayment` e `ClosedOrganizationHeldPayment` não são defeitos: um pagamento
 recebido espera uma pessoa. No primeiro, a organização está aberta e não
 contrata pelo cartão até alguém resolver (#1333). No segundo, o owner a encerrou
-com o pagamento retido, ou ele ficou assim depois do encerramento (#1312). Rode `operatorSummary:heldPayments`, faça o acerto e
-marque com `billing:resolveReview`
+com o pagamento retido, ou ele ficou assim depois do encerramento (#1312). Rode
+`operatorSummary:heldPayments`, faça o acerto e marque com `billing:resolveReview`
 ([como](../plataforma/BILLING.md#pagamento-retido-e-encerramento)). Cada
 conjunto de pagamentos retidos é um aviso próprio, mesmo no mesmo dia, e o
 e-mail que não sai (teto da hora, endereço ausente, recusa do provedor) tem

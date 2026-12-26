@@ -246,6 +246,7 @@ it("um pagamento em análise não promete o plano", () => {
   });
   expect(screen.getByText("Pagamento em análise pela equipe")).toBeTruthy();
   expect(screen.queryByText("Esperando a confirmação do Stripe…")).toBeNull();
+  expect(screen.queryByRole("heading", { name: /Confirmando o pagamento/ })).toBeNull();
 });
 
 it("a volta pelo link de cancelar não afirma nada sobre a cobrança nem consulta o Stripe (#1300)", () => {
