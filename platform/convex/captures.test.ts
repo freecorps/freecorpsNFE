@@ -355,6 +355,28 @@ function afterStore(stored: (n: number, id: Id<"_storage">) => Promise<void>, fa
   };
 }
 
+// A file before this one in the same worker can leave a function running that stores files (#1243).
+it("the storage hook neither counts nor fails a file stored by another database of the process", async () => {
+  const t = platformTest();
+  const other = platformTest();
+  const store = (db: typeof t) => db.run((ctx) => ctx.storage.store(new Blob(["synthetic"])));
+  const seen: [number, Id<"_storage">][] = [];
+  {
+    using _ = afterStore(async (n, id) => void seen.push([n, id]), 2);
+    await store(other);
+    const first = await store(t);
+    expect(seen).toEqual([[1, first]]);
+    await store(other);
+    await expect(store(t)).rejects.toThrow("synthetic storage failure");
+  }
+  // Out of the block, the runtime is the original one again.
+  await store(t);
+  expect(seen).toHaveLength(1);
+  const files = (db: typeof t) =>
+    db.run(async (ctx) => (await ctx.db.system.query("_storage").collect()).length);
+  expect([await files(t), await files(other)]).toEqual([2, 2]);
+});
+
 /**
  * The real worker, whose `runMutation` of a slice throws after the slice committed when `lose()`
  * says so: an answer lost on the way back, which proves nothing about the rollback.
