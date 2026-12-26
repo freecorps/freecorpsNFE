@@ -237,7 +237,7 @@ describe("condições do pedido", () => {
       "MANIFESTATION_DISABLED",
     ],
     [
-      "captura fiscal cortada",
+      "captura de NF-e cortada",
       () => void vi.stubEnv("FNFE_CAPTURE_FISCAL", "disabled"),
       "MANIFESTATION_DISABLED",
     ],

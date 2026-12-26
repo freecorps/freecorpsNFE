@@ -196,7 +196,7 @@ Desde 01/11/2026 os materiais da #85 descrevem sdk, fiscal-core, fiscal-nfe e
 fiscal-nfse no npm, contracts privado, SDK MIT, plataforma/motor
 Freecorps 1.0 e servidor com licença distinta; desde 03/11/2026, também o
 repositório público. Não anunciar a stack inteira
-como FOSS, nem emissão ou captura fiscal real como consequência da publicação
+como FOSS, nem emissão ou captura real como consequência da publicação
 de um pacote. Documentação externa usa os
 arquivos selecionados pelo gerador do site; não publicar `docs/` por inteiro.
 

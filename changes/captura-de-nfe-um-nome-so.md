@@ -1,0 +1,1 @@
+- O painel, os guias, os e-mails de alerta e as mensagens da captura chamam a captura de NF-e por esse nome, no Sandbox e em Produção, como a auditoria já fazia. Antes, os botões, os avisos e os selos diziam "captura fiscal", ao lado de "captura de NFS-e". O título dos termos aceitos, "Termos da captura fiscal", não muda (#1246).

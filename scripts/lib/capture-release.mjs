@@ -252,7 +252,7 @@ export const CONVEX_REFUSALS = {
     "O CNPJ está em mais de uma organização; dispare de novo com organization_id.",
   CAPTURE_RELEASE_CNPJ_INVALID: "O CNPJ informado não é válido.",
   CAPTURE_RELEASE_NOT_BLOCKED: "A empresa não está bloqueada; nada a desbloquear.",
-  CAPTURE_FISCAL_NOT_HALTED: "A captura fiscal não está parada; nada a religar.",
+  CAPTURE_FISCAL_NOT_HALTED: "A captura de NF-e não está parada; nada a religar.",
   NFSE_CAPTURE_RELEASE_NOT_BLOCKED:
     "A captura NFS-e da empresa não está bloqueada; nada a desbloquear.",
   NFSE_CAPTURE_FISCAL_NOT_HALTED: "A captura NFS-e não está parada; nada a religar.",

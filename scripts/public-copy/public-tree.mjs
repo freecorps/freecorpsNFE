@@ -698,7 +698,7 @@ export const findingAllowlist = [
     [
       "deploy/issuance-gate.json",
       2,
-      "Quem pode disparar os workflows da emissão NFS-e e da captura fiscal",
+      "Quem pode disparar os workflows da emissão NFS-e e da captura de NF-e",
     ],
     ["scripts/deploy/issuance-gate.test.ts", 2, "Teste que confere o dono no CODEOWNERS real"],
     [

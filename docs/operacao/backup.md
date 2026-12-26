@@ -319,8 +319,8 @@ Para restaurar em um deployment novo:
    [arquivo econômico](arquivo-economico.md#backup-e-recuperação-da-plataforma).
 7. Apague o diretório de recuperação.
 
-**Por que sem as variáveis da captura.** O banco do site tem captura fiscal
-real de NF-e ([ADR 0007](../adr/0007-captura-fiscal-no-site.md)): empresas
+**Por que sem as variáveis da captura.** O banco do site tem captura real
+de NF-e ([ADR 0007](../adr/0007-captura-fiscal-no-site.md)): empresas
 liberadas, streams com checkpoint e A1 de clientes no cofre. Com as
 variáveis, o deployment restaurado consultaria a Receita para os mesmos CNPJs
 junto com o site:

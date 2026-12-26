@@ -31,7 +31,7 @@ const productionCaptures = (
 );
 
 describe("organização da tela (#432)", () => {
-  it("um passo só: depois de ativar, o foco vai a Iniciar captura fiscal, sem iniciar sozinho", async () => {
+  it("um passo só: depois de ativar, o foco vai a Iniciar captura de NF-e, sem iniciar sozinho", async () => {
     const convex = new FakeConvex();
     convex.answer(api.captures.get, null, { environment: "sandbox" });
     convex.answer(api.captureRelease.status, release("none"));
@@ -39,7 +39,7 @@ describe("organização da tela (#432)", () => {
     {
       await using screen = await render(productionCaptures, { convex });
       await screen.getByLabelText("Li e aceito os termos da captura fiscal").click();
-      await screen.getByRole("button", { name: "Ativar captura fiscal" }).click();
+      await screen.getByRole("button", { name: "Ativar captura de NF-e" }).click();
       await expect
         .poll(() => convex.calls.map(({ name }) => name))
         .toEqual(["captureRelease:enable"]);
@@ -48,10 +48,10 @@ describe("organização da tela (#432)", () => {
       convex.answer(api.captures.get, null, { environment: "production" });
       // A real focus: the browser moves it only to an element it can focus and that is shown.
       await expect
-        .element(screen.getByRole("button", { name: "Iniciar captura fiscal" }))
+        .element(screen.getByRole("button", { name: "Iniciar captura de NF-e" }))
         .toHaveFocus();
       await expect
-        .element(screen.getByRole("heading", { name: "Falta um passo: Iniciar captura fiscal" }))
+        .element(screen.getByRole("heading", { name: "Falta um passo: Iniciar captura de NF-e" }))
         .toBeVisible();
       // Starting is the person's click: real queries to the Receita.
       expect(convex.calls.map(({ name }) => name)).toEqual(["captureRelease:enable"]);
@@ -59,7 +59,7 @@ describe("organização da tela (#432)", () => {
     // Opening the tab later does not take the focus.
     await using later = await render(productionCaptures, { convex });
     await expect
-      .element(later.getByRole("button", { name: "Iniciar captura fiscal" }))
+      .element(later.getByRole("button", { name: "Iniciar captura de NF-e" }))
       .toBeVisible();
     expect(document.activeElement).toBe(document.body);
   });

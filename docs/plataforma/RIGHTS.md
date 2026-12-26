@@ -163,7 +163,7 @@ As notas chegam por dois caminhos, e o controlador é o mesmo nos dois, a
 organização cliente:
 
 - **Importação.** O cliente envia o XML pelo console, pela API ou pelo SDK.
-- **Captura fiscal.** Para uma empresa que ativou a captura no console, a
+- **Captura de NF-e.** Para uma empresa que ativou a captura no console, a
   Freecorps consulta a distribuição de NF-e da Receita com o A1 da empresa
   ([CAPTURE.md](CAPTURE.md#liberação-fiscal-no-site)). Ela recebe as notas
   em que a empresa é destinatária ou interessada, inclusive as emitidas por

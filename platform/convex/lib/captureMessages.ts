@@ -165,7 +165,7 @@ function messages(
     },
     CAPTURE_FISCAL_HALTED: {
       action: "wait",
-      reason: "A Freecorps parou por um tempo a captura fiscal de todas as empresas.",
+      reason: "A Freecorps parou por um tempo a captura de NF-e de todas as empresas.",
       todo: "Nada. Ela volta sozinha, sem ação sua; os documentos recebidos continuam disponíveis.",
     },
     CAPTURE_TERMS_PENDING: {
@@ -192,8 +192,8 @@ function messages(
     },
     CAPTURE_RELEASE_WITHDRAWN: {
       action: "release",
-      reason: "A captura fiscal foi desativada; os documentos recebidos continuam disponíveis.",
-      todo: "Reative a captura fiscal acima para voltar a consultar a Receita.",
+      reason: "A captura de NF-e foi desativada; os documentos recebidos continuam disponíveis.",
+      todo: "Reative a captura de NF-e acima para voltar a consultar a Receita.",
     },
     // Stops that wait for a person.
     FISCAL_TRANSPORT_DISABLED: production
@@ -214,11 +214,11 @@ function messages(
       action: "resume",
       reason: `${s.Of} bloqueou por cerca de uma hora as consultas deste CNPJ, por excesso de consultas de todos os sistemas que consultam a empresa.`,
       todo: production
-        ? "Retome a captura quando terminar a hora de espera, contada da resposta da Receita. Se outro sistema, como o ERP ou o contador, também consulta a Receita por este CNPJ, aumente o intervalo mínimo da captura fiscal."
+        ? "Retome a captura quando terminar a hora de espera, contada da resposta da Receita. Se outro sistema, como o ERP ou o contador, também consulta a Receita por este CNPJ, aumente o intervalo mínimo da captura de NF-e."
         : "Retome a captura quando terminar a hora de espera, contada da resposta da Receita.",
       // The hour runs from the answer, which may be long gone when a resume commits it.
       beforeResume: production
-        ? "Espere terminar a hora de espera, contada da resposta da Receita. Se outro sistema, como o ERP ou o contador, também consulta a Receita por este CNPJ, aumente o intervalo mínimo da captura fiscal."
+        ? "Espere terminar a hora de espera, contada da resposta da Receita. Se outro sistema, como o ERP ou o contador, também consulta a Receita por este CNPJ, aumente o intervalo mínimo da captura de NF-e."
         : "Espere terminar a hora de espera, contada da resposta da Receita.",
       actionTodo: "Tente novamente depois do horário da próxima consulta.",
     },
@@ -316,9 +316,9 @@ function messages(
     CAPTURE_FISCAL_DENIED: {
       action: "resume",
       reason:
-        "A captura fiscal não pôde consultar a Receita: a ativação ou o certificado A1 da empresa não vale mais.",
-      todo: "Confira a captura fiscal e o certificado A1 da empresa e retome a captura.",
-      beforeResume: "Confira a captura fiscal e o certificado A1 da empresa.",
+        "A captura de NF-e não pôde consultar a Receita: a ativação ou o certificado A1 da empresa não vale mais.",
+      todo: "Confira a captura de NF-e e o certificado A1 da empresa e retome a captura.",
+      beforeResume: "Confira a captura de NF-e e o certificado A1 da empresa.",
     },
     QUOTA_EXCEEDED: {
       action: "usage",
@@ -384,7 +384,7 @@ function messages(
     TRANSFER_NOT_FOUND: {
       action: "transfer",
       reason: "Nenhuma outra organização tem uma captura desta empresa para transferir.",
-      todo: `Confira o código com a organização de origem. Se não houver transferência, use ${production ? "Iniciar captura fiscal" : "Ativar captura no sandbox"}.`,
+      todo: `Confira o código com a organização de origem. Se não houver transferência, use ${production ? "Iniciar captura de NF-e" : "Ativar captura de NF-e no sandbox"}.`,
     },
     OPERATION_CONFLICT: {
       action: "none",
@@ -498,7 +498,7 @@ export function captureMessage(
 const FREECORPS_CUT: CaptureMessage = {
   action: "resume",
   reason:
-    "A Freecorps pausou a captura fiscal de todas as empresas, e esta captura parou durante a pausa. Nenhum documento recebido foi perdido.",
+    "A Freecorps pausou a captura de NF-e de todas as empresas, e esta captura parou durante a pausa. Nenhum documento recebido foi perdido.",
   todo: "Retome a captura: ela continua do ponto em que parou.",
   afterResume: "A captura continua do ponto em que parou.",
 };
@@ -723,16 +723,16 @@ export function captureFailureText(
 
 /** Refusals of turning the fiscal capture on or off, or of changing its interval. */
 const releaseMessages: Record<string, string> = {
-  CAPTURE_RELEASE_UNAVAILABLE: "A captura fiscal não está disponível neste ambiente.",
-  CAPTURE_RELEASE_DEMONSTRATION_DENIED: "Empresas de demonstração não usam a captura fiscal.",
+  CAPTURE_RELEASE_UNAVAILABLE: "A captura de NF-e não está disponível neste ambiente.",
+  CAPTURE_RELEASE_DEMONSTRATION_DENIED: "Empresas de demonstração não usam a captura de NF-e.",
   CAPTURE_RELEASE_TERMS_REQUIRED: "Leia e aceite os termos atuais antes de ativar.",
   CAPTURE_RELEASE_INTERVAL_INVALID: "Escolha um intervalo entre 1 e 24 horas.",
   CAPTURE_RELEASE_CERTIFICATE_REQUIRED:
     "Envie e ative o certificado A1 da própria empresa, com o mesmo CNPJ, antes de ativar.",
   CAPTURE_RELEASE_BLOCKED:
-    "A Freecorps suspendeu a captura fiscal desta empresa. Fale com o suporte para reativar.",
-  CAPTURE_RELEASE_ALREADY_RELEASED: "A captura fiscal já está ativa.",
-  CAPTURE_RELEASE_NOT_RELEASED: "A captura fiscal já está desativada.",
+    "A Freecorps suspendeu a captura de NF-e desta empresa. Fale com o suporte para reativar.",
+  CAPTURE_RELEASE_ALREADY_RELEASED: "A captura de NF-e já está ativa.",
+  CAPTURE_RELEASE_NOT_RELEASED: "A captura de NF-e já está desativada.",
   NFSE_CAPTURE_RELEASE_UNAVAILABLE: "A captura de NFS-e não está disponível neste ambiente.",
   NFSE_CAPTURE_RELEASE_DEMONSTRATION_DENIED:
     "Empresas de demonstração não usam a captura de NFS-e em Produção.",
@@ -748,7 +748,7 @@ const releaseMessages: Record<string, string> = {
   CAPTURE_TERMS_ALREADY_ACCEPTED: "Os termos atuais já foram aceitos para esta empresa.",
   ORGANIZATION_CLOSED: "A organização está em encerramento.",
   RATE_LIMITED: "Muitas tentativas. Aguarde um minuto e tente novamente.",
-  SCOPE_DENIED: "Somente Proprietário ou Administrador ativa, desativa ou muda a captura fiscal.",
+  SCOPE_DENIED: "Somente Proprietário ou Administrador ativa, desativa ou muda a captura de NF-e.",
 };
 /** `service` names the capture in the refusals both releases answer with the same code. */
 export const releaseFailureText = (code: string, service?: string) =>
@@ -789,7 +789,7 @@ const situations: Record<CaptureSituation, { label: string; said: string; tone: 
 /** The badge of a situation: `label` in the panel, `fiscal` or `nfse` outside it. */
 export function captureSituation(situation: CaptureSituation) {
   const { label, said, tone } = situations[situation];
-  return { label, fiscal: `Captura fiscal ${said}`, nfse: `Captura de NFS-e ${said}`, tone };
+  return { label, fiscal: `Captura de NF-e ${said}`, nfse: `Captura de NFS-e ${said}`, tone };
 }
 
 /** One query of the history (#433), as `captures.history` answers it. */

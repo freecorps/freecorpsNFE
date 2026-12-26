@@ -273,7 +273,7 @@ describe("regras do percurso", () => {
     expect(result.keyBlocker).toMatch(/Produção não está disponível para c1/);
   });
 
-  it("sem Produção, cita as duas capturas e a emissão real, não só a captura fiscal (#1135)", () => {
+  it("sem Produção, cita as duas capturas e a emissão real, não só a captura de NF-e (#1135)", () => {
     const production = (morePages: boolean) =>
       environmentChoices("sandbox", [["sandbox"]], morePages)[1]!.reason;
     for (const reason of [production(false), production(true)])

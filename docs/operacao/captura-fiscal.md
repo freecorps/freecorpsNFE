@@ -1,6 +1,6 @@
-# Captura fiscal no site: ligar e desligar
+# Capturas de NF-e e de NFS-e no site: ligar e desligar
 
-A captura fiscal real de NF-e no site (`api.nfe.freecorps.com.br`, deployment
+A captura real de NF-e no site (`api.nfe.freecorps.com.br`, deployment
 Convex `elated-possum-295`) depende de duas variáveis do deployment. Ela só
 lê a distribuição de NF-e: não emite, não cancela e não manifesta. A
 [Ciência da Operação](#ciência-da-operação) tem uma terceira. O contrato
@@ -128,7 +128,7 @@ resultado incerto só pode ser conferida depois que a variável voltar.
 ## Desligar só uma empresa
 
 - **A própria empresa**: Proprietário ou Administrador, na aba Captura da
-  empresa, cartão Captura fiscal (Produção) › **Desativar**, e confirmar no
+  empresa, cartão Captura de NF-e (Produção) › **Desativar**, e confirmar no
   diálogo. Para consultar menos, sem desligar, **Alterar intervalo** na mesma
   linha.
 - **A Freecorps, em emergência**: no GitHub, **Actions → Fiscal capture →
@@ -155,9 +155,9 @@ inputs de um run ficam públicos no repositório, e um CNPJ é recusado com
 `INPUT_INVALID` antes de qualquer chamada.
 
 1. Ache o id por um destes caminhos, na ordem:
-   - **Pelo cliente.** No console, em Captura de NF-e › Captura fiscal real,
-     o trecho recolhido **Referências para o suporte** mostra a **Referência
-     da organização** e a **Referência da empresa**, com botão de copiar, a
+   - **Pelo cliente.** Na aba Captura da empresa, cartão Captura de NF-e
+     (Produção), o trecho recolhido **Referências para o suporte** mostra a
+     **Referência da organização** e a **Referência da empresa**, com botão de copiar, a
      qualquer papel que vê a empresa.
    - **Pela lista.** Rode [a lista](#listar-as-empresas-liberadas) e baixe o
      artefato `capture-fiscal-list-<run>-<tentativa>`. O `receipt.json`
@@ -238,7 +238,7 @@ resumo do deployment: `halted` é a parada geral; `disabled` é o corte por vari
      o servidor não confere de novo esses dois códigos sozinho.
 4. Cada empresa em atenção retoma por conta própria: alguém com acesso
    (Proprietário, Administrador ou Operador da empresa) abre a aba Captura,
-   cartão Captura fiscal (Produção), e clica em **Retomar captura**. A
+   cartão Captura de NF-e (Produção), e clica em **Retomar captura**. A
    Freecorps não tem workflow que retome por ela. Com as duas variáveis de
    volta, o console já diz à empresa que a Freecorps pausou a captura e que
    basta retomar (#601); não é preciso explicar o corte a ela. Se a captura
@@ -630,7 +630,7 @@ console, as duas referências.
 | ----- | ------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 1     | Emergency withdraw com `company` = CNPJ pontuado                                | Run vermelho com `INPUT_INVALID`, antes de qualquer chamada; nada gravado                                                                                                     |
 | 2     | Emergency withdraw com `company` = id                                           | Run verde; log com `companyId` da empresa de ensaio e `blocked: true`; recibo `passed`, `health: "verified"` e `sealed.state: "sealed"`; console "Suspensa pela Freecorps"    |
-| 3     | No console, tentar ativar                                                       | Recusa "A Freecorps suspendeu a captura fiscal desta empresa"                                                                                                                 |
+| 3     | No console, tentar ativar                                                       | Recusa "A Freecorps suspendeu a captura de NF-e desta empresa"                                                                                                                |
 | 4     | Unblock com `company` = id e o `organization_id` de outra organização de ensaio | Run vermelho com `NOT_FOUND`; nada gravado                                                                                                                                    |
 | 5     | Unblock com `company` = id e `organization_id` dela; depois, de novo            | Run verde, `blocked: false`, versão +1, console "Desativada"; o segundo vermelho com `CAPTURE_RELEASE_NOT_BLOCKED` e versão inalterada                                        |
 | 6     | Parada geral e, em seguida, religar                                             | Resumo do deployment em `halted` e de volta a `enabled`; console "Parada pela Freecorps" e de volta a "Captura ativa"; nenhum stream em atenção; histórico com as duas linhas |

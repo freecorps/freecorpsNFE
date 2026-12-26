@@ -411,7 +411,7 @@ Use os mesmos custodiantes do backup. `retentionConfigured` confirma que o
 bucket tem retenção por referências; o lock de cada run é do executor
 ([abaixo](#prazo-do-pacote-e-lock-no-r2)). O destino precisa ser um Convex
 local separado e descartável, com as funções desta versão, `FNFE_CRONS=off`,
-`FISCAL_ENV=disabled` e captura fiscal desativada. O executor verifica esses
+`FISCAL_ENV=disabled` e captura de NF-e desativada. O executor verifica esses
 controles antes do ensaio e de novo imediatamente antes de cada importação
 destrutiva, e recusa origem igual ao destino. Somente esse destino recebe
 `import --replace-all`: o `--replace` falhou por colisão de números de

@@ -170,7 +170,7 @@ describe("captura de NFS-e em Produção", () => {
         "Somente Proprietário ou Administrador ativa ou desativa a captura de NFS-e.",
       ),
     ).toBeTruthy();
-    expect(document.body.textContent).not.toContain("captura fiscal");
+    expect(document.body.textContent).not.toContain("muda a captura de NF-e");
   });
 
   it("uma página sem o texto da versão pedida não deixa aceitar", () => {

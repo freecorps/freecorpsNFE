@@ -218,11 +218,11 @@ describe("selos das capturas em Produção (#433, #1133)", () => {
     expect(row("Nenhuma").textContent).toContain("Nenhuma ativa");
     expect(badges(row("Só NFS-e"))).toEqual([["Captura de NFS-e precisa de atenção", true]]);
     expect(badges(row("As duas"))).toEqual([
-      ["Captura fiscal ativa", false],
+      ["Captura de NF-e ativa", false],
       ["Captura de NFS-e precisa de atenção", true],
     ]);
     expect(badges(row("Paradas"))).toEqual([
-      ["Captura fiscal parada pela Freecorps", false],
+      ["Captura de NF-e parada pela Freecorps", false],
       ["Captura de NFS-e parada pela Freecorps", false],
     ]);
   });

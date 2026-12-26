@@ -58,19 +58,19 @@ export const pendingText: Record<
       title:
         item.service === "nfse-distribution"
           ? "Captura de NFS-e (Produção) em atenção"
-          : "Captura fiscal (Produção) em atenção",
+          : "Captura de NF-e (Produção) em atenção",
       // The reason, as the capture panel says it (#432); what to do is there, one click away.
       note: `${item.companyName} · ${known?.reason ?? "a captura parou e não consulta a fonte até alguém agir."} ${todo ?? "Confira o que fazer na captura."}`,
       action: "Abrir captura",
     };
   },
   "capture-terms": (item) => ({
-    title: "Captura fiscal (Produção) aguardando novos termos",
+    title: "Captura de NF-e (Produção) aguardando novos termos",
     note: `${item.companyName} · ${captureMessage("CAPTURE_TERMS_PENDING", true)?.reason} Um Proprietário ou Administrador aceita os novos termos na captura, em Produção; as consultas voltam em até uma hora.`,
     action: "Ver termos",
   }),
   "capture-quiet": (item) => ({
-    title: "Captura fiscal (Produção) sem consulta",
+    title: "Captura de NF-e (Produção) sem consulta",
     note: `${item.companyName} · sem consulta respondida desde ${formatDate(item.at)}. A Receita pode suspender a distribuição de NF-e do CNPJ depois de 60 dias sem consulta.`,
     action: "Abrir captura",
   }),

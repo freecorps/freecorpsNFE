@@ -3,7 +3,7 @@
 A captura lê a distribuição de DF-e do Ambiente Nacional para uma empresa
 declarada, com o A1 ativo dela. Em `sandbox`, o site não consulta a fonte: a
 consulta termina com `FISCAL_TRANSPORT_DISABLED`. Em `production`, o site lê
-a distribuição real só para a empresa que ligou a captura fiscal
+a distribuição real só para a empresa que ligou a captura de NF-e
 ([liberação fiscal no site](#liberação-fiscal-no-site), ADR 0007). A prova
 manual da #50 consultou a fonte real em homologação e em produção, com avanço
 real do NSU; a nota indicada pela empresa veio pela captura no site,
@@ -543,7 +543,7 @@ foi liberada alguma vez, o bloqueio da Freecorps, o intervalo mínimo e a
 versão. `captureReleaseEvents` guarda o histórico: a pessoa, a versão e o
 SHA-256 dos termos nas mudanças do console; os logins, o run e a tentativa
 nas da Freecorps. Retenção em
-[RETENTION.md](RETENTION.md#histórico-da-liberação-da-captura-fiscal).
+[RETENTION.md](RETENTION.md#histórico-da-liberação-da-captura-de-nf-e).
 
 **Efeito** (`lib/environmentAccess.ts` e `lib/fiscalCaptureRelease.ts`):
 
@@ -576,7 +576,7 @@ chave criada antes não passa a funcionar sozinha, e a integração emite chaves
 novas depois. Operador e Leitura veem a situação, sem ligar nem desligar.
 
 Ligar libera; a consulta começa quando quem opera documentos (Operador,
-Administrador ou Proprietário) clica em "Iniciar captura fiscal". O console
+Administrador ou Proprietário) clica em "Iniciar captura de NF-e". O console
 não inicia sozinho depois de ligar: iniciar dispara consultas reais à
 Receita, é um comando de outro papel (o Operador inicia, só o gestor liga) e
 uma integração que já captura o CNPJ não entra em conflito com a liberação.
@@ -874,7 +874,7 @@ outbox e o aviso chega pelo painel.
 
 **Quem autoriza as consultas seguintes.** A primeira consulta de uma captura
 iniciada no console roda com o acesso de quem clicou em "Iniciar captura
-fiscal" (ou "Retomar captura"). Dali em diante, as consultas que o stream
+de NF-e" (ou "Retomar captura"). Dali em diante, as consultas que o stream
 agenda sozinho, e o processamento dos documentos delas, rodam sob a
 **liberação da empresa** (ADR 0007, §4: com a empresa liberada e o
 certificado ativo, a captura roda sem ação manual). A operação guarda
@@ -1073,7 +1073,7 @@ recibo cifrado; o CNPJ não sai do Convex. É uma mutation só porque arma a
 supervisão que faltar; não muda liberação, stream nem dado do cliente.
 
 **Aviso ao cliente.** O Início do console lista, para quem lê a empresa, a
-"Captura fiscal (Produção)" em atenção, a que espera o aceite dos novos termos
+"Captura de NF-e (Produção)" em atenção, a que espera o aceite dos novos termos
 depois do prazo (#1188) e a sem consulta respondida há 30 dias ou mais,
 enquanto a liberação vale
 ([frontend](../desenvolvimento/frontend.md#início)). A captura de NFS-e só entra

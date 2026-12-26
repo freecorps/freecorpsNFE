@@ -289,7 +289,7 @@ Há dois eixos de ambiente, e toda operação conhece ambos:
   `production` (#50, produção fiscal da NFS-e) não atende outro (prova:
   `platform/convex/environmentIsolation.test.ts` › "keeps a production
   deployment fixed: production only, never per company"). Um de base `sandbox`
-  atende `production` só para empresa com captura fiscal liberada
+  atende `production` só para empresa com captura de NF-e liberada
   (`platform/convex/lib/fiscalCaptureRelease.ts`), para captura, documentos,
   webhooks e monitores, ou com a emissão real liberada ao menos uma vez
   (`issuancePurposes` em `platform/convex/lib/environmentAccess.ts`), para

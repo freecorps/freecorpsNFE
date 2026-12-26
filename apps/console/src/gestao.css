@@ -231,6 +231,10 @@
     justify-content: flex-start;
     margin-top: var(--space-2);
   }
+  /* A 320px, um nome longo quebra a linha dentro do botão em vez de alargar a página. */
+  .ui-empty__actions .ui-button {
+    white-space: normal;
+  }
   .ui-card:not(.ui-card--flush) .ui-empty {
     padding: var(--space-2) 0;
   }

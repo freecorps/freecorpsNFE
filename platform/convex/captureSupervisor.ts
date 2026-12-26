@@ -632,7 +632,7 @@ const whoActs: Record<CaptureAction, string> = {
   certificate: "a empresa, enviando ou ativando o A1 próprio em Certificado.",
   usage: "a organização e a Freecorps: plano, cota ou inventário de capacidade.",
   transfer: "a empresa, com o código de transferência da organização que tem a captura.",
-  release: "a empresa. Um Proprietário ou Administrador, na captura fiscal do painel.",
+  release: "a empresa. Um Proprietário ou Administrador, na aba Captura da empresa no painel.",
   support: "a Freecorps. O plantão investiga antes de qualquer retomada.",
   environment: "ninguém: este ambiente não consulta a Receita.",
   wait: "ninguém: a captura continua sozinha.",
@@ -647,7 +647,7 @@ function kindGuide(alert: Infer<typeof mailAlert>) {
         what: `A captura está sem consulta respondida há ${alert.days} dias, inclusive se estiver pausada.`,
         risk: "Ainda não. Aos 60 dias sem consulta, a Receita pode suspender a geração de NSU do CNPJ.",
         who: "a empresa, avisada pela Freecorps.",
-        todo: "Avise a empresa: ela retoma a captura no painel ou desliga a captura fiscal.",
+        todo: "Avise a empresa: ela retoma a captura no painel ou desliga a captura de NF-e.",
       };
     case "gap":
       return {
@@ -901,7 +901,7 @@ export function testAlertMail(
   return {
     subject: `[Freecorps Fiscal] Teste do alerta da captura: run ${run.runId}/${run.runAttempt}`,
     text: [
-      "Este é um e-mail de teste do alerta da captura fiscal. Nenhuma empresa está em alerta.",
+      "Este é um e-mail de teste dos alertas das capturas de NF-e e de NFS-e. Nenhuma empresa está em alerta.",
       "",
       `Run: ${run.runId}, tentativa ${run.runAttempt}`,
       `Disparado por: ${run.operator}`,

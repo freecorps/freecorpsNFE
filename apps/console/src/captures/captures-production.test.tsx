@@ -93,16 +93,16 @@ describe("captura em produção", () => {
     state.queries["captures:get:sandbox"] = null;
     state.queries["captureRelease:status"] = { ...release("none"), available: false };
     render(<Captures org={org} companyId={"company" as never} />);
-    expect(screen.queryByRole("heading", { name: "Captura fiscal (Produção)" })).toBeNull();
-    expect(screen.queryByRole("heading", { name: "Captura fiscal em Produção" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Captura de NF-e (Produção)" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Captura de NF-e em Produção" })).toBeNull();
     // Never released: no production stream to ask for, the server does not serve it.
     expect(state.requested.has("captures:get:production")).toBe(false);
     cleanup();
     // Offered and never released: the release lives in Produção; here, only the way there.
     state.queries["captureRelease:status"] = release("none");
     render(<Captures org={org} companyId={"company" as never} />);
-    expect(screen.queryByRole("heading", { name: "Captura fiscal (Produção)" })).toBeNull();
-    expect(screen.queryByRole("button", { name: /Ativar captura fiscal/ })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Captura de NF-e (Produção)" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Ativar captura de NF-e" })).toBeNull();
     expect(state.requested.has("captures:get:production")).toBe(false);
     fireEvent.click(screen.getByRole("button", { name: "Trocar para Produção" }));
     expect(state.choose).toHaveBeenCalledWith("production");
@@ -110,8 +110,10 @@ describe("captura em produção", () => {
     // In Produção, the card that releases it.
     state.environment = "production";
     render(<Captures org={org} companyId={"company" as never} />);
-    expect(screen.getByRole("heading", { name: "Captura fiscal (Produção)" })).toBeTruthy();
-    expect(screen.queryByRole("heading", { name: "Captura de teste (Sandbox)" })).toBeNull();
+    expect(screen.getByRole("heading", { name: "Captura de NF-e (Produção)" })).toBeTruthy();
+    expect(
+      screen.queryByRole("heading", { name: "Captura de NF-e de teste (Sandbox)" }),
+    ).toBeNull();
   });
   it.each([
     ["owner", true],
@@ -157,7 +159,7 @@ describe("captura em produção", () => {
     state.queries["captureRelease:status"] = release("none");
     state.queries["documents:served:production"] = false;
     render(<Captures org={org} companyId={"company" as never} />);
-    expect(screen.getByRole("heading", { name: "Captura fiscal (Produção)" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Captura de NF-e (Produção)" })).toBeTruthy();
     expect(state.requested.has("documents:unclassifiedCount:production")).toBe(false);
   });
   it("ativada, o operador inicia a captura em produção: falta um passo", async () => {
@@ -167,10 +169,10 @@ describe("captura em produção", () => {
     state.mutate.mockResolvedValue({});
     render(<Captures org={org} companyId={"company" as never} />);
     expect(
-      screen.getByRole("heading", { name: "Falta um passo: Iniciar captura fiscal" }),
+      screen.getByRole("heading", { name: "Falta um passo: Iniciar captura de NF-e" }),
     ).toBeTruthy();
     await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "Iniciar captura fiscal" }));
+      fireEvent.click(screen.getByRole("button", { name: "Iniciar captura de NF-e" }));
     });
     expect(state.mutate).toHaveBeenCalledWith("captures:activate", {
       organizationId: "org",
@@ -192,7 +194,7 @@ describe("captura em produção", () => {
     state.queries["captures:get:sandbox"] = null;
     state.queries["captureRelease:status"] = update(Date.now() + 1_000);
     render(<Captures org={org} companyId={"company" as never} />);
-    const title = "A captura fiscal em Produção espera o aceite dos novos termos";
+    const title = "A captura de NF-e em Produção espera o aceite dos novos termos";
     expect(screen.queryByText(title)).toBeNull();
     act(() => void vi.advanceTimersByTime(1_100));
     expect(screen.getByText(title)).toBeTruthy();
@@ -267,7 +269,7 @@ describe("captura em produção", () => {
     state.queries["captures:get:production"] = stream("production");
     state.queries["captureRelease:status"] = release("released");
     render(<Captures org={org} companyId={"company" as never} />);
-    const production = screen.getByRole("region", { name: "Captura fiscal (Produção)" });
+    const production = screen.getByRole("region", { name: "Captura de NF-e (Produção)" });
     expect(within(production).getAllByText("Captura precisa de atenção")).toHaveLength(1);
     expect(
       within(production).getByText(
@@ -280,7 +282,7 @@ describe("captura em produção", () => {
     cleanup();
     state.environment = "sandbox";
     render(<Captures org={org} companyId={"company" as never} />);
-    const sandbox = screen.getByRole("region", { name: "Captura de teste (Sandbox)" });
+    const sandbox = screen.getByRole("region", { name: "Captura de NF-e de teste (Sandbox)" });
     expect(within(sandbox).getAllByText("Captura precisa de atenção")).toHaveLength(1);
     expect(within(sandbox).queryByText(/volta sozinha/)).toBeNull();
     expect(
@@ -475,7 +477,7 @@ describe("ação principal de uma captura em atenção, por código", () => {
     state.queries["captures:get:production"] = stream;
     state.queries["captureRelease:status"] = release("released");
     render(<Captures org={org} companyId={"company" as never} />);
-    return screen.getByRole("region", { name: "Captura fiscal (Produção)" });
+    return screen.getByRole("region", { name: "Captura de NF-e (Produção)" });
   }
   it("sem o A1, leva a Certificado no lugar de Retomar, que o servidor recusaria", () => {
     const production = show(attention("CERTIFICATE_UNAVAILABLE", { certificateState: "missing" }));

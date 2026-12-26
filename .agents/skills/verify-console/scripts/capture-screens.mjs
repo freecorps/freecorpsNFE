@@ -161,7 +161,7 @@ await withLocalBrowser(root, "verify-console-capture", async () => {
           emissoes: { dados: "Autorizada", vazio: "Nenhuma emissão desta empresa" },
           captura: {
             dados: "O Sandbox não consulta a Receita",
-            vazio: "Ativar captura no sandbox",
+            vazio: "Ativar captura de NF-e no sandbox",
           },
           stripe: { dados: "Pendente de dados", vazio: "Nenhuma conexão Stripe neste projeto" },
         }[capture.screen]?.[state];

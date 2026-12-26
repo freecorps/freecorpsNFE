@@ -172,7 +172,7 @@ async function scope(
   };
 }
 
-describe("captura fiscal pelo console", () => {
+describe("captura de NF-e pelo console", () => {
   it("o gestor ativa e desativa; desativada, sobra só a leitura", async () => {
     const s = await scope();
     expect(await s.status()).toMatchObject({
@@ -345,7 +345,7 @@ describe("captura fiscal pelo console", () => {
       await expect(s.disable()).rejects.toThrow("SCOPE_DENIED");
     },
   );
-  it("sem a chave do deployment, ou em demonstração, a captura fiscal não existe", async () => {
+  it("sem a chave do deployment, ou em demonstração, a captura de NF-e não existe", async () => {
     const s = await scope();
     vi.stubEnv("FNFE_CAPTURE_FISCAL", undefined);
     expect((await s.status()).available).toBe(false);
@@ -729,7 +729,7 @@ describe("parada geral (#424)", () => {
   });
 });
 
-describe("selo da captura fiscal e leituras de Produção (#433)", () => {
+describe("selo da captura de NF-e e leituras de Produção (#433)", () => {
   const listed = async (s: Awaited<ReturnType<typeof scope>>, role: Role = "owner") => {
     const member =
       role === "owner"
@@ -815,7 +815,7 @@ describe("selo da captura fiscal e leituras de Produção (#433)", () => {
       }),
     ).toBeNull();
   });
-  it("o histórico e os resumos de Produção só existem com a captura fiscal usada", async () => {
+  it("o histórico e os resumos de Produção só existem com a captura de NF-e usada", async () => {
     const s = await scope();
     await expect(s.member.query(api.captures.history, production(s))).rejects.toThrow("NOT_FOUND");
     await expect(s.member.query(api.documents.summaryCount, production(s))).rejects.toThrow(

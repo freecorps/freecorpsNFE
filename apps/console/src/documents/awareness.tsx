@@ -58,7 +58,7 @@ const awarenessMessages: Readonly<Record<string, string>> = {
   CERTIFICATE_TIMEOUT: "O serviço do fisco não respondeu a tempo.",
   CERTIFICATE_NETWORK_ERROR: "Não foi possível falar com o serviço do fisco.",
   CAPTURE_FISCAL_DENIED:
-    "A captura fiscal desta empresa não está ativa, ou o certificado A1 não é do mesmo CNPJ ou venceu. Confira a captura e o certificado na página da empresa.",
+    "A captura de NF-e desta empresa não está ativa, ou o certificado A1 não é do mesmo CNPJ ou venceu. Confira a captura e o certificado na página da empresa.",
   COMPANY_ARCHIVED: "A empresa está arquivada e não registra ciência nova.",
   CAPTURE_FISCAL_HALTED:
     "A Freecorps pausou a comunicação com o fisco para todas as empresas. Tente mais tarde.",
@@ -71,7 +71,7 @@ const awarenessMessages: Readonly<Record<string, string>> = {
   MANIFESTATION_XML_AVAILABLE:
     "O XML completo desta nota já está nos documentos. A ciência não é mais necessária para obtê-lo.",
   MANIFESTATION_NOT_ELIGIBLE:
-    "Só uma nota que a captura fiscal desta empresa recebeu como resumo aceita a ciência pelo painel.",
+    "Só uma nota que a captura de NF-e desta empresa recebeu como resumo aceita a ciência pelo painel.",
   MANIFESTATION_NOT_AUTHORIZED:
     "A nota está cancelada, denegada ou com situação em conflito, e por isso não aceita a ciência.",
   MANIFESTATION_STATUS_PENDING:
@@ -497,7 +497,7 @@ function Xml({ state }: { state: Awareness["xml"] }) {
       "O XML completo ainda não chegou. O fisco pode demorar para liberá-lo; a captura também o recebe se ele vier numa consulta seguinte.",
     integration: awarenessMessages.INTEGRATION_RECORD,
     withheld:
-      "O XML completo não chegou e não pode ser buscado agora: a empresa está arquivada ou a captura fiscal dela não está ativa.",
+      "O XML completo não chegou e não pode ser buscado agora: a empresa está arquivada ou a captura de NF-e dela não está ativa.",
     none: null,
   }[state];
   return text ? <p className="ui-help">{text}</p> : null;

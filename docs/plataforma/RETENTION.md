@@ -47,7 +47,7 @@ decisões de operação, não parecer jurídico nem prazo legal de guarda fiscal
 | Organização, cadastro, membros, convites, credenciais, certificados, chaves e integrações | Excluídos pelo [encerramento da organização](#encerramento-implementado-d01): 30 dias de exportação e expurgo em lotes, com prazo de 7 dias. Contas de usuário e sessões são globais e não saem com a organização; saem quando o titular [exclui a conta](RIGHTS.md#exclusão-de-conta).                                                                                                                 | `platform/convex/organizationClosure.ts`, [Organizações](ORGANIZATIONS.md#encerramento)                      |
 | Dados do atendimento a direitos                                                           | Registro restrito fora do produto, conforme D02. Cinco anos a partir do encerramento do pedido.                                                                                                                                                                                                                                                                                                         | [Atendimento a direitos](RIGHTS.md)                                                                          |
 | Logs de runtime, logs do Worker e destinos de exportação                                  | Retenção efetiva depende de configuração e provedor; não é o TTL de `operationalAudit`. Conferida por destino em D03.                                                                                                                                                                                                                                                                                   | [Logs dos provedores](OBSERVABILITY.md#logs-dos-provedores-d03)                                              |
-| Backups e exportações administrativas                                                     | Cópia externa cifrada a cada 12 horas, retida por 14 dias em R2. Expurgo do banco vivo não apaga snapshots anteriores. As cópias têm NF-e reais da captura fiscal no site.                                                                                                                                                                                                                              | [Backup externo](../operacao/backup.md), [Restauração](../operacao/restauracao.md)                           |
+| Backups e exportações administrativas                                                     | Cópia externa cifrada a cada 12 horas, retida por 14 dias em R2. Expurgo do banco vivo não apaga snapshots anteriores. As cópias têm NF-e reais da captura no site.                                                                                                                                                                                                                                     | [Backup externo](../operacao/backup.md), [Restauração](../operacao/restauracao.md)                           |
 
 O expurgo da telemetria usa lotes pequenos por classe e continua pelo
 scheduler. Prazo vencido torna o registro elegível; uma falha ou atraso do
@@ -105,7 +105,7 @@ operação, não prazos legais de guarda fiscal nem garantias oferecidas aos
 clientes.
 
 O perfil `sandbox` do hospedado não quer dizer banco sem dado fiscal real.
-O site captura NF-e reais das empresas que liberaram a captura fiscal
+O site captura NF-e reais das empresas que liberaram a captura de NF-e
 ([ADR 0007](../adr/0007-captura-fiscal-no-site.md)). O banco, e portanto cada
 cópia do [backup externo](../operacao/backup.md), guarda XML e resumos de NF-e
 de produção, os documentos normalizados, a liberação e o checkpoint da
@@ -568,10 +568,10 @@ página, só contagens e prazos. Nada chama essas funções sozinho: o expurgo s
 roda com o "vai" do mantenedor, pelo
 [runbook](../operacao/expurgo-encerrados.md).
 
-### Histórico da liberação da captura fiscal
+### Histórico da liberação da captura de NF-e
 
 `captureReleaseEvents` registra cada liberação e retirada da
-[captura fiscal no site](CAPTURE.md#liberação-fiscal-no-site): a pessoa da
+[captura de NF-e no site](CAPTURE.md#liberação-fiscal-no-site): a pessoa da
 organização e a versão e o SHA-256 dos termos aceitos
 ([termos arquivados](../termos/README.md)), ou, nas mudanças da Freecorps
 (emergência e desbloqueio), os logins GitHub, o run e a tentativa, como o

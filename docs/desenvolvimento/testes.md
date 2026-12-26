@@ -123,9 +123,9 @@ O teste monta a tela por `render` de `apps/console/test/render.tsx`, sempre com
 const convex = new FakeConvex();
 convex.answer(api.captureRelease.status, release("none"));
 await using screen = await render(<Captures org={org} companyId={id} />, { convex });
-await screen.getByRole("button", { name: "Ativar captura fiscal" }).click();
+await screen.getByRole("button", { name: "Ativar captura de NF-e" }).click();
 convex.answer(api.captureRelease.status, release("released"));
-await expect.element(screen.getByRole("button", { name: "Iniciar captura fiscal" })).toHaveFocus();
+await expect.element(screen.getByRole("button", { name: "Iniciar captura de NF-e" })).toHaveFocus();
 ```
 
 - **Desmonta ao fim do bloco.** Mesmo quando uma asserção falha, a tela sai da

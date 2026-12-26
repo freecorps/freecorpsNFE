@@ -107,7 +107,7 @@ O [índice da documentação](docs/README.md) organiza tudo pela tarefa.
 - [SDK e quickstart](docs/v1.0/SDK.md)
 - [Referência REST](docs/v1.0/API-REFERENCE.md) e [OpenAPI](docs/v1.0/openapi.json)
 - [Webhooks](docs/plataforma/WEBHOOKS.md)
-- [Captura fiscal](docs/plataforma/CAPTURE.md) e [certificados](docs/plataforma/CERTIFICATES.md)
+- [Captura de NF-e](docs/plataforma/CAPTURE.md) e [certificados](docs/plataforma/CERTIFICATES.md)
 - [Retenção de dados](docs/plataforma/RETENTION.md)
 - [Capacidades e aceite](docs/v1.0/ACCEPTANCE.md) e [evidências](docs/v1.0/EVIDENCE.md)
 - [Arquitetura](docs/ARQUITETURA.md) e [decisões (ADRs)](docs/adr/)
