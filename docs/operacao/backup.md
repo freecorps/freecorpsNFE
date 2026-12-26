@@ -47,9 +47,8 @@ carregado. A cada disparo:
    com sucesso.
 
 Com os disparos em dia, as cópias saem a cerca de 12 horas uma da outra,
-abaixo do alerta. Um `snapshot` que falha, por exemplo ao coincidir com uma
-publicação, ou um disparo descartado é repetido no seguinte, sem esperar o
-próximo ciclo de 12 horas. O workflow roda um disparo por vez (grupo de
+abaixo do alerta. Um `snapshot` que falha ou um disparo descartado é repetido
+no seguinte, sem esperar o próximo ciclo de 12 horas. O workflow roda um disparo por vez (grupo de
 concorrência `offsite-backup`); um disparo novo substitui o que ainda espera
 na fila, inclusive um disparo manual. Depois de um disparo manual, confira
 com `gh run list --workflow offsite-backup.yml --limit 3` que ele não aparece
@@ -80,10 +79,15 @@ no repositório; reative-o pela aba Actions.
 
 O job `snapshot`:
 
-1. Lê o SHA publicado em `/health` e as variáveis do deployment. Das chaves de
-   custódia, guarda só fingerprints SHA-256 com prefixo de domínio, nunca o valor.
-2. Exporta e confere o SHA de novo. Se houve publicação no meio, falha, e o
-   disparo seguinte repete.
+1. Lê as variáveis do deployment. Das chaves de custódia, guarda só
+   fingerprints SHA-256 com prefixo de domínio, nunca o valor.
+2. Lê o SHA publicado em `/health`, exporta e confere o SHA de novo: o
+   manifesto precisa nomear a revisão exata dos dados, porque a restauração
+   publica esse `codeSha` antes de importar. Se houve publicação durante o
+   export, repete só o export, algumas vezes e enquanto o job tem folga; sem
+   um export limpo, falha, e um disparo seguinte tenta de novo. Uma publicação
+   durante a cópia dos arquivos não reprova o backup
+   ([formato 2](#backup-incremental-formato-2)).
 3. Confere a integridade do export contra os metadados do Convex e exige que
    toda versão de chave usada por certificados exista no ambiente.
 4. Cifra com `age` para os destinatários do plano e para uma identidade
@@ -170,8 +174,8 @@ a cada tentativa, com o espaçamento do [disparo](#disparo-de-hora-em-hora).
 Ao receber o alerta:
 
 1. Abra o run indicado e o recibo `offsite-backup-check-*`.
-2. Confira o último run do `snapshot`. Uma publicação concorrente se resolve
-   sozinha no disparo seguinte. Falha de credencial ou de export pede
+2. Confira o último run do `snapshot`. Uma publicação concorrente que o job
+   não absorveu se resolve sozinha num disparo seguinte. Falha de credencial ou de export pede
    correção e depois um snapshot manual, que roda o `check` em seguida:
    `gh workflow run offsite-backup.yml -f job=snapshot`. Confira que o run
    não foi substituído por um disparo agendado (veja
@@ -440,6 +444,14 @@ Regras que o código não deixa óbvias:
   cópia comprovada faz a execução falhar sem publicar o manifesto. Um teste
   exige cobertura de todos os campos `v.id("_storage")` e de todos os
   componentes montados. Blobs sem dono identificado são conservados.
+- Os arquivos copiados continuam válidos quando há publicação antes do
+  export: o conteúdo de um ID do storage nunca muda, e as referências saem do
+  export, não do inventário. A exceção é a publicação, posterior
+  ao checkout do job, que muda o que o backup sabe inventariar (campo de
+  storage, componente ou tabela fria): o job poderia não ver uma referência
+  nova. Nesse caso ele falha antes de exportar, e um disparo seguinte já
+  parte do código novo. Produção atrás do checkout não reprova, para que um
+  deploy que falhou não pare o backup.
 - Todos os IDs, hashes, tamanhos, tipos MIME e `_creationTime` dos arquivos
   ficam em `_storage/documents.jsonl`, dentro do ZIP do banco. Nenhum
   original fiscal é transformado.
