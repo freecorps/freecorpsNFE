@@ -299,12 +299,37 @@ O que os códigos não dizem sozinhos:
 
 - Um reembolso total ou uma disputa perdida que chega antes da emissão impede
   a nota (`CHARGE_REVERSED`), e liberar a cobrança depois é recusado.
-- Uma disputa perdida com `amount` menor que o da cobrança fica registrada
+- Uma disputa perdida com `amount` menor que o do pagamento fica registrada
   como o reembolso parcial (`DISPUTE_PARTIAL`) e não cancela nem retém a
   nota.
+- O reembolso de um dos pagamentos de uma fatura também é `PARTIAL_REFUND`, e
+  sem a prova do resto fica `CANCEL_UNCONFIRMED`
+  ([Fatura com mais de um pagamento](#fatura-com-mais-de-um-pagamento)).
 - Com a nota ainda em processamento, o cancelamento espera a autorização
   (`CANCEL_WAITING`). Recusado o cancelamento, a nota segue válida até alguém
   cancelá-la pela emissão.
+
+### Fatura com mais de um pagamento
+
+O `charge.refunded` diz que o reembolso é total em relação à cobrança dele, não
+à fatura, que pode ter vários pagamentos. A nota sai pelo valor da fatura
+inteira, então o cancelamento automático só acontece quando os pagamentos
+devolvidos somam o `amount_paid` dela, na mesma moeda (#1349). O valor de cada
+pagamento vem do `amount_paid` do `invoice_payment.paid`:
+
+- **Tudo devolvido**, em qualquer ordem e em eventos separados: o último segue
+  `refundPolicy`, e a nota é cancelada uma vez. Se o reembolso de outro
+  pagamento chegou quando a conexão não podia cancelar (#1347), só sugere.
+- **Todos os pagamentos conhecidos e um não devolvido:** fica registrado, sem
+  cancelar nem sugerir.
+- **Não dá para saber** (falta uma ligação, parte foi paga fora do Stripe, a
+  moeda é outra): `CANCEL_UNCONFIRMED`, que sugere e pede para conferir no
+  Stripe. A ligação que chega depois resolve a dúvida. A cobrança ainda sem nota
+  continua retida, e a nota que sair dela leva a sugestão.
+
+A lista `payments` do `invoice.paid` não vale como prova: o Stripe só a manda
+por `expand`, e ela pode vir cortada (prova: `platform/convex/stripe.test.ts` ›
+"sem saber se voltou tudo, só sugere: %s").
 
 ### Conexão desligada à mão
 
@@ -582,11 +607,11 @@ seguem com eventos sintéticos assinados. Continua sem prova com evento real:
 - `refundPolicy` `cancel`: o ensaio usou `notify`; o pedido automático de
   cancelamento só tem os testes sintéticos.
 - Disputas (`charge.dispute.closed`). A disputa perdida só cancela quando o
-  `amount` dela cobre o valor da cobrança, na mesma moeda. O Stripe avisa que o
+  `amount` dela cobre o valor do pagamento, na mesma moeda. O Stripe avisa que o
   valor disputado pode diferir do cobrado também por variação cambial; uma
   disputa da cobrança inteira que chegue alguns centavos menor fica
   `DISPUTE_PARTIAL`, e o cancelamento, se couber, é feito pela emissão. A
-  comparação é com a cobrança, sem somar reembolsos parciais anteriores.
+  comparação é com o pagamento, sem somar reembolsos parciais anteriores.
 - Estorno total de uma cobrança ainda retida (`pending_data`) antes da
   ligação, que impede a emissão dela (`ISSUANCE_STOPPED`), e as faturas
   retidas pelo escopo (`STRIPE_SCOPE_MIXED`, `STRIPE_SCOPE_UNKNOWN`).
@@ -597,5 +622,8 @@ seguem com eventos sintéticos assinados. Continua sem prova com evento real:
   `2026-11-18.endive` ele não traz `payment_intent` nem `payments`, e a
   ligação vem do `invoice_payment.paid`; a leitura ainda aceita
   `payment_intent` e `payments` das versões antigas, sem evento real delas.
+- Fatura com dois pagamentos (#1349): os eventos de uma fatura real do modo de
+  teste, na `2026-11-18.endive`, passaram pelo código no `convex-test`, sem o
+  endpoint. Os dois `charge.refunded` saíram antes das duas ligações.
 - Um evento perdido (endpoint fora do ar por mais de 3 dias) não é buscado no
   Stripe; reenvie pelo painel do Stripe.

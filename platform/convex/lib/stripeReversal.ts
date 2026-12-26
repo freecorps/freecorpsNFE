@@ -10,6 +10,8 @@ import type { StripeConnectionConfig } from "./stripeValues";
  */
 export type ReversalCode =
   | "CANCEL_SUGGESTED"
+  /** Suggested without knowing whether the whole invoice was returned (#1349). */
+  | "CANCEL_UNCONFIRMED"
   | "CANCEL_QUEUED"
   | "CANCEL_WAITING"
   | "ISSUANCE_REJECTED"
@@ -27,7 +29,7 @@ export function reversalCode(
 
 /** The mark the charge row carries for each outcome; none when there is nothing to cancel. */
 export function refundActionOf(code: ReversalCode): Doc<"stripeEvents">["refundAction"] {
-  if (code === "CANCEL_SUGGESTED") return "suggested";
+  if (code === "CANCEL_SUGGESTED" || code === "CANCEL_UNCONFIRMED") return "suggested";
   if (code === "CANCEL_WAITING") return "waiting";
   return undefined;
 }
@@ -57,7 +59,9 @@ export async function settleReversals(
       });
     } else if (
       state === "rejected" &&
-      (row.code === "CANCEL_WAITING" || row.code === "CANCEL_SUGGESTED")
+      (row.code === "CANCEL_WAITING" ||
+        row.code === "CANCEL_SUGGESTED" ||
+        row.code === "CANCEL_UNCONFIRMED")
     ) {
       await ctx.db.patch("stripeEvents", row._id, { code: "ISSUANCE_REJECTED", updatedAt: now });
       for (const charged of rows)

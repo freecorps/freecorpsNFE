@@ -225,7 +225,12 @@ export function scopeOf(
 export type ChargeReading =
   | { kind: "charge"; charge: StripeCharge }
   | { kind: "reversal"; reversal: StripeReversal }
-  | { kind: "link"; invoiceId: string; paymentIntentId: string }
+  | {
+      kind: "link";
+      invoiceId: string;
+      paymentIntentId: string;
+      paid?: { amount: string; currency: string };
+    }
   | { kind: "ignored"; code: string };
 
 /**
@@ -330,7 +335,8 @@ export function readCharge(event: StripeEnvelope): ChargeReading {
     const id = str(o.id, 255);
     const amount = int(o.amount);
     const refunded = int(o.amount_refunded);
-    if (!id || amount === undefined || refunded === undefined)
+    const currency = str(o.currency, 3)?.toUpperCase();
+    if (!id || amount === undefined || refunded === undefined || refunded < 0 || !currency)
       return { kind: "ignored", code: "EVENT_MALFORMED" };
     const paymentIntentId = ref(o.payment_intent);
     return {
@@ -339,7 +345,10 @@ export function readCharge(event: StripeEnvelope): ChargeReading {
         kind: "refund",
         id,
         ...(paymentIntentId ? { paymentIntentId } : {}),
+        // Of this payment alone: an invoice may have others (`coverageOf`).
         total: o.refunded === true || refunded >= amount,
+        amount: minorToDecimal(refunded, currency),
+        currency,
       },
     };
   }
@@ -349,7 +358,16 @@ export function readCharge(event: StripeEnvelope): ChargeReading {
     const paymentIntentId = ref(obj(o.payment)?.payment_intent);
     if (!invoiceId?.startsWith("in_")) return { kind: "ignored", code: "EVENT_MALFORMED" };
     if (!paymentIntentId) return { kind: "ignored", code: "PAYMENT_NOT_LINKED" };
-    return { kind: "link", invoiceId, paymentIntentId };
+    const amount = int(o.amount_paid);
+    const currency = str(o.currency, 3)?.toUpperCase();
+    return {
+      kind: "link",
+      invoiceId,
+      paymentIntentId,
+      ...(amount !== undefined && amount >= 0 && currency
+        ? { paid: { amount: minorToDecimal(amount, currency), currency } }
+        : {}),
+    };
   }
   // charge.dispute.closed
   const id = str(o.id, 255);
@@ -364,7 +382,7 @@ export function readCharge(event: StripeEnvelope): ChargeReading {
       kind: "dispute",
       id,
       ...(paymentIntentId ? { paymentIntentId } : {}),
-      // Whether it covers the whole charge is known only next to the charge: `coversCharge`.
+      // Whether it covers the whole charge is known only next to the charge: `coverageOf`.
       total: o.status === "lost",
       amount: minorToDecimal(amount, currency),
       currency,
@@ -374,18 +392,57 @@ export function readCharge(event: StripeEnvelope): ChargeReading {
 
 const minorOf = (decimal: string) => Number(decimal.replace(".", ""));
 
-/**
- * Whether a full reversal takes the whole charge (#392). A refund says so itself (`charge.refunded`
- * compares with the charge); a lost dispute carries only the disputed amount, which may be part of
- * the charge. A dispute in another currency is not compared and does not settle the charge. A
- * dispute recorded before the amount was read keeps what it said.
- */
-export function coversCharge(reversal: StripeReversal, charge: StripeCharge) {
-  if (!reversal.total) return false;
-  if (reversal.kind === "refund" || reversal.amount === undefined) return true;
+type Money = { amount: string; currency: string };
+/** One payment of a charge: what it paid, when the link said so, and its full reversals. */
+export interface ChargePayment {
+  paid?: Money;
+  reversals: StripeReversal[];
+}
+
+/** Whether a lost dispute takes all of `paid`. Another currency is not compared (#392). */
+export function coversPayment(reversal: StripeReversal, paid: Money) {
   return (
-    reversal.currency === charge.currency && minorOf(reversal.amount) >= minorOf(charge.amount)
+    reversal.amount === undefined ||
+    (reversal.currency === paid.currency && minorOf(reversal.amount) >= minorOf(paid.amount))
   );
+}
+
+/**
+ * How much of the charge its full reversals returned (#1349). An invoice may be paid by several
+ * payments, and `charge.refunded` only speaks for its own: `all` needs their amounts to add up to
+ * what the invoice was paid. `part` needs every payment known and one not returned; anything else
+ * is `unknown`: a link that did not come, a payment outside Stripe, another currency. The
+ * `payments` list of an old `invoice.paid` may be cut, so it is never taken as complete. A
+ * reversal recorded before the amount was read stands for its whole payment, or the whole charge.
+ */
+export function coverageOf(
+  charge: StripeCharge,
+  payments: ChargePayment[],
+): "all" | "part" | "unknown" {
+  let returned = 0;
+  let known = 0;
+  let unmeasured = false;
+  for (const { paid, reversals } of payments) {
+    const total = reversals.filter((r) => r.total);
+    // A Checkout Session has a single payment, which its refund returns whole.
+    if (charge.kind === "checkout" && total.some((r) => r.kind === "refund")) return "all";
+    const limit = paid?.currency === charge.currency ? minorOf(paid.amount) : undefined;
+    const amounts = total.flatMap((r) =>
+      r.amount === undefined
+        ? [limit ?? minorOf(charge.amount)]
+        : r.currency === charge.currency
+          ? [minorOf(r.amount)]
+          : [],
+    );
+    // A refund and a lost dispute of the same payment do not add up.
+    const back = Math.min(Math.max(0, ...amounts), limit ?? Infinity);
+    if (total.length && !amounts.length) unmeasured = true;
+    returned += back;
+    known += limit ?? back;
+  }
+  const whole = minorOf(charge.amount);
+  if (returned >= whole) return "all";
+  return known >= whole && !unmeasured ? "part" : "unknown";
 }
 
 export type IssuancePlan =
