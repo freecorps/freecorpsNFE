@@ -26,7 +26,7 @@ import {
   type IssuanceView,
 } from "./lib/issuanceValues";
 import { currentRow } from "./lib/coldArchiveCurrent";
-import { chargeDownload } from "./lib/capacityCore";
+import { meterDownload } from "./lib/capacityCore";
 
 /**
  * Public REST of the NFS-e issuance (ADR 0004, phase 2): `/v1/issuances`. The API key gives the
@@ -164,8 +164,8 @@ export const readiness = internalQuery({
 
 /**
  * Authorizes one preserved artifact (XML or DANFSe PDF) of the issuance. A mutation, so the key expiry is checked against
- * the clock on every download; the route calls it again after reading the bytes. With `transferKey`, the first call
- * charges the file to the organization's download bytes, like the other downloads, before any byte is served.
+ * the clock on every download; the route calls it again after reading the bytes, with the `transferKey` that charges
+ * the file to the organization's download bytes, like the other downloads, before any byte is served.
  */
 export const artifact = internalMutation({
   args: {
@@ -182,8 +182,7 @@ export const artifact = internalMutation({
     const row = await currentRow(ctx, scope.organizationId, "issuanceArtifacts", args.artifactId);
     if (!row || row.issuanceId !== issuance._id || row.organizationId !== scope.organizationId)
       return deny("NOT_FOUND");
-    if (args.transferKey)
-      await chargeDownload(ctx, scope.organizationId, row.storageId, args.transferKey);
+    await meterDownload(ctx, scope.organizationId, { storageId: row.storageId }, args.transferKey);
     return { storageId: row.storageId, kind: row.kind };
   },
 });
@@ -250,14 +249,14 @@ export const route = jsonRoute(
         issuanceId: decoded(download[1]!),
         artifactId: decoded(download[2]!),
       };
-      const found = await ctx.runMutation(internal.issuanceRest.artifact, {
-        ...args,
-        transferKey: crypto.randomUUID(),
-      });
+      const found = await ctx.runMutation(internal.issuanceRest.artifact, args);
       const blob = await ctx.storage.get(found.storageId);
       if (!blob) return deny("ORIGINAL_UNAVAILABLE");
       // Access may have been revoked while the bytes were read.
-      await ctx.runMutation(internal.issuanceRest.artifact, args);
+      await ctx.runMutation(internal.issuanceRest.artifact, {
+        ...args,
+        transferKey: crypto.randomUUID(),
+      });
       return new Response(blob, {
         headers: {
           "Cache-Control": "no-store",

@@ -2,7 +2,7 @@ import { v } from "convex/values";
 import type { RequestOf } from "@freecorps/contracts/external";
 import { internal } from "./_generated/api";
 import { internalMutation, internalQuery, type QueryCtx } from "./_generated/server";
-import { chargeOriginal } from "./documentDownloads";
+import { meterDownload } from "./lib/capacityCore";
 import { originalBody } from "./lib/documentOriginalRead";
 import { originalSource } from "./lib/documentValues";
 import { jsonRoute } from "./lib/externalHttp";
@@ -152,7 +152,7 @@ export const read = internalQuery({
  * Authorizes one preserved XML of the issuance: the signed NFe, the denied `nfeProc` or the
  * authorized `nfeProc` kept among the documents' originals. Only an artifact of this issuance
  * resolves. A mutation, so the key expiry is checked on every download; the route calls it again
- * after reading the bytes. With `transferKey`, the first call charges the download bytes.
+ * after reading the bytes, with the `transferKey` that charges them.
  */
 export const artifact = internalMutation({
   args: {
@@ -167,7 +167,7 @@ export const artifact = internalMutation({
     await nfeIssuanceAccess(ctx, scope, "read", args.keyHash);
     const issuance = await scopedNfeIssuance(ctx, scope, args.issuanceId);
     const { source, kind } = await nfeIssuanceArtifact(ctx, issuance, args.artifactId);
-    if (args.transferKey) await chargeOriginal(ctx, scope.organizationId, source, args.transferKey);
+    await meterDownload(ctx, scope.organizationId, source, args.transferKey);
     return { source, kind };
   },
 });
@@ -243,14 +243,14 @@ export const route = jsonRoute(
         issuanceId: decoded(download[1]!),
         artifactId: decoded(download[2]!),
       };
-      const found = await ctx.runMutation(internal.nfeIssuanceRest.artifact, {
-        ...args,
-        transferKey: crypto.randomUUID(),
-      });
+      const found = await ctx.runMutation(internal.nfeIssuanceRest.artifact, args);
       const blob = await originalBody(ctx.storage, found.source);
       if (!blob) return deny("ORIGINAL_UNAVAILABLE");
       // Access may have been revoked while the bytes were read.
-      await ctx.runMutation(internal.nfeIssuanceRest.artifact, args);
+      await ctx.runMutation(internal.nfeIssuanceRest.artifact, {
+        ...args,
+        transferKey: crypto.randomUUID(),
+      });
       return new Response(blob, {
         headers: {
           "Cache-Control": "no-store",

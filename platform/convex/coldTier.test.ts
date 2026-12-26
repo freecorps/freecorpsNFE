@@ -25,6 +25,7 @@ import {
 import { actor } from "../../tests/helpers/export-fixture";
 import { capturePlan, usePlatformEnvironment } from "../../tests/helpers/platform";
 import { laneSums } from "../../tests/helpers/capacityLanes";
+import { downloadPlan, downloadQuota } from "../../tests/helpers/downloads";
 
 usePlatformEnvironment({
   siteUrl: "http://localhost:5190",
@@ -1007,6 +1008,9 @@ describe("cold XML originals (ADR 0010, decision 8)", () => {
   type Fixture = Awaited<ReturnType<typeof setup>>;
   /** A console member of the note's organization, with a download ticket for the original. */
   async function consoleDownload(f: Fixture) {
+    return (await consoleTicket(f))();
+  }
+  async function consoleTicket(f: Fixture) {
     const member = await actor({
       t: f.t,
       scope: { organizationId: f.doc.organizationId },
@@ -1017,9 +1021,10 @@ describe("cold XML originals (ADR 0010, decision 8)", () => {
       environment: "sandbox",
       artifactId: (await f.artifact())._id,
     });
-    return f.t.fetch("/v1/document-download", {
-      headers: { Origin: "http://localhost:5190", "X-Download-Token": ticket.token },
-    });
+    return () =>
+      f.t.fetch("/v1/document-download", {
+        headers: { Origin: "http://localhost:5190", "X-Download-Token": ticket.token },
+      });
   }
   /** Another row holding the original's file, as the batch file of an NFS-e batch does. */
   async function shareFile(f: Fixture) {
@@ -1122,6 +1127,108 @@ describe("cold XML originals (ADR 0010, decision 8)", () => {
     }
     bucket.objects.delete(key);
     expect((await f.request(await f.originalPath())).status).toBe(503);
+  });
+
+  describe.each(["rest", "console"] as const)("download quota by %s (#1410)", (route) => {
+    /** A cold original and how this route downloads it, with the quota it leaves. */
+    async function cold() {
+      const f = await setup();
+      enable();
+      await f.sweep(13);
+      const key = (await f.artifact()).objectKey!;
+      const path = await f.originalPath();
+      return {
+        f,
+        key,
+        download: route === "rest" ? () => f.request(path) : await consoleTicket(f),
+        quota: () => downloadQuota(f.t, f.doc.organizationId),
+        plan: (bytes: number) => downloadPlan(f.t, f.doc.organizationId, bytes),
+        reads: () => bucket.calls.filter((call) => call === `GET ${key}`).length,
+      };
+    }
+    const untouched = { charges: [], committed: 0, reserved: 0 };
+    const once = { charges: [[XML.length, "committed"]], committed: XML.length, reserved: 0 };
+
+    it("a missing, damaged or unreachable object charges nothing, and the retry charges once", async () => {
+      const { key, download, quota } = await cold();
+      const object = bucket.objects.get(key)!;
+      const fails = async () => {
+        const response = await download();
+        expect(response.status).toBe(503);
+        expect((await response.json()).error.code).toBe("UNAVAILABLE");
+        expect(await quota()).toEqual(untouched);
+      };
+      bucket.objects.delete(key);
+      await fails();
+      bucket.objects.set(key, new Uint8Array(object.slice(0, -1)));
+      await fails();
+      bucket.objects.set(key, object);
+      bucket.stepInto(() => new Response(null, { status: 503 }));
+      await fails();
+      bucket.stepInto(() => {
+        throw new TypeError("synthetic network failure");
+      });
+      await fails();
+      bucket.stepInto(null);
+      const served = await download();
+      expect(served.status).toBe(200);
+      expect(new Uint8Array(await served.arrayBuffer())).toEqual(new Uint8Array(XML));
+      expect(await quota()).toEqual(once);
+    });
+
+    it("an exhausted quota refuses before the bucket is read", async () => {
+      const { download, quota, plan, reads } = await cold();
+      await plan(XML.length - 1);
+      const before = reads();
+      const refused = await download();
+      expect(refused.status).toBe(429);
+      expect(reads()).toBe(before);
+      expect(await quota()).toEqual(untouched);
+    });
+
+    it("downloads that read at the same time never pass the limit together", async () => {
+      const { download, quota, plan } = await cold();
+      await plan(XML.length);
+      // The second download starts and ends while the first one waits for the bucket.
+      let inner: Response | undefined;
+      bucket.stepInto(async () => {
+        bucket.stepInto(null);
+        inner = await download();
+      });
+      const outer = await download();
+      expect(inner!.status).toBe(200);
+      // Read, but refused: no byte leaves without being charged.
+      expect(outer.status).toBe(429);
+      expect((await outer.json()).error.code).toBe("RATE_LIMITED");
+      expect(await quota()).toEqual(once);
+    });
+
+    it("holds nothing while the bucket is read, so a run that dies there leaves nothing", async () => {
+      const { download, quota } = await cold();
+      let during: unknown;
+      bucket.stepInto(async () => {
+        during = await quota();
+      });
+      expect((await download()).status).toBe(200);
+      expect(during).toEqual(untouched);
+      expect(await quota()).toEqual(once);
+    });
+
+    it("access lost while the bucket is read serves and charges nothing", async () => {
+      const { f, download, quota } = await cold();
+      bucket.stepInto(async () => {
+        await f.t.run(async (ctx) => {
+          if (route === "rest")
+            for (const grant of await ctx.db.query("projectCompanies").collect())
+              await ctx.db.patch("projectCompanies", grant._id, { scopes: [] });
+          else
+            for (const row of await ctx.db.query("memberships").collect())
+              await ctx.db.patch("memberships", row._id, { state: "removed" });
+        });
+      });
+      expect((await download()).status).toBe(404);
+      expect(await quota()).toEqual(untouched);
+    });
   });
 
   it("keeps a shared original hot without blocking the note", async () => {

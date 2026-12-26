@@ -2,7 +2,7 @@ import { v, type Infer } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, type ActionCtx, type MutationCtx } from "./_generated/server";
-import { chargeDownload } from "./lib/capacityCore";
+import { checkCapacity, meterDownload } from "./lib/capacityCore";
 import { inCustody } from "./lib/coldArchiveCore";
 import { cardOf, modelHasDanfe, type DocumentScope } from "./lib/documentCore";
 import { sha256Hex } from "./lib/sha256";
@@ -134,18 +134,19 @@ const sameKey = (row: Row, found: Sources) =>
   row.evidenceSha256 === found.evidenceSha256;
 
 /**
- * The stored PDF when its key still matches, charged as a download under `transferKey`; else
+ * The stored PDF when its key still matches, metered as a download (`meterDownload`); else
  * what to render, under the organization's render budget. A refusal of the generator recorded
  * for the same key answers again without rendering. `recheck` (the access check after the bytes
- * were read) and `rendered` (the step right after this request's own rendering) neither charge
- * the render budget nor render again, so one request takes at most one render token.
+ * of that file were read, which charges it under `transferKey` only if it is still current) and
+ * `rendered` (the step right after this request's own rendering) neither charge the render budget
+ * nor render again, so one request takes at most one render token.
  */
 export async function resolveDanfe(
   ctx: MutationCtx,
   scope: Scope,
   doc: Doc<"fiscalDocuments">,
   version: Doc<"documentVersions">,
-  options: { transferKey?: string; recheck?: boolean; rendered?: boolean },
+  options: { transferKey?: string; recheck?: Id<"_storage">; rendered?: boolean },
 ): Promise<Resolution> {
   const found = await sources(ctx, scope, doc, version);
   const row = await cached(ctx, doc._id);
@@ -153,27 +154,32 @@ export async function resolveDanfe(
   if (row && sameKey(row, found)) {
     if (row.refusal) return deny("DANFE_UNAVAILABLE");
     if (row.storageId && (await ctx.db.system.get("_storage", row.storageId))) {
-      if (options.transferKey && !options.recheck)
-        await chargeDownload(ctx, scope.organizationId, row.storageId, options.transferKey);
+      const { storageId } = row;
+      if (!options.recheck || options.recheck === storageId)
+        await meterDownload(ctx, scope.organizationId, { storageId }, options.transferKey);
       return { state: "ready", storageId: row.storageId, name };
     }
   }
-  if (!options.recheck && !options.rendered)
+  if (!options.recheck && !options.rendered) {
+    // The PDF has no size yet: an exhausted quota refuses here, before the original is read; one
+    // too small for the PDF refuses once it is rendered.
+    await checkCapacity(ctx, scope.organizationId, "downloadsBytes", 1);
     await limitOrganizationAction(
       ctx,
       "danfe-render",
       scope.organizationId,
       DANFE_RENDERS_PER_MINUTE,
     );
+  }
   return { state: "render", sources: found, name };
 }
 
 /**
- * Serves the DANFE through `step`, the caller's authorizing mutation: resolve (and charge),
- * render once when the cache misses, read the bytes, then check the access again. `first` is a
- * resolution the caller already made with `transferKey`, so it is neither repeated nor charged
- * twice. Any race with a newer rendering or newer evidence answers `UNAVAILABLE` (503,
- * retryable): the PDF read is never sent once its key is stale.
+ * Serves the DANFE through `step`, the caller's authorizing mutation: resolve, render once when
+ * the cache misses, read the bytes, then check the access again and charge. `first` is a
+ * resolution the caller already made, so it is not repeated. Any race with a newer rendering or
+ * newer evidence answers `UNAVAILABLE` (503, retryable), uncharged: the PDF read is never sent
+ * once its key is stale.
  */
 export async function serveDanfe(
   ctx: Pick<ActionCtx, "runAction" | "storage">,
@@ -183,22 +189,21 @@ export async function serveDanfe(
     recheck?: Id<"_storage">;
     rendered?: boolean;
   }) => Promise<Resolution>,
-  first?: { found: Resolution; transferKey: string },
+  first?: Resolution,
 ) {
-  const transferKey = first?.transferKey ?? crypto.randomUUID();
-  let found = first?.found ?? (await step({ transferKey }));
+  let found = first ?? (await step({}));
   if (found.state === "render") {
     const failed = await ctx.runAction(internal.danfeWorker.render, { sources: found.sources });
     if (failed) return deny(failed);
     // A refusal the worker recorded answers here as DANFE_UNAVAILABLE.
-    found = await step({ transferKey, rendered: true });
+    found = await step({ rendered: true });
     // The evidence changed while rendering: the next request renders the new one.
     if (found.state === "render") return deny("UNAVAILABLE");
   }
   // Replaced by a newer rendering between the two steps.
   const blob = await ctx.storage.get(found.storageId);
   if (!blob) return deny("UNAVAILABLE");
-  const after = await step({ recheck: found.storageId });
+  const after = await step({ recheck: found.storageId, transferKey: crypto.randomUUID() });
   // The key changed while the bytes were read: they are stale.
   if (after.state !== "ready" || after.storageId !== found.storageId) return deny("UNAVAILABLE");
   return { blob, name: found.name };
