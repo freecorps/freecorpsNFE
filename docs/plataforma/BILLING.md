@@ -418,19 +418,19 @@ decidiu assim em 26/12/2026, com aviso na tela antes de assinar (#1414).
   sem desconto, como qualquer mensal em vigor. A tela diz isso antes de assinar.
 - **Cobrada depois do anual, o dinheiro fica retido.** O Stripe recusa anular
   fatura paga, e o pagamento fica `ANNUAL_TERM_ACTIVE`, sem reembolso
-  automático. Por isso as faturas são pesadas na ordem em que foram pagas, não na de criação:
-  a mensalidade, mais antiga, viraria um mês que o anual descarta (prova:
-  `platform/convex/billingReplacedInvoice.test.ts` › "paga depois do anual (%s) e
-  lida na mesma conferência, fica retida em vez de virar um mês já
+  automático. Por isso as faturas são pesadas na ordem em que foram pagas, não
+  na de criação: a mensalidade, mais antiga, viraria um mês que o anual descarta
+  (prova: `platform/convex/billingReplacedInvoice.test.ts` › "paga depois do
+  anual (%s) e lida na mesma conferência, fica retida em vez de virar um mês já
   substituído").
 - **Falha.** A conferência se repete até o Stripe responder, sem desfazer o
   anual nem segurar o resto do trabalho dela: a ação que a pessoa pediu termina
   como certa, e o erro aparece em `syncRetry` de
   `operatorSummary:billingOrganization` (prova:
   `platform/convex/billingReplacedInvoice.test.ts` › "sem permissão para anular,
-  as ações da pessoa continuam valendo, e a anulação espera a chave"). A chamada vai sem chave de
-  idempotência: anular de novo não faz nada, e a chave repetiria por um dia uma
-  recusa cuja causa, como a permissão, já foi corrigida.
+  as ações da pessoa continuam valendo, e a anulação espera a chave"). A chamada
+  vai sem chave de idempotência: anular de novo não faz nada, e a chave
+  repetiria por um dia uma recusa cuja causa, como a permissão, já foi corrigida.
 - **Tela.** Só diz que a fatura foi anulada depois de ler isso no Stripe. Até
   lá, não oferece o link de pagamento.
 
