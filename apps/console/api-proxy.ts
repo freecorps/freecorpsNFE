@@ -23,7 +23,7 @@ function refuse(
  * The Worker's own failure. The caller sees `UNAVAILABLE`; the log keeps which one it was, with
  * the reference the caller holds, and nothing from the request.
  */
-function unavailable(cause: "configuration" | "client_ip" | "upstream") {
+export function unavailable(cause: "configuration" | "client_ip" | "upstream" | "exception") {
   const response = refuse(503, {
     code: "UNAVAILABLE",
     message: "A API não está disponível agora. Tente de novo em instantes.",
@@ -38,6 +38,25 @@ function unavailable(cause: "configuration" | "client_ip" | "upstream") {
   );
   return response;
 }
+/** The API's addresses, with or without the final slash or a doubled first one. No page uses them. */
+export const isApiPath = (pathname: string) => /^\/+(v1(\/|$)|health\/?$)/.test(pathname);
+
+/**
+ * A call of the API on any other host (#1266). Without this the console's fallback answered it
+ * with its HTML and status 200: the SDK could not tell that `baseUrl` was wrong, and a health
+ * monitor read the service as up. The refusal is the API's own body and names its address.
+ */
+export function refuseApiHere(apiOrigin?: string) {
+  return refuse(404, {
+    code: "NOT_FOUND",
+    message: apiOrigin
+      ? `Este endereço não é o da API. Use ${apiOrigin}.`
+      : "Este endereço não é o da API.",
+    retryable: false,
+    reason: "UNKNOWN_ROUTE",
+  });
+}
+
 // Forwarding and proxy headers come only from this Worker, never from the caller.
 const dropped =
   /^(host|connection|keep-alive|transfer-encoding|upgrade|cf-[a-z-]+|x-forwarded-[a-z-]+|x-real-ip|true-client-ip|forwarded|x-fnfe-[a-z-]+)$/i;

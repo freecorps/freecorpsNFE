@@ -4,11 +4,12 @@
 import { adLandingPath, carryAdClick } from "../../apps/console/ad-click-links";
 import { serveAsset } from "../../apps/console/asset-fallback";
 import { proxyAuthentication } from "../../apps/console/auth-proxy";
-import { proxyApi } from "../../apps/console/api-proxy";
+import { isApiPath, proxyApi, refuseApiHere } from "../../apps/console/api-proxy";
 import { ERROR_PATH, relayClientError, reportWorkerError } from "../../apps/console/error-relay";
 import { withSecurityHeaders } from "../../apps/console/security-headers";
 import { STATUS_PATH, serveStatus, type EdgeCache } from "../../apps/console/status-feed";
 import { dispatchUptimeMonitor, type UptimeDispatchEnv } from "../../apps/console/uptime-dispatch";
+import { answerFailure } from "../../apps/console/worker-failure";
 
 export default {
   async fetch(request, env, ctx) {
@@ -16,10 +17,11 @@ export default {
       return withSecurityHeaders(await answer(request, env, ctx));
     } catch (error) {
       // An exception of the Worker itself reaches the operator (#665), the request does not.
-      reportWorkerError(error, part(request, env), request, relayTarget(env), (promise) =>
+      const failed = part(request, env);
+      reportWorkerError(error, failed, request, relayTarget(env), (promise) =>
         ctx.waitUntil(promise),
       );
-      return withSecurityHeaders(Response.json({ code: "WORKER_ERROR" }, { status: 500 }));
+      return withSecurityHeaders(answerFailure(request, error, failed));
     }
   },
   // The Cron Trigger asks GitHub for a run of `Uptime monitor` (apps/console/uptime-dispatch.ts).
@@ -63,6 +65,7 @@ async function answer(
       return serveAsset(request, env.ASSETS);
     return Response.redirect(`${env.CONSOLE_ORIGIN}${url.pathname}${url.search}`, 301);
   }
+  if (isApiPath(url.pathname)) return refuseApiHere(env.API_ORIGIN);
   if (url.pathname === STATUS_PATH)
     return serveStatus(request, env, {
       // The DOM lib of this tsconfig types `caches` without the Workers' `default`.
