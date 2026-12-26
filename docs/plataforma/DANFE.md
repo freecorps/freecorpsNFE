@@ -119,7 +119,10 @@ nova já é permitida, e assim nenhuma nota passa do prazo com a antiga.
   IBS UF e IBS MUN pelas parcelas do grupo. "QTD" marca a base em quantidade, e
   "AD REM", a alíquota em valor por unidade, sem "%". O grupo não informa a
   unidade de medida, então o DANFE não a imprime. "RETIDA ANTES" é o `gMonoRet`,
-  que é informativo e não entra no total do item.
+  que é informativo e não entra no total do item. "DIF. BIOCOMB." é o
+  `gpBioDiferenca`: valor a recolher no cClassTrib 620004 e a ressarcir no 620005
+  (NT 2025.002 v1.62, UB94b, p. 30). O XML não traz sinal, e quem distingue é o
+  cClassTrib impresso no item.
 - **IS por unidade (4.5, p. 6).** Com `adRemIS`, o item ganha uma segunda faixa
   com `qTrib`, `uTrib` e a alíquota por unidade. O `vIS` aparece uma vez, na
   primeira faixa, porque é o total das duas parcelas. O leitor aceita também o
@@ -128,7 +131,10 @@ nova já é permitida, e assim nenhuma nota passa do prazo com a antiga.
 - **Valor total da nota (4.11, p. 9).** É o `vNFTot`, quando o XML o informa.
   Se ele difere do `vNF`, os dados adicionais dizem de onde veio o valor e
   mostram o `vNF`. O `total` da API continua a ser o `vNF`
-  ([DOCUMENTS.md](DOCUMENTS.md#totais-e-finalidade-da-nf-e)).
+  ([DOCUMENTS.md](DOCUMENTS.md#totais-e-finalidade-da-nf-e)). Até 28/02/2027 o
+  IBS e a CBS não devem compor o valor a pagar (NT 2025.002 v1.62, p. 7,
+  Observação 2). Se o emitente os somar ao `vNFTot` nesse período, o DANFE imprime
+  o que foi declarado, com o `vNF` ao lado.
 - **Preço comercial (4.8 a 4.11, p. 7 a 9).** Saem os valores finais que o XML
   declara nos campos da NT 2026.012 v1.00 (itens 5.1 e 5.2, p. 8 e 9):
   `vUnComFinal`, `vProdFinal` e os totais `v*FinalTot`. É tudo ou nada: se falta
@@ -244,7 +250,8 @@ As marcas aparecem em todas as folhas.
 - Valor total cobrado quando o XML não traz o `vNFTot`: a NT 2026.010 pede o
   valor final (4.11, p. 9), e o DANFE imprime o `vNF`, pelo mesmo motivo. O
   `vNFTot` passa a ser obrigatório, com o grupo `IBSCBSTot`, em 26/04/2027
-  (NT 2025.002 v1.62, regra W60-05, p. 90).
+  (NT 2025.002 v1.62, regra W60-05, p. 90). O aviso nos dados adicionais só sai
+  quando os itens têm preço final: sem ele, itens e total já estão na mesma base.
 - Nota com os campos das NT 2026.012 (produção em 15/03/2027) e 2026.013
   (02/02/2027) sai como não autorizada: o XSD fixado ainda não os conhece
   ([NFE-SCHEMAS.md](NFE-SCHEMAS.md)). O leitor do DANFE já os imprime.
@@ -265,6 +272,7 @@ Confaz:
 - NT 2026.010 v1.10 (07/12/2026), que substitui a v1.00.
 - NT 2026.012 v1.00 (23/12/2026), valor final do produto, e NT 2026.013 v1.00
   (18/12/2026), Imposto Seletivo.
+- NT 2025.002 v1.62, campos e regras do IBS, da CBS e do IS no XML.
 - [MOC 7.0, Anexo II](https://www.confaz.fazenda.gov.br/legislacao/arquivo-manuais/moc7-anexo-ii-manual-especificacoes-tecnicas-danfe-codigo-barras.pdf),
   Manual de Especificações Técnicas do DANFE e Código de Barras.
 

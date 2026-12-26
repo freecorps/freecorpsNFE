@@ -253,7 +253,7 @@ function monophase(group: Node): DanfeMonophase[] {
         adRem: true,
       });
     // O total soma só a parcela padrão e a sujeita à retenção (NT 2025.002 v1.62, UB105a-10 e
-    // UB105b-10): ele só se repete quando uma delas é a única linha.
+    // UB105b-10): com uma delas como única linha ele é o mesmo valor, e fica de fora.
     if (rows.length !== 1 || !(standard ?? withheld))
       push(`${tax} MONO TOTAL`, group, null, null, `vTot${tax}MonoItem`);
     return rows;
