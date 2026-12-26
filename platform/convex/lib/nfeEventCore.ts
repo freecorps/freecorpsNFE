@@ -1,4 +1,4 @@
-import type { Doc, Id } from "../_generated/dataModel";
+import type { Doc } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
 import { originalId } from "./coldArchiveOrigin";
 import { findMembership } from "./organizationAccess";
@@ -96,21 +96,28 @@ export async function nfeVoidingView(ctx: QueryCtx, voiding: Doc<"nfeVoidings">)
   };
 }
 
-/** The issuances a voiding covers, by number; only those it still holds. */
+/**
+ * The issuances a voiding covers, by number; only those it still holds. Each row carries its
+ * snapshot (up to 256 KiB): use the row yielded instead of reading it again, and stop as soon as
+ * the answer is known.
+ */
+export async function* eachCovered(ctx: QueryCtx, voiding: Doc<"nfeVoidings">) {
+  const rows = ctx.db
+    .query("nfeIssuances")
+    .withIndex("by_companyId_and_environment_and_series_and_number", (q) =>
+      q
+        .eq("companyId", voiding.companyId)
+        .eq("environment", voiding.environment)
+        .eq("series", voiding.series)
+        .gte("number", voiding.first)
+        .lte("number", voiding.last),
+    );
+  for await (const row of rows) if (row.voidingId === voiding._id) yield row;
+}
+
+/** Every issuance of `eachCovered`. */
 export async function coveredIssuances(ctx: QueryCtx, voiding: Doc<"nfeVoidings">) {
-  const ids: Array<Id<"nfeIssuances">> = [];
-  for (let number = voiding.first; number <= voiding.last; number++) {
-    const row = await ctx.db
-      .query("nfeIssuances")
-      .withIndex("by_companyId_and_environment_and_series_and_number", (q) =>
-        q
-          .eq("companyId", voiding.companyId)
-          .eq("environment", voiding.environment)
-          .eq("series", voiding.series)
-          .eq("number", number),
-      )
-      .unique();
-    if (row && row.voidingId === voiding._id) ids.push(row._id);
-  }
-  return ids;
+  const covered: Array<Doc<"nfeIssuances">> = [];
+  for await (const row of eachCovered(ctx, voiding)) covered.push(row);
+  return covered;
 }

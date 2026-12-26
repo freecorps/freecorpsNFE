@@ -30,6 +30,7 @@ import {
   sha256Hex,
   type NfeScope,
   type NfeSnapshot,
+  type VoidingRanges,
   reserveNfeNumber,
 } from "./lib/nfeIssuanceCore";
 import {
@@ -214,6 +215,16 @@ export async function requestNfeIssuance(
   return { reused: false, issuance: await nfeIssuanceView(ctx, issuance) };
 }
 
+/**
+ * Bytes of issuances a page reads. A row carries its snapshot (up to 256 KiB, a few KiB in the
+ * common invoice), so the ceiling cuts only pages of large invoices. The page then comes shorter
+ * than `limit` with its `nextCursor`; the row that reaches the ceiling is still in it. The voided
+ * ranges of the page are read besides it, each once and up to 5 MiB. In one series and one project
+ * only the ranges at its two ends bring rows the page did not; interleaved series, or a range
+ * across projects, may bring more.
+ */
+export const NFE_PAGE_BYTES = 1024 * 1024;
+
 type PageArgs = { cursor: string | null; limit: number; state?: NfeIssuanceState };
 
 /** Page of the project's NF-e issuances (REST), newest first, each with its whole view. */
@@ -225,7 +236,9 @@ export async function listNfeIssuancePage(
 ) {
   const { rows, nextCursor } = await nfeIssuanceRows(ctx, scope, args, keyHash);
   const page: NfeIssuanceView[] = [];
-  for (const row of rows) page.push(await nfeIssuanceView(ctx, row));
+  // One after the other: the first row of a voided range reads it for the others.
+  const ranges: VoidingRanges = new Map();
+  for (const row of rows) page.push(await nfeIssuanceView(ctx, row, ranges));
   return { page, nextCursor };
 }
 
@@ -291,6 +304,7 @@ export async function nfeIssuanceRows(
   const batch = await paginateBound(query.order("desc"), binding, args.cursor, {
     numItems: args.limit,
     maximumRowsRead: 100,
+    maximumBytesRead: NFE_PAGE_BYTES,
   });
   return {
     rows: batch.page.filter((row) => row.organizationId === scope.organizationId),

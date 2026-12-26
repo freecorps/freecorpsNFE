@@ -41,16 +41,17 @@ type Webhook =
 /**
  * Webhook of a persisted transition, to the project that requested the issuance. The logical key
  * names the request, so a second rejected cancellation is a new event and a replayed checkpoint
- * reuses the first.
+ * reuses the first. `current` is the row after its `bump`, not read again: a range carries up to
+ * 20 snapshots of 256 KiB, the patch already reads each one a second time, and the transaction
+ * reads at most 16 MiB (#1412).
  */
 async function webhook(
   ctx: MutationCtx,
-  issuanceId: Id<"nfeIssuances">,
+  current: Doc<"nfeIssuances">,
   type: Webhook,
   logicalKey: string,
   operationId: Id<"operations">,
 ) {
-  const current = (await ctx.db.get("nfeIssuances", issuanceId))!;
   await emitEvent(ctx, {
     organizationId: current.organizationId,
     projectId: current.projectId,
@@ -65,16 +66,15 @@ async function webhook(
     operationIds: [operationId],
   });
 }
+/** Writes the transition and returns the row as it is now. */
 async function bump(
   ctx: MutationCtx,
   issuance: Doc<"nfeIssuances">,
   fields: Partial<Doc<"nfeIssuances">>,
 ) {
-  await ctx.db.patch("nfeIssuances", issuance._id, {
-    ...fields,
-    version: issuance.version + 1,
-    updatedAt: Date.now(),
-  });
+  const next = { ...fields, version: issuance.version + 1, updatedAt: Date.now() };
+  await ctx.db.patch("nfeIssuances", issuance._id, next);
+  return { ...issuance, ...next };
 }
 const scopeOf = (row: Doc<"nfeIssuances"> | Doc<"nfeVoidings">) => ({
   organizationId: row.organizationId,
@@ -347,7 +347,7 @@ export async function rejectCancellation(
     ...(release ? { release } : {}),
     updatedAt: Date.now(),
   });
-  await bump(ctx, issuance, {});
+  const current = await bump(ctx, issuance, {});
   await nfeIssuanceEvent(
     ctx,
     issuance,
@@ -366,7 +366,7 @@ export async function rejectCancellation(
   });
   await webhook(
     ctx,
-    issuance._id,
+    current,
     "nfe_issuance.cancellation_rejected",
     `nfe-cancellation:${cancellation._id}:rejected`,
     op._id,
@@ -400,7 +400,7 @@ export const checkpointCancel = internalMutation({
       state: "registered",
       updatedAt: Date.now(),
     });
-    await bump(ctx, issuance, { state: "cancelled" });
+    const current = await bump(ctx, issuance, { state: "cancelled" });
     const processing = await continueOperation(
       ctx,
       op,
@@ -423,7 +423,7 @@ export const checkpointCancel = internalMutation({
     });
     await webhook(
       ctx,
-      issuance._id,
+      current,
       "nfe_issuance.cancelled",
       `nfe-issuance:${issuance._id}:cancelled`,
       operationId,
@@ -490,7 +490,7 @@ export const prepareVoid = internalMutation({
     if (!found) return null;
     const { voiding } = found;
     const covered = await coveredIssuances(ctx, voiding);
-    const first = covered.length ? await ctx.db.get("nfeIssuances", covered[0]!) : null;
+    const first = covered[0] ?? null;
     // Every covered issuance shares issuer and transport (`voidableRange`).
     const request = first ? (JSON.parse(first.snapshot) as NfeSnapshot).request : null;
     const transport = first?.transport ?? "";
@@ -532,7 +532,7 @@ export const saveVoidRequest = internalMutation({
     if (!holder) return false;
     await ctx.db.insert("nfeIssuanceArtifacts", {
       organizationId: found.voiding.organizationId,
-      nfeIssuanceId: holder,
+      nfeIssuanceId: holder._id,
       voidingId: found.voiding._id,
       kind: "void-request",
       storageId,
@@ -558,24 +558,18 @@ export const markVoidSubmitted = internalMutation({
       return "lost";
     }
     const covered = await coveredIssuances(ctx, voiding);
-    const first = covered.length ? await ctx.db.get("nfeIssuances", covered[0]!) : null;
+    const first = covered[0];
     if (!first || !transportAllowed(voiding, first.transport)) {
       if (voiding.submissions > 0) return "blocked";
-      await rejectVoiding(ctx, found, "NFE_TRANSPORT_DISABLED", []);
+      await rejectVoiding(ctx, found, "NFE_TRANSPORT_DISABLED", [], undefined, covered);
       return "rejected";
     }
     await ctx.db.patch("nfeVoidings", voiding._id, {
       submissions: voiding.submissions + 1,
       updatedAt: Date.now(),
     });
-    for (const id of covered)
-      await nfeIssuanceEvent(
-        ctx,
-        (await ctx.db.get("nfeIssuances", id))!,
-        "void_submitted",
-        undefined,
-        op._id,
-      );
+    for (const issuance of covered)
+      await nfeIssuanceEvent(ctx, issuance, "void_submitted", undefined, op._id);
     return "submit";
   },
 });
@@ -635,7 +629,8 @@ export const rejectVoid = internalMutation({
 });
 /**
  * Nothing was voided here: the numbers are freed for another request and stay `rejected`. With
- * `release`, a person ended a hold (#919), as in `rejectCancellation`.
+ * `release`, a person ended a hold (#919), as in `rejectCancellation`. `held` are the covered
+ * issuances, when the caller already read them.
  */
 export async function rejectVoiding(
   ctx: MutationCtx,
@@ -643,9 +638,10 @@ export async function rejectVoiding(
   code: string,
   rejections: Array<{ code: string | null; message: string }>,
   release?: Release,
+  held?: Array<Doc<"nfeIssuances">>,
 ) {
   const { voiding, op } = found;
-  const covered = await coveredIssuances(ctx, voiding);
+  const covered = held ?? (await coveredIssuances(ctx, voiding));
   await ctx.db.patch("nfeVoidings", voiding._id, {
     state: "rejected",
     code,
@@ -653,9 +649,8 @@ export async function rejectVoiding(
     ...(release ? { release } : {}),
     updatedAt: Date.now(),
   });
-  for (const id of covered) {
-    const issuance = (await ctx.db.get("nfeIssuances", id))!;
-    await bump(ctx, issuance, { voidingId: undefined });
+  for (const issuance of covered) {
+    const current = await bump(ctx, issuance, { voidingId: undefined });
     await nfeIssuanceEvent(
       ctx,
       issuance,
@@ -665,9 +660,9 @@ export async function rejectVoiding(
     );
     await webhook(
       ctx,
-      id,
+      current,
       "nfe_issuance.voiding_rejected",
-      `nfe-voiding:${voiding._id}:rejected:${id}`,
+      `nfe-voiding:${voiding._id}:rejected:${issuance._id}`,
       op._id,
     );
   }
@@ -699,12 +694,17 @@ export const checkpointVoid = internalMutation({
     if (voiding.state !== "processing" || !voiding.protocol)
       throw new Error("NFE_VOIDING_NOT_REGISTERED");
     await ctx.db.patch("nfeVoidings", voiding._id, { state: "registered", updatedAt: Date.now() });
-    for (const id of await coveredIssuances(ctx, voiding)) {
-      const issuance = (await ctx.db.get("nfeIssuances", id))!;
+    for (const issuance of await coveredIssuances(ctx, voiding)) {
       if (issuance.state !== "rejected") continue;
-      await bump(ctx, issuance, { state: "voided" });
+      const current = await bump(ctx, issuance, { state: "voided" });
       await nfeIssuanceEvent(ctx, issuance, "voided", undefined, operationId);
-      await webhook(ctx, id, "nfe_issuance.voided", `nfe-issuance:${id}:voided`, operationId);
+      await webhook(
+        ctx,
+        current,
+        "nfe_issuance.voided",
+        `nfe-issuance:${issuance._id}:voided`,
+        operationId,
+      );
     }
     await recordAudit(ctx, {
       ...scopeOf(voiding),

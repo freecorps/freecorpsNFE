@@ -6,7 +6,7 @@ import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { requirePlatformEnvironment } from "../environment";
 import { currentRow } from "./coldArchiveCurrent";
 import { originalId } from "./coldArchiveOrigin";
-import { coveredIssuances } from "./nfeEventCore";
+import { coveredIssuances, eachCovered } from "./nfeEventCore";
 import {
   operationStateOf,
   processingOperationState,
@@ -161,11 +161,9 @@ export async function nfeCertificateAllowed(ctx: QueryCtx, op: Doc<"operations">
       .query("nfeVoidings")
       .withIndex("by_operationId", (q) => q.eq("operationId", op._id))
       .unique();
-    issuances = [];
     const covered = voiding && sameScope(voiding, op) ? await coveredIssuances(ctx, voiding) : [];
     // Every number of the range still held by this voiding, or none: a partial range never signs.
-    if (voiding && covered.length === voiding.last - voiding.first + 1)
-      for (const id of covered) issuances.push(await ctx.db.get("nfeIssuances", id));
+    issuances = voiding && covered.length === voiding.last - voiding.first + 1 ? covered : [];
   } else return false;
   return (
     issuances.length > 0 &&
@@ -408,20 +406,58 @@ export async function authorizedOriginal(ctx: QueryCtx, issuance: Doc<"nfeIssuan
     : null;
 }
 
+type VoidingRange = {
+  voiding: Doc<"nfeVoidings">;
+  /** The projects of the numbers covered; the reading stops at the second one. */
+  projects: Set<Id<"projects">>;
+  artifacts: Array<Doc<"nfeIssuanceArtifacts">>;
+};
 /**
- * The voiding holding the issuance's number, when every number it covers is of the issuance's
- * project: only then its XML (`void-request`, `void-proc`) is the issuance's, in the view and in
- * the download. A console range across projects keeps it in the console's list.
+ * The voidings already read by one page, by id (#1412). It keeps what the database holds, never an
+ * answer about access: `voidingOf` compares it with each issuance.
  */
-export async function ownVoiding(ctx: QueryCtx, issuance: Doc<"nfeIssuances">) {
-  if (!issuance.voidingId) return null;
-  const voiding = await ctx.db.get("nfeVoidings", issuance.voidingId);
-  if (!voiding || voiding.organizationId !== issuance.organizationId) return null;
-  for (const id of await coveredIssuances(ctx, voiding)) {
-    const row = await ctx.db.get("nfeIssuances", id);
-    if (!row || row.projectId !== issuance.projectId) return null;
+export type VoidingRanges = Map<Id<"nfeVoidings">, VoidingRange | null>;
+
+async function readVoidingRange(
+  ctx: QueryCtx,
+  id: Id<"nfeVoidings">,
+): Promise<VoidingRange | null> {
+  const voiding = await ctx.db.get("nfeVoidings", id);
+  if (!voiding) return null;
+  const projects = new Set<Id<"projects">>();
+  for await (const row of eachCovered(ctx, voiding)) {
+    projects.add(row.projectId);
+    if (projects.size > 1) break;
   }
-  return voiding;
+  const artifacts =
+    projects.size > 1
+      ? []
+      : await ctx.db
+          .query("nfeIssuanceArtifacts")
+          .withIndex("by_voidingId", (q) => q.eq("voidingId", id))
+          .take(10);
+  return { voiding, projects, artifacts };
+}
+
+/**
+ * The voiding holding the issuance's number. It is `own` when every number it covers is of the
+ * issuance's project: only then its XML (`void-request`, `void-proc`) is the issuance's, in the
+ * view and in the download. A console range across projects keeps it in the console's list.
+ */
+async function voidingOf(
+  ctx: QueryCtx,
+  issuance: Doc<"nfeIssuances">,
+  ranges: VoidingRanges = new Map(),
+) {
+  if (!issuance.voidingId) return null;
+  let range = ranges.get(issuance.voidingId);
+  if (range === undefined) {
+    range = await readVoidingRange(ctx, issuance.voidingId);
+    ranges.set(issuance.voidingId, range);
+  }
+  if (!range || range.voiding.organizationId !== issuance.organizationId) return null;
+  const own = [...range.projects].every((projectId) => projectId === issuance.projectId);
+  return { voiding: range.voiding, own, artifacts: own ? range.artifacts : [] };
 }
 
 /** The registered `procEventoNFe` of each cancellation of this issuance, among the originals. */
@@ -477,8 +513,10 @@ export async function nfeIssuanceArtifact(
   if (!row || row.organizationId !== issuance.organizationId) return deny("NOT_FOUND");
   // The voiding's XML may name other projects' numbers: only the issuance's own voiding serves it.
   const voidXml = row.kind === "void-request" || row.kind === "void-proc";
-  const own = voidXml ? await ownVoiding(ctx, issuance) : null;
-  if (voidXml ? !own || row.voidingId !== own._id : row.nfeIssuanceId !== issuance._id)
+  const held = voidXml ? await voidingOf(ctx, issuance) : null;
+  if (
+    voidXml ? !held?.own || row.voidingId !== held.voiding._id : row.nfeIssuanceId !== issuance._id
+  )
     return deny("NOT_FOUND");
   return {
     id: row._id,
@@ -532,14 +570,16 @@ export async function nfeIssuanceListRow(
   };
 }
 
+/** The whole view. A page passes the same `ranges` to every row, so each range is read once. */
 export async function nfeIssuanceView(
   ctx: QueryCtx,
   issuance: Doc<"nfeIssuances">,
+  ranges?: VoidingRanges,
 ): Promise<NfeIssuanceView> {
   const op = await ctx.db.get("operations", issuance.operationId);
   // The voiding's XML may cover other projects' numbers: it is the issuance's only when the
-  // voiding is its project's alone (`ownVoiding`); otherwise only the console lists it.
-  const own = await ownVoiding(ctx, issuance);
+  // voiding is its project's alone (`voidingOf`); otherwise only the console lists it.
+  const held = await voidingOf(ctx, issuance, ranges);
   const artifacts = [
     ...(
       await ctx.db
@@ -547,14 +587,7 @@ export async function nfeIssuanceView(
         .withIndex("by_nfeIssuanceId_and_kind", (q) => q.eq("nfeIssuanceId", issuance._id))
         .take(100)
     ).filter((row) => row.kind !== "void-request" && row.kind !== "void-proc"),
-    ...(own
-      ? (
-          await ctx.db
-            .query("nfeIssuanceArtifacts")
-            .withIndex("by_voidingId", (q) => q.eq("voidingId", own._id))
-            .take(10)
-        ).filter((row) => row.organizationId === issuance.organizationId)
-      : []),
+    ...(held?.artifacts ?? []).filter((row) => row.organizationId === issuance.organizationId),
   ];
   const authorized = await authorizedOriginal(ctx, issuance);
   const { cancellations, found } = await cancellationOriginals(ctx, issuance);
@@ -567,7 +600,6 @@ export async function nfeIssuanceView(
     size: original.size,
     createdAt: original.importedAt,
   }));
-  const voiding = issuance.voidingId ? await ctx.db.get("nfeVoidings", issuance.voidingId) : null;
   return {
     id: issuance._id,
     ...originalId(issuance),
@@ -604,10 +636,13 @@ export async function nfeIssuanceView(
       createdAt: row.createdAt,
       updatedAt: row.updatedAt,
     })),
-    voiding:
-      voiding && voiding.organizationId === issuance.organizationId
-        ? { state: voiding.state, protocol: voiding.protocol ?? null, code: voiding.code ?? null }
-        : null,
+    voiding: held
+      ? {
+          state: held.voiding.state,
+          protocol: held.voiding.protocol ?? null,
+          code: held.voiding.code ?? null,
+        }
+      : null,
     artifacts: [
       ...artifacts.map((row) => ({
         id: row._id as string,
