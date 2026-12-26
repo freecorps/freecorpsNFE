@@ -33,7 +33,13 @@ import {
 import { requirePlatformEnvironment } from "./environment";
 import { assertPlanCapacity, getCapacityUsage } from "./lib/capacityCore";
 import { archiveStatus } from "./lib/coldArchiveCore";
-import { UPGRADE_SWITCH_MARGIN, checkoutEndsAt, openCheckout, renews } from "./lib/billingCore";
+import {
+  UPGRADE_SWITCH_MARGIN,
+  checkoutEndsAt,
+  openCheckout,
+  paymentHeld,
+  renews,
+} from "./lib/billingCore";
 import {
   chainAnchor,
   termMonth,
@@ -245,6 +251,8 @@ export const overview = query({
     annualEnabled: v.boolean(),
     /** A card Checkout is open; when it goes away the console starts a new intention. */
     checkout: v.boolean(),
+    /** A payment waits for a person, and no card Checkout opens meanwhile (#1333). */
+    paymentHeld: v.boolean(),
     terms: v.array(termView),
     /** The first instant after `asOf` at which this answer changes with no write (#567). */
     changesAt: v.union(v.number(), v.null()),
@@ -304,6 +312,7 @@ export const overview = query({
       },
       annualEnabled: annualOnSale,
       checkout: !!checkout,
+      paymentHeld: await paymentHeld(ctx, args.organizationId),
       terms: terms.views,
       changesAt: nextMark(now, [
         ...terms.marks,

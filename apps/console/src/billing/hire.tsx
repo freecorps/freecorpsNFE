@@ -20,11 +20,10 @@ import {
   failure,
   leftCheckout,
   monthly,
-  paymentUnderReview,
   type BillingOverview,
   type PaidTier,
 } from "./plans-billing";
-import { price } from "./plans";
+import { SupportLink, price } from "./plans";
 
 type Cycle = "monthly" | "annual";
 type Back = "retorno" | "cancelado" | undefined;
@@ -133,9 +132,13 @@ export function Hire({
   // Neither takes this step away: the button shows the wait, and then the refusal and the retry.
   const paying = action.busy || (!!action.error && !data.checkout?.url);
   const params = useMemo(() => ({ organizationSlug: org.slug }), [org.slug]);
-  const { live, current } = cardState(data);
+  const { live, renewing, current } = cardState(data);
   const name = planName(tier, cycle);
-  const waiting = back === "retorno";
+  // The team settled, with this step open, the payment it was waiting for (#1333): no confirmation
+  // is coming, and the step sells again.
+  const [reviewed, setReviewed] = useState(data.paymentHeld);
+  if (data.paymentHeld && !reviewed) setReviewed(true);
+  const waiting = back === "retorno" && (data.paymentHeld || !reviewed);
 
   // The return proves nothing: it only asks the server to read Stripe again, once per visit.
   const refreshCard = useEffectEvent((organizationId: typeof org.id) =>
@@ -181,8 +184,10 @@ export function Hire({
   );
   const underReview = (
     <Callout tone="info" title="Pagamento em análise pela equipe" actions={usage}>
-      O plano não muda por conta própria enquanto a equipe da Freecorps confere o pagamento. Os
-      detalhes ficam em Cobrança, em Uso e plano.
+      Já recebemos um pagamento desta organização, e a equipe da Freecorps está conferindo. Até a
+      análise terminar, não é possível contratar pelo cartão, para você não pagar duas vezes. A
+      contratação volta em Uso e plano assim que a equipe concluir; os detalhes ficam lá, em
+      Cobrança. Para acompanhar, fale com o suporte em <SupportLink />.
     </Callout>
   );
   // Back by the cancel link, the payment may have been made: only what is recorded is said (#1300).
@@ -199,6 +204,19 @@ export function Hire({
         </p>
       </Page>
     );
+  // The server refuses any Checkout meanwhile (#1333): nothing is offered beside the review.
+  if (data.paymentHeld)
+    return (
+      <Page>
+        <div className="hire">
+          {header(
+            `Contratação do ${name}`,
+            "A situação da cobrança e os planos disponíveis ficam em Uso e plano.",
+          )}
+          {underReview}
+        </div>
+      </Page>
+    );
   if (waiting)
     return (
       <Page>
@@ -207,28 +225,36 @@ export function Hire({
             `Confirmando o pagamento do ${name}`,
             "O plano começa quando o Stripe confirmar a fatura paga. Esta página continua sozinha.",
           )}
-          {paymentUnderReview(data) ? (
-            underReview
-          ) : (
-            <Card className="hire__card">
-              <p className="hire__waiting" role="status" aria-busy="true">
-                <span className="ui-spinner" aria-hidden="true" />
-                Esperando a confirmação do Stripe…
-              </p>
-              <div className="ui-actions">
-                <Button
-                  disabled={action.busy}
-                  loading={action.busy}
-                  loadingLabel="Conferindo…"
-                  onClick={() => action.run(() => refresh({ organizationId: org.id }))}
-                >
-                  Conferir pagamento
-                </Button>
-                {usage}
-              </div>
-              {refusal}
-            </Card>
+          <Card className="hire__card">
+            <p className="hire__waiting" role="status" aria-busy="true">
+              <span className="ui-spinner" aria-hidden="true" />
+              Esperando a confirmação do Stripe…
+            </p>
+            <div className="ui-actions">
+              <Button
+                disabled={action.busy}
+                loading={action.busy}
+                loadingLabel="Conferindo…"
+                onClick={() => action.run(() => refresh({ organizationId: org.id }))}
+              >
+                Conferir pagamento
+              </Button>
+              {usage}
+            </div>
+            {refusal}
+          </Card>
+        </div>
+      </Page>
+    );
+  if (renewing && data.settledWithoutPlan)
+    return (
+      <Page>
+        <div className="hire">
+          {header(
+            "A assinatura anterior ainda renova",
+            "Não há plano em vigor por ela. Para contratar de novo, use antes “Cancelar renovação” em Cobrança, em Uso e plano.",
           )}
+          <div className="ui-actions">{usage}</div>
         </div>
       </Page>
     );
@@ -241,19 +267,6 @@ export function Hire({
             "Para mudar de plano ou de ciclo, use Cobrança, em Uso e plano.",
           )}
           <div className="ui-actions">{usage}</div>
-        </div>
-      </Page>
-    );
-  // As while waiting: another payment is not offered here beside the one the team reviews.
-  if (left && paymentUnderReview(data))
-    return (
-      <Page>
-        <div className="hire">
-          {header(
-            `Contratação do ${name}`,
-            "A situação da cobrança e os planos disponíveis ficam em Uso e plano.",
-          )}
-          {underReview}
         </div>
       </Page>
     );

@@ -67,9 +67,12 @@ function upgradeHelp(offers: UpgradeOffer[], closed: (item: UpgradeOffer) => boo
     .join(" ou ");
   return `${list}${shared === undefined ? "" : `, ${monthsLeft(shared)}`}, com o mês corrente inteiro. O fim do plano anual não muda.`;
 }
+/** Beside each contract that waits for the payment under review; Cobrança says the rest (#1333). */
+export const paymentHeldHelp =
+  "Disponível quando terminar a análise do pagamento já recebido, em Cobrança.";
 /**
- * Annual codes (ADR 0010, decision 9), shared with the billing card. `SUBSCRIPTION_RENEWING`
- * names the console's button for "Não renovar".
+ * Annual codes (ADR 0010, decision 9), and the payment held for the team, shared with the billing
+ * card. `SUBSCRIPTION_RENEWING` names the console's button for "Não renovar".
  */
 export const annualMessages: Record<string, string> = {
   ANNUAL_DISABLED: "O plano anual não está à venda no momento. Nada foi registrado.",
@@ -81,6 +84,8 @@ export const annualMessages: Record<string, string> = {
     "Há um plano anual agendado, ainda não começado ou já pago como renovação. A mudança de plano abre depois que ele começar.",
   ANNUAL_TERM_RESCINDED:
     "O plano anual desta assinatura foi rescindido pelo suporte. A renovação não pode ser retomada.",
+  PAYMENT_UNDER_REVIEW:
+    "Um pagamento desta organização já foi recebido e está em análise pela equipe. Nada foi cobrado por esta tentativa. A contratação volta quando a análise terminar; para acompanhar, fale com o suporte.",
   SUBSCRIPTION_RENEWING:
     "O cartão ainda renova a assinatura atual. Use “Cancelar renovação” antes de assinar o anual no cartão; ele é cobrado e começa no pagamento, e substitui o período já pago sem desconto.",
 };
@@ -135,7 +140,7 @@ const planMessages: Record<string, string> = {
   CHECKOUT_PENDING:
     "Já existe um pagamento por cartão em andamento. Conclua-o no Stripe ou use “Desistir”, em Cobrança, antes de tentar de novo.",
   CHECKOUT_UNCONFIRMED:
-    "O pagamento por cartão anterior venceu, e o Stripe ainda não confirmou se ele foi pago. Nada foi cobrado por esta tentativa; tente novamente mais tarde.",
+    "O link de pagamento anterior não está mais disponível aqui, mas o Stripe ainda não confirmou se ele foi pago. Nada foi cobrado por esta tentativa; tente novamente mais tarde.",
   SUBSCRIPTION_REQUIRED:
     "A assinatura anual por cartão deste plano não está mais ativa. Confira a cobrança.",
   PERIOD_CLOSING:
@@ -335,7 +340,7 @@ function PlanCatalog({ org, data }: { org: Organization; data: PlansOverview }) 
                 {term.upgrades.map((item) => (
                   <Button
                     key={item.tier}
-                    disabled={blocked || closed(item)}
+                    disabled={blocked || data.paymentHeld || closed(item)}
                     onClick={() => {
                       setMessage("");
                       setSelection({ kind: "upgrade", tier: item.tier });
@@ -344,7 +349,9 @@ function PlanCatalog({ org, data }: { org: Organization; data: PlansOverview }) 
                     Mudar para {tierNames[item.tier]} anual
                   </Button>
                 ))}
-                <p className="gestao-help">{upgradeHelp(term.upgrades, closed)}</p>
+                <p className="gestao-help">
+                  {data.paymentHeld ? paymentHeldHelp : upgradeHelp(term.upgrades, closed)}
+                </p>
               </>
             ) : null
           }

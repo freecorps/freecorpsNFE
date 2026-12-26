@@ -92,6 +92,7 @@ it("o arquivamento programado em Planos sai no horário de Brasília, como o res
     availability: { canClaimFree: false, reason: null },
     annualEnabled: false,
     checkout: false,
+    paymentHeld: false,
     terms: [],
     archive: { state: "notice", eligibleAt: midnightUtc },
   });
@@ -126,6 +127,8 @@ it("a cobrança mostra a conferência com o Stripe e a validade do link no horá
           expiresAt: midnightUtc + 3_600_000,
         },
         reviews: [],
+        paymentHeld: false,
+        settledWithoutPlan: false,
         catalog: true,
         plan: null,
         planStartsAt: null,

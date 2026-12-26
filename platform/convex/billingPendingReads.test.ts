@@ -320,7 +320,10 @@ describe("plano pago no cartão (#1252)", () => {
       change: "cancel",
     });
     for (const i of range(25))
-      await grant(f, `in_later_${i}`, { state: i % 2 ? "skipped" : "blocked" });
+      await grant(f, `in_later_${i}`, {
+        state: i % 2 ? "skipped" : "blocked",
+        resolvedBy: "synthetic-operator",
+      });
     const another = (key: string) =>
       refusal(
         f.owner.action(api.billing.checkout, {

@@ -49,6 +49,8 @@ function overview(patch: Partial<BillingOverview> = {}): BillingOverview {
     account: null,
     checkout: null,
     reviews: [],
+    paymentHeld: false,
+    settledWithoutPlan: false,
     plan: null,
     planStartsAt: null,
     catalog: true,
@@ -239,11 +241,13 @@ it("um pagamento em análise não promete o plano", () => {
   show({
     back: "retorno",
     data: overview({
-      reviews: [{ source: "event", code: "AMOUNT_MISMATCH", amountCents: 14900, createdAt: 1 }],
+      paymentHeld: true,
+      reviews: [{ source: "grant", code: "AMOUNT_MISMATCH", amountCents: 14900, createdAt: 1 }],
     } as Partial<BillingOverview>),
   });
   expect(screen.getByText("Pagamento em análise pela equipe")).toBeTruthy();
   expect(screen.queryByText("Esperando a confirmação do Stripe…")).toBeNull();
+  expect(screen.queryByRole("heading", { name: /Confirmando o pagamento/ })).toBeNull();
 });
 
 it("a volta pelo link de cancelar não afirma nada sobre a cobrança nem consulta o Stripe (#1300)", () => {
@@ -274,7 +278,8 @@ it("a volta pelo link de cancelar não afirma nada sobre a cobrança nem consult
     back: "cancelado",
     data: overview({
       checkout: open,
-      reviews: [{ source: "event", code: "AMOUNT_MISMATCH", amountCents: 14900, createdAt: 1 }],
+      paymentHeld: true,
+      reviews: [{ source: "grant", code: "AMOUNT_MISMATCH", amountCents: 14900, createdAt: 1 }],
     } as Partial<BillingOverview>),
   });
   expect(screen.getByText("Pagamento em análise pela equipe")).toBeTruthy();
@@ -288,17 +293,69 @@ it("a volta pelo link de cancelar não afirma nada sobre a cobrança nem consult
   expect(state.calls).toEqual([]);
 });
 
-it("um link antigo por cancelar no Stripe não passa por pagamento em análise (#1203)", () => {
-  show({
-    back: "retorno",
-    data: overview({
-      reviews: [
-        { source: "checkout", code: "CHECKOUT_EXPIRY_FAILED", amountCents: null, createdAt: 1 },
-      ],
-    } as Partial<BillingOverview>),
+it.each([
+  ["checkout", "CHECKOUT_EXPIRY_FAILED"],
+  ["event", "REFUND_FULL"],
+  ["event", "DISPUTE_OPENED"],
+])(
+  "%s com %s não passa por pagamento em análise nem impede contratar (#1203, #1333)",
+  (source, code) => {
+    const data = overview({
+      reviews: [{ source, code, amountCents: null, createdAt: 1 }],
+    } as Partial<BillingOverview>);
+    show({ back: "retorno", data });
+    expect(screen.getByText("Esperando a confirmação do Stripe…")).toBeTruthy();
+    cleanup();
+    show({ back: "cancelado", data });
+    expect(pay()).toBeTruthy();
+    cleanup();
+    show({ data });
+    expect(pay()).toBeTruthy();
+    expect(screen.queryByText("Pagamento em análise pela equipe")).toBeNull();
+  },
+);
+
+it("aberta direto pelo endereço com um pagamento em análise, explica a espera em vez de vender (#1333)", () => {
+  const held = overview({ paymentHeld: true });
+  // Also with the subscription of the held payment still active at Stripe, which is not a plan.
+  const active = overview({
+    paymentHeld: true,
+    account: {
+      renewalTier: "intermediate",
+      subscription: {
+        id: "sub_1",
+        status: "active",
+        tier: "intermediate",
+        cancelAtPeriodEnd: false,
+        periodEnd: NOV_10,
+      },
+      openInvoice: null,
+      syncedAt: null,
+      syncError: null,
+    },
   });
-  expect(screen.getByText("Esperando a confirmação do Stripe…")).toBeTruthy();
-  expect(screen.queryByText("Pagamento em análise pela equipe")).toBeNull();
+  for (const data of [held, active])
+    for (const cycle of ["monthly", "annual"] as const) {
+      show({ data: { ...data, annualEnabled: true }, cycle });
+      const text = document.body.textContent;
+      expect(text).toContain("para você não pagar duas vezes");
+      expect(text).toContain("fale com o suporte");
+      expect(screen.queryByRole("button", { name: "Pagar com cartão no Stripe" })).toBeNull();
+      cleanup();
+    }
+  // Settled by the team, the step sells again, also back from Stripe, where nothing is awaited.
+  for (const back of [undefined, "retorno"] as const) {
+    const view = show({ data: held, back });
+    view.rerender(
+      <Hire org={{ ...owner }} data={overview()} tier="intermediate" cycle="monthly" back={back} />,
+    );
+    expect(pay()).toBeTruthy();
+    cleanup();
+  }
+  // Unless its subscription still renews: that is not a plan, and it has a way out.
+  show({ data: { ...active, paymentHeld: false, settledWithoutPlan: true } });
+  expect(screen.getByRole("heading", { name: "A assinatura anterior ainda renova" })).toBeTruthy();
+  expect(document.body.textContent).toContain("use antes “Cancelar renovação”");
 });
 
 it("sem cartão, com plano pago ou com um pagamento aberto, não oferece outro Checkout", () => {

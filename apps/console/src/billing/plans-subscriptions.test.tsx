@@ -74,6 +74,7 @@ const billing = {
   account: null,
   checkout: null,
   reviews: [],
+  paymentHeld: false,
   plan: null,
   planStartsAt: null,
   catalog: false,

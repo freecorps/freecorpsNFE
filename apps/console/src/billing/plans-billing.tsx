@@ -12,7 +12,7 @@ import { useQuery } from "../lib/convex-query";
 import { useAsyncAction } from "../lib/async-action";
 import { ErrorBoundary } from "../lib/route-errors";
 import { formatBrasiliaInstant } from "../lib/format";
-import { SupportLink, annualMessages, price, refusalOf, tierNames } from "./plans";
+import { SupportLink, annualMessages, paymentHeldHelp, price, refusalOf, tierNames } from "./plans";
 import { Button, buttonClass } from "../ui/button";
 import { ConfirmDialog } from "../ui/dialog";
 import { Callout, Card, DescriptionList, StatusBadge } from "../ui/layout";
@@ -123,7 +123,7 @@ export function failure(error: unknown) {
     CHECKOUT_PENDING:
       "Já existe um pagamento por cartão em andamento. Conclua-o no Stripe ou use “Desistir”, em Cobrança, antes de tentar de novo.",
     CHECKOUT_UNCONFIRMED:
-      "O pagamento por cartão anterior venceu, e o Stripe ainda não confirmou se ele foi pago. Nada foi cobrado por esta tentativa; tente novamente mais tarde.",
+      "O link de pagamento anterior não está mais disponível aqui, mas o Stripe ainda não confirmou se ele foi pago. Nada foi cobrado por esta tentativa; tente novamente mais tarde.",
     CHECKOUT_ABANDON_UNCONFIRMED:
       "O Stripe não confirmou a desistência. O link ainda pode valer, ou o pagamento já pode ter sido feito. Tente desistir de novo em instantes.",
     // The upgrade closes 45 minutes before the month of the plan turns, with the date it
@@ -209,10 +209,6 @@ type Pending =
 /** A plan row's request to subscribe by card: a new object per click. */
 export type CardRequest = { tier: PaidTier; cycle: "monthly" | "annual" };
 
-/** A payment waits for a person. A closed link still to cancel at Stripe is not a payment (#1203). */
-export const paymentUnderReview = (data: BillingOverview) =>
-  data.reviews.some((item) => item.source !== "checkout");
-
 /** The card subscription as billing reads it: what renews and the paid tier in force. */
 export function cardState(data: BillingOverview) {
   const sub = data.account?.subscription ?? null;
@@ -220,18 +216,21 @@ export function cardState(data: BillingOverview) {
   // 0012), and the rescission of that annual ended the plan or left the access of its month
   // (#528). A monthly never pays a term's plan. Its periodEnd is no longer the end of a plan, and
   // nothing is left to resume. An unpaid one stays: its open invoice still brings the plan back.
-  // So does one while the team reviews a payment: a monthly whose grant is under review also has
-  // no plan, and offering a new Checkout beside it could charge twice.
+  // So does one while a payment received waits for the team: a monthly whose grant is held also
+  // has no plan. A refund, a dispute or a link to cancel says nothing of it (#1203, #1333).
+  // Once the team settled its payment without a plan, nothing is left either: an annual too, and
+  // with the Sandbox in force.
   const replaced =
     !!sub &&
-    !sub.annual &&
     sub.status === "active" &&
     sub.cancelAtPeriodEnd &&
-    !data.account?.openInvoice &&
-    !paymentUnderReview(data) &&
-    (!data.plan || !!data.plan.annual) &&
-    // A plan granted after `asOf` is not in force yet, only until the card asks at its start.
-    data.planStartsAt === null;
+    (data.settledWithoutPlan ||
+      (!sub.annual &&
+        !data.account?.openInvoice &&
+        !data.paymentHeld &&
+        (!data.plan || !!data.plan.annual) &&
+        // A plan granted after `asOf` is not in force yet, only until the card asks at its start.
+        data.planStartsAt === null));
   const live = sub && !ended.includes(sub.status) && !replaced ? sub : null;
   const renewing = !!live && !live.cancelAtPeriodEnd;
   // The refused renewal of this subscription, which Stripe keeps trying even after "Cancelar
@@ -263,7 +262,11 @@ export function cardAction(data: BillingOverview, tier: PaidTier, cycle: "monthl
   if (!data.catalog) return null;
   const { live, renewing, current, renewal, unconfirmed, restores } = cardState(data);
   const name = tierNames[tier];
-  const open = data.checkout ? "Há um pagamento por cartão em andamento, em Cobrança." : null;
+  // The server refuses every Checkout meanwhile (`PAYMENT_UNDER_REVIEW`, #1333); a change of the
+  // renewal charges nothing now and goes on.
+  const review = data.paymentHeld ? paymentHeldHelp : null;
+  const paying = data.checkout ? "Há um pagamento por cartão em andamento, em Cobrança." : null;
+  const open = review ?? paying;
   const offer = (pending: Pending, label: string, held: string | null = open) => ({
     pending,
     label,
@@ -294,7 +297,7 @@ export function cardAction(data: BillingOverview, tier: PaidTier, cycle: "monthl
     renewing &&
     (tier === renewal ? unconfirmed : monthly[tier] < monthly[renewal] || restores(tier))
   )
-    return offer({ kind: "renewal", change: tier }, `Renovar como ${name}`);
+    return offer({ kind: "renewal", change: tier }, `Renovar como ${name}`, paying);
   return null;
 }
 
@@ -428,7 +431,7 @@ export function Billing({
   const resumeHeld = !!live && !renewing && data.checkout?.kind === "start";
   // An annual subscription that bought no term: its charge is still being read, or it was
   // blocked for the team. No paid months come from it.
-  const termless = !!live?.annual && !data.subscriptionTerm;
+  const termless = !!live?.annual && !data.subscriptionTerm && !data.settledWithoutPlan;
   // The plan in force is of this subscription's cycle: the Sandbox, a custom plan or an annual beside
   // a monthly say nothing of the period it charged, which may be held for the team.
   const paidPeriod = !!current && !!data.plan?.annual === !!live?.annual;
@@ -582,7 +585,10 @@ export function Billing({
           A cobrança de {price(data.account.openInvoice.amountDueCents)} não foi aprovada. Sem
           carência: o plano vence no fim do mês pago. Um pagamento feito depois do fim do período
           cobrado, ou do primeiro mês dele no plano anual, fica em análise e não reativa o plano:
-          nesse caso, antes de pagar, fale com o suporte em <SupportLink />.{" "}
+          nesse caso, antes de pagar, fale com o suporte em <SupportLink />.
+          {data.paymentHeld
+            ? " Já há outro pagamento em análise: fale com o suporte antes de pagar esta fatura."
+            : null}{" "}
           {data.account.openInvoice.url ? (
             <a href={data.account.openInvoice.url} target="_blank" rel="noreferrer">
               Pagar fatura no Stripe
@@ -614,6 +620,15 @@ export function Billing({
             ))}
           </ul>
           O plano não muda por conta própria. Reembolsos são decididos pela equipe.
+          {data.paymentHeld ? (
+            <>
+              {" "}
+              Já recebemos um pagamento que ainda não virou plano. Até a análise dele terminar, não
+              é possível assinar nem mudar para um plano maior pelo cartão, para você não pagar duas
+              vezes. A contratação volta a esta página assim que a equipe concluir. Para acompanhar,
+              fale com o suporte em <SupportLink />.
+            </>
+          ) : null}
         </Callout>
       ) : null}
       {data.checkout ? (
@@ -623,7 +638,7 @@ export function Billing({
           actions={
             canManage ? (
               <>
-                {data.checkout.url ? (
+                {data.checkout.url && !data.paymentHeld ? (
                   <a className={buttonClass({ variant: "primary" })} href={data.checkout.url}>
                     Continuar no Stripe
                   </a>
@@ -650,7 +665,12 @@ export function Billing({
           . O link vale até {formatBrasiliaInstant(data.checkout.expiresAt)}.
         </Callout>
       ) : null}
-      {canManage && data.annualEnabled && renewing && !live?.annual ? (
+      {canManage && renewing && data.settledWithoutPlan ? (
+        <p className="gestao-help">
+          A assinatura atual ainda renova, mas não há plano em vigor por ela. Para contratar de
+          novo, use antes “Cancelar renovação”.
+        </p>
+      ) : canManage && data.annualEnabled && renewing && !live?.annual ? (
         <p className="gestao-help">
           Para assinar o anual no cartão, use “Cancelar renovação” antes. O anual do mesmo plano ou
           de um maior é cobrado e começa no pagamento, e substitui o mês pago sem desconto dos dias
@@ -773,7 +793,7 @@ export function Billing({
                 : pending?.kind === "renewal" && pending.change === "cancel"
                   ? owedText
                     ? `Sem multa, mas cancelar não anula a cobrança recusada: ${owedText}${live?.annual ? "" : " Não há reembolso proporcional."}`
-                    : live?.annual
+                    : live?.annual && !data.settledWithoutPlan
                       ? termless
                         ? "Sem multa. Esta assinatura anual não concedeu um plano anual: a cobrança está em confirmação ou em análise pela equipe, que decide o reembolso. A assinatura deixa de renovar. Os documentos continuam guardados."
                         : "Sem multa. Os meses pagos do plano anual continuam até o fim, sem reembolso. Para rescindir com reembolso, fale com o suporte. Os documentos continuam guardados."

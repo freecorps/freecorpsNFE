@@ -58,6 +58,19 @@ export async function heldPayments(ctx: QueryCtx, organizationId: Id<"organizati
     if (needsPerson(grant) && grant.resolvedBy === undefined) held.push(grant);
   return held;
 }
+/**
+ * Whether a payment was received, bought no plan and nobody settled it yet: no card Checkout opens
+ * until `billing:resolveReview`, so nobody pays twice without knowing (#1333). An applied grant
+ * became a plan, and a refund or a dispute (`billingEvents`) is about a payment already decided:
+ * neither holds. A blocked grant always has money, `invoiceGrant` skips the invoices of zero.
+ */
+export const paymentHeld = async (ctx: QueryCtx, organizationId: Id<"organizations">) =>
+  (await ctx.db
+    .query("billingGrants")
+    .withIndex("by_organizationId_and_state_and_resolvedBy", (q) =>
+      q.eq("organizationId", organizationId).eq("state", "blocked").eq("resolvedBy", undefined),
+    )
+    .first()) !== null;
 /** The same payments across every organization (#1312): the oldest `limit` of each kind. */
 export async function allHeldPayments(ctx: QueryCtx, limit: number) {
   const blocked = await ctx.db
@@ -203,6 +216,61 @@ export async function overdueCheckouts(
       row.expiresAt <= now &&
       (livemode === null ? !!row.sessionId : readableSession(row, livemode)),
   );
+}
+
+/**
+ * Until when a session closed here may still be paid beside another one (#1333), or null: its URL
+ * was handed out and Stripe has not confirmed its expiry (`billing:expireCheckout`). It lasts at
+ * most the session's own day. One refused while it was created has no URL and holds nothing.
+ */
+export async function unexpiredLink(
+  ctx: QueryCtx,
+  organizationId: Id<"organizations">,
+  now: number,
+  kind?: Doc<"billingCheckouts">["kind"],
+) {
+  let until: number | null = null;
+  for (const expiry of ["pending", "failed"] as const)
+    for await (const row of ctx.db
+      .query("billingCheckouts")
+      .withIndex("by_expiry_and_organizationId", (q) =>
+        q.eq("expiry", expiry).eq("organizationId", organizationId),
+      ))
+      if (row.url !== undefined && row.expiresAt > now && (!kind || row.kind === kind))
+        until = Math.max(until ?? 0, row.expiresAt);
+  return until;
+}
+
+/** The longest month of a card period, in ms: a monthly period starts at most this before its end. */
+export const LONGEST_MONTH = 31 * 24 * 60 * 60 * 1000;
+const LONGEST_YEAR = 366 * 24 * 60 * 60 * 1000;
+/**
+ * Whether the team settled this period's payment of the active subscription without a plan
+ * (#1333): it brings none, so its owner cancels the renewal and contracts again. "Active with no
+ * plan" is not enough: every healthy subscription is that between its anniversary and the payment
+ * of the renewal, and cancelling then would not stop that charge. So the last payment weighed must
+ * be the settled one, of this period, with no other invoice on its way.
+ */
+export async function settledWithoutPlan(
+  ctx: QueryCtx,
+  account: Doc<"billingAccounts"> | null,
+  now: number,
+) {
+  const sub = account?.subscription;
+  if (!account || sub?.status !== "active" || sub.periodEnd === null || sub.periodEnd <= now)
+    return false;
+  const last = await ctx.db
+    .query("billingGrants")
+    .withIndex("by_organizationId", (q) => q.eq("organizationId", account.organizationId))
+    .order("desc")
+    .first();
+  if (
+    last?.state !== "blocked" ||
+    last.resolvedBy === undefined ||
+    last.createdAt < sub.periodEnd - (sub.annual ? LONGEST_YEAR : LONGEST_MONTH)
+  )
+    return false;
+  return !(await conferenceOf(ctx, account)).row?.unsettledInvoices?.length;
 }
 
 /**
@@ -444,8 +512,12 @@ export async function applyInvoice(
         grantId,
         attempt: 0,
       });
-    // Nobody opens the billing of a closed organization: the operator is told (#1312).
-    if (needsPerson({ state, code }) && (await closureOf(ctx, organizationId)))
+    // The operator is told: nobody opens the billing of a closed organization (#1312), and in an
+    // open one this payment holds every Checkout until a person settles it (#1333).
+    if (
+      state === "blocked" ||
+      (needsPerson({ state, code }) && (await closureOf(ctx, organizationId)))
+    )
       await ctx.scheduler.runAfter(0, internal.billing.reportHeldAfterClosure, {
         organizationId,
         attempt: 0,

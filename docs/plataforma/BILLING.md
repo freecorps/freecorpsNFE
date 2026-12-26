@@ -143,7 +143,8 @@ de três estados:
   valor, moeda ou preço desconhecidos, a fatura fora do formato esperado, a
   organização errada ou encerrada, o plano personalizado e a recusa da
   admissão. Uma fatura mensal paga para um mês coberto por um termo anual fica
-  `blocked` com `ANNUAL_TERM_ACTIVE`, nunca `SUPERSEDED`.
+  `blocked` com `ANNUAL_TERM_ACTIVE`, nunca `SUPERSEDED`. Enquanto ninguém
+  resolve, [nenhum Checkout abre](#pagamento-retido-e-contratação).
 
 Fatura não paga não é registrada e volta a ser lida na próxima conferência. A
 conferência lê as faturas da mais nova para a mais antiga até a página que traz
@@ -176,7 +177,8 @@ aparece no aviso de pagamento recusado da tela, que fala do plano de agora.
   `charge.dispute.created` e `charge.dispute.closed` de um Customer conhecido
   ficam em `billingEvents` com `review: true` e aparecem como "Em análise pela
   equipe" desde a primeira tentativa, mesmo que a conferência com o Stripe
-  falhe. O plano não muda. Reembolso é sempre manual, pelo painel do Stripe.
+  falhe. O plano não muda, e uma contratação nova não espera por eles. Reembolso
+  é sempre manual, pelo painel do Stripe.
 - **Termos.** Estas regras estão na seção 5A dos termos de uso desde a versão
   [1.0](../termos/arquivo/termos-de-uso-2026-11-01.md) (01/11/2026, #428).
 
@@ -329,7 +331,8 @@ repetição.
   encontra outro termo cobrindo o início, a de uma assinatura cujo termo foi
   rescindido e a que encontra um mensal maior em vigor. Uma fatura anual
   bloqueada não tem plano a ajustar: o operador reembolsa pelo painel do Stripe
-  e marca com `billing:resolveReview`. Com o preço anual sem conferência, a
+  e marca com `billing:resolveReview`; na renovação, cancele também a assinatura,
+  que segue ativa. Com o preço anual sem conferência, a
   renovação fica `blocked` e não é pesada de novo quando o preço volta a
   conferir.
 
@@ -508,7 +511,7 @@ só pelo tempo; a tela pergunta de novo nesse instante, e não a cada minuto
 
 A tela esconde a assinatura mensal que um anual substituiu, mas usa sinais
 próprios, que não coincidem com a regra do servidor: mantém a mensal, com
-"Retomar renovação", quando há fatura em aberto, item em análise ou plano
+"Retomar renovação", quando há fatura em aberto, pagamento retido ou plano
 ainda não em vigor no `asOf`. Quem decide a retomada é o servidor
 (`SUBSCRIPTION_REPLACED`).
 
@@ -649,6 +652,41 @@ O que ainda escapa: um pagamento feito depois da última conferência cujo event
 não chegou antes do encerramento; e um meio assíncrono, como boleto, se a conta
 do Stripe o aceitar na fatura, que segue em aberto enquanto processa.
 
+### Pagamento retido e contratação
+
+Um pagamento recebido que não virou plano (fatura `blocked` sem `resolvedBy`)
+recusa todo Checkout da organização com `PAYMENT_UNDER_REVIEW`: mensal, anual e
+upgrade. O mantenedor decidiu em 26/12/2026 que só isso segura a venda (#1333).
+Reembolso, contestação, `RENEWAL_BELOW_UPGRADE` e análise já resolvida não
+seguram, e fatura recusada não é pagamento recebido. O caso típico é o primeiro
+ano bloqueado: a assinatura é cancelada sozinha, a tela fica sem plano nem
+assinatura, e nada mais avisava a pessoa de que ela já tinha pago.
+
+A análise também pode chegar depois do clique. O Checkout em criação não tem a
+URL entregue, e o que já estava aberto é expirado no Stripe pela conferência que
+reteve o pagamento, para o link antigo não cobrar de novo (prova:
+`platform/convex/billingPaymentReview.test.ts` › "com um Checkout já aberto, ele
+expira no Stripe e a mesma chave não devolve a URL").
+
+**A espera só acaba com `billing:resolveReview`**, e então a contratação volta
+na hora, sem outra conferência. Nada a encerra pelo tempo, e o reembolso feito no
+painel do Stripe também não: marque logo depois do acerto, inclusive quando o
+acerto foi um plano por `usage:assignPlan`. O operador recebe um e-mail quando
+um pagamento fica retido
+([monitoramento](../operacao/monitoramento.md#pagamento-retido)), e
+`operatorSummary:heldPayments` lista todos.
+
+Se a assinatura do pagamento devolvido continua ativa no Stripe, mensal ou anual,
+cancele-a no acerto: ela cobraria o período seguinte e recusa outra contratação até
+a pessoa usar "Cancelar renovação", como a tela explica. O aviso exige o
+pagamento resolvido do próprio período (`settledWithoutPlan`), porque assinatura
+ativa sem plano também é toda assinatura entre o aniversário e o pagamento da
+renovação, e cancelar ali não impede essa cobrança.
+
+Se o Stripe não confirmou a expiração do link que estava aberto, a venda e a
+retomada da mensal esperam a confirmação ou o fim do prazo dele, no máximo um dia
+(`CHECKOUT_UNCONFIRMED`), porque ele ainda pode ser pago.
+
 ### Pagamento retido e encerramento
 
 A Freecorps também não encerra a organização com um pagamento que espera uma
@@ -670,7 +708,7 @@ Marcar não reembolsa: faça o acerto antes.
 O pedido do owner não espera, porque encerrar é decisão dele, mas a Freecorps
 continua devendo o acerto (#1312). Se há pagamento retido no encerramento, ou se
 um fica retido depois dele, o operador recebe um e-mail pelo canal dos
-[erros inesperados](../operacao/monitoramento.md#pagamento-retido-de-organização-encerrada),
+[erros inesperados](../operacao/monitoramento.md#pagamento-retido),
 sem dizer de quem é. A fatura fica guardada depois do expurgo, na classe
 `commercial`, até o [fim da guarda dela](RETENTION.md#encerramento-implementado-d01),
 e a lista abaixo a mostra enquanto isso (prova:
