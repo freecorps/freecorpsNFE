@@ -41,6 +41,8 @@ type Decision = Voiding["decision"];
 const CANCEL_WINDOW_MS = 24 * 60 * 60 * 1000;
 /** Mirrors `MAX_NFE_VOIDING_RANGE`. */
 const MAX_RANGE = 20;
+/** Mirrors `MAX_NFE_SERIES`. */
+const MAX_SERIES = 889;
 
 const eventStates: Record<Cancellation["state"], [string, "neutral" | "success" | "danger"]> = {
   processing: ["Em andamento", "neutral"],
@@ -373,7 +375,8 @@ const SERIES = "nfe-void-series",
 /** What the server would refuse in the range (`requestNfeVoiding`), as feedback on each field. */
 function rangeErrors(series: string, first: string, last: string): FieldErrors {
   const errors: FieldErrors = {};
-  if (!/^(?:0|[1-9]\d{0,2})$/.test(series.trim())) errors[SERIES] = nfeFieldMessages.series;
+  if (!/^(?:0|[1-9]\d{0,2})$/.test(series.trim()) || Number(series) > MAX_SERIES)
+    errors[SERIES] = nfeFieldMessages.series;
   const from = integer(first),
     to = last.trim() ? integer(last) : from;
   if (!from) errors[FIRST] = "Informe um número inteiro a partir de 1.";
@@ -384,10 +387,12 @@ function rangeErrors(series: string, first: string, last: string): FieldErrors {
   return errors;
 }
 
-/** The end of the range the server refused, with the number it named. */
+/** The field the server refused: the series, or the end of the range with the number it named. */
 function refusedRange(error: unknown, message: string, first: number): FieldErrors | null {
   const code = errorCode(error);
   if (code === "NFE_VOIDING_RANGE_TOO_LARGE") return { [LAST]: message };
+  if (code === "NFE_VOIDING_INVALID" && refusedField(error) === "series")
+    return { [SERIES]: nfeFieldMessages.series };
   if (!NUMBER_REFUSALS.has(code)) return null;
   const number = /^number:(\d+)$/.exec(refusedField(error))?.[1];
   if (!number) return { [FIRST]: message };

@@ -1028,7 +1028,11 @@ it("a faixa é de proprietário e administrador; a lista mostra protocolo e XML 
   fill("Justificativa", "Faixa rejeitada pelo autorizador");
   // Each invalid range marks its own field and never reaches the dialog.
   for (const [series, first, last, refused, why] of [
+    ["890", "6", "8", "Série", "0 a 889"],
+    ["999", "6", "8", "Série", "0 a 889"],
     ["1000", "6", "8", "Série", "0 a 889"],
+    ["", "6", "8", "Série", "0 a 889"],
+    ["001", "6", "8", "Série", "0 a 889"],
     ["1", "", "", "Número inicial", "a partir de 1"],
     ["1", "1.000", "", "Número inicial", "a partir de 1"],
     ["1", "6", "0", "Número final", "a partir de 1"],
@@ -1059,6 +1063,21 @@ it("a faixa é de proprietário e administrador; a lista mostra protocolo e XML 
     fill("Número inicial", "4");
     expect(lastInvalid()).toBe(still);
   }
+  // The last series of the profile reaches the server, whose refusal of a series marks the series.
+  fill("Série", "889");
+  fill("Número inicial", "6");
+  fill("Número final", "8");
+  state.mutate.mockRejectedValueOnce(
+    new ConvexError({ code: "NFE_VOIDING_INVALID", field: "series" }),
+  );
+  await reviewAndConfirm("inutilização");
+  expect(state.mutate).toHaveBeenLastCalledWith(
+    "nfeIssuanceConsole:voidNumbers",
+    expect.objectContaining({ target: { series: "889", first: 6, last: 8 } }),
+  );
+  expect(screen.getByLabelText("Série").getAttribute("aria-invalid")).toBe("true");
+  expect(screen.getByLabelText("Número inicial").getAttribute("aria-invalid")).toBeNull();
+  expect(screen.getByRole("alert").textContent).toContain("Informe uma série de 0 a 889.");
   fill("Série", "1");
   fill("Número inicial", "6");
   fill("Número final", "8");

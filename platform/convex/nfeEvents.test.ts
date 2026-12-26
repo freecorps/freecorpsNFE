@@ -404,6 +404,54 @@ describe("inutilização no sandbox simulado", () => {
     ]);
   });
 
+  it("faixa: série fora de 0 a 889 é recusada pela série, sem pedido novo; pedido antigo segue legível (#1334)", async () => {
+    const f = await nfeFixture();
+    const refused = await rejected(f, "nfe-rej");
+    const mine = { organizationId: f.where.organizationId, companyId: f.where.companyId };
+    const ask = (series: string) =>
+      f.owner
+        .mutation(api.nfeIssuanceConsole.voidNumbers, {
+          ...mine,
+          idempotencyKey: `serie-${series}`,
+          justification: "Faixa rejeitada pelo autorizador",
+          target: { series, first: 1, last: 1 },
+        })
+        .then(
+          () => null,
+          (error: { data?: unknown }) => error.data,
+        );
+    const persisted = () =>
+      f.t.run(async (ctx) => ({
+        voidings: (await ctx.db.query("nfeVoidings").collect()).length,
+        operations: (await ctx.db.query("operations").collect()).length,
+        simulations: (await ctx.db.query("nfeIssuanceSimulations").collect()).length,
+      }));
+    const before = await persisted();
+    for (const series of ["890", "999", "1000", "", " ", "001", "0890", "-1", "1.0"])
+      expect([series, await ask(series)]).toEqual([
+        series,
+        expect.objectContaining({ code: "NFE_VOIDING_INVALID", field: "series" }),
+      ]);
+    // Dentro do limite, o motivo continua a ser o número que a plataforma não reservou.
+    for (const series of ["0", "889"])
+      expect([series, await ask(series)]).toEqual([
+        series,
+        expect.objectContaining({ code: "NFE_VOIDING_NUMBER_UNKNOWN", field: "number:1" }),
+      ]);
+    expect(await persisted()).toEqual(before);
+    expect(await ask("1")).toBeNull();
+    const [accepted] = await f.t.run((ctx) => ctx.db.query("nfeVoidings").collect());
+    expect(accepted).toMatchObject({ series: "1", first: 1, last: 1 });
+    // O limite é do pedido: um registro com a série antiga continua na lista.
+    await f.t.run((ctx) => ctx.db.patch("nfeVoidings", accepted!._id, { series: "890" }));
+    const { page } = await f.owner.query(api.nfeIssuanceConsole.voidings, {
+      ...mine,
+      ...firstPage,
+    });
+    expect(page).toEqual([expect.objectContaining({ id: accepted!._id, series: "890" })]);
+    expect((await issuanceRow(f, refused.id))?.voidingId).toBe(accepted!._id);
+  });
+
   it("faixa: só owner ou admin, só números rejeitados, e cada projeto recebe a sua emissão", async () => {
     const f = await nfeFixture();
     const byKey = await rejected(f, "nfe-r1");

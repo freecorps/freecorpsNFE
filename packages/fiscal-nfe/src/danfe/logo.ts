@@ -1,4 +1,4 @@
-import { inflateSync } from "node:zlib";
+import { deflateSync, inflateSync } from "node:zlib";
 import { fail } from "../errors.js";
 
 /**
@@ -87,7 +87,7 @@ export function inspectDanfeLogo(bytes: Uint8Array): DanfeLogoInfo {
  * os pixels.
  */
 export function assertCompleteDanfeLogo(bytes: Uint8Array, info: DanfeLogoInfo) {
-  if (!(info.format === "png" ? completePng(bytes, info) : completeJpeg(bytes)))
+  if (!(info.format === "png" ? readPng(bytes, info) : completeJpeg(bytes)))
     return fail("DANFE_LOGO_INCOMPLETE", "logo");
 }
 
@@ -154,55 +154,162 @@ const ADAM7 = [
   [0, 1, 1, 2],
 ] as const;
 
-/** Bytes das linhas descomprimidas, com o do filtro; `null` se o cabeçalho pede o que não existe. */
-function pngRowBytes(bytes: Uint8Array, width: number, height: number): number | null {
+interface PngPass {
+  x: number;
+  y: number;
+  stepX: number;
+  stepY: number;
+  columns: number;
+  rows: number;
+  /** Bytes de cada linha, sem o do filtro. */
+  stride: number;
+}
+
+/** Bits por pixel e passadas com pixels; `null` se o cabeçalho pede o que não existe. */
+function pngLayout(bytes: Uint8Array, { width, height }: DanfeLogoInfo) {
   const depth = bytes[24]!;
   const color = PNG_COLORS[bytes[25]!];
   const interlace = bytes[28]!;
   if (!color?.depths.includes(depth) || interlace > 1) return null;
-  const passes = interlace ? ADAM7 : [[0, 0, 1, 1] as const];
-  return passes.reduce((total, [x, y, stepX, stepY]) => {
+  const pixelBits = color.channels * depth;
+  const passes: PngPass[] = [];
+  for (const [x, y, stepX, stepY] of interlace ? ADAM7 : [[0, 0, 1, 1] as const]) {
     const columns = Math.max(0, Math.ceil((width - x) / stepX));
     const rows = Math.max(0, Math.ceil((height - y) / stepY));
-    return columns ? total + rows * (1 + Math.ceil((columns * color.channels * depth) / 8)) : total;
-  }, 0);
+    const stride = Math.ceil((columns * pixelBits) / 8);
+    if (columns && rows) passes.push({ x, y, stepX, stepY, columns, rows, stride });
+  }
+  return { pixelBits, passes };
 }
 
 /**
  * Percorre os blocos do PNG até o IEND e descomprime a imagem com o zlib do Node. O decodificador
  * do `pdf-lib` não confere limites: com os dados cortados, ele repete para sempre ou devolve uma
  * imagem pela metade, procura além do arquivo o byte zero que separa os textos e reserva memória
- * pelo que o cabeçalho e os quadros de animação declaram.
+ * pelo que o cabeçalho e os quadros de animação declaram. Devolve as linhas, com o byte do filtro, e
+ * os blocos de cor inteiros; `null` se o arquivo não está inteiro.
  */
-function completePng(bytes: Uint8Array, { width, height }: DanfeLogoInfo): boolean {
-  const expected = pngRowBytes(bytes, width, height);
-  if (expected === null) return fail("DANFE_LOGO_INVALID", "logo");
+function readPng(bytes: Uint8Array, info: DanfeLogoInfo) {
+  const layout = pngLayout(bytes, info);
+  if (!layout) return fail("DANFE_LOGO_INVALID", "logo");
+  const expected = layout.passes.reduce((sum, pass) => sum + pass.rows * (1 + pass.stride), 0);
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const data: Uint8Array[] = [];
+  const colors: Uint8Array[] = [];
   let at = 8;
   for (;;) {
     // Tamanho, tipo e CRC ocupam 12 bytes em volta do conteúdo.
-    if (at + 12 > bytes.length) return false;
+    if (at + 12 > bytes.length) return null;
     const end = at + 8 + view.getUint32(at);
-    if (end + 4 > bytes.length) return false;
+    if (end + 4 > bytes.length) return null;
     const type = String.fromCharCode(...bytes.subarray(at + 4, at + 8));
     const content = bytes.subarray(at + 8, end);
     if (type === "IEND") break;
     // Um segundo cabeçalho trocaria as dimensões já conferidas.
-    if (type === "IHDR" && at !== 8) return false;
+    if (type === "IHDR" && at !== 8) return null;
     if (type === "IDAT") data.push(content);
+    if (type === "PLTE" || type === "tRNS") colors.push(bytes.subarray(at, end + 4));
     // Animação, mesmo de um quadro só: o quadro traz dimensões próprias, fora do limite de pixels.
     if (["acTL", "fcTL", "fdAT"].includes(type)) return fail("DANFE_LOGO_INVALID", "logo");
-    if ((type === "tEXt" || type === "iTXt") && !separated(content, type)) return false;
+    if ((type === "tEXt" || type === "iTXt") && !separated(content, type)) return null;
     at = end + 4;
   }
   try {
-    // Sobra pequena depois das linhas não é corte: quem decide se a aceita é o decodificador.
+    // Sobra pequena depois das linhas não é corte. No entrelaçado ela é descartada; no outro, quem
+    // decide se a aceita é o decodificador.
     const maxOutputLength = expected + 64 * 1024;
-    return inflateSync(Buffer.concat(data), { maxOutputLength }).length >= expected;
+    const rows = inflateSync(Buffer.concat(data), { maxOutputLength });
+    return rows.length >= expected ? { ...layout, rows, colors } : null;
   } catch {
-    return false;
+    return null;
   }
+}
+
+/** Desfaz os filtros das linhas de uma passada, que começa em `start`, no próprio `rows`. */
+function unfilter(rows: Uint8Array, start: number, pass: PngPass, pixelBytes: number) {
+  const line = pass.stride + 1;
+  for (let y = 0; y < pass.rows; y++) {
+    const at = start + y * line;
+    const filter = rows[at]!;
+    for (let i = 1; filter && i < line; i++) {
+      const left = i > pixelBytes ? rows[at + i - pixelBytes]! : 0;
+      const up = y ? rows[at + i - line]! : 0;
+      const corner = y && i > pixelBytes ? rows[at + i - line - pixelBytes]! : 0;
+      let guess = filter === 1 ? left : filter === 2 ? up : (left + up) >> 1;
+      if (filter > 3) {
+        const [a, b, c] = [
+          Math.abs(up - corner),
+          Math.abs(left - corner),
+          Math.abs(left + up - 2 * corner),
+        ];
+        guess = a <= b && a <= c ? left : b <= c ? up : corner;
+      }
+      rows[at + i] = rows[at + i]! + guess;
+    }
+  }
+}
+
+/**
+ * O mesmo PNG sem entrelaçado (#1343). O decodificador do `pdf-lib` reserva memória de menos para as
+ * sete passadas e estraga o filtro da passada seguinte a uma vazia: a imagem pequena ou de poucos
+ * bits é recusada ou sai com pixels errados. O PNG sem entrelaçado volta como veio, e também o que
+ * não está inteiro, para que a logo gravada antes da conferência tenha o tratamento de sempre.
+ */
+export function deinterlacedPng(bytes: Uint8Array, info: DanfeLogoInfo): Uint8Array {
+  if (bytes[28] !== 1) return bytes;
+  let png: ReturnType<typeof readPng>;
+  try {
+    png = readPng(bytes, info);
+  } catch {
+    return bytes;
+  }
+  if (!png) return bytes;
+  const { pixelBits, passes, rows, colors } = png;
+  const pixelBytes = Math.ceil(pixelBits / 8);
+  const line = 1 + Math.ceil((info.width * pixelBits) / 8);
+  // Linhas com o filtro zero, que não muda os bytes.
+  const out = new Uint8Array(line * info.height);
+  let start = 0;
+  for (const pass of passes) {
+    unfilter(rows, start, pass, pixelBytes);
+    for (let row = 0; row < pass.rows; row++) {
+      const from = start + row * (pass.stride + 1) + 1;
+      const to = (pass.y + row * pass.stepY) * line + 1;
+      for (let column = 0; column < pass.columns; column++) {
+        const x = pass.x + column * pass.stepX;
+        if (pixelBits >= 8) {
+          for (let i = 0; i < pixelBytes; i++)
+            out[to + x * pixelBytes + i] = rows[from + column * pixelBytes + i]!;
+          continue;
+        }
+        // Vários pixels por byte, do bit mais alto para o mais baixo.
+        const read = column * pixelBits;
+        const write = x * pixelBits;
+        const value =
+          (rows[from + (read >> 3)]! >> (8 - pixelBits - (read & 7))) & (2 ** pixelBits - 1);
+        out[to + (write >> 3)]! |= value << (8 - pixelBits - (write & 7));
+      }
+    }
+    start += pass.rows * (pass.stride + 1);
+  }
+  // Assinatura e IHDR, só com o entrelaçado desligado.
+  const head = bytes.slice(0, 33);
+  head[28] = 0;
+  return Buffer.concat([
+    head,
+    ...colors,
+    pngChunk("IDAT", deflateSync(out)),
+    pngChunk("IEND", new Uint8Array()),
+  ]);
+}
+
+/** Bloco com o CRC zerado: só o decodificador do `pdf-lib` lê esse PNG, e ele não o confere. */
+function pngChunk(type: string, content: Uint8Array) {
+  const chunk = Buffer.alloc(content.length + 12);
+  chunk.writeUInt32BE(content.length, 0);
+  chunk.write(type, 4, "latin1");
+  chunk.set(content, 8);
+  return chunk;
 }
 
 /** Os separadores do texto do PNG estão dentro do bloco: um no `tEXt`, três no `iTXt`. */
