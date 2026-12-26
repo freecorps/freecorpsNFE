@@ -149,7 +149,10 @@ ADR 0015, §3, fez com NFC-e e CT-e:
   chave.
 - **Nota emitida no site e depois capturada** é o mesmo documento lógico: a
   captura acrescenta o XML do ADN como mais um original preservado, sem criar
-  outro documento. Por isso o documento emitido passa a ter versão publicada
+  outro documento. A ordem contrária, em que a captura chega antes de a emissão
+  publicar, converge para o mesmo documento
+  ([#1346](https://github.com/freecorps/freecorpsNFE/issues/1346)). Por isso o
+  documento emitido passa a ter versão publicada
   em `documents/1` na mesma entrega.
 - **Papel da empresa.** O envelope ganha um campo aditivo com o papel da
   empresa na nota (emitente, tomadora ou intermediária), lido do XML.

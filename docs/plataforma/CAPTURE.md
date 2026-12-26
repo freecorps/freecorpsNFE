@@ -747,7 +747,10 @@ fonte, e nenhuma regra da NF-e vale por analogia:
   trava a fila: original guardado, listado e reprocessável (#1151)").
 - **A nota emitida no site e depois capturada** é o mesmo documento. O XML do
   ADN entra como mais um original, e outra serialização da mesma nota é
-  `DUPLICATE`, não `ARTIFACT_CONFLICT`.
+  `DUPLICATE`, não `ARTIFACT_CONFLICT`. Na ordem contrária, a nota que a fila
+  entrega enquanto a emissão espera (timeout ou pausa) nasce como recebida e passa
+  a emitida quando a emissão conclui, se for comprovadamente a mesma
+  ([ISSUANCE.md](ISSUANCE.md#documento-emitido-artefatos-uso-e-auditoria)).
 
 No painel, o cartão próprio fica na aba Captura, e a rota é
 `/v1/connections/nfse`, sem recuperação pela chave. O ADN não informa o último NSU:

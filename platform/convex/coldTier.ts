@@ -246,14 +246,16 @@ export const watch = internalMutation({
 
 /** The index the sweep's cursor belongs to; a new one here restarts a sweep in progress. */
 const SWEEP_INDEX = "by_coldState_and_direction_and_createdAt";
+/** What the cursor of each phase belongs to: their ranges of the index differ. */
+const sweepBinding = (phase: number) => (phase === 0 ? `${SWEEP_INDEX}:moving` : SWEEP_INDEX);
 /**
  * The native cursor of a step, or `null` for one another index gave: Convex would refuse it
  * (`InvalidCursor`). A release that changes the index in the middle of a sweep reads the phase
  * again from its first page, which skips the notes already claimed.
  */
-function sweepCursor(cursor: string | null) {
+function sweepCursor(phase: number, cursor: string | null) {
   try {
-    return decodeBoundCursor(cursor, SWEEP_INDEX);
+    return decodeBoundCursor(cursor, sweepBinding(phase));
   } catch {
     return null;
   }
@@ -262,9 +264,11 @@ function sweepCursor(cursor: string | null) {
 /**
  * One page of the sweep. Phase 0 takes back stale claims; phase 1 reads the hot notes older than
  * the shortest window (3 months), oldest first, so a sweep goes over each of them once. An emitted
- * note never goes cold and is outside both ranges. A note whose organization keeps it hot, or that
- * cannot move yet, is left as it is and read again by the next sweep: at one page a minute, that
- * sets how late the passage runs (docs/operacao/camada-fria.md, "Ritmo e atraso").
+ * note never goes cold and is outside phase 1; one captured, moved and only then emitted (#1346)
+ * is in phase 0, which ends the passage of the version that reopened it. A note whose organization
+ * keeps it hot, or that cannot move yet, is left as it is and read again by the next sweep: at one
+ * page a minute, that sets how late the passage runs (docs/operacao/camada-fria.md, "Ritmo e
+ * atraso").
  */
 export const step = internalMutation({
   args: { generation: v.number(), phase: v.number(), cursor: v.union(v.string(), v.null()) },
@@ -289,12 +293,14 @@ export const step = internalMutation({
       .withIndex(SWEEP_INDEX, (q) =>
         // Fixed for the whole sweep: Convex refuses a cursor (`InvalidCursor`) once the bounds of
         // its query change, so a bound that moves with the clock would fail the second page.
-        q
-          .eq("coldState", state)
-          .eq("direction", undefined)
-          .lt("createdAt", monthsBefore(sweep.startedAt, 3)),
+        state
+          ? q.eq("coldState", state)
+          : q
+              .eq("coldState", state)
+              .eq("direction", undefined)
+              .lt("createdAt", monthsBefore(sweep.startedAt, 3)),
       )
-      .paginate({ cursor: sweepCursor(args.cursor), numItems: STEP_DOCUMENTS });
+      .paginate({ cursor: sweepCursor(args.phase, args.cursor), numItems: STEP_DOCUMENTS });
     const verdicts = new Map<Id<"organizations">, { block: string | null; cutoff: number }>();
     let moves = 0;
     for (const doc of page.page) {
@@ -332,7 +338,7 @@ export const step = internalMutation({
       ? args.phase === 0
         ? { phase: 1, cursor: null }
         : null
-      : { phase: args.phase, cursor: nextBoundCursor(SWEEP_INDEX, page) };
+      : { phase: args.phase, cursor: nextBoundCursor(sweepBinding(args.phase), page) };
     await ctx.db.patch("coldTierSweeps", sweep._id, {
       counts,
       phase: next?.phase ?? args.phase,

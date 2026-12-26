@@ -15,8 +15,10 @@ import {
   type PlatformTest,
 } from "../../tests/helpers/platform";
 import { claimOperation, installCertificate } from "../../tests/helpers/issuance";
+import { controlOperation } from "./operations";
 import { hashApiKey } from "./lib/apiKeyCrypto";
 import { cancelTask } from "./lib/issuanceValues";
+import { eventXml } from "../../packages/fiscal-nfse/tests/inputs";
 import { routes } from "../../packages/contracts/src/external";
 import type { WebhookEnvelope } from "../../packages/contracts/src/webhooks";
 
@@ -95,6 +97,12 @@ async function issueAndPublish(f: Issuer) {
  * Issues one NFS-e and runs its operation (`run`), leaving the publication it continues queued.
  */
 async function issue(f: Issuer, run = (id: Id<"operations">) => drive(f.t, id)) {
+  const asked = await ask(f);
+  await run(asked.operationId);
+  return authorized(f, asked.issuanceId);
+}
+/** Asks for one NFS-e, without running its operation. */
+async function ask(f: Issuer, mark = "") {
   const response = await f.call("/v1/issuances", {
     method: "POST",
     key: "nfse-documento-1",
@@ -116,7 +124,7 @@ async function issue(f: Issuer, run = (id: Id<"operations">) => drive(f.t, id)) 
           district: "Sé",
         },
       },
-      description: "Licença de uso de software, outubro de 2026",
+      description: `Licença de uso de software, outubro de 2026${mark}`,
       amount: { currency: "BRL", value: "1000" },
       issRate: "2.5",
       issWithheld: false,
@@ -124,17 +132,23 @@ async function issue(f: Issuer, run = (id: Id<"operations">) => drive(f.t, id)) 
   });
   expect(response.status).toBe(202);
   const { data } = routes.createIssuance.output.parse(await response.json());
-  await run(data.issuance.operationId as Id<"operations">);
-  const issuance = (await f.t.run((ctx) =>
-    ctx.db.get("issuances", data.issuance.id as Id<"issuances">),
-  ))!;
+  return {
+    issuanceId: data.issuance.id as Id<"issuances">,
+    operationId: data.issuance.operationId as Id<"operations">,
+  };
+}
+/** The authorized issuance and the original its operation left queued for publication. */
+async function authorized(f: Issuer, issuanceId: Id<"issuances">) {
+  const issuance = (await f.t.run((ctx) => ctx.db.get("issuances", issuanceId)))!;
   expect(issuance.state).toBe("authorized");
   const artifact = await f.t.run((ctx) =>
     ctx.db
       .query("documentArtifacts")
       .withIndex("by_storageId")
       .collect()
-      .then((rows) => rows.find((row) => row.documentId === issuance.documentId)!),
+      .then((rows) =>
+        rows.find((row) => row.source === "issued-xml" && row.documentId === issuance.documentId)!,
+      ),
   );
   expect(artifact.processingOperationId).toBeDefined();
   return { issuance, artifact };
@@ -926,20 +940,15 @@ describe("migração das NFS-e emitidas sem versão (#985)", () => {
   });
 });
 
-it("a nota emitida e depois capturada do ADN é o mesmo documento, com mais um original", async () => {
-  const t = platformTest();
-  const f = await issuer(t);
-  const { issuance, artifact } = await issueAndPublish(f);
+/** Reads `entries` from the simulated ADN; returns the operations that process each envelope. */
+async function readAdn(f: Issuer, entries: Array<{ xml: string; type?: string }>) {
+  const { t } = f;
   const { organizationId, companyId } = f.scope;
   await installCertificate({ t, where: { organizationId, companyId } } as never);
   const owner = await person(t, organizationId, "owner");
   const scope = { organizationId, companyId, environment: "sandbox" as const };
   await owner.mutation(api.captures.activate, { ...scope, service: "nfse-distribution" });
   const stream = (await t.run((ctx) => ctx.db.query("captureStreams").first()))!;
-  const xml = await t.run(async (ctx) => (await ctx.storage.get(artifact.storageId!))!.text());
-  // The ADN hands the note back in other bytes, and then exactly as issued.
-  const entries = [xml.replace(/<\/NFSe>\s*$/, "\n</NFSe>"), xml];
-  expect(entries[0]).not.toBe(xml);
   await t.mutation(internal.testing.captureProof.set, {
     streamId: stream._id,
     xml: JSON.stringify({
@@ -947,17 +956,34 @@ it("a nota emitida e depois capturada do ADN é o mesmo documento, com mais um o
       body: JSON.stringify({
         LoteDFe: entries.map((entry, index) => ({
           NSU: index + 1,
-          TipoDocumento: "NFSE",
-          ArquivoXml: gzipSync(Buffer.from(entry)).toString("base64"),
+          TipoDocumento: entry.type ?? "NFSE",
+          ArquivoXml: gzipSync(Buffer.from(entry.xml)).toString("base64"),
         })),
       }),
     }),
   });
   expect((await drive(t, stream.operationId!)).state).toBe("succeeded");
   const envelopes = await t.run((ctx) => ctx.db.query("captureEnvelopes").collect());
+  return envelopes.map((envelope) => envelope.operationId!);
+}
+/** `readAdn`, with every envelope processed; the code of each. */
+async function capture(f: Issuer, entries: Array<{ xml: string; type?: string }>) {
   const codes: unknown[] = [];
-  for (const envelope of envelopes)
-    codes.push(JSON.parse((await drive(t, envelope.operationId!)).response!).code);
+  for (const id of await readAdn(f, entries))
+    codes.push(JSON.parse((await drive(f.t, id)).response!).code);
+  return codes;
+}
+/** The same note in other bytes, as the ADN may hand it back. */
+const reserialized = (xml: string) => xml.replace(/<\/NFSe>\s*$/, "\n</NFSe>");
+
+it("a nota emitida e depois capturada do ADN é o mesmo documento, com mais um original", async () => {
+  const t = platformTest();
+  const f = await issuer(t);
+  const { issuance, artifact } = await issueAndPublish(f);
+  const xml = await t.run(async (ctx) => (await ctx.storage.get(artifact.storageId!))!.text());
+  // The ADN hands the note back in other bytes, and then exactly as issued.
+  expect(reserialized(xml)).not.toBe(xml);
+  const codes = await capture(f, [{ xml: reserialized(xml) }, { xml }]);
   expect(codes).toEqual(["DUPLICATE", "DUPLICATE"]);
   const documents = await t.run((ctx) => ctx.db.query("fiscalDocuments").collect());
   expect(documents.map((doc) => doc._id)).toEqual([issuance.documentId]);
@@ -967,4 +993,294 @@ it("a nota emitida e depois capturada do ADN é o mesmo documento, com mais um o
     "distribution-xml",
     "issued-xml",
   ]);
+});
+
+describe("nota capturada do ADN antes de a emissão publicar o documento (#1346)", () => {
+  type Asked = Awaited<ReturnType<typeof ask>>;
+  const op = async (f: Issuer, id: Id<"operations">) =>
+    (await f.t.run((ctx) => ctx.db.get("operations", id)))!;
+  const control = async (f: Issuer, id: Id<"operations">, action: "pause" | "retry") => {
+    const current = await op(f, id);
+    await f.t.run((ctx) =>
+      controlOperation(ctx, current, action, current.generation, "synthetic-operator"),
+    );
+  };
+  /** One attempt whose answer is lost: the authority has the note and the platform does not know. */
+  const lost = async (f: Issuer, { operationId }: Asked) => {
+    const { generation } = await op(f, operationId);
+    await f.t.action(internal.operationWorker.run, { operationId, generation });
+    expect(await op(f, operationId)).toMatchObject({ state: "reconciling", uncertain: true });
+  };
+  /** The answer is stored and the attempt stops before the checkpoint; a person pauses it. */
+  const pausedAfterAnswer = async (f: Issuer, { operationId }: Asked) => {
+    const { generation, request } = await op(f, operationId);
+    const { fence } = (await f.t.mutation(internal.operations.claim, { operationId, generation }))!;
+    const claim = { operationId, generation, fence };
+    await f.t.mutation(internal.operations.beginEffect, claim);
+    const outcome = await f.t.action(internal.issuanceWorker.issue, { ...claim, request });
+    await f.t.mutation(internal.operations.recordOutcome, { ...claim, outcome });
+    await control(f, operationId, "pause");
+    expect(await op(f, operationId)).toMatchObject({ state: "paused", stage: "response" });
+  };
+  const authorityXml = (f: Issuer) =>
+    f.t.run(async (ctx) => (await ctx.db.query("issuanceSimulations").first())!.nfseXml!);
+  const state = (f: Issuer) =>
+    f.t.run(async (ctx) => ({
+      documents: await ctx.db.query("fiscalDocuments").collect(),
+      originals: await ctx.db.query("documentArtifacts").collect(),
+      versions: await ctx.db.query("documentVersions").collect(),
+      usage: (await ctx.db.query("usageEvents").collect())
+        .filter((row) => ["issuances", "documents"].includes(row.metric))
+        .map((row) => `${row.metric}:${row.quantity}`)
+        .sort(),
+      authorizations: (await ctx.db.query("issuanceEvents").collect()).filter(
+        (row) => row.kind === "authorized",
+      ).length,
+      webhooks: (await ctx.db.query("outboxEvents").collect()).map((row) => row.type).sort(),
+    }));
+
+  it.each([
+    ["timeout de transporte", " [simular:timeout]", lost],
+    [
+      "timeout e pausa",
+      " [simular:timeout]",
+      async (f: Issuer, asked: Asked) => {
+        await lost(f, asked);
+        await control(f, asked.operationId, "pause");
+      },
+    ],
+    ["pausa com a autorização guardada", "", pausedAfterAnswer],
+  ])("%s: a emissão converge para o documento capturado", async (_, mark, stop) => {
+    const t = platformTest();
+    const f = await issuer(t);
+    const asked = await ask(f, mark);
+    await stop(f, asked);
+    const xml = reserialized(await authorityXml(f));
+    expect(await capture(f, [{ xml }])).toEqual(["IMPORTED"]);
+    const before = await state(f);
+    expect(before.documents).toHaveLength(1);
+    expect(before.documents[0]!.direction).toBeUndefined();
+    expect(before.webhooks).toEqual(["document.received"]);
+
+    if ((await op(f, asked.operationId)).state === "paused")
+      await control(f, asked.operationId, "retry");
+    expect((await drive(t, asked.operationId)).state).toBe("succeeded");
+    const { issuance, artifact } = await authorized(f, asked.issuanceId);
+    const publication = await drive(t, artifact.processingOperationId!);
+    const { code, versionId } = JSON.parse(publication.response!);
+    expect(code).toBe("IMPORTED");
+    // A replay of the checkpoint writes nothing else.
+    await t.mutation(internal.issuanceProcessing.checkpointIssue, {
+      operationId: asked.operationId,
+      response: "{}",
+    });
+
+    const after = await state(f);
+    expect(issuance.documentId).toBe(before.documents[0]!._id);
+    expect(after.documents).toEqual([
+      expect.objectContaining({
+        _id: before.documents[0]!._id,
+        direction: "emitted",
+        publishedVersionId: versionId,
+        completeness: 2,
+      }),
+    ]);
+    expect(after.originals.map((row) => row.source)).toEqual(["distribution-xml", "issued-xml"]);
+    expect(after.originals[0]).toEqual(before.originals[0]);
+    expect(
+      await t.run(async (ctx) => (await ctx.storage.get(after.originals[0]!.storageId!))!.text()),
+    ).toBe(xml);
+    expect(after.versions[0]).toEqual(before.versions[0]);
+    expect(after.authorizations).toBe(1);
+    // The capture counted the note once; the issuance counts only its own unit.
+    expect(after.usage).toEqual(["documents:1", "issuances:1"]);
+    // `document.updated`: what the API says of the note changed, now of the platform's issuance.
+    expect(after.webhooks).toEqual([
+      "document.received",
+      "document.updated",
+      "issuance.authorized",
+    ]);
+    const listed = async (source: string) => {
+      const { companyId } = f.scope;
+      const page = await f.call(`/v1/documents?companyId=${companyId}&source=${source}`);
+      return routes.listDocuments.output.parse(await page.json()).data.page.map((row) => row.id);
+    };
+    await project(t, issuance.documentId!);
+    expect(await listed("issued-xml")).toEqual([issuance.documentId]);
+    expect(await listed("distribution-xml")).toEqual([]);
+  });
+
+  it("a mesma nota com leitura diferente converge sem esconder a divergência", async () => {
+    const t = platformTest();
+    const f = await issuer(t);
+    const asked = await ask(f, " [simular:timeout]");
+    await lost(f, asked);
+    const xml = (await authorityXml(f)).replace("Licença de uso", "Licenca de uso");
+    expect(await capture(f, [{ xml }])).toEqual(["IMPORTED"]);
+    const before = await state(f);
+    expect((await drive(t, asked.operationId)).state).toBe("succeeded");
+    const { artifact } = await authorized(f, asked.issuanceId);
+    const publication = await drive(t, artifact.processingOperationId!);
+    expect(JSON.parse(publication.response!).code).toBe("ARTIFACT_CONFLICT");
+    const after = await state(f);
+    expect(after.documents).toEqual([
+      expect.objectContaining({
+        direction: "emitted",
+        publishedVersionId: before.documents[0]!.publishedVersionId,
+      }),
+    ]);
+    expect(after.usage).toEqual(["documents:1", "issuances:1"]);
+  });
+
+  it("captura ainda sem publicar, ou só o evento da nota: um documento, contado e avisado uma vez", async () => {
+    const t = platformTest();
+    const f = await issuer(t);
+    const asked = await ask(f, " [simular:timeout]");
+    await lost(f, asked);
+    const xml = await authorityXml(f);
+    const key = /<infNFSe Id="NFS(\d{50})"/.exec(xml)![1]!;
+    const [event, note] = await readAdn(f, [
+      { xml: eventXml({ key }), type: "EVENTO" },
+      { xml: reserialized(xml) },
+    ]);
+    expect(JSON.parse((await drive(t, event!)).response!).code).toBe("IMPORTED");
+    expect((await state(f)).documents).toEqual([expect.objectContaining({ completeness: 0 })]);
+
+    expect((await drive(t, asked.operationId)).state).toBe("succeeded");
+    const { artifact } = await authorized(f, asked.issuanceId);
+    expect((await drive(t, artifact.processingOperationId!)).state).toBe("succeeded");
+    expect(JSON.parse((await drive(t, note!)).response!).code).toBe("DUPLICATE");
+    const after = await state(f);
+    expect(after.documents).toEqual([
+      expect.objectContaining({ direction: "emitted", completeness: 2 }),
+    ]);
+    expect(after.authorizations).toBe(1);
+    expect(after.usage).toEqual(["documents:1", "issuances:1"]);
+    expect(after.webhooks).toEqual([
+      "document.event_received",
+      "document.received",
+      "document.updated",
+      "issuance.authorized",
+    ]);
+  });
+
+  it.each([
+    [
+      "outra DPS",
+      (f: Issuer, xml: string) =>
+        capture(f, [
+          {
+            xml: xml.replace(
+              /(<infDPS Id="DPS\d{41})(\d)/,
+              (_, id, last) => id + ((Number(last) + 1) % 10),
+            ),
+          },
+        ]),
+    ],
+    [
+      "outra DPS, com a enviada num comentário",
+      (f: Issuer, xml: string) => {
+        const id = /<infDPS Id="(DPS\d{42})"/.exec(xml)![1]!;
+        const other = id.slice(0, -1) + ((Number(id.at(-1)) + 1) % 10);
+        const forged = xml
+          .replace(`<infDPS Id="${id}"`, `<infDPS Id="${other}"`)
+          .replace("<infNFSe", `<!--<infDPS Id="${id}">--><infNFSe`);
+        expect(forged).toContain(other);
+        return capture(f, [{ xml: forged }]);
+      },
+    ],
+    [
+      "original que não veio da fila do ADN",
+      async (f: Issuer, xml: string) => {
+        await capture(f, [{ xml }]);
+        await f.t.run(async (ctx) => {
+          const original = (await ctx.db.query("documentArtifacts").first())!;
+          await ctx.db.patch("documentArtifacts", original._id, { source: "imported-xml" });
+        });
+      },
+    ],
+    [
+      "original guardado que não confere com o hash",
+      async (f: Issuer, xml: string) => {
+        await capture(f, [{ xml }]);
+        await f.t.run(async (ctx) => {
+          const original = (await ctx.db.query("documentArtifacts").first())!;
+          await ctx.db.patch("documentArtifacts", original._id, { sha256: "0".repeat(64) });
+        });
+      },
+    ],
+  ])("%s: recusa com DOCUMENT_CONFLICT e não muda nada", async (_, arrive) => {
+    const t = platformTest();
+    const f = await issuer(t);
+    const asked = await ask(f);
+    await pausedAfterAnswer(f, asked);
+    await arrive(f, await authorityXml(f));
+    const before = await state(f);
+    expect(before.documents).toHaveLength(1);
+    await control(f, asked.operationId, "retry");
+    await expect(drive(t, asked.operationId)).rejects.toThrow("DOCUMENT_CONFLICT");
+    expect(await state(f)).toEqual(before);
+    expect(await t.run((ctx) => ctx.db.get("issuances", asked.issuanceId))).toMatchObject({
+      state: "processing",
+    });
+  });
+
+  it("original capturado depois da leitura não é adotado sem ser lido", async () => {
+    const t = platformTest();
+    const f = await issuer(t);
+    const asked = await ask(f);
+    await pausedAfterAnswer(f, asked);
+    await capture(f, [{ xml: await authorityXml(f) }]);
+    await control(f, asked.operationId, "retry");
+    const { generation, nextAttemptAt } = await op(f, asked.operationId);
+    vi.setSystemTime(Math.max(Date.now(), nextAttemptAt));
+    const { fence } = (await t.mutation(internal.operations.claim, {
+      operationId: asked.operationId,
+      generation,
+    }))!;
+    const claim = { operationId: asked.operationId, generation, fence };
+    const adopt = (artifactIds: Id<"documentArtifacts">[], as = claim) =>
+      t.mutation(internal.issuanceProcessing.adoptCaptured, { ...as, artifactIds });
+    const [original] = (await state(f)).originals;
+    expect(await adopt([])).toBe(false);
+    // Nor under a claim that is no longer the current one.
+    expect(await adopt([original!._id], { ...claim, fence: fence - 1 })).toBe(false);
+    // Nor once the key that asked was revoked: no half of the change stays.
+    const key = (await t.run((ctx) => ctx.db.query("apiKeys").first()))!;
+    await t.run((ctx) => ctx.db.patch("apiKeys", key._id, { revokedAt: Date.now() }));
+    expect(await adopt([original!._id])).toBe(false);
+    expect(await state(f)).toMatchObject({ authorizations: 0 });
+    expect((await state(f)).documents[0]!.direction).toBeUndefined();
+    await t.run((ctx) => ctx.db.patch("apiKeys", key._id, { revokedAt: null }));
+    expect(await adopt([original!._id])).toBe(true);
+    expect(await state(f)).toMatchObject({
+      authorizations: 1,
+      documents: [{ direction: "emitted" }],
+    });
+  });
+
+  it("a nota de outra empresa com a mesma chave não é tocada", async () => {
+    const t = platformTest();
+    const f = await issuer(t);
+    const asked = await ask(f);
+    await pausedAfterAnswer(f, asked);
+    await capture(f, [{ xml: await authorityXml(f) }]);
+    const other = await t.run(async (ctx) => {
+      const document = (await ctx.db.query("fiscalDocuments").first())!;
+      const { _id, _creationTime, ...company } = (await ctx.db.get(
+        "companies",
+        f.scope.companyId,
+      ))!;
+      void [_id, _creationTime];
+      const companyId = await ctx.db.insert("companies", company);
+      await ctx.db.patch("fiscalDocuments", document._id, { companyId });
+      return document._id;
+    });
+    await control(f, asked.operationId, "retry");
+    expect((await drive(t, asked.operationId)).state).toBe("succeeded");
+    const { issuance } = await authorized(f, asked.issuanceId);
+    expect(issuance.documentId).not.toBe(other);
+    const untouched = await t.run((ctx) => ctx.db.get("fiscalDocuments", other));
+    expect(untouched!.direction).toBeUndefined();
+  });
 });

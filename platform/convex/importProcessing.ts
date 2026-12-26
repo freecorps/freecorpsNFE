@@ -501,9 +501,18 @@ async function publishVersion(
       const declared = version.result === undefined ? null : declaredTpAmb(version.result);
       const tpAmb = doc.tpAmb === "1" ? "1" : (declared ?? doc.tpAmb);
       if (tpAmb !== doc.tpAmb) await patchFiscal(ctx, "fiscalDocuments", doc._id, { tpAmb });
+      // The capture published this note before the site did (#1346): the site's XML, with the same
+      // reading, takes its place, so the note says it was issued here, as in the other order.
+      const issuedOverCaptured =
+        version.kind === "service-invoice" &&
+        artifact.source === "issued-xml" &&
+        oldArtifact?.source === "distribution-xml" &&
+        version.fiscalFingerprint !== undefined &&
+        version.fiscalFingerprint === current?.fiscalFingerprint;
       if (
         !current ||
         version.completeness > doc.completeness ||
+        issuedOverCaptured ||
         (current.artifactId === version.artifactId && version.createdAt >= current.createdAt)
       ) {
         await patchFiscal(ctx, "fiscalDocuments", doc._id, {

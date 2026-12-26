@@ -984,6 +984,26 @@ outro tipo), o cancelamento fica registrado sem o XML.
   roda; a operação dela tem a própria emissão como origem
   (`sourceIssuanceId`), porque a chave, a pessoa ou a concessão que pediu a
   nota pode já não valer, e essa origem só publica o XML da emissão.
+- **Nota que a captura recebeu antes.** Enquanto a emissão espera, por timeout
+  ou pausa, a [captura do ADN](CAPTURE.md#fila-do-adn-adr-0018-4) pode criar o
+  documento da mesma nota, sem a marca de emitido. A emissão lê cada original
+  dele e só o assume, na mesma transação do checkpoint, quando todos vieram da
+  fila do ADN, têm a chave autorizada e toda NFS-e traz a DPS enviada. O evento
+  não traz DPS: com só ele capturado, a prova é a chave, que a resposta do fisco
+  à DPS já ligou à emissão (prova:
+  `platform/convex/issuanceDocument.test.ts` › "%s: a emissão converge para o
+  documento capturado"). Fora disso o checkpoint recusa com `DOCUMENT_CONFLICT`,
+  nada muda e a operação pausa ao esgotar as recuperações (prova:
+  `platform/convex/issuanceDocument.test.ts` › "%s: recusa com
+  DOCUMENT_CONFLICT e não muda nada"). O motor chama a leitura
+  antes do checkpoint (`checkpointReaders`), e não no executor, porque a operação
+  retomada com a resposta guardada não o executa. A captura já contou a nota e
+  enviou `document.received`; a emissão soma só a unidade dela e
+  `issuance.authorized`.
+  O XML da emissão passa a ser a versão publicada, com a origem `issued-xml`, e
+  essa troca sai num `document.updated`. Se a leitura dos dois XMLs diverge, a
+  versão capturada fica e a da emissão termina em `ARTIFACT_CONFLICT`, para a
+  divergência não sumir.
 - **Cancelamento no documento.** O `checkpointCancel` faz o mesmo com o XML do
   evento que o ADN devolve: vira outro original `issued-xml` do documento,
   processado por `documents.cancel_document`, sob `documents:cancel` para que

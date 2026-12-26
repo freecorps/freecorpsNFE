@@ -3,6 +3,7 @@ import { v, type Infer } from "convex/values";
 import { internalAction } from "./_generated/server";
 import { internal } from "./_generated/api";
 import type { Doc } from "./_generated/dataModel";
+import { checkpointReaders } from "./lib/issuanceValues";
 import { outcome } from "./lib/operationValues";
 import type { Claim } from "./lib/operationCore";
 
@@ -31,7 +32,11 @@ export const run = internalAction({
       if (!saved) return null;
     }
     if (op.stage !== "checkpoint") {
-      const saved: boolean = await ctx.runMutation(internal.operations.checkpoint, claim);
+      const reader = checkpointReaders[op.task.name];
+      const saved: boolean =
+        (reader !== undefined &&
+          (await ctx.runAction(makeFunctionReference<"action", Claim, boolean>(reader), claim))) ||
+        (await ctx.runMutation(internal.operations.checkpoint, claim));
       if (!saved) return null;
     }
     await ctx.runMutation(internal.operations.publish, claim);
