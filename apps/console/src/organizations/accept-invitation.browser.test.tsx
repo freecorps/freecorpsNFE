@@ -238,6 +238,27 @@ describe("sem vaga e sem conexão", () => {
     convex.handle(api.invitations.accept, unavailable);
     await screen.getByRole("button", confirmButton).click();
     await expect.element(screen.getByRole("alert").getByText(/pode ter valido/)).toBeVisible();
+    // Checking the same code once more says it again.
+    convex.handle(api.invitations.preview, unavailable);
+    await screen.getByRole("button", { name: "Conferir convite" }).click();
+    await expect.poll(() => convex.calls.at(-1)?.name).toBe("invitations:preview");
+    await expect.element(screen.getByRole("alert").getByText(/pode ter valido/)).toBeVisible();
+  });
+
+  it("aceite respondido depois da remontagem aparece na tela nova", async () => {
+    const convex = server();
+    let respond: (value: unknown) => void = () => undefined;
+    convex.handle(api.invitations.accept, () => new Promise((resolve) => (respond = resolve)));
+    await using screen = await render(page, { convex });
+    await open(screen);
+    await screen.getByRole("button", confirmButton).click();
+    convex.connection({ isWebSocketConnected: true, connectionCount: 2 });
+    await expect.element(screen.getByRole("button", confirmButton)).toBeEnabled();
+    respond(accepted);
+    await expect
+      .element(screen.getByRole("heading", { name: "Você entrou em Equipe Exemplo" }))
+      .toBeVisible();
+    await expect.element(screen.getByText("Empresa Alfa")).toBeVisible();
   });
 
   it("quem saiu da tela antes da resposta do aceite volta ao campo vazio", async () => {

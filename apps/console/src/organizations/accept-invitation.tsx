@@ -30,6 +30,8 @@ let kept: {
   unanswered: boolean;
   joined: Joined | null;
 } | null = null;
+/** The screen mounted now: an acceptance may be answered after a remount. */
+let show: (joined: Joined) => void = () => undefined;
 function keptFor(owner: string) {
   if (kept?.owner !== owner) kept = null;
   return kept;
@@ -86,6 +88,9 @@ function InvitationAcceptance({ owner }: { owner: string }) {
     [fieldError, setFieldError] = useState("");
   // The acceptance answer, with the companies granted and dropped, shown before leaving (#32).
   const [accepted, setAccepted] = useState(() => keptFor(owner)?.joined ?? null);
+  useEffect(() => {
+    show = setAccepted;
+  }, []);
   const step = accepted
     ? "accepted"
     : details
@@ -141,15 +146,17 @@ function InvitationAcceptance({ owner }: { owner: string }) {
     const attempt = (kept = { owner, token, unanswered: true, joined: null });
     try {
       const joined = { organizationName, result: await accept({ token }) };
-      if (kept === attempt) kept = { owner, token: "", unanswered: false, joined };
+      if (kept !== attempt) return;
+      kept = { owner, token: "", unanswered: false, joined };
       setToken("");
-      setAccepted(joined);
       setDetails(null);
+      show(joined);
     } catch (error) {
       const code = errorCode(error);
-      // A coded refusal is the server's answer; anything else may have lost it on the way.
-      if (code && kept === attempt) kept = { ...attempt, unanswered: false };
       const reason = organizationRefusal(code);
+      // A coded refusal answers this attempt, not an earlier one: only the organization's own prove
+      // that the invitation is still pending. Without a code, the answer may be lost on the way.
+      if (code && kept === attempt) kept = { ...attempt, unanswered: !reason && unanswered };
       // The invitation is still valid: the organization stays, and the person may try again.
       if (!reason) setDetails(null);
       setError(reason ?? refusal(error, unanswered));

@@ -205,3 +205,19 @@ it("convite sem vaga: o gestor lê que nada foi enviado e onde resolver, com o e
   expect(alert.element().textContent).not.toContain("documentos");
   await expect.element(email).toHaveValue("nova@exemplo.invalid");
 });
+
+it.each(["PLAN_REQUIRED", "PLAN_INACTIVE"])(
+  "%s no envio: o gestor lê que o convite não saiu antes da orientação do plano",
+  async (code) => {
+    const convex = server();
+    convex.handle(api.invitations.send, () => {
+      throw new ConvexError({ code });
+    });
+    await using screen = await render(membersPage, { convex });
+    await screen.getByLabelText("E-mail da pessoa").fill("nova@exemplo.invalid");
+    await screen.getByRole("button", { name: "Enviar convite" }).click();
+    await expect
+      .element(screen.getByRole("alert").getByText(/^O convite não foi enviado\. .*Uso e plano/))
+      .toBeVisible();
+  },
+);
