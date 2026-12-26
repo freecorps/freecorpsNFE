@@ -16,7 +16,7 @@ faça o teste pelo Painel, sem chave de API. A empresa de demonstração não em
 2. Informe o serviço, o valor e o tomador. Revise os dados e envie o pedido.
 3. Acompanhe a emissão. Quando o simulador autorizar, baixe o XML e o DANFSe em PDF.
 
-![Emissão simulada de NFS-e, do envio ao download após a autorização](docs/nfse-sandbox.gif)
+![Emissão simulada de NFS-e, do envio ao download após a autorização](docs/plataforma/nfse-sandbox.gif)
 
 O sandbox simula a resposta do fisco. A nota sai **sem validade fiscal**.
 Em [produção](https://nfe.freecorps.com.br/docs/emitir-nfse#producao), a emissão real tem validade fiscal.
