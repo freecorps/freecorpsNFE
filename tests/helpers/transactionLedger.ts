@@ -88,7 +88,8 @@ export type LedgerTransaction = {
   rolledBack: boolean | null;
 };
 
-type Syscalls = {
+/** The `Convex` global that convex-test installs. */
+export type Syscalls = {
   syscall: (op: string, args: string) => string;
   asyncSyscall: (op: string, args: string) => Promise<string>;
   jsSyscall: (op: string, args: unknown) => Promise<unknown>;
@@ -117,7 +118,7 @@ type Instance = {
  * before anything else, and its throw ends the call with no function run and no timer advanced.
  */
 function syscallsOf(t: Instance, base: Syscalls) {
-  const done = new Error("transactionLedger: instance found");
+  const done = new Error("convex-test instance found");
   let found: Syscalls["asyncSyscall"] | undefined;
   t.finishAllScheduledFunctions(() => {
     found = base.asyncSyscall;
@@ -125,8 +126,20 @@ function syscallsOf(t: Instance, base: Syscalls) {
   }).catch((error: unknown) => {
     if (error !== done) throw error;
   });
-  if (!found) throw new Error("transactionLedger: convex-test no longer exposes its instance");
+  if (!found) throw new Error("convex-test no longer exposes its instance");
   return found;
+}
+/**
+ * Whether the call being made comes from `t`'s database, asked synchronously inside a wrapper of
+ * `installed`, the global it replaces. Every wrapper of that global needs it: the global serves
+ * all the databases of the process (#1193, #1243). A wrapper that is not a ledger exposes
+ * `installed`'s `asyncSyscall` through a getter, so a ledger over it still tells the databases
+ * apart, as long as no other ledger is below the wrapper.
+ */
+export function callsFrom(t: Instance, installed: Syscalls) {
+  const base = bases.get(installed) ?? installed;
+  const instance = syscallsOf(t, base);
+  return () => base.asyncSyscall === instance;
 }
 const tableOf = (id: string) => id.replace(/^[0-9]+/, "");
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
@@ -141,9 +154,7 @@ export function transactionLedger(t: Instance) {
   const original = host.Convex;
   if (!original) throw new Error("transactionLedger: create the convex-test instance first");
   const base = bases.get(original) ?? original;
-  const instance = syscallsOf(t, base);
-  /** Whether the call being made comes from `t`'s database. */
-  const ours = () => base.asyncSyscall === instance;
+  const ours = callsFrom(t, original);
   const transactions: LedgerTransaction[] = [];
   type State = { tx: LedgerTransaction; snapshot: string; seen: Map<string, Json> };
   let current: State | null = null;

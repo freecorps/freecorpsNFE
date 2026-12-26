@@ -21,6 +21,7 @@ import {
   expireAndRerun,
   describeBatch,
 } from "../../tests/helpers/captures";
+import { callsFrom, type Syscalls } from "../../tests/helpers/transactionLedger";
 import { laneSums } from "../../tests/helpers/capacityLanes";
 
 /**
@@ -322,25 +323,29 @@ const persisted = (f: Awaited<ReturnType<typeof fixture>>) =>
     };
   });
 
-type Syscalls = {
-  syscall: (op: string, args: string) => string;
-  asyncSyscall: (op: string, args: string) => Promise<string>;
-  jsSyscall: (op: string, args: unknown) => Promise<unknown>;
-};
 /**
  * Steps into the worker as convex-test runs it: `stored(n, id)` runs right after the n-th file
- * stored from now on, and the store numbered `failing` fails without storing anything. Restores
- * the runtime on dispose.
+ * stored in `t`'s database from now on, and the store numbered `failing` fails without storing
+ * anything. Other databases of the process pass through. Restores the runtime on dispose.
  */
-function afterStore(stored: (n: number, id: Id<"_storage">) => Promise<void>, failing?: number) {
+function afterStore(
+  t: ReturnType<typeof platformTest>,
+  stored: (n: number, id: Id<"_storage">) => Promise<void>,
+  failing?: number,
+) {
   const host = globalThis as unknown as { Convex: Syscalls };
   const original = host.Convex;
+  const ours = callsFrom(t, original);
   let stores = 0;
   host.Convex = {
-    syscall: (op, args) => original.syscall(op, args),
-    asyncSyscall: (op, args) => original.asyncSyscall(op, args),
+    get syscall() {
+      return original.syscall;
+    },
+    get asyncSyscall() {
+      return original.asyncSyscall;
+    },
     jsSyscall: async (op, args) => {
-      if (op !== "storage/storeBlob") return original.jsSyscall(op, args);
+      if (op !== "storage/storeBlob" || !ours()) return original.jsSyscall(op, args);
       const n = ++stores;
       if (n === failing) throw new Error("synthetic storage failure");
       const result = await original.jsSyscall(op, args);
@@ -354,6 +359,28 @@ function afterStore(stored: (n: number, id: Id<"_storage">) => Promise<void>, fa
     },
   };
 }
+
+// A file before this one in the same worker can leave a function running that stores files (#1243).
+it("the storage hook neither counts nor fails a file stored by another database of the process", async () => {
+  const t = platformTest();
+  const other = platformTest();
+  const store = (db: typeof t) => db.run((ctx) => ctx.storage.store(new Blob(["synthetic"])));
+  const seen: [number, Id<"_storage">][] = [];
+  {
+    using _ = afterStore(t, async (n, id) => void seen.push([n, id]), 2);
+    await store(other);
+    const first = await store(t);
+    expect(seen).toEqual([[1, first]]);
+    await store(other);
+    await expect(store(t)).rejects.toThrow("synthetic storage failure");
+  }
+  // Out of the block, the runtime is the original one again.
+  await store(t);
+  expect(seen).toHaveLength(1);
+  const files = (db: typeof t) =>
+    db.run(async (ctx) => (await ctx.db.system.query("_storage").collect()).length);
+  expect([await files(t), await files(other)]).toEqual([2, 2]);
+});
 
 /**
  * The real worker, whose `runMutation` of a slice throws after the slice committed when `lose()`
@@ -429,7 +456,7 @@ it("a claim changed while a slice is stored writes nothing of it and deletes its
   const token = await claim(f);
   await raw(f, token, answer(50));
   // The stream is paused right after the 4th file of the second slice is stored.
-  using _ = afterStore(async (n) => {
+  using _ = afterStore(f.t, async (n) => {
     if (n === 20) await f.command("pause", (await f.command()).version);
   });
   expect(await f.t.action(internal.captureWorker.execute, { ...token, request: "{}" })).toEqual({
@@ -690,7 +717,7 @@ it("a refused slice is rolled back with its files, and the watchdog's retry conv
   {
     // The 4th file of the second slice is gone before the slice is written: `INVALID_FILE`
     // after 3 writes, which roll back with it.
-    using _ = afterStore(async (n, id) => {
+    using _ = afterStore(f.t, async (n, id) => {
       if (n === 20) await f.t.run((ctx) => ctx.storage.delete(id));
     });
     await expect(
