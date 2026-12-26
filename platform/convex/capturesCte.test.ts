@@ -266,7 +266,7 @@ it("stops a CT-e query on the hosted sandbox before the quota and the vault", as
   stub(site);
   await runStream(f);
   expect(await f.t.run((ctx) => ctx.db.get("operations", view.operationId))).toMatchObject({
-    state: "paused",
+    state: "failed",
     code: "FISCAL_TRANSPORT_DISABLED",
   });
   const usage = await f.t.run((ctx) => ctx.db.query("usageEvents").take(10));

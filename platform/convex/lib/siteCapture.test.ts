@@ -177,8 +177,9 @@ describe("transporte real no site", () => {
       ]);
       expect(usage.filter((e) => e.metric === "captures" || e.metric === "bytes")).toEqual([]);
       expect(capacity.filter((e) => e.metric === "filesBytes")).toEqual([]);
+      // Ended, not paused: the operation has no resume of its own; the capture has.
       expect(await opOf(f, running.operationId!)).toMatchObject({
-        state: "paused",
+        state: "failed",
         code: "FISCAL_TRANSPORT_DISABLED",
         uncertain: false,
       });

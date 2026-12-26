@@ -33,12 +33,14 @@ export const execute = internalAction({
     const claim = { operationId: args.operationId, generation: args.generation, fence: args.fence };
     const input = await ctx.runMutation(internal.captureProcessing.prepare, claim);
     if (!input) return { kind: "definitive", code: "CAPTURE_INACTIVE" };
-    if (input.waitUntil > Date.now())
-      return { kind: "wait", code: "SOURCE_COOLDOWN", notBefore: input.waitUntil };
     const fail = async (code: string, options: { cut?: boolean; discard?: boolean } = {}) => {
       await ctx.runMutation(internal.captureProcessing.failed, { ...claim, code, ...options });
       return { kind: "definitive" as const, code };
     };
+    // Decided by `prepare`, never by a new reading of the variables: nothing was reserved.
+    if (!input.transport) return fail("FISCAL_TRANSPORT_DISABLED");
+    if (input.waitUntil > Date.now())
+      return { kind: "wait", code: "SOURCE_COOLDOWN", notBefore: input.waitUntil };
     let batchId: Id<"captureBatches">, raw: Uint8Array, httpStatus: number;
     if (input.batch) {
       const blob = await ctx.storage.get(input.batch.rawId);

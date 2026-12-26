@@ -516,8 +516,9 @@ adiada, sem cota nem janela gastas
 ([recusa antes do envio](#coordenação-e-recuperação)). Streams de `sandbox`
 no site continuam sem transporte fiscal: ativar, retomar ou chegar a vez de
 uma consulta agendada para em atenção antes da cota e da janela (#1357), nas
-três capturas, porque sem consulta não há o que cobrar nem o que espaçar. O site recusa `FNFE_FISCAL_PROOF` e
-qualquer `FNFE_CAPTURE_TRANSPORT` diferente de vazio, `disabled` ou `sefaz`.
+três capturas, porque sem consulta não há o que cobrar nem o que espaçar. O
+site recusa `FNFE_FISCAL_PROOF` e qualquer `FNFE_CAPTURE_TRANSPORT` diferente
+de vazio, `disabled` ou `sefaz`.
 
 **Agenda no site.** A próxima consulta é agendada pelo próprio stream, sem
 cron. Com fila pendente, um segundo; no fim da fila, o intervalo mínimo da
@@ -876,9 +877,9 @@ executa vai para `attention` com o código da pausa e emite um
 única por versão do stream: um dispatch atrasado ou o watchdog da tentativa
 pausada não emitem outro evento. Só a operação que o stream está executando,
 e só com o stream ativo, muda o stream. No sandbox e no alvo da #50 nada
-muda: o painel já deriva a atenção da operação pausada. A exceção é a falta de
-transporte (`FISCAL_TRANSPORT_DISABLED`), que também põe o stream de `sandbox`
-em atenção e emite o evento. Numa captura
+muda: o painel já deriva a atenção da operação pausada. A falta de transporte
+não é pausa: a operação falha com `FISCAL_TRANSPORT_DISABLED`, e o stream,
+também o de `sandbox`, entra em atenção e emite o evento. Numa captura
 iniciada no console, que não tem destinos de webhook, o evento fica na
 outbox e o aviso chega pelo painel.
 

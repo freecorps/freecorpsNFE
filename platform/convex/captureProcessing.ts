@@ -181,6 +181,8 @@ export const prepare = internalMutation({
       /** `cUFAutor` of a CT-e stream (#542); null for the other services. */
       uf: v.union(v.string(), v.null()),
       waitUntil: v.number(),
+      /** False without a source to ask: nothing was charged nor reserved, and nothing is sent. */
+      transport: v.boolean(),
     }),
   ),
   handler: async (ctx, args) => {
@@ -245,21 +247,17 @@ export const prepare = internalMutation({
         : null;
     const uf = company ? cteAuthorUf(company.address.state) : null;
     const platform = requirePlatformEnvironment();
-    // Without a source to ask, the query stops here, before the quota, the window or the vault
-    // (#1357), and does not wait for a window either. The sources: the local synthetic answer; the
-    // site's production, which has no CT-e (#542); and the #50 proof, the NF-e's only.
+    // Without a source to ask, the query ends here, before the quota, the window or the vault
+    // (#1357), and does not wait for a window either; the worker ends it with `failed`, as a key
+    // recovery's. The sources: the local synthetic answer; the site's production, which has no
+    // CT-e (#542); and the #50 proof, the NF-e's only.
     if (
       !batch &&
       !(platform.local && platform.fiscalEnv === "disabled") &&
       !isSiteCapture(op) &&
       !(stream.service === "nfe-distribution" && platform.fiscalEnv !== "disabled")
-    ) {
-      const code = "FISCAL_TRANSPORT_DISABLED";
-      await abandonBeforeEffect(ctx, op, code);
-      // The pause turns only a site production stream to attention (`pauseOperation`).
-      await captureAttention(ctx, stream, code);
-      return null;
-    }
+    )
+      return { stream, batch, mode, nsu, uf, waitUntil: 0, transport: false };
     if (!batch && stream.nextAllowedAt <= Date.now()) {
       if (platform.fiscalEnv !== "disabled") {
         const certificate = op.certificate
@@ -286,6 +284,7 @@ export const prepare = internalMutation({
             nsu,
             uf,
             waitUntil: Math.max(stream.nextAllowedAt, decision.deferUntil),
+            transport: true,
           };
         }
         if (!decision.allowed) {
@@ -301,7 +300,7 @@ export const prepare = internalMutation({
         if (slot > Date.now()) {
           await ctx.db.patch("captureStreams", stream._id, { nextAllowedAt: slot });
           await captureAudit(ctx, stream, "recovery_deferred");
-          return { stream, batch: null, mode, nsu, uf, waitUntil: slot };
+          return { stream, batch: null, mode, nsu, uf, waitUntil: slot, transport: true };
         }
       }
       const previous = request.previousOperationId
@@ -354,7 +353,15 @@ export const prepare = internalMutation({
         mode === "consNSU" ? "reconciliation_started" : "query_started",
       );
     }
-    return { stream, batch, mode, nsu, uf, waitUntil: batch ? 0 : stream.nextAllowedAt };
+    return {
+      stream,
+      batch,
+      mode,
+      nsu,
+      uf,
+      waitUntil: batch ? 0 : stream.nextAllowedAt,
+      transport: true,
+    };
   },
 });
 
