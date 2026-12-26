@@ -6,7 +6,12 @@ import { firstId, originalId } from "./lib/coldArchiveOrigin";
 import { boundedRejections } from "./lib/issuanceCore";
 import { PROCESSOR_VERSION } from "./lib/importValues";
 import { nfeIssuanceEvent, nfeTransportServed } from "./lib/nfeIssuanceCore";
-import { nfeDocumentTask, nfeProtocolFields, rejectionItem } from "./lib/nfeIssuanceValues";
+import {
+  nfeDocumentTask,
+  nfeProtocolFields,
+  nfeResendRejection,
+  rejectionItem,
+} from "./lib/nfeIssuanceValues";
 import { recordAudit } from "./lib/operationalAudit";
 import {
   abandonBeforeEffect,
@@ -112,6 +117,7 @@ export const prepareIssue = internalMutation({
       accessKey: v.union(v.string(), v.null()),
       digest: v.union(v.string(), v.null()),
       receipt: v.union(v.string(), v.null()),
+      resendRejection: v.union(nfeResendRejection, v.null()),
       number: v.number(),
       outcome: v.union(v.literal("authorized"), v.literal("denied"), v.null()),
       nfe: v.union(v.null(), stored),
@@ -134,6 +140,7 @@ export const prepareIssue = internalMutation({
       accessKey: issuance.accessKey ?? null,
       digest: issuance.digest ?? null,
       receipt: issuance.receipt ?? null,
+      resendRejection: issuance.resendRejection ?? null,
       number: issuance.number,
       outcome: issuance.outcome ?? null,
       nfe: pick(await artifactOf(ctx, issuance._id, "nfe")),
@@ -192,6 +199,7 @@ export const markSubmitted = internalMutation({
     const found = await claimed(ctx, claim);
     if (!found || found.issuance.state !== "processing" || found.issuance.outcome) return "lost";
     const { issuance, op } = found;
+    if (issuance.resendRejection) return "blocked";
     if (!(await executionAllowed(ctx, op))) {
       await abandonBeforeEffect(ctx, op, "ACCESS_REVOKED", { uncertain: issuance.submissions > 0 });
       return "lost";
@@ -226,6 +234,30 @@ export const saveReceipt = internalMutation({
       return false;
     await bump(ctx, found.issuance, { receipt });
     return true;
+  },
+});
+
+/**
+ * Keeps the rejection of a resend before the key is consulted (#1405), so an attempt that stops
+ * right here is never followed by another submission. The first one stays: its instant is what
+ * the confirmation counts from. `null`: not saved, the claim moved or the issuance was decided.
+ */
+export const holdResendRejection = internalMutation({
+  args: { ...claimFields, rejection: rejectionItem },
+  returns: v.union(nfeResendRejection, v.null()),
+  handler: async (ctx, { rejection, ...claim }) => {
+    const found = await claimed(ctx, claim);
+    if (
+      !found ||
+      found.issuance.state !== "processing" ||
+      found.issuance.outcome ||
+      found.issuance.submissions < 2
+    )
+      return null;
+    if (found.issuance.resendRejection) return found.issuance.resendRejection;
+    const resendRejection = { ...boundedRejections([rejection])[0]!, at: Date.now() };
+    await bump(ctx, found.issuance, { resendRejection });
+    return resendRejection;
   },
 });
 

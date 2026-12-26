@@ -27,7 +27,7 @@ import {
 } from "../../tests/helpers/nfeSefaz";
 import { controlOperation } from "./operations";
 import { LEASE_MS } from "./lib/operationValues";
-import { NFE_SEFAZ_TIMEOUTS } from "./lib/nfeIssuanceValues";
+import { RESEND_REJECTION_CONFIRM_MS, NFE_SEFAZ_TIMEOUTS } from "./lib/nfeIssuanceValues";
 import { NFE_AUTHORITY_ROOTS } from "./lib/nfeIssuanceTrust";
 import { X509Certificate } from "node:crypto";
 
@@ -412,6 +412,197 @@ describe("transporte de homologação", () => {
     const done = await settle(f, (await nfeRequest(f, "recibo-106")).issuance.id);
     expect(done.state).toBe("authorized");
     expect(services(network.sent).filter((s) => s === "autorizacao")).toHaveLength(2);
+  });
+
+  /** A rejection that only the resend receives: the first submission's fate is unknown (#1405). */
+  const rejection = (key: string, digest: string) =>
+    ret("retEnviNFe", "104", protocol(key, digest, "203"));
+  const RECEIPT = "<nRec>351000000000001</nRec>";
+  const received = ret("retEnviNFe", "103", `<infRec>${RECEIPT}<tMed>1</tMed></infRec>`);
+  const submitsOf = (network: ReturnType<typeof sefaz>) =>
+    services(network.sent).filter((s) => s === "autorizacao").length;
+  const rejectedWebhooks = async (f: NfeFixture) =>
+    (await f.t.run((ctx) => ctx.db.query("outboxEvents").collect())).filter(
+      (event) => event.type === "nfe_issuance.rejected",
+    ).length;
+  const step = async (f: NfeFixture, issuanceId: string) => {
+    const { operationId } = await nfeView(f, issuanceId);
+    const op = await drive(f.t, operationId as Id<"operations">);
+    return { op, issuance: await nfeView(f, issuanceId) };
+  };
+
+  it("rejeição no reenvio: a consulta na hora acha a nota do primeiro envio (#1405)", async () => {
+    const f = await homologationFixture();
+    let submits = 0;
+    const network = sefaz((sent, state) => {
+      if (sent.service === "nfeautorizacao4")
+        return ++submits === 1
+          ? new Error("CERTIFICATE_TIMEOUT")
+          : rejection(sent.key!, state.digest!);
+      if (sent.service === "nfeconsultaprotocolo4")
+        return submits === 1 ? absent(sent.key!) : found(sent.key!, state.digest!);
+      return operating(sent)!;
+    });
+    const { issuance } = await nfeRequest(f, "rejeicao-reenvio");
+    await step(f, issuance.id);
+    await step(f, issuance.id);
+    const done = await settle(f, issuance.id);
+    expect(done).toMatchObject({ state: "authorized", recoveredByConsult: true });
+    expect(await rejectedWebhooks(f)).toBe(0);
+    expect(services(network.sent)).toEqual([
+      "statusservico",
+      "autorizacao",
+      "consultaprotocolo",
+      "statusservico",
+      "autorizacao",
+      "consultaprotocolo",
+    ]);
+  });
+
+  it("rejeição no reenvio com o lote ainda em processamento: nada se rejeita, e a nota autorizada depois é achada (#1405)", async () => {
+    const f = await homologationFixture();
+    let submits = 0;
+    let processed = false;
+    const network = sefaz((sent, state) => {
+      if (sent.service === "nfeautorizacao4")
+        return ++submits === 1
+          ? new Error("CERTIFICATE_TIMEOUT")
+          : rejection(sent.key!, state.digest!);
+      if (sent.service === "nfeconsultaprotocolo4")
+        return processed ? found(sent.key!, state.digest!) : absent(sent.key!);
+      return operating(sent)!;
+    });
+    const { issuance } = await nfeRequest(f, "rejeicao-lote-aberto");
+    await step(f, issuance.id);
+    const held = await step(f, issuance.id);
+    expect(held.issuance).toMatchObject({ state: "processing", rejections: [] });
+    expect(held.op).toMatchObject({ state: "reconciling", code: "NFE_REJECTION_UNCONFIRMED" });
+    processed = true;
+    expect(await settle(f, issuance.id)).toMatchObject({
+      state: "authorized",
+      recoveredByConsult: true,
+    });
+    expect(await rejectedWebhooks(f)).toBe(0);
+    expect(submitsOf(network)).toBe(2);
+  });
+
+  it("rejeição no reenvio só vale com a chave ausente de novo depois da espera, sem terceiro envio (#1405)", async () => {
+    const f = await homologationFixture();
+    let submits = 0;
+    const network = sefaz((sent, state) => {
+      if (sent.service === "nfeautorizacao4")
+        return ++submits === 1
+          ? new Error("CERTIFICATE_TIMEOUT")
+          : rejection(sent.key!, state.digest!);
+      if (sent.service === "nfeconsultaprotocolo4") return absent(sent.key!);
+      return operating(sent)!;
+    });
+    const { issuance } = await nfeRequest(f, "rejeicao-confirmada");
+    await step(f, issuance.id);
+    const { op } = await step(f, issuance.id);
+    expect(op.nextAttemptAt - Date.now()).toBeGreaterThanOrEqual(RESEND_REJECTION_CONFIRM_MS);
+    // An attempt whose outcome was lost comes back by the lease's recovery, before the wait ends.
+    await f.t.run((ctx) =>
+      ctx.db.patch("operations", op._id, { nextAttemptAt: Date.now() + LEASE_MS }),
+    );
+    expect((await step(f, issuance.id)).issuance.state).toBe("processing");
+    expect(await rejectedWebhooks(f)).toBe(0);
+    const done = await step(f, issuance.id);
+    expect(done.issuance).toMatchObject({
+      state: "rejected",
+      code: "NFE_AUTHORITY_REJECTED",
+      rejections: [{ code: "203", message: "Motivo 203" }],
+    });
+    expect(done.op.state).toBe("failed");
+    expect(await rejectedWebhooks(f)).toBe(1);
+    expect(submitsOf(network)).toBe(2);
+  });
+
+  it("consulta incerta depois da rejeição do reenvio não rejeita nem reenvia (#1405)", async () => {
+    const f = await homologationFixture();
+    let submits = 0;
+    const network = sefaz((sent, state) => {
+      if (sent.service === "nfeautorizacao4")
+        return ++submits === 1
+          ? new Error("CERTIFICATE_TIMEOUT")
+          : rejection(sent.key!, state.digest!);
+      if (sent.service === "nfeconsultaprotocolo4")
+        return submits === 1 ? absent(sent.key!) : new Error("CERTIFICATE_TIMEOUT");
+      return operating(sent)!;
+    });
+    const { issuance } = await nfeRequest(f, "rejeicao-incerta");
+    expect((await settle(f, issuance.id, 12)).state).toBe("processing");
+    expect(await rejectedWebhooks(f)).toBe(0);
+    expect(submitsOf(network)).toBe(2);
+  });
+
+  it("recibo do reenvio rejeitado: consulta a chave na hora e acha a nota do primeiro envio (#1405)", async () => {
+    const f = await homologationFixture();
+    let submits = 0;
+    let key = "";
+    const network = sefaz((sent, state) => {
+      if (sent.service === "nfeautorizacao4") {
+        key = sent.key!;
+        return ++submits === 1 ? new Error("CERTIFICATE_TIMEOUT") : received;
+      }
+      if (sent.service === "nferetautorizacao4")
+        return ret("retConsReciNFe", "104", `${RECEIPT}${protocol(key, state.digest!, "203")}`);
+      if (sent.service === "nfeconsultaprotocolo4")
+        return submits === 1 ? absent(sent.key!) : found(sent.key!, state.digest!);
+      return operating(sent)!;
+    });
+    const { issuance } = await nfeRequest(f, "recibo-reenvio");
+    expect(await settle(f, issuance.id)).toMatchObject({
+      state: "authorized",
+      recoveredByConsult: true,
+    });
+    expect(await rejectedWebhooks(f)).toBe(0);
+    expect(services(network.sent).slice(-2)).toEqual(["retautorizacao", "consultaprotocolo"]);
+  });
+
+  it("recibo do reenvio rejeitado e chave ausente: rejeita só depois da espera (#1405)", async () => {
+    const f = await homologationFixture();
+    let submits = 0;
+    let key = "";
+    const network = sefaz((sent, state) => {
+      if (sent.service === "nfeautorizacao4") {
+        key = sent.key!;
+        return ++submits === 1 ? new Error("CERTIFICATE_TIMEOUT") : received;
+      }
+      if (sent.service === "nferetautorizacao4")
+        return ret("retConsReciNFe", "104", `${RECEIPT}${protocol(key, state.digest!, "203")}`);
+      if (sent.service === "nfeconsultaprotocolo4") return absent(sent.key!);
+      return operating(sent)!;
+    });
+    const { issuance } = await nfeRequest(f, "recibo-reenvio-ausente");
+    await step(f, issuance.id);
+    await step(f, issuance.id);
+    const held = await step(f, issuance.id);
+    expect(held.issuance.state).toBe("processing");
+    expect(held.op.code).toBe("NFE_REJECTION_UNCONFIRMED");
+    expect((await step(f, issuance.id)).issuance).toMatchObject({
+      state: "rejected",
+      rejections: [{ code: "203", message: "Motivo 203" }],
+    });
+    expect(await rejectedWebhooks(f)).toBe(1);
+    expect(submitsOf(network)).toBe(2);
+  });
+
+  it("recibo do único envio rejeitado continua definitivo, sem consultar a chave (#1405)", async () => {
+    const f = await homologationFixture();
+    let key = "";
+    const network = sefaz((sent, state) => {
+      if (sent.service === "nfeautorizacao4") {
+        key = sent.key!;
+        return received;
+      }
+      if (sent.service === "nferetautorizacao4")
+        return ret("retConsReciNFe", "104", `${RECEIPT}${protocol(key, state.digest!, "203")}`);
+      return operating(sent)!;
+    });
+    const { issuance } = await nfeRequest(f, "recibo-unico");
+    expect((await settle(f, issuance.id)).state).toBe("rejected");
+    expect(services(network.sent)).toEqual(["statusservico", "autorizacao", "retautorizacao"]);
   });
 
   it("denegação 302 publica a nota denegada com o protocolo", async () => {

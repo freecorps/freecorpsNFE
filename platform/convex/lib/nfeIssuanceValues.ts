@@ -113,6 +113,13 @@ export const NFE_SEFAZ_TIMEOUTS = {
 } as const;
 /** How long an issuance waits, with nothing sent, while the authority's service is down. */
 export const NFE_AUTHORITY_WAIT_MS = 5 * 60_000;
+/**
+ * How long after a resend's rejection the key must still read "não consta" for it to count (#1405).
+ * A batch still being processed also reads that, and the consultation made right after the
+ * rejection only repeats, seconds later, the one that allowed the resend. The SEFAZ gives no
+ * ceiling for a batch: this is the platform's margin, not a guarantee of the authority.
+ */
+export const RESEND_REJECTION_CONFIRM_MS = 5 * 60_000;
 export const nfeTransport = v.union(v.literal("simulated"), v.literal(NFE_HOMOLOGATION_TRANSPORT));
 export type NfeTransport = Infer<typeof nfeTransport>;
 
@@ -178,6 +185,8 @@ export const nfeIssuanceEventKind = v.union(
   v.literal("void_released"),
 );
 export const rejectionItem = v.object({ code: v.union(v.string(), v.null()), message: v.string() });
+/** The rejection of a resend, received at `at` and not yet proved to be the issuance's (#1405). */
+export const nfeResendRejection = v.object({ ...rejectionItem.fields, at: v.number() });
 /**
  * Why a request is held without a decision (#919): the authority answered something that neither
  * registers nor frees it, and only a person who checked the authority can end it. Written by the

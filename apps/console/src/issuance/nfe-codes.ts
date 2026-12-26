@@ -48,6 +48,8 @@ export const nfeCodes: Record<string, string> = {
     "A consulta ao autorizador ficou sem resposta, e o resultado ainda não é conhecido. Aguarde: a plataforma consulta de novo.",
   NFE_CONSULT_UNCERTAIN:
     "A resposta da consulta ao autorizador não basta para decidir este pedido. Aguarde a próxima consulta; se a operação pausar, confira a chave de acesso no portal do autorizador.",
+  NFE_REJECTION_UNCONFIRMED:
+    "O autorizador recusou o reenvio, mas um envio anterior ainda pode ter sido autorizado. Aguarde: a plataforma consulta a nota de novo antes de dar a emissão como rejeitada.",
   NFE_RECEIPT_PENDING:
     "O autorizador recebeu a NF-e e ainda não informou o resultado. Aguarde: a plataforma consulta o recibo de novo.",
   NFE_RECEIPT_TIMEOUT:

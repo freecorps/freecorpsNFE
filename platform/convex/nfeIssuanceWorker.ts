@@ -31,6 +31,8 @@ import {
   NFE_AUTHORITY_WAIT_MS,
   NFE_HOMOLOGATION_TRANSPORT,
   NFE_SEFAZ_TIMEOUTS,
+  RESEND_REJECTION_CONFIRM_MS,
+  type nfeResendRejection,
 } from "./lib/nfeIssuanceValues";
 import { sefazCaller, withHomologationA1, type SefazCall } from "./lib/nfeSefazRuntime";
 import { syntheticSigner } from "./lib/nfeSyntheticSigner";
@@ -41,7 +43,8 @@ import { claimFields, outcome } from "./lib/operationValues";
  * Executor and reconciler of `nfe.issue` (ADR 0016, §4 to §6). One path for both: with
  * `submissions` above zero the attempt consults the authority by the stored key before anything
  * else, and only a conclusive "não consta" lets the same stored bytes leave again. The NFe is
- * built, signed and stored before the first submission and never rebuilt afterwards.
+ * built, signed and stored before the first submission and never rebuilt afterwards. A rejection
+ * is definitive only for the first submission; a resend's is confirmed by the key (`unconfirmed`).
  *
  * The authorizer is chosen by the transport frozen at acceptance (`withAuthorizer`): the sandbox's
  * `simulated`, or the SEFAZ homologation of the issuer's UF (#594), signed and called with the
@@ -169,6 +172,8 @@ function sefazAuthorizer(call: SefazCall, authority: NfeAuthority, lotId: string
   };
 }
 
+type Rejection = { code: string | null; message: string };
+type ResendRejection = Infer<typeof nfeResendRejection>;
 type Prep = {
   transport: string;
   snapshot: string;
@@ -177,6 +182,7 @@ type Prep = {
   accessKey: string | null;
   digest: string | null;
   receipt: string | null;
+  resendRejection: ResendRejection | null;
   leaseUntil: number;
   nfe: { storageId: Id<"_storage">; sha256: string; size: number } | null;
 };
@@ -248,6 +254,25 @@ async function reject(
   });
   // Not saved: the claim moved or the issuance was decided; the next attempt reads it again.
   return saved ? { kind: "definitive", code } : CHANGED;
+}
+
+const holdRejection = (
+  ctx: ActionCtx,
+  claim: Claim,
+  rejection: Rejection,
+): Promise<ResendRejection | null> =>
+  ctx.runMutation(internal.nfeIssuanceProcessing.holdResendRejection, { ...claim, rejection });
+
+/**
+ * What a held rejection is worth when the key reads "não consta" (#1405). An earlier submission
+ * may still be in processing, which reads the same, so the rejection counts only when the key is
+ * still absent `RESEND_REJECTION_CONFIRM_MS` after it; until then the issuance keeps its number.
+ */
+function unconfirmed(ctx: ActionCtx, claim: Claim, held: ResendRejection): Promise<Outcome> {
+  const notBefore = held.at + RESEND_REJECTION_CONFIRM_MS;
+  if (Date.now() < notBefore)
+    return Promise.resolve({ kind: "uncertain", code: "NFE_REJECTION_UNCONFIRMED", notBefore });
+  return reject(ctx, claim, "NFE_AUTHORITY_REJECTED", [{ code: held.code, message: held.message }]);
 }
 
 /**
@@ -376,27 +401,37 @@ async function attempt(ctx: ActionCtx, claim: Claim, prep: Prep, io: Io): Promis
     // A receipt that could not be read: the key may still show the decision, but its absence
     // proves nothing while the batch is unresolved.
     let openReceipt: string | null = null;
+    let held = prep.resendRejection;
     if (prep.receipt && io.authorizer.receipt) {
       const batch = await io.authorizer.receipt(prep.receipt, expected.accessKey);
       if (batch.kind === "protocol")
         return decide(ctx, claim, xml, expected, batch.protocolXml, true);
-      if (batch.kind === "rejected")
-        return reject(ctx, claim, "NFE_AUTHORITY_REJECTED", [
-          { code: batch.code, message: batch.message },
-        ]);
+      if (batch.kind === "rejected") {
+        const rejection = { code: batch.code, message: batch.message };
+        if (prep.submissions === 1)
+          return reject(ctx, claim, "NFE_AUTHORITY_REJECTED", [rejection]);
+        // The receipt is of one submission only; the others' fate is the key's to tell.
+        held ??= await holdRejection(ctx, claim, rejection);
+        if (!held) return CHANGED;
+      }
       if (batch.kind === "pending") return { kind: "uncertain", code: "NFE_RECEIPT_PENDING" };
-      // `missing` and a duplicate: only the key says whether the NF-e exists.
-      if (batch.kind !== "missing" && batch.kind !== "duplicate") openReceipt = batch.code;
+      // `missing`, a duplicate and a resend's rejection: only the key says whether the NF-e exists.
+      if (batch.kind === "transient" || batch.kind === "uncertain") openReceipt = batch.code;
     }
     const found = await io.authorizer.consult(expected.accessKey);
     if (found.kind === "found") return decide(ctx, claim, xml, expected, found.protocolXml, true);
     if (openReceipt) return { kind: "uncertain", code: openReceipt };
     if (found.kind !== "absent") return { kind: "uncertain", code: found.code };
+    if (held) return unconfirmed(ctx, claim, held);
   }
-  // Not enough of the lease left for a whole submission: nothing leaves in this attempt.
+  // Not enough of the lease left for a whole submission (and, for a resend, the consultation of
+  // its rejection): nothing leaves in this attempt.
   if (
     io.deadline !== undefined &&
-    io.deadline - Date.now() < NFE_SEFAZ_TIMEOUTS.status + NFE_SEFAZ_TIMEOUTS.submit
+    io.deadline - Date.now() <
+      NFE_SEFAZ_TIMEOUTS.status +
+        NFE_SEFAZ_TIMEOUTS.submit +
+        (prep.submissions > 0 ? NFE_SEFAZ_TIMEOUTS.consult : 0)
   )
     return prep.submissions > 0
       ? { kind: "uncertain", code: "NFE_LEASE_SHORT" }
@@ -418,10 +453,16 @@ async function attempt(ctx: ActionCtx, claim: Claim, prep: Prep, io: Io): Promis
   switch (result.kind) {
     case "protocol":
       return decide(ctx, claim, xml, expected, result.protocolXml, false);
-    case "rejected":
-      return reject(ctx, claim, "NFE_AUTHORITY_REJECTED", [
-        { code: result.code, message: result.message },
-      ]);
+    case "rejected": {
+      const rejection = { code: result.code, message: result.message };
+      if (prep.submissions === 0) return reject(ctx, claim, "NFE_AUTHORITY_REJECTED", [rejection]);
+      const held = await holdRejection(ctx, claim, rejection);
+      if (!held) return CHANGED;
+      const found = await io.authorizer.consult(expected.accessKey);
+      if (found.kind === "found") return decide(ctx, claim, xml, expected, found.protocolXml, true);
+      if (found.kind !== "absent") return { kind: "uncertain", code: found.code };
+      return unconfirmed(ctx, claim, held);
+    }
     case "transient":
       return { kind: "transient", code: result.code };
     case "receipt": {

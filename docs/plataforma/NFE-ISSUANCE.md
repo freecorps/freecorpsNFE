@@ -228,13 +228,24 @@ produção entra nela. Decisões que o código não mostra:
   outro claim poderia consultar com o envio ainda no ar.
 - **O que cada resposta decide.** Envio: `protNFe` 100/150 e denegação viram
   protocolo; 204 (duplicidade) vai à consulta; 539 (outra chave no mesmo
-  número) e as demais rejeições são definitivas; 108, 109, 286, 656 e 999 esperam
-  sem gastar a nota; 103 guarda o recibo. Consulta: só a 217 com o `chNFe`
+  número) e as demais rejeições são definitivas no primeiro envio, e num reenvio
+  dependem da chave (próximo item); 108, 109, 286, 656 e 999 esperam sem gastar
+  a nota; 103 guarda o recibo. Consulta: só a 217 com o `chNFe`
   ecoado igual libera o reenvio dos mesmos bytes; nota cancelada (101, 151,
   155), 562, 613 e qualquer outra coisa ficam incertas, porque nada aqui
   cancela. Todo `protNFe` precisa ter a chave e o `tpAmb` 2 da emissão, e o
   aceito precisa repetir o `digVal` do XML guardado; o `nfeProc` leva os bytes
   do `protNFe` como o fisco os mandou.
+- **Rejeição depois de um envio incerto (#1405).** A rejeição de um reenvio, na
+  resposta ou no recibo, não prova que o envio anterior falhou. A tentativa a
+  guarda, não envia mais nada e consulta a chave na hora: a nota achada é
+  publicada. A 217 dessa consulta não basta para rejeitar, porque só repete a que
+  liberou o reenvio segundos antes, e a chave de um lote em processamento
+  também responde 217. A emissão só vira `rejected`, com o webhook e o número
+  livre para inutilizar, se a chave continua ausente passada a espera de
+  `RESEND_REJECTION_CONFIRM_MS`; até lá fica em `processing`
+  (`NFE_REJECTION_UNCONFIRMED`). A espera é margem da plataforma: o fisco não dá
+  prazo máximo para um lote.
 - **Um runtime para os três.** A abertura do A1 e a chamada cortada no lease
   ficam em `platform/convex/lib/nfeSefazRuntime.ts`; a autorização, o
   cancelamento e a inutilização passam por ali, e uma correção nele vale
@@ -243,8 +254,8 @@ produção entra nela. Decisões que o código não mostra:
 Prova: `packages/fiscal-nfe/issuance-sefaz.test.ts` (pedidos e leitura de cada
 cStat) e `platform/convex/nfeIssuanceHomologation.test.ts` (gate, recusas
 antes do número, autorização, resposta perdida, duplicidade, 539, reenvio só
-depois da 217, recibo, serviço parado, empresa retirada e o cofre), com
-transporte controlado e A1 sintético. Autorização real em homologação é outra
+depois da 217, recibo, rejeição num reenvio, serviço parado, empresa retirada e
+o cofre), com transporte controlado e A1 sintético. Autorização real em homologação é outra
 prova (ADR 0016, §9).
 
 ## Cancelamento e inutilização
