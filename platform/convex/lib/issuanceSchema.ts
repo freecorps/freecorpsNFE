@@ -4,7 +4,6 @@ import { archiveOriginFields } from "./coldArchiveSchema";
 import { environment } from "./projectValues";
 import { municipalReadingFields } from "./municipalParameterValues";
 import {
-  artifactKind,
   cancelReason,
   cancellationState,
   exchangeFields,
@@ -12,6 +11,7 @@ import {
   issuanceState,
   rejectionItem,
   transportMode,
+  storedArtifactKind,
 } from "./issuanceValues";
 
 const scope = {
@@ -168,7 +168,7 @@ export const issuanceTables = {
     organizationId: v.id("organizations"),
     issuanceId: v.id("issuances"),
     cancellationId: v.optional(v.id("issuanceCancellations")),
-    kind: artifactKind,
+    kind: storedArtifactKind,
     storageId: v.id("_storage"),
     sha256: v.string(),
     size: v.number(),

@@ -223,6 +223,11 @@ export const artifactKind = v.union(
   /** DANFSe in PDF rendered by the platform from the authorized XML (`nfse`). */
   v.literal("danfse"),
 );
+/**
+ * What is stored: also the NFS-e the authority returned and the reader refused (#1373), kept as
+ * evidence while the issuance waits. It is not an authorized invoice, so no view nor export has it.
+ */
+export const storedArtifactKind = v.union(...artifactKind.members, v.literal("nfse-refused"));
 export const issuanceEventKind = v.union(
   v.literal("accepted"),
   v.literal("exchange_frozen"),

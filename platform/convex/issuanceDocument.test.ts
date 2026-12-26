@@ -747,6 +747,14 @@ describe("NFS-e emitida em documents/1", () => {
       expect(refused.issuance).toMatchObject({ state: "cancelled" });
       expect(refused.document).toMatchObject({ cancellationUnread: true });
       expect(await originals(t, documentId)).toHaveLength(1);
+      // The backfill leaves it with the issuance too.
+      expect(
+        await t.mutation(internal.issuanceDocumentBackfill.run, {
+          cursor: null,
+          dryRun: false,
+        }),
+      ).toMatchObject({ counts: { events: 0, unread: 0 } });
+      expect(await originals(t, documentId)).toHaveLength(1);
 
       // The same reader refuses it again, from the kept XML: the authority is not asked.
       const consulted = vi.spyOn(nacional, "consultEvents");

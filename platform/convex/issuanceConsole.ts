@@ -386,6 +386,8 @@ export const detail = query({
     ),
     eventsTruncated: v.boolean(),
     canCancel: v.boolean(),
+    /** The cancellation event is kept, but the reader refused it (#1373). */
+    cancelEventRefused: v.boolean(),
     /** Console or the integration that requested it; cancelling is allowed for any origin. */
     origin: recordOrigin,
   }),
@@ -408,6 +410,9 @@ export const detail = query({
       .order("desc")
       .take(MAX_EVENTS + 1);
     const view = await issuanceView(ctx, row);
+    const cancellation = row.cancellationId
+      ? await ctx.db.get("issuanceCancellations", row.cancellationId)
+      : null;
     const taker = snapshot.taker;
     return {
       // Only once published, as in the REST: before that the document would not open.
@@ -469,6 +474,7 @@ export const detail = query({
         cancelOpen &&
         view.state === "authorized" &&
         view.cancellation?.state !== "processing",
+      cancelEventRefused: cancellation?.eventRefused === true,
       origin: await originOf(ctx, row),
     };
   },

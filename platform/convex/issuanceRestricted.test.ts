@@ -16,6 +16,7 @@ import {
   validateDpsXml,
   validatePedRegEventoXml,
 } from "../../packages/fiscal-nfse/src/index";
+import { issuanceView } from "./lib/issuanceCore";
 import {
   GENERATED,
   PRODREST,
@@ -520,6 +521,9 @@ describe("produção restrita (fase 3)", () => {
         expect(pending).toMatchObject({ state: "processing", submissions: 1 });
         expect(pending).not.toHaveProperty("accessKey");
         expect(await xmlOf(f.t, id, "nfse")).toEqual([]);
+        // The one the reader refused is kept as it came, and never shown as an invoice.
+        const refused = code === "NFSE_XML_UNREADABLE" ? [answer(dps, dpsId)] : [];
+        expect(await xmlOf(f.t, id, "nfse-refused")).toEqual(refused);
 
         expect((await drive(f.t, operationId)).state).toBe("succeeded");
         expect(await f.t.run((ctx) => ctx.db.get("issuances", id))).toMatchObject({
@@ -555,7 +559,11 @@ describe("produção restrita (fase 3)", () => {
       for (let i = 0; op.state === "reconciling" && i < 20; i++) op = await drive(f.t, operationId);
       expect(op).toMatchObject({ state: "paused", code: "RECONCILIATION_REQUIRED" });
       expect(sends).toBe(1);
-      expect(await f.t.run((ctx) => ctx.db.get("issuances", id))).toMatchObject({
+      expect(await xmlOf(f.t, id, "nfse-refused")).toEqual([bad]);
+      const issuance = (await f.t.run((ctx) => ctx.db.get("issuances", id)))!;
+      const view = await f.t.run((ctx) => issuanceView(ctx, issuance));
+      expect(view.artifacts.map((row) => row.kind)).toEqual(["dps"]);
+      expect(issuance).toMatchObject({
         state: "processing",
         submissions: 1,
       });

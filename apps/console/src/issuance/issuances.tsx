@@ -1323,10 +1323,6 @@ function cancellationSummary(detail: Detail): Omit<ProductionSummaryItems, "reas
 
 function Cancellation({ scope, detail }: { scope: IssuanceScope; detail: Detail }) {
   const cancellation = detail.issuance.cancellation;
-  const eventRefused =
-    detail.events.some(
-      (event) => event.kind === "cancel_event_unread" && event.code === "NFSE_EVENT_UNREADABLE",
-    ) && !detail.events.some((event) => event.kind === "cancel_event_read");
   const [open, setOpen] = useState(false);
   if (!cancellation && !detail.canCancel) return null;
   return (
@@ -1354,7 +1350,7 @@ function Cancellation({ scope, detail }: { scope: IssuanceScope; detail: Detail 
               ])}
             />
             {cancellation.state === "registered" &&
-              (eventRefused ? (
+              (detail.cancelEventRefused ? (
                 // Kept, but the reader refused it (#1373): the later reads open the kept XML.
                 <Callout tone="warning" title="Evento de cancelamento recusado na leitura">
                   <p>
@@ -1370,9 +1366,9 @@ function Cancellation({ scope, detail }: { scope: IssuanceScope; detail: Detail 
                 // "Evento já registrado" without the event served by the read (#1001).
                 <Callout tone="warning" title="Evento de cancelamento não lido do fisco">
                   <p>
-                    O fisco confirmou o cancelamento, mas não devolveu o XML do evento. O evento é
-                    consultado de novo automaticamente por até 38 dias. Enquanto ele não é lido, a
-                    nota aparece em Documentos como Cancelamento confirmado.
+                    O fisco confirmou o cancelamento, mas não veio um XML do evento que desse para
+                    ler. O evento é consultado de novo automaticamente por até 38 dias. Enquanto ele
+                    não é lido, a nota aparece em Documentos como Cancelamento confirmado.
                   </p>
                 </Callout>
               ))}

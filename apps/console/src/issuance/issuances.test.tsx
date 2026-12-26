@@ -576,7 +576,7 @@ describe("situação e detalhe", () => {
     // Guardado, mas recusado pelo leitor: não promete outra consulta (#1373).
     state.queries["issuanceConsole:detail"] = {
       ...cancelled([artifact("a1", "cancel-request"), artifact("a2", "cancel-event")]),
-      events: [{ kind: "cancel_event_unread", code: "NFSE_EVENT_UNREADABLE", at: NOW }],
+      cancelEventRefused: true,
     };
     render(<IssuanceDetail scope={scope} issuanceId="i1" onBack={() => {}} />);
     expect(screen.getByText("Evento de cancelamento recusado na leitura")).toBeTruthy();

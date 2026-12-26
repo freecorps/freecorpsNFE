@@ -165,7 +165,8 @@ export const run = internalMutation({
       ).find((row) => row.state === "registered");
       const event =
         cancellation && (await artifactOf(ctx, issuance._id, "cancel-event", cancellation._id));
-      if (cancellation && event)
+      // One the reader refused waits for a later read, outside the document (#1373).
+      if (cancellation && event && !cancellation.eventRefused)
         await publish(
           issuance,
           document._id,

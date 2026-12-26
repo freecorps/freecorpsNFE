@@ -394,7 +394,12 @@ async function authorizeMatching(
     new RegExp(`<(?:[\\w.-]+:)?${element}\\b[^>]*\\sId=["']${id}["']`).test(nfse.nfseXml);
   if (!carries("infDPS", dpsId) || !carries("infNFSe", `NFS${nfse.chaveAcesso}`))
     return { kind: "uncertain", code: "NFSE_DPS_MISMATCH" };
-  if (!parseNfse(nfse.nfseXml, "").ok) return { kind: "uncertain", code: "NFSE_XML_UNREADABLE" };
+  if (!parseNfse(nfse.nfseXml, "").ok) {
+    const kept = await storeXml(ctx, nfse.nfseXml);
+    if (kept)
+      await ctx.runMutation(internal.issuanceProcessing.keepRefusedNfse, { ...claim, nfse: kept });
+    return { kind: "uncertain", code: "NFSE_XML_UNREADABLE" };
+  }
   return authorize(ctx, claim, io, nfse.chaveAcesso, nfse.nfseXml, recoveredByConsult);
 }
 

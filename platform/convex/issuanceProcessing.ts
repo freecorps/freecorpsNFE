@@ -363,6 +363,30 @@ export const markSubmitted = internalMutation({
   },
 });
 
+/** Keeps the NFS-e the reader refused, once: every reconciliation downloads the same one (#1373). */
+export const keepRefusedNfse = internalMutation({
+  args: { ...claimFields, nfse: stored },
+  returns: v.null(),
+  handler: async (ctx, { nfse, ...claim }) => {
+    const found = await claimed(ctx, claim);
+    if (!found || (await artifactOf(ctx, found.issuance._id, "nfse-refused"))) {
+      await ctx.storage.delete(nfse.storageId);
+      return null;
+    }
+    const { op, issuance } = found;
+    await ctx.db.insert("issuanceArtifacts", {
+      organizationId: issuance.organizationId,
+      issuanceId: issuance._id,
+      kind: "nfse-refused",
+      ...nfse,
+      signed: true,
+      createdAt: Date.now(),
+    });
+    await trackStoredFile(ctx, issuance.organizationId, nfse.storageId, `issuance:${op._id}`);
+    return null;
+  },
+});
+
 /** Binds the authorized NFS-e to the issuance; the checkpoint then publishes the document. */
 export const recordAuthorization = internalMutation({
   args: {

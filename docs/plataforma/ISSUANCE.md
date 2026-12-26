@@ -925,10 +925,9 @@ devolvendo para uma DPS a chave de uma nota de outra. A NFS-e que o leitor de
 `documents/1` recusa também é `uncertain`, com `NFSE_XML_UNREADABLE` (#1373): a
 nota existe no fisco, a recusa é nossa, e a reconciliação a baixa de novo pela
 chave. Se ele continuar devolvendo o mesmo XML, a emissão pausa com
-`RECONCILIATION_REQUIRED`, e alguém a retoma depois de um leitor posterior. Esse
-XML não é guardado, como o da divergência: o original segue no fisco, sob a
-chave, e uma cópia presa a uma emissão não autorizada pareceria uma nota
-autorizada na API e na exportação.
+`RECONCILIATION_REQUIRED`, e alguém a retoma depois de um leitor posterior. O
+primeiro XML recusado fica guardado como `nfse-refused`, fora da API, do painel
+e da exportação, porque ali pareceria uma nota autorizada.
 
 Sempre que `submissions > 0`, a tentativa seguinte **consulta a DPS pelo Id**
 antes de qualquer outra coisa. Encontrada, baixa a NFS-e pela chave, faz a
@@ -969,8 +968,9 @@ tentativa o lê na consulta de eventos da NFS-e, pelo mesmo transporte e pela
 mesma liberação, e preserva o `101101` como `cancel-event`. Falha transitória
 da leitura repete a tentativa, que reenvia o pedido e lê de novo, até a
 última: o fisco já confirmou o cancelamento, e a leitura não o segura. Nesse
-caso, ou numa resposta que não traz esse evento (nenhum evento, ilegível,
-outro tipo), o cancelamento fica registrado sem o XML. O evento que veio, na
+caso, ou numa resposta que não traz esse evento (nenhum evento, outro tipo, ou
+um XML em que a consulta não acha a chave e o tipo), o cancelamento fica
+registrado sem o XML. O evento reconhecido, na
 resposta do pedido ou na consulta, mas que o leitor recusa fica guardado na
 emissão (`NFSE_EVENT_UNREADABLE`) e não vira original do documento, que avisa do
 cancelamento com `cancellationUnread`. As leituras posteriores abrem o XML
