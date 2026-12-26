@@ -203,8 +203,10 @@ entrega com alterações segue este ciclo:
    commitado, sem autorizar o commit por si só.
 3. **Conclusão.** Depois do merge, `bun run worktree:finish` no próprio
    worktree. Ele atualiza `origin`, confere que a branch está integrada, para
-   os processos registrados e os backends órfãos, libera as portas e roda o
-   `prune` sobre os demais worktrees. Branch não integrada, alteração não
+   os processos registrados e os backends órfãos, libera a porta do frontend e
+   roda o `prune` sobre os demais worktrees. O par do Convex continua reservado
+   enquanto o checkout existir: o banco local dele nomeia essas portas, e
+   entregá-las a outro worktree faria os dois colidirem. Branch não integrada, alteração não
    commitada ou worktree destacado fazem o comando recusar sem remover nada.
    No T3, use `bun run worktree:finish --no-sweep` para concluir só o próprio
    worktree e deixar os demais sob controle do editor. `--no-fetch` aceita o
@@ -333,8 +335,10 @@ apagar depois de ler poderia remover o lock de outro processo concorrente.
 
 Um `dev` encerrado à força (no Windows, `taskkill /F` ou o terminal fechado)
 deixa o lock assim. `bun run worktree:cleanup` encerra os filhos que esse dev
-registrou, pela identidade, apaga o registro e libera o lock, só se ele ainda
-for o mesmo e o dono continuar morto. Um dono vivo ou de identidade ilegível
+registrou, pela identidade, e apaga o registro. Depois encerra o backend do
+banco deste worktree e os executores Node, que podem não estar no registro, e
+libera o lock, só se ele ainda for o mesmo e o dono continuar morto. Um filho
+registrado ou um backend que não para mantém o lock. Um dono vivo ou de identidade ilegível
 mantém o lock. Para outra operação interrompida, confira os processos e os
 terminais do worktree, interrompa qualquer reinício automático e remova
 somente `.convex/worktree-operation.lock` deste checkout depois de confirmar
@@ -366,6 +370,12 @@ bun run worktree doctor
 bun run worktree:cleanup
 ```
 
+Um worktree cujo registro de aplicativo (`.convex/worktree-app.json`) não pode
+ser lido aparece como `ilegível` no `list`, com o caminho do arquivo. O `prune`
+e a limpeza automática o mantêm, dizem o motivo e seguem com os outros;
+`remove`, inclusive com `--force`, o recusa. Confira o arquivo e apague só ele:
+o aplicativo volta a ser deduzido pelo banco local.
+
 `doctor` confere deployment, URLs, runtime, configuração local de segurança e
 arquivos ignorados. Ele examina os arquivos locais, não substitui a inspeção
 dos crons registrados no backend. `cleanup` confere a identidade do processo
@@ -379,9 +389,14 @@ sem limpeza deixa o backend órfão na porta reservada. Por isso setup, sync, de
 e cleanup encerram os `convex-local-backend` cujo `--local-storage` fica dentro
 do banco deste worktree; backends de outros worktrees ou projetos não casam com
 esse diretório e ficam intactos. O cleanup não faz essa varredura enquanto um
-setup ou sync do mesmo worktree está em andamento. `bun run dev` repassa
-SIGINT, SIGTERM e SIGHUP à sessão, então parar só o processo de topo também
-encerra Convex e Vite.
+setup ou sync do mesmo worktree está em andamento.
+
+`bun run dev` repassa SIGINT, SIGTERM e SIGHUP à sessão. Em Linux e macOS,
+parar só o processo de topo ou fechar o terminal também encerra Convex e Vite e
+solta o lock, inclusive enquanto eles sobem; a sincronização que abre o dev
+termina antes. O primeiro setup, que o dev faz sozinho, fica fora disso:
+interrompido, deixa o lock para conferência manual. No Windows, encerrar o
+processo de topo derruba a sessão sem limpeza, e o `worktree:cleanup` recupera.
 
 Em Linux e macOS, setup, cleanup, a remoção de um worktree e `bun run worktree
 reap` também encerram a sessão de dev que um worktree apagado deixou rodando, e
@@ -456,7 +471,10 @@ manda TERM só ao líder; nunca sinaliza um PGID guardado. Um grupo que continua
 com processos ativos, ou que nenhuma sonda conseguiu ler, gera erro e preserva
 o registro. No Windows o Node privado inicia diretamente o CLI do Vite+, para
 que o registro guarde o PID do CLI, e a parada confere a identidade antes de
-usar `taskkill /T`.
+usar `taskkill /T`. O `taskkill` pode falhar ou deixar um filho vivo, então a
+árvore é listada antes e o registro só sai depois que ela inteira terminou; quem
+sobrevive entra no registro para a próxima tentativa. Se o CLI saiu sozinho
+antes da parada, só o backend é procurado, pelo diretório do banco.
 
 Limites. Um descendente que crie a própria sessão escapa do grupo; isto não é um
 gerenciador geral de processos. Um SIGKILL externo no supervisor pode exigir
@@ -497,8 +515,8 @@ checkout tem portas próprias.
 
 Ao encerrar a thread, `stopOnSettle` para o terminal da ação Dev e
 `runOnSettle` chama `bun run worktree settle`. Esse comando recupera o lock de
-Dev interrompido, limpa processos locais e libera a reserva sem varrer outros
-checkouts, apagar o banco ou exigir merge. Se houver operação ativa, confira
+Dev interrompido, limpa processos locais e libera a porta do frontend sem varrer
+outros checkouts, apagar o banco ou exigir merge. Se houver operação ativa, confira
 `worktree status` e repita `Encerrar e marcar para limpeza` após a parada. Se o estado do lock
 for indeterminado, a limpeza preserva processos e reservas. Um Dev iniciado
 fora da ação pode continuar ativo.

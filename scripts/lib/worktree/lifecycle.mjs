@@ -55,7 +55,7 @@ import {
   operationIsRunning,
   withOperation,
 } from "./operation.mjs";
-import { cleanup } from "./session.mjs";
+import { cleanup, releaseFrontendPort } from "./session.mjs";
 import { createPullRequestProver } from "./squash.mjs";
 import { assertLinkedWorktree, devIsRunning } from "./state.mjs";
 
@@ -188,14 +188,16 @@ export function list() {
   const assignments = readAssignments(currentRoot);
   const mainRoot = mainWorktreePath(currentRoot);
 
+  const unreadable = [];
   const rows = entries.map((entry) => {
     const key = normalizePath(entry.path);
-    const paths = worktreePaths(entry.path);
+    const { paths, problem } = readablePaths(entry.path);
+    if (problem) unreadable.push(problem);
     const isMain = key === normalizePath(mainRoot);
-    let deployment;
+    let deployment = "—";
     let config = null;
     try {
-      config = readLocalConfig(paths);
+      config = paths && readLocalConfig(paths);
       deployment = config?.deploymentName ?? "—";
     } catch {
       deployment = "inválida";
@@ -207,12 +209,18 @@ export function list() {
     const backend = pair ? `${pair.cloud}/${pair.site}` : "—";
     return {
       path: entry.path,
-      app: paths.app,
+      app: paths?.app ?? "ilegível",
       branch: entry.branch ?? (entry.detached ? "(destacado)" : "—"),
       port: assignments[key]?.port ? String(assignments[key].port) : "—",
       backend,
       deployment,
-      status: isMain ? "principal" : devIsRunning(paths) ? "rodando" : "parado",
+      status: isMain
+        ? "principal"
+        : !paths
+          ? "ilegível"
+          : devIsRunning(paths)
+            ? "rodando"
+            : "parado",
     };
   });
 
@@ -238,7 +246,17 @@ export function list() {
   for (const row of rows) {
     console.log(renderRow(columns.map((column) => row[column.key])));
   }
+  for (const problem of unreadable) console.warn(problem);
   return rows;
+}
+
+/** Um registro ilegível num worktree não pode derrubar o comando que olha todos. */
+function readablePaths(root) {
+  try {
+    return { paths: worktreePaths(root), problem: null };
+  } catch (error) {
+    return { paths: null, problem: error instanceof Error ? error.message : String(error) };
+  }
 }
 
 /**
@@ -627,9 +645,12 @@ export async function prune(options = {}) {
     // colhidos para quem ainda pode ser removido; as recusas estruturais
     // decidem sozinhas.
     const structural = isCurrent || entry.detached || !entry.branch || isBaseBranch;
-    const running = structural
-      ? false
-      : devIsRunning(worktreePaths(entry.path)) || operationIsRunning(worktreePaths(entry.path));
+    const { paths, problem } = structural ? {} : readablePaths(entry.path);
+    if (problem) {
+      kept.push(`${basename(entry.path)} — ${problem}`);
+      continue;
+    }
+    const running = structural ? false : devIsRunning(paths) || operationIsRunning(paths);
     const dirty = structural ? false : worktreeIsDirty(entry.path);
     const merged = structural ? false : branchIsMerged(entry.branch, base, currentRoot);
     const verdict = classifyPruneCandidate(
@@ -723,10 +744,10 @@ export async function prune(options = {}) {
 
 /**
  * Fecha a tarefa do worktree atual depois do merge: confere que a branch está
- * integrada, para os processos, libera as portas e varre os outros worktrees
- * já integrados. O próprio checkout não se apaga de dentro (o diretório está em
- * uso pelo shell e pelo editor); ele sai na varredura da próxima tarefa
- * concluída, ou num `prune` feito de outro checkout.
+ * integrada, para os processos, libera a porta do frontend e varre os outros
+ * worktrees já integrados. O próprio checkout não se apaga de dentro (o
+ * diretório está em uso pelo shell e pelo editor); ele sai na varredura da
+ * próxima tarefa concluída, ou num `prune` feito de outro checkout.
  */
 export async function finish(options = {}) {
   const paths = worktreePaths(currentRoot);
@@ -782,9 +803,13 @@ export async function finish(options = {}) {
       "Não gravei a marca freecorps-finished; o prune trata o worktree como recém-criado.",
     );
   }
-  await cleanup({ root: currentRoot });
-  releasePort(currentRoot, currentRoot);
-  console.log("Processos parados e portas liberadas.");
+  const { stopped } = await cleanup({ root: currentRoot });
+  console.log(
+    stopped
+      ? "Processos parados."
+      : "O lock de outra operação continua neste worktree, e pode haver processo dela rodando. Consulte worktree status.",
+  );
+  releaseFrontendPort(paths);
   if (options.sweep !== false) {
     console.log("");
     await prune({ fetch: false });

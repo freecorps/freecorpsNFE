@@ -67,6 +67,15 @@ export function tryGit(args, options = {}) {
   };
 }
 
+/** Limpeza depois de uma falha: o erro dela é impresso e não esconde a causa, que quem chama relança. */
+export async function reportStopFailure(stop) {
+  try {
+    await stop();
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : error);
+  }
+}
+
 export function waitForExit(child) {
   return new Promise((resolveExit) => {
     if (child.exitCode !== null || child.signalCode !== null) {

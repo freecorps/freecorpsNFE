@@ -526,6 +526,15 @@ it("preload do bootstrap preserva erros e recusa uso sem --skip-push", () => {
   }
 });
 
+it("prontidão do backend para de esperar quando o dev é interrompido", async () => {
+  const paths = fixture();
+  const runner = childScript("setInterval(() => {}, 1000)");
+  const reason = new WorktreeError("SYNTHETIC_STOP");
+  await expect(
+    waitForBackend(paths, runner.child, { signal: AbortSignal.abort(reason) }),
+  ).rejects.toBe(reason);
+});
+
 it("prontidão do backend não envia a chave quando a porta não é do usuário", async () => {
   const paths = fixture();
   const runner = childScript("setInterval(() => {}, 1000)");

@@ -45,6 +45,28 @@ export function requestedWorktreeApp(paths, app) {
   return existsSync(paths.appFile) || existsSync(paths.localConfig) ? undefined : "platform";
 }
 
+/** O aplicativo registrado. Quem trata vários worktrees captura o erro e preserva o do registro. */
+function readWorktreeApp(appFile) {
+  let app;
+  try {
+    app = JSON.parse(readFileSync(appFile, "utf8")).app;
+  } catch {
+    // Truncado, malformado ou sem leitura: cai na recusa abaixo.
+  }
+  if (["legacy", "platform"].includes(app)) return app;
+  throw new Error(
+    `Registro de aplicativo ilegível em ${appFile}. O worktree foi preservado. Confira o arquivo e apague só ele: o aplicativo volta a ser deduzido pelo banco local.`,
+  );
+}
+
+const localConfigIn = (backendRoot) =>
+  join(backendRoot, ".convex", "local", "default", "config.json");
+
+/** Onde o banco local pode estar, seja qual for o aplicativo: plataforma e legado. */
+export function localConfigFiles(root) {
+  return [localConfigIn(join(resolve(root), "platform")), localConfigIn(resolve(root))];
+}
+
 export function worktreePaths(root = currentRoot) {
   const resolvedRoot = resolve(root);
   const convexDir = join(resolvedRoot, ".convex");
@@ -54,11 +76,10 @@ export function worktreePaths(root = currentRoot) {
   // continua reconhecido para listar, parar e remover; setup, dev e sync o
   // recusam, e o banco em `.convex/local` da raiz fica intacto.
   const app = existsSync(appFile)
-    ? JSON.parse(readFileSync(appFile, "utf8")).app
+    ? readWorktreeApp(appFile)
     : existsSync(join(convexDir, "local", "default", "config.json"))
       ? "legacy"
       : "platform";
-  if (!["legacy", "platform"].includes(app)) throw new Error("Invalid worktree application");
   const backendRoot = app === "platform" ? join(resolvedRoot, "platform") : resolvedRoot;
   const nodeRuntimeDir = join(convexDir, "runtime");
   const runtimePackage = nodeRuntimePackage();
@@ -77,7 +98,7 @@ export function worktreePaths(root = currentRoot) {
     nodeBinDir,
     nodeExecutable: join(nodeBinDir, isWindows ? "node.exe" : "node"),
     convexCli: join(resolvedRoot, "node_modules", "convex", "bin", "main.js"),
-    localConfig: join(backendRoot, ".convex", "local", "default", "config.json"),
+    localConfig: localConfigIn(backendRoot),
     backendEnv: join(convexDir, "worktree.env"),
     processFile: join(convexDir, "worktree-dev-process.json"),
     runtimeEnv: join(resolvedRoot, ".env.local"),

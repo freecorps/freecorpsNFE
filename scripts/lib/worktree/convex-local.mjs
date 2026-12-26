@@ -14,7 +14,7 @@ import { readProcessIdentity, stopRecordedProcesses } from "./process-identity.m
 import { localUrls, readLocalConfig } from "./deployment.mjs";
 import { assertBackendPortOwnedByCurrentUser } from "./port-owner.mjs";
 import { PLATFORM_BACKEND_ENV } from "./env-file.mjs";
-import { commandResult, fail, processIsRunning } from "./exec.mjs";
+import { commandResult, fail, processIsRunning, reportStopFailure } from "./exec.mjs";
 import {
   bunExecutable,
   isWindows,
@@ -118,11 +118,14 @@ export function ensureLocalNode(paths) {
  * nomear esse par, o descritor ainda é o de antes do reinício — e sondar a
  * porta que ele nomeia responderia alegremente do backend de OUTRO worktree,
  * que é exatamente a confusão que a fixação existe para impedir.
+ *
+ * @param {{ ports?: { cloud: number, site: number }, signal?: AbortSignal, timeoutMs?: number }} [options]
  */
 export async function waitForBackend(paths, child, options = {}) {
-  const { ports, timeoutMs = 120_000 } = options;
+  const { ports, signal, timeoutMs = 120_000 } = options;
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
+    signal?.throwIfAborted();
     // `signalCode` também: morto por sinal (OOM, um `ensureBackendStopped` de
     // outro CLI, um Ctrl+C na janela errada) deixa `exitCode` em null, e olhar
     // só para ele gastaria os 120s inteiros para depois culpar o timeout.
@@ -241,8 +244,8 @@ export async function startBackendForSetup(paths, ports) {
     // não recebe nada: sem isto, um backend que estoura o timeout fica vivo
     // segurando o par de portas reservado e um handle dentro de `.convex/` — o
     // que no Windows depois impede o próprio `worktree remove` de apagar a pasta.
-    await stopRecordedProcesses(processRecord);
-    await stopWorktreeBackends(paths);
+    await reportStopFailure(() => stopRecordedProcesses(processRecord));
+    await reportStopFailure(() => stopWorktreeBackends(paths));
     throw error;
   }
 }
@@ -277,6 +280,10 @@ export function backendPidsFromProcessList(lines, paths, platform = process.plat
   return pids;
 }
 
+// Sem a listagem não há como dizer que nenhum backend ficou na porta.
+const UNLISTED_BACKENDS =
+  "Não consegui listar os processos para achar o backend Convex local deste worktree. Repita o comando.";
+
 function listProcesses() {
   if (isWindows) {
     const result = spawnSync(
@@ -289,13 +296,15 @@ function listProcesses() {
       ],
       { encoding: "utf8", windowsHide: true, timeout: 10_000 },
     );
-    return result.status === 0 ? result.stdout.split(/\r?\n/) : [];
+    if (result.status !== 0) fail(UNLISTED_BACKENDS);
+    return result.stdout.split(/\r?\n/);
   }
   const result = spawnSync("ps", ["-ax", "-ww", "-o", "pid=,command="], {
     encoding: "utf8",
     timeout: 10_000,
   });
-  return result.status === 0 ? result.stdout.split("\n") : [];
+  if (result.status !== 0) fail(UNLISTED_BACKENDS);
+  return result.stdout.split("\n");
 }
 
 /**
@@ -336,6 +345,15 @@ export async function stopWorktreeBackends(paths, options = {}) {
     } catch {
       // Já saiu.
     }
+  }
+  // No POSIX o SIGKILL ao processo do próprio usuário não é recusado. No Windows
+  // o encerramento pode falhar, e o backend continuaria na porta reservada.
+  if (isWindows) {
+    const alive = pids.filter(processIsRunning);
+    if (alive.length > 0)
+      fail(
+        `O backend Convex local deste worktree continua rodando (PID ${alive.join(", ")}). Encerre-o manualmente e repita o comando.`,
+      );
   }
   return pids;
 }

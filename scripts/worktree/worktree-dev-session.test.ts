@@ -1,16 +1,28 @@
 import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
-import { spawn, type ChildProcess } from "node:child_process";
+import { execFileSync, spawn, type ChildProcess } from "node:child_process";
 import { once } from "node:events";
 import { randomUUID } from "node:crypto";
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  cpSync,
+  mkdtempSync,
+  mkdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { cleanup, dev } from "../lib/worktree/session.mjs";
 import { ownsOperation, readOperation } from "../lib/worktree/operation.mjs";
 import * as platformPaths from "../lib/worktree/paths.mjs";
 import { readProcessRecord, writeProcessRecord } from "../lib/worktree/state.mjs";
 import { stopRecordedProcesses } from "../lib/worktree/process-identity.mjs";
-import { spawnConvexDev, waitForBackend } from "../lib/worktree/convex-local.mjs";
+import {
+  spawnConvexDev,
+  stopWorktreeBackends,
+  waitForBackend,
+} from "../lib/worktree/convex-local.mjs";
 import { syncWorktree } from "../lib/worktree/sync.mjs";
 import { processIsRunning } from "../lib/worktree/exec.mjs";
 import { stopSyntheticChildren } from "../../tests/helpers/worktree-children";
@@ -190,6 +202,87 @@ it.each(["during", "none"])(
   30000,
 );
 
+/** Um dev sem `signal`, como o do terminal: só os sinais do processo o encerram. */
+async function terminalDev(paths: ReturnType<typeof platformPaths.worktreePaths>) {
+  const backend = await synthetic();
+  const frontend = await synthetic(
+    'process.stdin.once("data", () => console.log("http://localhost:5205/")); setInterval(() => {}, 1000)',
+  );
+  vi.mocked(spawnConvexDev).mockReturnValueOnce(backend);
+  vi.mocked(spawn).mockImplementationOnce(() => {
+    queueMicrotask(() => frontend.stdin!.write("ready"));
+    return frontend;
+  });
+  const ready = latch();
+  return {
+    backend,
+    frontend,
+    ready: ready.promise,
+    done: dev({ root: paths.root, onReady: ready.release }),
+  };
+}
+const synthesized = {
+  deploymentName: "local-synthetic",
+  ports: { cloud: 3210, site: 3211 },
+  adminKey: "synthetic",
+};
+
+it.each(["SIGINT", "SIGTERM", "SIGHUP"] as const)(
+  "%s no dev pronto encerra os filhos, apaga o registro e solta o lock",
+  async (signal) => {
+    const paths = fixture();
+    const before = process.listenerCount(signal);
+    vi.mocked(waitForBackend).mockResolvedValueOnce(synthesized);
+    const session = await terminalDev(paths);
+    await session.ready;
+    expect(process.listenerCount(signal)).toBe(before + 1);
+    process.emit(signal, signal);
+    await session.done;
+    expect(processIsRunning(session.backend.pid)).toBe(false);
+    expect(processIsRunning(session.frontend.pid)).toBe(false);
+    expect(readProcessRecord(paths)).toBeNull();
+    expect(readOperation(paths).state).toBe("idle");
+    expect(process.listenerCount(signal)).toBe(before);
+  },
+  30000,
+);
+
+it.each(["backend", "frontend"])(
+  "SIGHUP enquanto o %s sobe encerra o que já nasceu e solta o lock",
+  async (stage) => {
+    const paths = fixture();
+    const before = process.listenerCount("SIGHUP");
+    const waiting = latch();
+    const backend = await synthetic();
+    const frontend = await synthetic();
+    vi.mocked(spawnConvexDev).mockReturnValueOnce(backend);
+    vi.mocked(waitForBackend).mockImplementationOnce(async (_paths, _child, options) => {
+      if (stage === "frontend") return synthesized;
+      waiting.release();
+      return new Promise((_resolve, reject) => {
+        options!.signal!.addEventListener("abort", () => reject(options!.signal!.reason));
+      });
+    });
+    vi.mocked(spawn).mockImplementationOnce(() => {
+      queueMicrotask(waiting.release);
+      return frontend;
+    });
+    const done = dev({ root: paths.root });
+    await waiting.promise;
+    expect(process.listenerCount("SIGHUP")).toBe(before + 1);
+    process.emit("SIGHUP", "SIGHUP");
+    await expect(done).rejects.toThrow(/SIGHUP/);
+    expect(processIsRunning(backend.pid)).toBe(false);
+    // Na fase do backend o frontend nem chega a nascer.
+    expect(spawn).toHaveBeenCalledTimes(stage === "frontend" ? 1 : 0);
+    expect(processIsRunning(frontend.pid)).toBe(stage === "backend");
+    expect(readProcessRecord(paths)).toBeNull();
+    expect(readOperation(paths).state).toBe("idle");
+    expect(process.listenerCount("SIGHUP")).toBe(before);
+  },
+  30000,
+);
+
 it("cancelamento no startup espera a etapa em curso e não inicia o dev", async () => {
   const paths = fixture();
   const entered = latch();
@@ -254,3 +347,110 @@ it("cleanup libera o lock de um dev que morreu sem soltá-lo, depois de parar os
   expect(readProcessRecord(paths)).toBeNull();
   expect(readOperation(paths).state).toBe("idle");
 }, 30000);
+
+it("cleanup mantém o lock de um dev morto se o backend dele não para", async () => {
+  const paths = fixture();
+  const owner = await synthetic();
+  await devLock(paths, owner);
+  const ownerExited = once(owner, "exit");
+  owner.kill("SIGKILL");
+  await ownerExited;
+  // O dono morreu antes de registrar o backend: só a varredura o alcança.
+  vi.mocked(stopWorktreeBackends).mockRejectedValueOnce(new Error("backend continua rodando"));
+  await expect(cleanup({ root: paths.root, quiet: true })).rejects.toThrow("continua rodando");
+  expect(readOperation(paths).state).toBe("interrupted");
+  vi.mocked(stopWorktreeBackends).mockResolvedValueOnce([]);
+  await cleanup({ root: paths.root, quiet: true });
+  expect(readOperation(paths).state).toBe("idle");
+}, 30000);
+
+it("a causa da falha do dev não some quando a parada também falha", async () => {
+  const paths = fixture();
+  const backend = await synthetic();
+  vi.mocked(spawnConvexDev).mockReturnValueOnce(backend);
+  vi.mocked(waitForBackend).mockRejectedValueOnce(new Error("backend não subiu"));
+  vi.mocked(stopRecordedProcesses).mockRejectedValueOnce(new Error("parada não confirmada"));
+  const printed = vi.spyOn(console, "error").mockImplementation(() => {});
+  await expect(dev({ root: paths.root })).rejects.toThrow("backend não subiu");
+  expect(printed).toHaveBeenCalledWith("parada não confirmada");
+  expect(readProcessRecord(paths)?.pids).toEqual([backend.pid]);
+});
+
+it("cleanup que deixou um filho vivo mantém o lock e o procura na repetição", async () => {
+  const paths = fixture();
+  const owner = await synthetic();
+  await devLock(paths, owner);
+  const leader = await synthetic();
+  const survivor = await synthetic();
+  writeProcessRecord(paths, { cwd: paths.root, pid: leader.pid, pids: [leader.pid] });
+  const ownerExited = once(owner, "exit");
+  owner.kill("SIGKILL");
+  await ownerExited;
+  vi.mocked(stopRecordedProcesses).mockImplementationOnce(async (record) => {
+    await stopSynthetic(record);
+    throw Object.assign(new Error("sobrou um filho"), {
+      survivors: { [survivor.pid!]: "identidade-do-filho" },
+    });
+  });
+
+  await expect(cleanup({ root: paths.root, quiet: true })).rejects.toThrow("sobrou um filho");
+  expect(readOperation(paths).state).toBe("interrupted");
+  expect(processIsRunning(survivor.pid)).toBe(true);
+  // O filho que sobrou pode ser o backend, que a varredura encerra pelo banco.
+  expect(stopWorktreeBackends).toHaveBeenCalledOnce();
+
+  await cleanup({ root: paths.root, quiet: true });
+  expect(processIsRunning(survivor.pid)).toBe(false);
+  expect(readProcessRecord(paths)).toBeNull();
+  expect(readOperation(paths).state).toBe("idle");
+}, 30000);
+
+it.skipIf(process.platform === "win32").each(["SIGINT", "SIGTERM", "SIGHUP"] as const)(
+  "`bun run dev` repassa %s à sessão e espera ela terminar",
+  async (signal) => {
+    const base = realpathSync(mkdtempSync(join(tmpdir(), "fnfe-dev-signal-")));
+    roots.push(base);
+    const linked = join(base, "linked");
+    const identity = ["-c", "user.name=Teste", "-c", "user.email=teste@example.com"];
+    for (const args of [
+      ["init", "-q", "-b", "main"],
+      [...identity, "-c", "commit.gpgsign=false", "commit", "-qm", "base", "--allow-empty"],
+      ["worktree", "add", "-q", "-b", "linked", linked],
+    ])
+      execFileSync("git", args, { cwd: base, stdio: "pipe" });
+    cpSync(resolve("scripts/lib"), join(linked, "scripts/lib"), { recursive: true });
+    cpSync(resolve("scripts/worktree/dev.mjs"), join(linked, "scripts/worktree/dev.mjs"));
+    writeFileSync(
+      join(linked, "package.json"),
+      JSON.stringify({ private: true, scripts: { "worktree:dev": "bun sessao.mjs" } }),
+    );
+    // Faz o papel da sessão: diz o sinal que recebeu e só então termina.
+    writeFileSync(
+      join(linked, "sessao.mjs"),
+      `for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"])
+        process.on(signal, () => { console.log("recebi " + signal); process.exit(0); });
+      setInterval(() => {}, 1000);
+      console.log("sessao pronta");`,
+    );
+    const actual = await vi.importActual<typeof import("node:child_process")>("node:child_process");
+    const child = actual.spawn("bun", ["scripts/worktree/dev.mjs"], {
+      cwd: linked,
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    children.push(child);
+    let output = "";
+    const ready = latch();
+    for (const stream of [child.stdout, child.stderr])
+      stream.on("data", (chunk) => {
+        output += chunk;
+        if (output.includes("sessao pronta")) ready.release();
+      });
+    const closed = once(child, "close");
+    await Promise.race([ready.promise, closed]);
+    expect(output).toContain("sessao pronta");
+    child.kill(signal);
+    await closed;
+    expect(output).toContain(`recebi ${signal}`);
+  },
+  30000,
+);

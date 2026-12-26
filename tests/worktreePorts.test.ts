@@ -1,14 +1,15 @@
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:net";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import {
   WORKTREE_CONVEX_PORT_END,
   WORKTREE_CONVEX_PORT_START,
   WORKTREE_CONVEX_PORT_STRIDE,
 } from "../scripts/lib/worktree-local.ts";
+import { worktreePaths } from "../scripts/lib/worktree/paths.mjs";
 import { resolveConvexPort } from "../scripts/lib/worktree/registry.mjs";
 
 // Porta que o teste ocupa de verdade. Nas outras, a sondagem encontra sempre uma rede livre: o bind
@@ -94,5 +95,28 @@ describe("resolveConvexPort", () => {
 
     expect(claimed).toBe(occupied + WORKTREE_CONVEX_PORT_STRIDE);
     expect(holder!.listening).toBe(true);
+  });
+
+  it("não entrega o par do banco de um worktree com o registro de aplicativo ilegível", async () => {
+    network.occupied = 0;
+    repo = mkdtempSync(join(tmpdir(), "fnfe-worktree-ports-"));
+    const git = (...args: string[]) => execFileSync("git", args, { cwd: repo!, stdio: "pipe" });
+    git("init", "--quiet");
+    const identity = ["-c", "user.name=Teste", "-c", "user.email=teste@example.com"];
+    git(...identity, "-c", "commit.gpgsign=false", "commit", "-qm", "base", "--allow-empty");
+    const broken = join(repo, "ilegivel");
+    git("worktree", "add", "-q", "-b", "ilegivel", broken);
+    const { appFile, localConfig } = worktreePaths(broken);
+    for (const file of [appFile, localConfig]) mkdirSync(dirname(file), { recursive: true });
+    const cloud = WORKTREE_CONVEX_PORT_START;
+    writeFileSync(
+      localConfig,
+      JSON.stringify({ deploymentName: "local-fixture", ports: { cloud, site: cloud + 1 } }),
+    );
+    writeFileSync(appFile, '{"app":');
+
+    expect(await resolveConvexPort(repo, { preferred: cloud })).toBe(
+      cloud + WORKTREE_CONVEX_PORT_STRIDE,
+    );
   });
 });

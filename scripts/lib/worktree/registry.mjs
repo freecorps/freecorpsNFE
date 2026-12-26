@@ -22,7 +22,7 @@ import {
 } from "../worktree-local.ts";
 import { readLocalConfig } from "./deployment.mjs";
 import { fail, git, replaceFileSync, sleepSync } from "./exec.mjs";
-import { currentRoot, normalizePath, worktreePaths } from "./paths.mjs";
+import { currentRoot, localConfigFiles, normalizePath } from "./paths.mjs";
 
 const REGISTRY_VERSION = 1;
 const REGISTRY_FILE = "freecorpsnfe-worktrees.json";
@@ -212,18 +212,22 @@ function convexPortsInUseElsewhere(cwd, selfKey) {
   const taken = new Set();
   for (const entry of listGitWorktrees(cwd)) {
     if (normalizePath(entry.path) === selfKey) continue;
-    let config = null;
-    try {
-      config = readLocalConfig(worktreePaths(entry.path));
-    } catch {
-      // Config malformada não reserva nada.
-    }
-    // As duas metades. Uma config alheia não tem garantia de estar alinhada ao
-    // passo — a alocação do próprio Convex pula uma porta site ocupada e deixa
-    // um buraco —, então gravar só a cloud deixaria a site dela alocável.
-    if (config) {
-      taken.add(config.ports.cloud);
-      taken.add(config.ports.site);
+    // Olha os dois lugares do banco em vez de perguntar o aplicativo: com o
+    // registro dele ilegível, o par continuaria preso ao banco e sem reserva.
+    for (const localConfig of localConfigFiles(entry.path)) {
+      let config = null;
+      try {
+        config = readLocalConfig({ localConfig });
+      } catch {
+        // Config malformada não reserva nada.
+      }
+      // As duas metades. Uma config alheia não tem garantia de estar alinhada ao
+      // passo — a alocação do próprio Convex pula uma porta site ocupada e deixa
+      // um buraco —, então gravar só a cloud deixaria a site dela alocável.
+      if (config) {
+        taken.add(config.ports.cloud);
+        taken.add(config.ports.site);
+      }
     }
   }
   return taken;

@@ -1,6 +1,8 @@
-import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vite-plus/test";
 import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 vi.mock("node:child_process", async (original) => ({
   ...(await original<typeof import("node:child_process")>()),
@@ -146,4 +148,127 @@ it("grupo vazio com identidade do líder ilegível no prazo preserva o registro"
     now.mockRestore();
     signals.mockRestore();
   }
+});
+
+describe("parada no Windows", () => {
+  const leader = 900_001;
+  const child = 900_002;
+  /** Árvore `leader` -> `child`; `killed` diz quem o `taskkill` de fato encerra. */
+  async function stopTree({
+    killed,
+    listing = `${leader} 1 100\r\n${child} ${leader} 200\r\n900003 ${leader} 50`,
+    later = listing ?? "",
+  }: {
+    killed: number[];
+    listing?: string | null;
+    later?: string;
+  }) {
+    const { readProcessIdentity, stopRecordedProcesses } =
+      await import("../lib/worktree/process-identity.mjs");
+    const alive = new Set([leader, child, 900_003]);
+    let clock = 0;
+    let listings = 0;
+    let kills = 0;
+    vi.spyOn(performance, "now").mockImplementation(() => (clock += 1000));
+    vi.spyOn(process, "kill").mockImplementation((pid) => {
+      if (alive.has(pid)) return true;
+      throw Object.assign(new Error("ausente"), { code: "ESRCH" });
+    });
+    vi.mocked(spawnSync).mockImplementation((command, args) => {
+      if (command === "taskkill.exe") {
+        kills += 1;
+        for (const pid of killed) alive.delete(pid);
+        return { ...response(""), status: killed.length === 2 ? 0 : 1 };
+      }
+      // A identidade consulta um PID; a árvore lista todos.
+      if (args?.at(-1)?.includes("ProcessId=")) return response("identidade");
+      listings += 1;
+      if (listing === null) return { ...response(""), status: 1 };
+      return response(listings === 1 ? listing : later);
+    });
+    const identities = { [leader]: readProcessIdentity(leader) };
+    const record = { pids: [leader], identities };
+    const result = stopRecordedProcesses(record);
+    return { result, record, kills: () => kills };
+  }
+  afterEach(() => vi.restoreAllMocks());
+
+  it("confirma a saída da árvore inteira antes de dar o processo por parado", async () => {
+    const { result } = await stopTree({ killed: [leader, child] });
+    await expect(result).resolves.toEqual([leader]);
+  });
+
+  it.each([
+    ["o taskkill falha", [], new RegExp(`${leader}, ${child}`)],
+    ["um filho sobrevive ao líder", [leader], new RegExp(`${child}`)],
+  ])("preserva o registro quando %s", async (_case, killed, pids) => {
+    const { result } = await stopTree({ killed: killed as number[] });
+    await expect(result).rejects.toThrow(/preservando o registro/);
+    await expect(result).rejects.toThrow(pids as RegExp);
+  });
+
+  it("a repetição ainda encontra o filho que sobreviveu ao líder", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "fnfe-survivors-"));
+    onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
+    const file = join(dir, "registro.json");
+    const { recordSurvivors, stopRecordedProcesses } =
+      await import("../lib/worktree/process-identity.mjs");
+    const { result, record } = await stopTree({ killed: [leader] });
+    writeFileSync(file, JSON.stringify({ ...record, recordId: "geração" }));
+    const error = await result.catch((reason) => reason);
+    recordSurvivors(file, record, error.survivors);
+    const saved = JSON.parse(readFileSync(file, "utf8"));
+    expect(saved.pids).toEqual([leader, child]);
+    // Outra geração: o dono do registro antigo não apaga este ao sair.
+    expect(saved.recordId).not.toBe("geração");
+    // O líder já saiu; sem o filho no registro, isto daria tudo por parado.
+    await expect(stopRecordedProcesses(saved)).rejects.toThrow(`${child}`);
+
+    // O dono já tinha apagado o registro: ele volta com o sobrevivente.
+    rmSync(file);
+    recordSurvivors(file, record, error.survivors);
+    expect(JSON.parse(readFileSync(file, "utf8")).pids).toEqual([leader, child]);
+
+    // Registro de outro dev, gravado nesse meio-tempo, fica como está.
+    const other = JSON.stringify({ pids: [leader], identities: { [leader]: "outro" } });
+    writeFileSync(file, other);
+    recordSurvivors(file, record, error.survivors);
+    expect(readFileSync(file, "utf8")).toBe(other);
+  });
+
+  it("não diz que não há backend quando não consegue listar os processos", async () => {
+    const { stopWorktreeBackends } = await import("../lib/worktree/convex-local.mjs");
+    vi.mocked(spawnSync).mockReturnValue({ ...response(""), status: 1 });
+    await expect(stopWorktreeBackends({ backendRoot: "C:\\w\\wt" })).rejects.toThrow(/listar/);
+  });
+
+  it("não confunde com o filho encerrado outro processo que herdou o PID dele", async () => {
+    const { result } = await stopTree({
+      killed: [leader],
+      later: `${child} 1 999`,
+    });
+    await expect(result).resolves.toEqual([leader]);
+  });
+
+  it("backend órfão que o taskkill não encerra não passa por parado", async () => {
+    const { stopWorktreeBackends } = await import("../lib/worktree/convex-local.mjs");
+    const backendRoot = "C:\\w\\wt";
+    vi.spyOn(process, "kill").mockReturnValue(true);
+    vi.mocked(spawnSync).mockImplementation((command) =>
+      command === "taskkill.exe"
+        ? { ...response(""), status: 1 }
+        : response(
+            `${child} convex-local-backend.exe --local-storage ${backendRoot}\\.convex\\local\\default`,
+          ),
+    );
+    await expect(stopWorktreeBackends({ backendRoot }, { timeoutMs: 0 })).rejects.toThrow(
+      `continua rodando (PID ${child})`,
+    );
+  });
+
+  it("não encerra nada se não consegue listar a árvore que teria de confirmar", async () => {
+    const { result, kills } = await stopTree({ killed: [leader, child], listing: null });
+    await expect(result).rejects.toThrow(/preservando o registro/);
+    expect(kills()).toBe(0);
+  });
 });

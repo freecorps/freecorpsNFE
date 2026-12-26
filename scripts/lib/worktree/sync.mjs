@@ -8,7 +8,7 @@ import {
 } from "./convex-local.mjs";
 import { readLocalConfig } from "./deployment.mjs";
 import { currentLocalSiteUrl, ensureBackendEnvFile, writeRuntimeEnv } from "./env-file.mjs";
-import { commandResult, fail, stopWorktreeNodeExecutors } from "./exec.mjs";
+import { commandResult, fail, reportStopFailure, stopWorktreeNodeExecutors } from "./exec.mjs";
 import { stopRecordedProcesses } from "./process-identity.mjs";
 import { bunExecutable } from "./paths.mjs";
 import { resolveConvexPort, resolveFrontendPort } from "./registry.mjs";
@@ -52,14 +52,26 @@ export async function syncWorktree(paths, options = {}) {
   ensureBackendEnvFile(paths, siteUrl);
   writeRuntimeEnv(paths, config, siteUrl);
   let backend;
-  try {
-    backend = await startBackendForSetup(paths, ports);
-    syncBackendEnvironment(paths);
-  } finally {
+  const stopBackend = async () => {
     if (backend) await stopRecordedProcesses(backend.processRecord);
     // O CLI pode ter reaproveitado um backend que não está no grupo dele.
     await stopWorktreeBackends(paths);
+  };
+  try {
+    backend = await startBackendForSetup(paths, ports);
+    syncBackendEnvironment(paths);
+  } catch (error) {
+    await reportStopFailure(stopBackend);
+    throw error;
   }
+  await stopBackend();
+  const stopPush = async () => {
+    try {
+      await stopWorktreeBackends(paths);
+    } finally {
+      stopWorktreeNodeExecutors(paths.nodeExecutable);
+    }
+  };
   try {
     const result = await runConvexStreaming(paths, [
       "dev",
@@ -75,8 +87,9 @@ export async function syncWorktree(paths, options = {}) {
     if (!latest || latest.ports.cloud !== ports.cloud || latest.ports.site !== ports.site)
       fail("O Convex mudou as portas reservadas.");
     writeRuntimeEnv(paths, latest, siteUrl);
-  } finally {
-    await stopWorktreeBackends(paths);
-    stopWorktreeNodeExecutors(paths.nodeExecutable);
+  } catch (error) {
+    await reportStopFailure(stopPush);
+    throw error;
   }
+  await stopPush();
 }
