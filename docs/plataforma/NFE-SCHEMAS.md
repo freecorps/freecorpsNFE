@@ -13,7 +13,7 @@ memória gerado deste manifesto; nada é baixado em tempo de execução
 | `scripts/fiscal/sync-nfe-schemas.py`                          | Única entrada de XSD: baixa os pacotes revisados e recusa hash diferente       |
 | `scripts/fiscal/check-nfe-schemas.mjs` (`bun run xml:portal`) | Compara o portal com o levantamento e, com `--hashes`, os ZIPs fixados         |
 
-## Levantamento de 20/12/2026
+## Levantamento de 26/12/2026
 
 Fonte: [lista de esquemas XML](https://www.nfe.fazenda.gov.br/portal/listaConteudo.aspx?tipoConteudo=BMPFMBoln3w=),
 só a seção "VERSÕES OFICIAIS (em uso)" (27 pacotes); as de testes e as
@@ -24,7 +24,7 @@ anteriores não entram. A data e a decisão de cada pacote ficam em
 
 | Pacote local               | Pacote do portal                                                                                   | Usado para                                           |
 | -------------------------- | -------------------------------------------------------------------------------------------------- | ---------------------------------------------------- |
-| `nfe-4.00-010i`            | PL 010i v1.02, pasta `NFe/` e dois XSDs de `Evento/`, NT 2025.002 v1.60 e NT 2026.011 (07/12/2026) | `NFe` e `nfeProc` 4.00; detalhe do evento 112110     |
+| `nfe-4.00-010i`            | PL 010i v1.03, pasta `NFe/` e dois XSDs de `Evento/`, NT 2025.002 v1.60 e NT 2026.011 (21/12/2026) | `NFe` e `nfeProc` 4.00; detalhe do evento 112110     |
 | `nfe-4.00-010g`            | PL 010g v1.03, dois XSDs da pasta `Evento/` (26/10/2026)                                           | Detalhe do evento 110300                             |
 | `events-1.00-alphanumeric` | PL 010d_v1.03, pasta `Evento/`, CNPJ alfanumérico (10/07/2026)                                     | Envelope `evento`/`procEventoNFe` 1.00               |
 | `rtc-events-1.40`          | Eventos da NT 2025.002 v1.40, RTC (27/07/2026)                                                     | Detalhe do 112110 do emitente e de 112120 a 112150   |
@@ -55,6 +55,33 @@ e o `tiposBasico_v1.03.xsd` que ele inclui, gravados em `nfe-4.00-010i/`. Esse
 o XSD novo exige `detEvento/@versao`, que o anterior não exigia, e um evento já
 aceito leria diferente ao ser reprocessado. O `e110001` da mesma pasta fica de
 fora até a #955.
+
+### O que o PL 010i v1.03 muda e o que ele não traz
+
+Em `NFe/`, comparado byte a byte com o v1.02, o pacote só afrouxa dois pontos,
+os dois da NT 2025.002 v1.60: `cIdentProd` pode se repetir até 500 vezes no
+`identProd`, e o `vBCIBSCBS` do total passa a ser facultativo. Nenhuma nota
+aceita pelo v1.02 é recusada. O `e112110` e o `tiposBasico_v1.03.xsd` têm os
+mesmos bytes. O `e110001` do pacote, que continua de fora, lista o 110300 entre
+os eventos canceláveis, ao contrário da regra P23-10 da NT 2026.011: a leitura
+do cancelamento segue na #955.
+
+**Nenhum pacote publicado até 26/12/2026 traz os campos das NT 2026.012 e
+2026.013**, nem na lista oficial nem na de testes. O XSD oficial não se edita,
+então a nota que os trouxer falha no XSD: o original fica guardado, assinatura e
+identidade são conferidas, a situação é `unknown` e o DANFE sai com a marca
+"SEM VALOR FISCAL" (prova: `packages/fiscal-nfe/danfe.test.ts` › "gIS e v*Final
+só falham no XSD: assinatura, identidade e original intactos"). As datas são das
+próprias NTs:
+
+| Campos                                                                                             | NT             | Testes     | Produção   | Obrigatório             |
+| -------------------------------------------------------------------------------------------------- | -------------- | ---------- | ---------- | ----------------------- |
+| `gIS` e o que ele contém                                                                           | 2026.013 v1.00 | 25/01/2027 | 02/02/2027 | Conforme `cClassTribIS` |
+| `vUnComFinal`, `vProdFinal`, `v*Liq` e `v*Final` de desconto e despesas, `v*LiqTot` e `v*FinalTot` | 2026.012 v1.00 | 25/01/2027 | 15/03/2027 | 05/04/2027              |
+
+O pacote que os trouxer precisa estar fixado antes de 02/02/2027 para o `gIS` e
+de 15/03/2027 para os valores finais (#1417). Ao fixá-lo, mude também
+`DANFE_GENERATOR_VERSION`: sem isso, o PDF com a marca continua no cache.
 
 ### O que o PL 010i recusa e o PL 010g aceitava
 
@@ -120,7 +147,7 @@ autorizada decide, por essa contagem, o próximo evento a aceitar.
 
 | Pacote do portal                                      | Decisão     | Motivo                                                                                                                                                                                                                                               |
 | ----------------------------------------------------- | ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| PL 010i v1.02 (07/12/2026)                            | Incorporado | Fixado pela #959 como `nfe-4.00-010i`, com a pasta `NFe/`; da pasta `Evento/`, a #958 trouxe o `e112110` e o `tiposBasico_v1.03.xsd` que ele inclui.                                                                                                 |
+| PL 010i v1.03 (21/12/2026)                            | Incorporado | Fixado pela #1417 no lugar do v1.02, que a #959 tinha fixado como `nfe-4.00-010i`, com a pasta `NFe/`; da pasta `Evento/`, a #958 trouxe o `e112110` e o `tiposBasico_v1.03.xsd` que ele inclui.                                                     |
 | PL 010h v1.03 (13/11/2026)                            | Excluir     | Substituído pelo PL 010i antes de entrar. O `e110300` dele tem os mesmos bytes do fixado.                                                                                                                                                            |
 | PL 010g v1.03, NT 2026.006 e NT 2026.008 (26/10/2026) | Incorporado | A pasta `NFe/`, fixada pela #395, deu lugar à do PL 010i na #959. Da pasta `Evento/`, ficam o `e110300` (Vinculação Pagamento) e o `tiposBasico_v1.03.xsd` que ele inclui (#405); o `e110001` (inclui 110300 entre os eventos cancelados) não entra. |
 | PL 010f (31/08/2026)                                  | Excluir     | Substituído pelo PL 010g na #395; documentos já gravados conservam o catálogo antigo em `catalogSha256`.                                                                                                                                             |
@@ -282,12 +309,12 @@ desses dois eventos omitem `xEvento` do retorno, que é opcional.
 
 ### Tipos do pacote RTC que continuam sem suporte
 
-| Tipo                                           | Autor no XSD   | Motivo                                                                                                                                                                                                                                                                       |
-| ---------------------------------------------- | -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 110001 Cancelamento de Evento                  | Sem `tpAutor`  | Cancela outro evento. Sem o vínculo entre os dois no histórico, o evento cancelado continuaria parecendo vigente. O PL 010g de 26/10/2026 republicou este XSD, com o 110300, e o PL 010i o retirou; nenhum foi fixado ([ADR 0019](../adr/0019-split-payment-so-leitura.md)). |
-| 211110, 211124, 211128, 211130, 211140, 211150 | Adquirente (2) | Pedidos e declarações da própria empresa. Registrá-los é emitir evento, fora da 1.0; o recebimento da cópia pela distribuição não foi observado.                                                                                                                             |
-| 212110, 212120                                 | Sucessora (8)  | Transferência de crédito em sucessão, fora da compra e venda.                                                                                                                                                                                                                |
-| 412120, 412130                                 | Fisco (5)      | Resposta do fisco à transferência em sucessão.                                                                                                                                                                                                                               |
+| Tipo                                           | Autor no XSD   | Motivo                                                                                                                                                                                                                                                                                                              |
+| ---------------------------------------------- | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 110001 Cancelamento de Evento                  | Sem `tpAutor`  | Cancela outro evento. Sem o vínculo entre os dois no histórico, o evento cancelado continuaria parecendo vigente. O PL 010g de 26/10/2026 republicou este XSD, com o 110300; o PL 010i v1.02 tirou o 110300 da lista e o v1.03 o devolveu; nenhum foi fixado ([ADR 0019](../adr/0019-split-payment-so-leitura.md)). |
+| 211110, 211124, 211128, 211130, 211140, 211150 | Adquirente (2) | Pedidos e declarações da própria empresa. Registrá-los é emitir evento, fora da 1.0; o recebimento da cópia pela distribuição não foi observado.                                                                                                                                                                    |
+| 212110, 212120                                 | Sucessora (8)  | Transferência de crédito em sucessão, fora da compra e venda.                                                                                                                                                                                                                                                       |
+| 412120, 412130                                 | Fisco (5)      | Resposta do fisco à transferência em sucessão.                                                                                                                                                                                                                                                                      |
 
 Eventos do fisco que a distribuição entrega como `resEvento` sem pacote no
 portal (por exemplo, os da série 610, vinculação de CT-e e MDF-e) não fazem
@@ -309,7 +336,9 @@ Não há tarefa agendada. A conferência roda à mão, só lendo o portal:
    data. Um pacote trazido entra em `SOURCES` e `PINNED` de
    `scripts/fiscal/sync-nfe-schemas.py`, depois de baixado e revisado; rode
    `python scripts/fiscal/sync-nfe-schemas.py --download` e confira o diff de
-   `manifest.json`, `schemas.json` e `schema-policy.json`.
+   `manifest.json`, `schemas.json` e `schema-policy.json`. Acrescente o catálogo
+   a `SCHEMA_CATALOGS` e, se o pacote passa a aceitar nota que o anterior
+   recusava, mude `DANFE_GENERATOR_VERSION`.
 4. Atualize `portal-survey.json` (data, títulos e decisões). O teste
    `scripts/fiscal/nfe-portal.test.ts` recusa pacote fixado sem decisão.
 

@@ -1,12 +1,12 @@
 {
-  "surveyedAt": "2026-12-20",
+  "surveyedAt": "2026-12-26",
   "source": "https://www.nfe.fazenda.gov.br/portal/listaConteudo.aspx?tipoConteudo=BMPFMBoln3w=",
   "section": "VERSÕES OFICIAIS (em uso)",
   "decisions": "docs/plataforma/NFE-SCHEMAS.md",
   "entries": [
     {
-      "code": "DPdtd5rxWgs=",
-      "title": "Schemas XML NF-e - Pacote de Liberação nº 010i v.1.02 - NT 2025.002 v.1.60 e NT 2026.011 v.1.00 (Publicado em 07/12/2026)",
+      "code": "2ZYbFrRFKL8=",
+      "title": "Schemas XML NF-e - Pacote de Liberação nº 010i v.1.03 - NT 2025.002 v.1.60 e NT 2026.011 v.1.00 (Publicado em 21/12/2026)",
       "decision": "incorporado",
       "package": "nfe-4.00-010i"
     },
