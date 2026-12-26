@@ -677,9 +677,14 @@ um pagamento fica retido
 
 Se a assinatura mensal do pagamento devolvido continua ativa no Stripe,
 cancele-a no acerto: ela cobraria o mês seguinte e recusa outra contratação até
-a pessoa usar "Cancelar renovação". E, se o Stripe não confirmou a expiração do
-link que estava aberto, a venda espera a confirmação ou o fim do prazo dele, no
-máximo um dia (`CHECKOUT_UNCONFIRMED`), porque ele ainda pode ser pago.
+a pessoa usar "Cancelar renovação", como a tela explica. O aviso exige o
+pagamento resolvido do próprio período (`renewsWithoutPlan`), porque assinatura
+ativa sem plano também é toda mensal entre o aniversário e o pagamento da
+renovação, e cancelar ali não impede essa cobrança.
+
+Se o Stripe não confirmou a expiração do link que estava aberto, a venda e a
+retomada da mensal esperam a confirmação ou o fim do prazo dele, no máximo um dia
+(`CHECKOUT_UNCONFIRMED`), porque ele ainda pode ser pago.
 
 ### Pagamento retido e encerramento
 

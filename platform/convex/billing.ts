@@ -76,7 +76,9 @@ import {
   UPGRADE_SWITCH_MARGIN,
   invoiceWeighed,
   heldPayments,
+  LONGEST_MONTH,
   paymentHeld,
+  renewsWithoutPlan,
   unexpiredLink,
   unsettledAfter,
   needsPerson,
@@ -94,9 +96,6 @@ import {
   periodStart,
   renews,
 } from "./lib/billingCore";
-
-/** The longest month of a card period, in ms: a monthly period starts at most this before its end. */
-const LONGEST_MONTH = 31 * 24 * 60 * 60 * 1000;
 
 /**
  * Card subscriptions of the platform plans through Stripe (#556), the only way to buy a paid
@@ -217,6 +216,8 @@ export const overview = query({
     reviews: v.array(reviewItem),
     /** A payment received and not settled yet: `prepareCheckout` refuses another one (#1333). */
     paymentHeld: v.boolean(),
+    /** The monthly still renews, but its last payment was settled without a plan (#1333). */
+    renewsWithoutPlan: v.boolean(),
     /**
      * Plan in force, so the card actions follow the same rules. `annual`: the plan row a term
      * granted, the access a rescinded term left included.
@@ -294,6 +295,7 @@ export const overview = query({
         checkout: null,
         reviews: [],
         paymentHeld: false,
+        renewsWithoutPlan: false,
         plan,
         planStartsAt,
         catalog,
@@ -404,6 +406,10 @@ export const overview = query({
         })),
       ].sort((a, b) => b.createdAt - a.createdAt),
       paymentHeld: await paymentHeld(ctx, args.organizationId),
+      renewsWithoutPlan:
+        (!plan || plan.tier === "free") &&
+        planStartsAt === null &&
+        (await renewsWithoutPlan(ctx, account, now)),
       plan,
       planStartsAt,
       catalog,
@@ -1004,6 +1010,7 @@ export const prepareRenewal = internalMutation({
       const now = Date.now();
       if ((await openCheckout(ctx, args.organizationId, now))?.kind === "start")
         deny("CHECKOUT_PENDING");
+      if (await unexpiredLink(ctx, args.organizationId, now, "start")) deny("CHECKOUT_UNCONFIRMED");
       const overdue = (await overdueCheckouts(ctx, args.organizationId, args.livemode, now)).filter(
         (row) => row.kind === "start",
       );
@@ -2294,11 +2301,11 @@ const HELD_REPORTS = 4;
  * Tells the operator that a payment waits for a person: the owner closed the organization with one
  * (`organizationClosure.close`, #1312), or one was blocked, after the closure or in an organization
  * still open, which cannot contract by card until it is settled (`applyInvoice`, #1333). The name
- * is of the first case; jobs already scheduled call it. The alert names nobody; `operatorSummary:heldPayments` lists the payments,
- * also after the purge. A different set of payments is another alert. The channel e-mails again
- * only when the same alert is recorded again, so it is, while one of its payments is still held
- * (`grantIds`, the ones first told): one already sent only counts, one that failed or met a
- * ceiling goes then.
+ * is of the first case; jobs already scheduled call it. The alert names nobody;
+ * `operatorSummary:heldPayments` lists the payments, also after the purge. A different set of
+ * payments is another alert. The channel e-mails again only when the same alert is recorded again,
+ * so it is, while one of its payments is still held (`grantIds`, the ones first told): one already
+ * sent only counts, one that failed or met a ceiling goes then.
  */
 export const reportHeldAfterClosure = internalMutation({
   args: {

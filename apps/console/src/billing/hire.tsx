@@ -19,7 +19,6 @@ import {
   cardState,
   failure,
   leftCheckout,
-  leftoverMonthly,
   monthly,
   type BillingOverview,
   type PaidTier,
@@ -247,13 +246,13 @@ export function Hire({
         </div>
       </Page>
     );
-  if (leftoverMonthly(data))
+  if (data.renewsWithoutPlan)
     return (
       <Page>
         <div className="hire">
           {header(
             "A assinatura anterior ainda renova",
-            "Não há plano em vigor por ela. Para contratar de novo, use antes “Cancelar renovação” em Cobrança, em Uso e plano. Se você acabou de pagar, espere a confirmação.",
+            "Não há plano em vigor por ela. Para contratar de novo, use antes “Cancelar renovação” em Cobrança, em Uso e plano.",
           )}
           <div className="ui-actions">{usage}</div>
         </div>

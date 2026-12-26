@@ -128,6 +128,7 @@ it("a cobrança mostra a conferência com o Stripe e a validade do link no horá
         },
         reviews: [],
         paymentHeld: false,
+        renewsWithoutPlan: false,
         catalog: true,
         plan: null,
         planStartsAt: null,

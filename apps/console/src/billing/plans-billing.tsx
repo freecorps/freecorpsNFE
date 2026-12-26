@@ -123,7 +123,7 @@ export function failure(error: unknown) {
     CHECKOUT_PENDING:
       "Já existe um pagamento por cartão em andamento. Conclua-o no Stripe ou use “Desistir”, em Cobrança, antes de tentar de novo.",
     CHECKOUT_UNCONFIRMED:
-      "O pagamento por cartão anterior venceu, e o Stripe ainda não confirmou se ele foi pago. Nada foi cobrado por esta tentativa; tente novamente mais tarde.",
+      "O link de pagamento anterior não está mais disponível aqui, mas o Stripe ainda não confirmou se ele foi pago. Nada foi cobrado por esta tentativa; tente novamente mais tarde.",
     CHECKOUT_ABANDON_UNCONFIRMED:
       "O Stripe não confirmou a desistência. O link ainda pode valer, ou o pagamento já pode ter sido feito. Tente desistir de novo em instantes.",
     // The upgrade closes 45 minutes before the month of the plan turns, with the date it
@@ -247,24 +247,6 @@ export function cardState(data: BillingOverview) {
     monthly[renewal] < monthly[tier] &&
     monthly[tier] <= monthly[current];
   return { live, renewing, owed, current, renewal, unconfirmed, restores };
-}
-
-/**
- * A monthly that renews and pays for no plan, with nothing under review: its payment was settled
- * by the team without a plan (#1333). The server sells no other until it stops renewing.
- */
-export function leftoverMonthly(data: BillingOverview) {
-  const { live, renewing } = cardState(data);
-  return (
-    renewing &&
-    live?.status === "active" &&
-    !live.annual &&
-    !data.account?.openInvoice &&
-    !data.paymentHeld &&
-    !data.checkout &&
-    (!data.plan || data.plan.tier === "free") &&
-    data.planStartsAt === null
-  );
 }
 
 /**
@@ -677,10 +659,10 @@ export function Billing({
           . O link vale até {formatBrasiliaInstant(data.checkout.expiresAt)}.
         </Callout>
       ) : null}
-      {canManage && leftoverMonthly(data) ? (
+      {canManage && data.renewsWithoutPlan ? (
         <p className="gestao-help">
           A assinatura atual ainda renova, mas não há plano em vigor por ela. Para contratar de
-          novo, use antes “Cancelar renovação”. Se você acabou de pagar, espere a confirmação.
+          novo, use antes “Cancelar renovação”.
         </p>
       ) : canManage && data.annualEnabled && renewing && !live?.annual ? (
         <p className="gestao-help">

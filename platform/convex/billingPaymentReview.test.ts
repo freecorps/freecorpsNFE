@@ -5,13 +5,18 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { person, usePlatformEnvironment } from "../../tests/helpers/platform";
 import {
   BILLING_ENVIRONMENT,
+  DEC_10,
   NOV_10,
+  OCT,
   YEARLY_PRICES,
   code,
+  cycleInvoice,
   deliver,
   fixture,
   holdNextAnswer,
   processEvents,
+  s,
+  serverNow,
   startCard,
   startInvoice,
   useStripeKeys,
@@ -110,38 +115,25 @@ describe("pagamento recebido e sem solução segura a contratação (#1333)", ()
     expect(sessions(f)).toHaveLength(2);
   });
 
-  // Every code that blocks a paid invoice (`invoiceGrant`, `applyInvoice` and the admission).
-  it.each([
-    "CURRENCY_MISMATCH",
-    "INVOICE_UNEXPECTED",
-    "ORGANIZATION_MISMATCH",
-    "AMOUNT_MISMATCH",
-    "PRICE_UNKNOWN",
-    "LATE_PAYMENT",
-    "DUPLICATE_PAYMENT",
-    "PLAN_CUSTOM",
-    "PLAN_UNAVAILABLE",
-    "QUOTA_EXCEEDED",
-    "ANNUAL_TERM_ACTIVE",
-    "ANNUAL_TERM_REQUIRED",
-    "ANNUAL_TERM_SCHEDULED",
-    "ANNUAL_TERM_RESCINDED",
-    "SUBSCRIPTION_REQUIRED",
-    undefined,
-  ])("por %s, no mensal e no anual", async (reason) => {
-    const f = await fixture();
-    await annualOnSale(f);
-    const id = await grant(f, { code: reason });
-    for (const cycle of ["monthly", "annual"] as const)
-      expect(await buy(f, { cycle, key: `held-${cycle}` })).toBe("PAYMENT_UNDER_REVIEW");
-    expect(sessions(f)).toHaveLength(0);
-    // Another one still held keeps the wait; the last one settled ends it.
-    const second = await grant(f);
-    await resolve(f, id);
-    expect(await buy(f, { cycle: "annual", key: "still-held" })).toBe("PAYMENT_UNDER_REVIEW");
-    await resolve(f, second);
-    expect(await buy(f, { cycle: "annual", key: "released" })).toBe("OK");
-  });
+  // The rule does not look at the code: one of each origin of a blocked invoice (`invoiceGrant`,
+  // `applyInvoice` and the admission) and one without it.
+  it.each(["AMOUNT_MISMATCH", "LATE_PAYMENT", "ANNUAL_TERM_ACTIVE", "QUOTA_EXCEEDED", undefined])(
+    "por %s, no mensal e no anual",
+    async (reason) => {
+      const f = await fixture();
+      await annualOnSale(f);
+      const id = await grant(f, { code: reason });
+      for (const cycle of ["monthly", "annual"] as const)
+        expect(await buy(f, { cycle, key: `held-${cycle}` })).toBe("PAYMENT_UNDER_REVIEW");
+      expect(sessions(f)).toHaveLength(0);
+      // Another one still held keeps the wait; the last one settled ends it.
+      const second = await grant(f);
+      await resolve(f, id);
+      expect(await buy(f, { cycle: "annual", key: "still-held" })).toBe("PAYMENT_UNDER_REVIEW");
+      await resolve(f, second);
+      expect(await buy(f, { cycle: "annual", key: "released" })).toBe("OK");
+    },
+  );
 
   it("a mudança para um plano maior também espera, e a renovação em vigor segue como estava", async () => {
     const f = await fixture();
@@ -361,11 +353,77 @@ it("resolvida com a mensal ainda renovando, cancelar a renovação abre a contra
   const row = (await f.t.run((ctx) => ctx.db.query("billingGrants").first()))!;
   await resolve(f, row._id);
   expect(await buy(f)).toBe("PLAN_UNAVAILABLE");
+  const billing = async () =>
+    f.owner.query(api.billing.overview, {
+      organizationId: f.organizationId,
+      asOf: await serverNow(f),
+    });
+  expect(await billing()).toMatchObject({ plan: null, renewsWithoutPlan: true });
   await f.owner.action(api.billing.changeRenewal, {
     organizationId: f.organizationId,
     change: "cancel",
   });
+  expect(await billing()).toMatchObject({ renewsWithoutPlan: false });
   expect(await buy(f, { key: "after-cancelling" })).toBe("OK");
+});
+
+it("entre o aniversário e o pagamento da renovação, a mensal não passa por sobra de uma análise (#1333)", async () => {
+  const f = await fixture();
+  // Renews into a month of 30 days, so the settled payment is less than 31 days before its end.
+  vi.setSystemTime(OCT);
+  const { customer } = await startCard(f);
+  const sub = f.fake.subscribe(customer, "intermediate");
+  f.fake.invoice(startInvoice(customer, sub.id, f.organizationId, 14900));
+  await f.t.action(internal.billing.sync, { organizationId: f.organizationId });
+  // A duplicate settled hours before the anniversary.
+  vi.setSystemTime(NOV_10 - 12 * 60 * 60 * 1000);
+  await grant(f, { createdAt: Date.now(), resolvedBy: "synthetic-operator" });
+  vi.setSystemTime(NOV_10 + 60_000);
+  const seen = () =>
+    f.owner.query(api.billing.overview, { organizationId: f.organizationId, asOf: Date.now() });
+  // Not read yet, and then with the new period and the invoice Stripe still drafts.
+  expect(await seen()).toMatchObject({ plan: null, renewsWithoutPlan: false });
+  for (const item of (sub.items as { data: { current_period_end: number }[] }).data)
+    item.current_period_end = s(DEC_10);
+  f.fake.invoice({
+    ...cycleInvoice(customer, sub.id, NOV_10),
+    status: "draft",
+    amount_paid: 0,
+  });
+  await f.t.action(internal.billing.sync, { organizationId: f.organizationId });
+  expect(await seen()).toMatchObject({
+    plan: null,
+    renewsWithoutPlan: false,
+    account: { subscription: { periodEnd: DEC_10, status: "active" } },
+  });
+});
+
+it("o link que o Stripe ainda não expirou também segura a retomada da mensal (#1333)", async () => {
+  const f = await fixture();
+  await annualOnSale(f);
+  const { customer } = await startCard(f);
+  const sub = f.fake.subscribe(customer, "intermediate");
+  f.fake.invoice(startInvoice(customer, sub.id, f.organizationId, 14900));
+  for (const session of f.fake.state.sessions.values()) session.status = "complete";
+  await f.t.action(internal.billing.sync, { organizationId: f.organizationId });
+  const renewal = (change: "cancel" | "resume") =>
+    code(f.owner.action(api.billing.changeRenewal, { organizationId: f.organizationId, change }));
+  expect(await renewal("cancel")).toBe("OK");
+  expect(await buy(f, { cycle: "annual" })).toBe("OK");
+  const open = [...f.fake.state.sessions.values()].at(-1)!;
+  const expiry = `/v1/checkout/sessions/${open.id as string}/expire`;
+  f.fake.state.failPaths.push(expiry);
+  await grant(f);
+  await f.t.action(internal.billing.sync, { organizationId: f.organizationId });
+  await f.t.finishInProgressScheduledFunctions();
+  expect(await renewal("resume")).toBe("CHECKOUT_UNCONFIRMED");
+  f.fake.state.failPaths = [];
+  await f.t.action(internal.billing.expireCheckout, {
+    organizationId: f.organizationId,
+    sessionId: open.id as string,
+    attempt: 0,
+  });
+  expect(await renewal("resume")).toBe("OK");
 });
 
 it("a equipe é avisada do pagamento que segura a contratação, sem dizer de quem (#1333)", async () => {

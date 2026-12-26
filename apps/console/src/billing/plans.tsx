@@ -140,7 +140,7 @@ const planMessages: Record<string, string> = {
   CHECKOUT_PENDING:
     "Já existe um pagamento por cartão em andamento. Conclua-o no Stripe ou use “Desistir”, em Cobrança, antes de tentar de novo.",
   CHECKOUT_UNCONFIRMED:
-    "O pagamento por cartão anterior venceu, e o Stripe ainda não confirmou se ele foi pago. Nada foi cobrado por esta tentativa; tente novamente mais tarde.",
+    "O link de pagamento anterior não está mais disponível aqui, mas o Stripe ainda não confirmou se ele foi pago. Nada foi cobrado por esta tentativa; tente novamente mais tarde.",
   SUBSCRIPTION_REQUIRED:
     "A assinatura anual por cartão deste plano não está mais ativa. Confira a cobrança.",
   PERIOD_CLOSING:

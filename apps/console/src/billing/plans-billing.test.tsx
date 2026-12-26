@@ -44,6 +44,7 @@ function overview(patch: Partial<BillingOverview> = {}): BillingOverview {
     checkout: null,
     reviews: [],
     paymentHeld: false,
+    renewsWithoutPlan: false,
     plan: null,
     planStartsAt: null,
     catalog: true,
@@ -620,8 +621,13 @@ it("com um pagamento em análise, descer o plano na renovação continua dispon�
 });
 
 it("resolvida a análise com a mensal ainda renovando, a tela diz como contratar de novo (#1333)", () => {
+  // Between the anniversary and the payment of the renewal, a healthy monthly has no plan either:
+  // cancelling would not stop that charge, so nothing tells it to.
   state.data = { ...subscribed(), plan: null };
   const { rerender } = show();
+  expect(screen.queryByText(/Para contratar de novo/)).toBeNull();
+  state.data = { ...subscribed(), plan: null, renewsWithoutPlan: true };
+  rerender(<PlanBilling org={{ ...owner }} contextKey="test" />);
   expect(screen.getByText(/Para contratar de novo, use antes “Cancelar renovação”/)).toBeTruthy();
   state.data = cancelled({ plan: null });
   rerender(<PlanBilling org={{ ...owner }} contextKey="test" />);
