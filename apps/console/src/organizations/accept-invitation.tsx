@@ -33,8 +33,15 @@ let kept: {
 /** The screen mounted now: an acceptance may be answered after a remount. */
 let show: (joined: Joined) => void = () => undefined;
 function keptFor(owner: string) {
-  if (kept?.owner !== owner) kept = null;
-  return kept;
+  return kept?.owner === owner ? kept : null;
+}
+/**
+ * The code a screen that just mounted opens with. Another account's memory ends here, so a late
+ * answer to it finds nothing to fill.
+ */
+function openingCode(owner: string) {
+  kept = keptFor(owner);
+  return takePendingInvitation() || (kept?.token ?? "");
 }
 
 /**
@@ -44,7 +51,7 @@ function keptFor(owner: string) {
 function organizationRefusal(code: string) {
   if (!isUsageCode(code) && code !== "ORGANIZATION_ARCHIVED") return null;
   return code === "QUOTA_EXCEEDED"
-    ? "A organização chegou ao limite de membros, e sua entrada não foi confirmada. Fale com quem convidou você. Quando houver vaga, confirme de novo aqui, dentro do prazo do convite."
+    ? "A organização chegou ao limite de membros, e sua entrada não foi confirmada. Fale com quem convidou você. Quando houver vaga, confirme de novo aqui."
     : "A organização não pode receber novos membros agora, e sua entrada não foi confirmada. Fale com quem convidou você.";
 }
 
@@ -78,7 +85,7 @@ function InvitationAcceptance({ owner }: { owner: string }) {
     navigate = useNavigate();
   // The code from the e-mail link, handed over once from memory (never storage or the URL).
   // After a reconnection, the code this screen had already checked.
-  const [opened] = useState(() => takePendingInvitation() || (keptFor(owner)?.token ?? ""));
+  const [opened] = useState(() => openingCode(owner));
   const [token, setToken] = useState(opened),
     [details, setDetails] = useState<FunctionReturnType<typeof api.invitations.preview> | null>(
       null,
@@ -135,8 +142,8 @@ function InvitationAcceptance({ owner }: { owner: string }) {
   // Opened from the link: show the organization and the role right away, still asking to confirm.
   const previewLink = useEffectEvent(check);
   useEffect(() => {
-    if (opened) void previewLink(opened);
-  }, [opened]);
+    if (opened && !keptFor(owner)?.joined) void previewLink(opened);
+  }, [opened, owner]);
   async function inspect(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     await check(token);

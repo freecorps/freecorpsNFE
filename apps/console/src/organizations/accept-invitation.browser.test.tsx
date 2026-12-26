@@ -282,6 +282,30 @@ describe("sem vaga e sem conexão", () => {
     await expect.element(screen.getByText("Empresa Alfa")).toBeVisible();
   });
 
+  it("resposta tardia da conta anterior não aparece nem apaga o que a conta nova guardou", async () => {
+    const before = server();
+    let respond: (value: unknown) => void = () => undefined;
+    before.handle(api.invitations.accept, () => new Promise((resolve) => (respond = resolve)));
+    {
+      await using screen = await render(page, { convex: before });
+      await open(screen);
+      await screen.getByRole("button", confirmButton).click();
+    }
+    const convex = server();
+    await using screen = await render(page, { convex });
+    await open(screen);
+    respond(accepted);
+    await Promise.resolve();
+    convex.connection({ isWebSocketConnected: true, connectionCount: 2 });
+    await expect
+      .poll(() => convex.calls.filter((call) => call.name === "invitations:preview").length)
+      .toBe(2);
+    await expect
+      .element(screen.getByRole("heading", { name: "Equipe Exemplo", exact: true }))
+      .toBeVisible();
+    expect(screen.container.textContent).not.toContain("Você entrou");
+  });
+
   it("quem saiu da tela antes da resposta do aceite volta ao campo vazio", async () => {
     const convex = server();
     let respond: (value: unknown) => void = () => undefined;
