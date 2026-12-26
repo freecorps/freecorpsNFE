@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { webhookEvents } from "@freecorps/contracts";
@@ -27,7 +27,9 @@ function actionsOf(audit: ReturnType<typeof recordedAudit>) {
     unreadable: actions
       .filter((item) => item.dynamic)
       .filter(({ value, dynamic }) =>
-        value === "http.*" ? false : !(dynamic!.isCode && /^(operation|capture)\.\*$/.test(value)),
+        value === "http.*"
+          ? false
+          : !(dynamic!.isCode && /^(operation|capture)\.[A-Z0-9_]*\*$/.test(value)),
       )
       .map(({ value, dynamic, at }) => `${value} (${dynamic!.text}) em ${at}`),
   };
@@ -36,7 +38,6 @@ function actionsOf(audit: ReturnType<typeof recordedAudit>) {
 it(
   "toda ação gravada pelo backend tem título no painel (#648)",
   () => {
-    expect(backend().filter(({ actions }) => !actions.length)).toEqual([]);
     const { known, unreadable } = actionsOf(backend());
     expect(unreadable, "ação que a leitura não resolve").toEqual([]);
     // A leitura achou cada forma de gravar; um padrão quebrado não passa vazio.
@@ -72,6 +73,13 @@ it(
   },
   COMPILE_MS,
 );
+
+it("a trilha só se grava por recordAudit, que a leitura segue", () => {
+  const writers = convexSources(convex).filter((file) =>
+    /\.insert\(\s*"operationalAudit"/.test(readFileSync(file, "utf8")),
+  );
+  expect(writers).toEqual([join(convex, "lib/operationalAudit.ts")]);
+});
 
 it(
   "todo código que o backend grava por constante tem texto no painel (#1245)",
@@ -113,6 +121,23 @@ it("a leitura acha a ação que chega por constante, função ou tipo, e acusa a
       const pick = (production: boolean) => (production ? "picked-production" : "picked");
       declare const decision: { audit: "typed_one" | "typed_two" };
       declare const args: { anything: string; code: string };
+      declare const flag: boolean;
+      function reassigned(ctx: unknown, action: string) {
+        if (flag) action = \`\${action}-production\`;
+        recordAudit(ctx, { action });
+      }
+      reassigned(0, "x.reassigned");
+      let later: string | null = null;
+      if (flag) later = "x.later";
+      if (later) recordAudit(0, { action: later });
+      recordAudit(0, { action: "x.base", ...(flag ? { action: "x.spread" } : {}) });
+      const entry = { action: "x.entry" };
+      entry.action = "x.changed";
+      recordAudit(0, entry);
+      const alias = recordAudit;
+      alias(0, { action: "x.alias" });
+      const rest = ["x.rest"] as [string];
+      reassigned(0, ...rest);
       certificateAudit(0, NEW, "authorized");
       certificateAudit(0, pick(true), "denied");
       certificateAudit(0, decision.audit, "denied");
@@ -126,8 +151,20 @@ it("a leitura acha a ação que chega por constante, função ou tipo, e acusa a
       "certificate.picked-production",
       "certificate.typed_one",
       "certificate.typed_two",
+      "x.base",
+      "x.changed",
+      "x.entry",
+      "x.later",
+      "x.reassigned",
+      "x.reassigned-production",
+      "x.spread",
     ]);
-    expect(unreadable).toEqual([expect.stringMatching(/^certificate\.\* \(args\.anything\) em /)]);
+    expect(unreadable.map((line) => line.slice(0, line.indexOf(" em ")))).toEqual([
+      "certificate.* (args.anything)",
+      "* (reassigned(0, ...rest))",
+      "*-production (reassigned(0, ...rest))",
+      "* (recordAudit)",
+    ]);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

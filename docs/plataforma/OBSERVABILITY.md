@@ -114,10 +114,11 @@ sempre uma frase, nunca o código, e uma ação ainda sem título aparece como
 `operation-labels.test.ts` lê as ações nas chamadas das funções que gravam a
 trilha em `platform/convex`, as rotas do contrato e os eventos de webhook, e
 falha quando alguma fica sem título, também a que chega por constante, função
-ou tipo; ação que só a execução conhece é recusada. O código gravado por
-constante precisa de texto da mesma forma. A trilha gravada não muda: o código bruto, o ator
-e a referência continuam em "Detalhes técnicos" de cada registro e no filtro
-por ação.
+ou tipo, ou quando não consegue ler o nome da ação. O código gravado por
+constante precisa de texto da mesma forma; o que só a execução conhece (o
+desfecho que um worker devolve) fica fora da leitura e, sem texto, aparece como
+está. A trilha gravada não muda: o código bruto, o ator e a referência continuam
+em "Detalhes técnicos" de cada registro e no filtro por ação.
 
 Nomes vêm de `observability.names`, query de gestor que devolve só os atores,
 empresas e projetos que pertencem à organização pedida. Referência de outra

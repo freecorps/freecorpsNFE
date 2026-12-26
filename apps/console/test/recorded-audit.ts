@@ -26,7 +26,9 @@ export function convexSources(dir: string): string[] {
  * O que cada chamada a `recordAudit`, a única função que grava em `operationalAudit`, passa em
  * `action` e em `code`. O valor sai do tipo que o TypeScript dá à expressão, então vale também a
  * constante importada, a função que escolhe entre literais e a união de um validator. O parâmetro
- * de uma função intermediária (`certificateAudit`, `pauseStream`) se resolve em quem a chama.
+ * de uma função intermediária (`certificateAudit`, `pauseStream`) se resolve em quem a chama, e a
+ * variável reatribuída, em cada atribuição. O que a leitura não segue fica em `dynamic`, também a
+ * função que grava usada sem ser numa chamada direta.
  */
 export function recordedAudit(files: string[], options: ts.CompilerOptions = {}) {
   const program = ts.createProgram(files, {
@@ -52,12 +54,43 @@ export function recordedAudit(files: string[], options: ts.CompilerOptions = {})
       : symbol;
   }
   const calls = new Map<ts.Symbol, ts.CallExpression[]>();
+  /** O que se atribui a cada variável ou parâmetro e, em `fields`, a `variável.campo`. */
+  const assigned = new Map<ts.Symbol, ts.Expression[]>();
+  const fields = new Map<ts.Symbol, { name: string; value: ts.Expression }[]>();
+  /** Identificadores fora de uma chamada direta, por nome: alias, callback, `modulo.funcao(...)`. */
+  const loose = new Map<string, ts.Identifier[]>();
+  const add = <K, V>(map: Map<K, V[]>, key: K | undefined, value: V) => {
+    if (key === undefined) return;
+    const list = map.get(key);
+    if (list) list.push(value);
+    else map.set(key, [value]);
+  };
+  const assignments = [
+    ts.SyntaxKind.EqualsToken,
+    ts.SyntaxKind.QuestionQuestionEqualsToken,
+    ts.SyntaxKind.BarBarEqualsToken,
+    ts.SyntaxKind.PlusEqualsToken,
+  ];
   const index = (node: ts.Node) => {
-    const symbol =
-      ts.isCallExpression(node) && ts.isIdentifier(node.expression)
-        ? symbolOf(node.expression)
-        : undefined;
-    if (symbol) calls.set(symbol, [...(calls.get(symbol) ?? []), node as ts.CallExpression]);
+    if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) return;
+    if (ts.isCallExpression(node) && ts.isIdentifier(node.expression))
+      add(calls, symbolOf(node.expression), node);
+    else if (ts.isBinaryExpression(node) && assignments.includes(node.operatorToken.kind)) {
+      if (ts.isIdentifier(node.left)) add(assigned, symbolOf(node.left), node.right);
+      else if (ts.isPropertyAccessExpression(node.left) && ts.isIdentifier(node.left.expression))
+        add(fields, symbolOf(node.left.expression), {
+          name: node.left.name.text,
+          value: node.right,
+        });
+    } else if (
+      ts.isIdentifier(node) &&
+      !(ts.isCallExpression(node.parent) && node.parent.expression === node) &&
+      !(
+        (ts.isFunctionDeclaration(node.parent) || ts.isVariableDeclaration(node.parent)) &&
+        node.parent.name === node
+      )
+    )
+      add(loose, node.text, node);
     ts.forEachChild(node, index);
   };
   sources.forEach(index);
@@ -67,15 +100,28 @@ export function recordedAudit(files: string[], options: ts.CompilerOptions = {})
     const { line } = source.getLineAndCharacterOfPosition(node.getStart());
     return `${source.fileName}:${line + 1}`;
   };
-  const callersOf = (declaration: ts.SignatureDeclaration) => {
-    const name =
-      declaration.name ??
-      (ts.isVariableDeclaration(declaration.parent) ? declaration.parent.name : undefined);
-    const symbol = name && symbolOf(name);
-    return (symbol && calls.get(symbol)) ?? [];
-  };
+  const unread = (node: ts.Node, isCode = false): Recorded => ({
+    value: "*",
+    at: place(node),
+    dynamic: { text: node.getText(), isCode },
+  });
+  /** O argumento `at` de quem chama a função, e cada uso dela que não é uma chamada direta. */
+  function argumentsOf(symbol: ts.Symbol | undefined, at: number) {
+    if (!symbol) return { passed: [], lost: [] };
+    const lost: ts.Node[] = (loose.get(symbol.name) ?? []).filter(
+      (node) => symbolOf(node) === symbol,
+    );
+    const passed: (ts.Expression | undefined)[] = [];
+    for (const call of calls.get(symbol) ?? [])
+      if (call.arguments.slice(0, at + 1).some(ts.isSpreadElement)) lost.push(call);
+      else passed.push(call.arguments[at]);
+    return { passed, lost };
+  }
 
-  function resolve(node: ts.Expression, seen: readonly ts.Node[] = []): Recorded[] {
+  function resolve(
+    node: ts.Expression,
+    seen: ReadonlyMap<ts.Node, Recorded[]> = new Map(),
+  ): Recorded[] {
     if (
       ts.isParenthesizedExpression(node) ||
       ts.isNonNullExpression(node) ||
@@ -112,26 +158,41 @@ export function recordedAudit(files: string[], options: ts.CompilerOptions = {})
       return members.map((member) => ({ value: member.value, at: place(node) }));
     const declaration = ts.isIdentifier(node) ? symbolOf(node)?.valueDeclaration : undefined;
     let found: Recorded[] = [];
-    if (declaration && !seen.includes(declaration)) {
-      const next = [...seen, declaration];
+    if (declaration && seen.has(declaration)) return seen.get(declaration)!;
+    if (declaration) {
+      const next = new Map(seen).set(declaration, []);
+      // Em `x = `${x}-novo``, o `x` da direita é o que chegou antes.
+      const written = () => {
+        const before = new Map(seen).set(declaration, found);
+        return writes.flatMap((value) => resolve(value, before));
+      };
+      const writes = assigned.get(symbolOf(node)!) ?? [];
       if (ts.isParameter(declaration)) {
-        const at = declaration.parent.parameters.indexOf(declaration);
-        found = callersOf(declaration.parent).flatMap((call) => {
-          const argument = call.arguments[at] ?? declaration.initializer;
-          return argument ? resolve(argument, next) : [];
-        });
-      } else if (
-        ts.isVariableDeclaration(declaration) &&
-        declaration.initializer &&
-        ts.getCombinedNodeFlags(declaration) & ts.NodeFlags.Const
-      )
-        found = resolve(declaration.initializer, next);
-    } else if (declaration) return [];
+        const owner = declaration.parent;
+        const name =
+          owner.name ?? (ts.isVariableDeclaration(owner.parent) ? owner.parent.name : undefined);
+        const { passed, lost } = argumentsOf(
+          name && symbolOf(name),
+          owner.parameters.indexOf(declaration),
+        );
+        found = [
+          ...passed.flatMap((argument) => {
+            const value = argument ?? declaration.initializer;
+            return value ? resolve(value, next) : [];
+          }),
+          ...lost.map((use) => unread(use)),
+        ];
+        // Sem quem a chame, a reatribuição sozinha não diz o que chega.
+        if (found.length) found = [...found, ...written()];
+      } else if (ts.isVariableDeclaration(declaration)) {
+        found = declaration.initializer ? resolve(declaration.initializer, next) : [];
+        found = [...found, ...written()];
+      }
+    }
     const isCode =
       (ts.isIdentifier(node) && node.text === "code") ||
       (ts.isPropertyAccessExpression(node) && node.name.text === "code");
-    if (!found.length)
-      return [{ value: "*", at: place(node), dynamic: { text: node.getText(), isCode } }];
+    if (!found.length) return [unread(node, isCode)];
     return found.map((item) =>
       item.dynamic && isCode ? { ...item, dynamic: { ...item.dynamic, isCode } } : item,
     );
@@ -145,16 +206,24 @@ export function recordedAudit(files: string[], options: ts.CompilerOptions = {})
       return sides.some(Boolean) ? sides.flatMap((side) => side ?? []) : undefined;
     }
     if (ts.isIdentifier(node)) {
-      const declaration = symbolOf(node)?.valueDeclaration;
-      if (declaration && ts.isVariableDeclaration(declaration) && declaration.initializer)
-        return field(declaration.initializer, name);
+      const symbol = symbolOf(node);
+      const declaration = symbol?.valueDeclaration;
+      if (declaration && ts.isVariableDeclaration(declaration) && declaration.initializer) {
+        const later = (fields.get(symbol!) ?? []).filter((write) => write.name === name);
+        const first = field(declaration.initializer, name);
+        return later.length
+          ? [...(first ?? []), ...later.flatMap(({ value }) => resolve(value))]
+          : first;
+      }
     }
-    if (!ts.isObjectLiteralExpression(node))
-      return [{ value: "*", at: place(node), dynamic: { text: node.getText(), isCode: false } }];
+    if (!ts.isObjectLiteralExpression(node)) return [unread(node)];
     let found: Recorded[] | undefined;
     for (const property of node.properties) {
-      if (ts.isSpreadAssignment(property)) found = field(property.expression, name) ?? found;
-      else if (property.name?.getText() === name)
+      // O espalhamento pode não trazer o campo (`...(x ? { action } : {})`): soma, não troca.
+      if (ts.isSpreadAssignment(property)) {
+        const spread = field(property.expression, name);
+        if (spread) found = [...(found ?? []), ...spread];
+      } else if (property.name?.getText() === name)
         found = ts.isShorthandPropertyAssignment(property)
           ? resolve(property.name)
           : ts.isPropertyAssignment(property)
@@ -164,12 +233,14 @@ export function recordedAudit(files: string[], options: ts.CompilerOptions = {})
     return found;
   }
 
-  return [...calls]
-    .filter(([symbol]) => symbol.name === "recordAudit")
-    .flatMap(([, found]) => found)
-    .map((call) => ({
-      at: place(call),
-      actions: field(call.arguments[1]!, "action") ?? [],
-      codes: field(call.arguments[1]!, "code") ?? [],
-    }));
+  const recorder = [...calls.keys()].find((symbol) => symbol.name === "recordAudit");
+  if (!recorder) throw new Error("recordedAudit: nenhuma chamada a recordAudit");
+  const { passed, lost } = argumentsOf(recorder, 1);
+  return [
+    ...passed.map((entry) => ({
+      actions: field(entry!, "action") ?? [unread(entry!)],
+      codes: field(entry!, "code") ?? [],
+    })),
+    ...lost.map((use) => ({ actions: [unread(use)], codes: [] })),
+  ];
 }
