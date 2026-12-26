@@ -93,9 +93,9 @@ export const stripeRefundAction = v.union(
 
 /**
  * The NFS-e's last cancellation, as an event row shows it. `sent`: it may have reached the tax
- * authority. `operation`, only while in progress: `uncertain` when a send may have taken effect;
- * `byIntegration` when the connection asked, which people cannot resume in the console
- * (`requireConsoleRecord`).
+ * authority, the only proof either way. `operation`, only while in progress: `uncertain` as the
+ * operation keeps it, which may be on with nothing sent; `byIntegration` when the connection asked,
+ * which people cannot resume in the console (`requireConsoleRecord`).
  */
 export const stripeCancellation = v.object({
   state: cancellationState,
