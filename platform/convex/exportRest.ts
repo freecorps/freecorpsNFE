@@ -73,8 +73,6 @@ export const dispatch = internalMutation({
         job._id,
         value,
         { numItems: Number(url.searchParams.get("limit") ?? 20), maximumRowsRead: 50 },
-        // Uma continuação vazia reinicia a lista em vez de avançar.
-        (native) => native !== "",
       );
       return JSON.stringify({
         page: page.page.map(summarizePart),

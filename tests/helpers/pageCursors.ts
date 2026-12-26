@@ -55,7 +55,7 @@ export const tampered = (value: string, cursor = "corrompido") =>
 export async function cursorAnswers(
   t: PlatformTest,
   get: (cursor: string | null) => Promise<Response>,
-  tamper: (cursor: string) => string = tampered,
+  tamper: (cursor: string, native: string) => string = tampered,
 ) {
   const answer = async (response: Response) => {
     const body = (await response.json()) as { error?: { code: string; retryable: boolean } };
@@ -70,7 +70,8 @@ export async function cursorAnswers(
     withPageFailure(t, failure, async () => answer(await get(cursor)));
   return {
     válido: await answer(await get(next)),
-    adulterado: await answer(await get(tamper(next))),
+    adulterado: await answer(await get(tamper(next, "corrompido"))),
+    esvaziado: await answer(await get(tamper(next, ""))),
     "adulterado, no Convex real": await failing(CORRUPTED_CURSOR, next),
     "de outra consulta, no Convex real": await failing(FOREIGN_CURSOR, next),
     "falha interna com cursor": await failing(INTERNAL_FAILURE, next),
@@ -81,6 +82,7 @@ export async function cursorAnswers(
 export const EXPECTED_CURSOR_ANSWERS = {
   válido: "200",
   adulterado: "400 INVALID_CURSOR",
+  esvaziado: "400 INVALID_CURSOR",
   "adulterado, no Convex real": "400 INVALID_CURSOR",
   "de outra consulta, no Convex real": "400 INVALID_CURSOR",
   "falha interna com cursor": "503 UNAVAILABLE repetível",

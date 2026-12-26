@@ -240,7 +240,7 @@ it("cursor adulterado nas listas de documentos responde 400, e falha interna con
       .toEqual([name, EXPECTED_CURSOR_ANSWERS]);
 });
 
-it("cursor válido de outra organização, projeto ou filtro é recusado em cada lista (#1411)", async () => {
+it("cursor válido de outra organização, lista ou filtro é recusado nas listas de documentos (#1411)", async () => {
   const mine = await pagedDocuments();
   const other = await pagedDocuments(mine.f.t);
   const next = async (answer: Promise<Response>) =>

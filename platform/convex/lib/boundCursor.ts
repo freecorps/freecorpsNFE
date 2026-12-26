@@ -72,9 +72,9 @@ export async function paginateBound<Row>(
   binding: string,
   value: string | null,
   options: Omit<PaginationOptions, "cursor">,
-  accept?: (cursor: string) => boolean,
 ): Promise<{ page: Row[]; nextCursor: string | null }> {
-  const cursor = decodeBoundCursor(value, binding, accept);
+  // Uma continuação vazia reiniciaria a lista em vez de avançar.
+  const cursor = decodeBoundCursor(value, binding, (native) => native !== "");
   const batch = await query
     .paginate({ ...options, cursor })
     .catch((error: unknown) => handleCursorError(cursor, error));

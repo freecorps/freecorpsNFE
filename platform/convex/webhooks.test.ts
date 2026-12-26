@@ -712,9 +712,10 @@ it("cursor adulterado na lista de entregas responde 400, e falha interna continu
   expect(
     await cursorAnswers(
       f.t,
-      (cursor) => f.rest(`${path}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`),
+      (cursor) =>
+        f.rest(`${path}${cursor !== null ? `&cursor=${encodeURIComponent(cursor)}` : ""}`),
       // This list hands out the Convex cursor itself, without a binding.
-      () => "corrompido",
+      (_next, native) => native,
     ),
   ).toEqual(EXPECTED_CURSOR_ANSWERS);
 });

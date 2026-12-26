@@ -117,12 +117,14 @@ export const dispatch = internalMutation({
       const delivers = await endpointDelivers(ctx, endpoint);
       const limit = Number(params.get("limit") ?? 20);
       if (!Number.isInteger(limit) || limit < 1 || limit > 50) return deny("INVALID_PAGINATION");
+      const cursor = params.get("cursor");
+      if (cursor === "") return deny("INVALID_CURSOR");
       const page = await ctx.db
         .query("webhookDeliveries")
         .withIndex("by_endpointId", (q) => q.eq("endpointId", endpointId))
         .order("desc")
-        .paginate({ numItems: limit, cursor: params.get("cursor"), maximumRowsRead: 50 })
-        .catch((error: unknown) => handleCursorError(params.get("cursor"), error));
+        .paginate({ numItems: limit, cursor, maximumRowsRead: 50 })
+        .catch((error: unknown) => handleCursorError(cursor, error));
       return JSON.stringify({
         items: await Promise.all(page.page.map((d) => summarizeDelivery(ctx, d, delivers))),
         nextCursor: page.isDone ? null : page.continueCursor,
