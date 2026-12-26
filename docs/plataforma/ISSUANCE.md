@@ -995,10 +995,11 @@ outro tipo), o cancelamento fica registrado sem o XML.
   documento capturado"). Fora disso o checkpoint recusa com `DOCUMENT_CONFLICT`,
   nada muda e a operação pausa ao esgotar as recuperações (prova:
   `platform/convex/issuanceDocument.test.ts` › "%s: recusa com
-  DOCUMENT_CONFLICT e não muda nada"). A leitura fica em
-  `operationWorker.ts`, e não no executor, porque a operação retomada com a
-  resposta guardada não o executa. A captura já contou a nota e enviou
-  `document.received`; a emissão soma só a unidade dela e `issuance.authorized`.
+  DOCUMENT_CONFLICT e não muda nada"). O motor chama a leitura
+  antes do checkpoint (`checkpointReaders`), e não no executor, porque a operação
+  retomada com a resposta guardada não o executa. A captura já contou a nota e
+  enviou `document.received`; a emissão soma só a unidade dela e
+  `issuance.authorized`.
   O XML da emissão passa a ser a versão publicada, com a origem `issued-xml`, e
   essa troca sai num `document.updated`. Se a leitura dos dois XMLs diverge, a
   versão capturada fica e a da emissão termina em `ARTIFACT_CONFLICT`, para a

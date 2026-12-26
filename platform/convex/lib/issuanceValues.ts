@@ -21,6 +21,15 @@ export const issueTask = {
   checkpoint: "issuanceProcessing:checkpointIssue",
 } as const;
 /**
+ * By task, the action `operationWorker.run` calls before the checkpoint, for what a mutation
+ * cannot read: true when it did the checkpoint itself. By name and not in `taskSpec`, because the
+ * operations already accepted keep the task they were stored with; and not in the executor,
+ * because an issuance resumed with its answer stored never runs it (#1346).
+ */
+export const checkpointReaders: Record<string, string | undefined> = {
+  [issueTask.name]: "issuanceWorker:adoptCaptured",
+};
+/**
  * Publication of the authorized NFS-e XML in `documents/1`, by the import's own functions, as the
  * NF-e of #593 (`nfeDocumentTask`). Only `issuanceProcessing.checkpointIssue` creates it, as a
  * continuation of the issuance, under the issuance's scope; `operations.reserve` never does.

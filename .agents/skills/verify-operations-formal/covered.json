@@ -113,7 +113,7 @@
       "file": "platform/convex/operationWorker.ts",
       "name": "run",
       "actions": ["Claim", "BeginEffect", "Act", "Respond", "Checkpoint", "Publish", "Crash"],
-      "sha256": "2c415fedca513f0a8e7d4f40c433ab25117889a61bb12ea7d6fe897ef4dadb27"
+      "sha256": "dc7e6e569a54d91caa05ff2c6e8e537e710457bc68d0d4475d1d632672a150e2"
     },
     {
       "file": "platform/convex/issuanceWorker.ts",

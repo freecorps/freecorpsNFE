@@ -38,7 +38,7 @@ import { withCertificate } from "./lib/certificateRuntime";
 import { certificateRequest } from "./lib/certificateTransport";
 import { certificateTlsPem } from "./lib/certificateValidation";
 import { readOriginal } from "./lib/documentOriginalRead";
-import { capturedNote, type CapturedNote } from "./lib/issuanceOriginal";
+import type { CapturedNote } from "./lib/issuanceOriginal";
 import { dpsInputOf, type FrozenSnapshot } from "./lib/issuanceDps";
 import { exchangeRuleOf, ptaxReferenceDate } from "./lib/issuanceExchange";
 import { VER_APLIC } from "./lib/issuanceValues";
@@ -440,15 +440,17 @@ function sameNote(xml: string, { accessKey, dpsId }: CapturedNote) {
   return event.ok && event.document.key === accessKey;
 }
 /**
- * The checkpoint of an issuance whose document already exists: the capture may have created it
+ * The checkpoint of an issuance whose document may already exist: the capture may have created it
  * while the issuance waited, after a timeout or a pause (#1346). Read here because a mutation
  * cannot open the originals. True when the checkpoint is done; an original of another note leaves
  * everything as it is, and the ordinary checkpoint refuses it with `DOCUMENT_CONFLICT`.
  */
 export const adoptCaptured = internalAction({
-  args: { ...claimFields, note: capturedNote },
+  args: claimFields,
   returns: v.boolean(),
-  handler: async (ctx, { note, ...claim }): Promise<boolean> => {
+  handler: async (ctx, claim): Promise<boolean> => {
+    const note = await ctx.runMutation(internal.issuanceProcessing.capturedBefore, claim);
+    if (!note) return false;
     for (const { source } of note.originals) {
       const bytes = source && (await readOriginal(ctx.storage, source));
       if (!bytes || sha256HexSync(bytes) !== source.sha256) return false;

@@ -3,8 +3,7 @@ import { v, type Infer } from "convex/values";
 import { internalAction } from "./_generated/server";
 import { internal } from "./_generated/api";
 import type { Doc } from "./_generated/dataModel";
-import type { CapturedNote } from "./lib/issuanceOriginal";
-import { issueTask } from "./lib/issuanceValues";
+import { checkpointReaders } from "./lib/issuanceValues";
 import { outcome } from "./lib/operationValues";
 import type { Claim } from "./lib/operationCore";
 
@@ -33,14 +32,10 @@ export const run = internalAction({
       if (!saved) return null;
     }
     if (op.stage !== "checkpoint") {
-      // Here and not in the executor: an issuance resumed with its answer stored never runs it.
-      const note: CapturedNote | null =
-        op.task.name === issueTask.name
-          ? await ctx.runMutation(internal.issuanceProcessing.capturedBefore, claim)
-          : null;
+      const reader = checkpointReaders[op.task.name];
       const saved: boolean =
-        (note !== null &&
-          (await ctx.runAction(internal.issuanceWorker.adoptCaptured, { ...claim, note }))) ||
+        (reader !== undefined &&
+          (await ctx.runAction(makeFunctionReference<"action", Claim, boolean>(reader), claim))) ||
         (await ctx.runMutation(internal.operations.checkpoint, claim));
       if (!saved) return null;
     }

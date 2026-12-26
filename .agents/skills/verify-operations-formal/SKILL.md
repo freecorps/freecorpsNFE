@@ -137,9 +137,10 @@ consulta mantendo a deduplicação e confere a regra da consulta em si.
   `certificateUse.complete` nada muda para as outras tarefas, que o modelo
   continua descrevendo.
 - **Nota capturada antes da emissão** (#1346): entre `RecordOutcome` e
-  `Checkpoint`, `operationWorker.run` lê os originais do documento que a
-  captura criou. A leitura não chama o fisco nem muda o protocolo; se falha, é
-  `Crash`, e se recusa, segue o `Checkpoint` de sempre.
+  `Checkpoint`, `operationWorker.run` chama a leitura que a tarefa declara em
+  `checkpointReaders`, que abre os originais do documento criado pela captura.
+  Ela não chama o fisco nem muda o protocolo; se falha, é `Crash`, e se recusa,
+  segue o `Checkpoint` de sempre.
 - **Fora do modelo**: o desfecho `wait` (`waitOperation`, nada enviado, não
   gasta orçamento; excluído para a exploração terminar), `markSubmitted`
   bloqueado (vira `uncertain` sem envio), `onSucceeded`, checkpoint do
