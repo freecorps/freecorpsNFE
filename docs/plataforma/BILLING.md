@@ -630,6 +630,13 @@ faturas e sessões abertas do Customer pela API (versão fixada
   Stripe não respondeu é repetida e fecha a sessão (#1203)"). Esgotadas as
   retentativas, a pendência aparece como `CHECKOUT_EXPIRY_FAILED` até a sessão
   vencer.
+- **Parada pedida sem configuração válida:** cancelar a assinatura (encerramento,
+  rescisão, primeiro ano bloqueado) e expirar um Checkout se repetem e depois
+  ficam sinalizados também com a chave inválida, ausente ou de teste sobre uma
+  conta real (#1437; prova: `platform/convex/billingStopConfig.test.ts` › "%s:
+  com a chave %s até o fim das repetições, fica sinalizada, e o operador a
+  repete"). O que separa isso do ambiente sem cobrança é o Customer gravado: sem
+  ele, nada foi vendido, e nada se repete nem é sinalizado.
 - **Vaga do Checkout:** a recusa definitiva de uma tentativa não libera a vaga
   da sessão cuja URL outra, com a mesma chave, já entregou (prova: `platform/convex/billing.test.ts` › "recusa definitiva de
   outra tentativa não libera a vaga da sessão já entregue (#1202)"). Passado o

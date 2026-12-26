@@ -2561,6 +2561,42 @@ export const unexpiredCheckouts = internalQuery({
     return rows.flatMap((row) => (row.sessionId ? [row.sessionId] : []));
   },
 });
+/** The Stripe modes in which the organization has a Customer. */
+export const accountModes = internalQuery({
+  args: scope,
+  returns: v.array(v.boolean()),
+  handler: async (ctx, args) =>
+    (
+      await ctx.db
+        .query("billingAccounts")
+        .withIndex("by_organizationId_and_livemode", (q) =>
+          q.eq("organizationId", args.organizationId),
+        )
+        .take(2)
+    ).map((account) => account.livemode),
+});
+/**
+ * The configuration a stop asks Stripe with, or null when the organization has no Customer: billing
+ * was never on for it, or its rows were purged. With a Customer, a configuration that is broken,
+ * absent or of test mode over a live Customer fails the stop as a Stripe failure does: it is retried
+ * and then flagged, never dropped (#1437).
+ */
+async function stopConfig(
+  ctx: Pick<ActionCtx, "runQuery">,
+  organizationId: Id<"organizations">,
+): Promise<BillingConfig | null> {
+  const modes = await ctx.runQuery(internal.billing.accountModes, { organizationId });
+  if (!modes.length) return null;
+  let cfg: BillingConfig | null;
+  try {
+    cfg = config();
+  } catch (error) {
+    throw new StripeApiError(0, failureCode(error));
+  }
+  if (!cfg) throw new StripeApiError(0, "BILLING_DISABLED");
+  if (!cfg.livemode && modes.includes(true)) throw new StripeApiError(0, "BILLING_MODE_MISMATCH");
+  return cfg;
+}
 /**
  * A closed organization is not charged again. Its open Checkout expires, as one closed before whose
  * expiry Stripe has not confirmed (#1203), and every subscription Stripe still has live for the
@@ -2575,17 +2611,18 @@ export const stopForClosure = internalAction({
   args: { ...scope, attempt: v.number() },
   returns: v.null(),
   handler: async (ctx, args) => {
-    const cfg = config();
-    if (!cfg) return null;
-    const target = await ctx.runQuery(internal.billing.syncTarget, {
-      organizationId: args.organizationId,
-      livemode: cfg.livemode,
-    });
-    if (!target) return null;
-    const unexpired: string[] = await ctx.runQuery(internal.billing.unexpiredCheckouts, {
-      organizationId: args.organizationId,
-    });
+    let cfg: BillingConfig | null;
     try {
+      cfg = await stopConfig(ctx, args.organizationId);
+      if (!cfg) return null;
+      const target = await ctx.runQuery(internal.billing.syncTarget, {
+        organizationId: args.organizationId,
+        livemode: cfg.livemode,
+      });
+      if (!target) return null;
+      const unexpired: string[] = await ctx.runQuery(internal.billing.unexpiredCheckouts, {
+        organizationId: args.organizationId,
+      });
       // A Checkout paid after this would start a new subscription: it expires first, and one
       // completed meanwhile left its subscription for the listing below. One Stripe does not
       // expire must not hold back the cancellation (#1228): its error waits, and the retry then
@@ -2717,9 +2754,10 @@ export const stopTermRenewal = internalAction({
   args: { ...scope, subscriptionId: v.string(), attempt: v.number() },
   returns: v.null(),
   handler: async (ctx, args) => {
-    const cfg = config();
-    if (!cfg) return null;
+    let cfg: BillingConfig | null;
     try {
+      cfg = await stopConfig(ctx, args.organizationId);
+      if (!cfg) return null;
       const target = await ctx.runQuery(internal.billing.syncTarget, {
         organizationId: args.organizationId,
         livemode: cfg.livemode,
@@ -2814,15 +2852,16 @@ export const stopBlockedAnnual = internalAction({
   args: { ...scope, grantId: v.id("billingGrants"), attempt: v.number() },
   returns: v.null(),
   handler: async (ctx, args) => {
-    const cfg = config();
-    if (!cfg) return null;
-    const target = await ctx.runQuery(internal.billing.blockedAnnualTarget, {
-      organizationId: args.organizationId,
-      grantId: args.grantId,
-      livemode: cfg.livemode,
-    });
-    if (!target) return null;
+    let cfg: BillingConfig | null;
     try {
+      cfg = await stopConfig(ctx, args.organizationId);
+      if (!cfg) return null;
+      const target = await ctx.runQuery(internal.billing.blockedAnnualTarget, {
+        organizationId: args.organizationId,
+        grantId: args.grantId,
+        livemode: cfg.livemode,
+      });
+      if (!target) return null;
       await cancelSubscription(cfg, target.customerId, target.subscriptionId);
     } catch (error) {
       if (!(error instanceof StripeApiError)) throw error;
@@ -2899,9 +2938,10 @@ export const expireCheckout = internalAction({
   args: { ...scope, sessionId: v.string(), attempt: v.optional(v.number()) },
   returns: v.null(),
   handler: async (ctx, args) => {
-    const cfg = config();
-    if (!cfg) return null;
+    let cfg: BillingConfig | null;
     try {
+      cfg = await stopConfig(ctx, args.organizationId);
+      if (!cfg) return null;
       await expireSession(cfg, args.sessionId);
     } catch (error) {
       if (!(error instanceof StripeApiError)) throw error;
