@@ -518,6 +518,81 @@ describe("eventos recebidos", () => {
     nfseNumber: null,
     code: "ADN_REJECTED",
   };
+  describe("nota rejeitada (#1352)", () => {
+    const sent = {
+      kind: "national",
+      document: "11444777000161",
+      name: "Mercado Sintético Ltda",
+      address: {
+        municipalityCode: "3509502",
+        postalCode: "13010000",
+        street: "Rua das Flores",
+        number: "S/N",
+        district: "Centro",
+      },
+    };
+    const rejected = {
+      ...pending,
+      state: "issued",
+      missing: [],
+      taker: sent,
+      issuance,
+      previous: [{ id: "is0", series: "1", number: 5 }],
+    };
+    const correct = () => screen.queryByRole("button", { name: /^Corrigir dados de / });
+
+    it("corrige a partir do que foi enviado e mostra as DPS rejeitadas antes", async () => {
+      state.mutate.mockResolvedValue(null);
+      page([rejected]);
+      expect(screen.getByRole("link", { name: "DPS 1-5" })).toBeTruthy();
+      expect(screen.getByRole("button", { name: /^Tentar novamente/ })).toBeTruthy();
+      fireEvent.click(correct()!);
+      expect(screen.getByLabelText<HTMLInputElement>("Número").value).toBe("S/N");
+      expect(screen.getByText(/o novo pedido usa outro número de DPS/)).toBeTruthy();
+      fireEvent.change(screen.getByLabelText("CEP"), { target: { value: "13010-111" } });
+      await act(async () => {
+        fireEvent.click(screen.getByRole("button", { name: "Emitir de novo" }));
+      });
+      expect(state.mutate).toHaveBeenCalledExactlyOnceWith("stripe:completeEvent", {
+        eventId: "ev1",
+        taker: { ...sent, address: { ...sent.address, postalCode: "13010111" } },
+      });
+    });
+
+    it("o formulário aberto sai quando outra pessoa já fez o novo pedido", () => {
+      const list = (event: object) => {
+        state.events = [event];
+        return <EventList org={org} connection={connection} />;
+      };
+      const { rerender } = render(list(rejected));
+      fireEvent.click(correct()!);
+      rerender(list({ ...rejected, state: "queued", issuance: null }));
+      expect(screen.queryByRole("button", { name: "Emitir de novo" })).toBeNull();
+      expect(correct()).toBeNull();
+      // Rejected again, it is another NFS-e: the form waits for the person to open it.
+      rerender(list({ ...rejected, issuance: { ...issuance, id: "is2", number: 8 } }));
+      expect(correct()).toBeTruthy();
+      expect(screen.queryByRole("button", { name: "Emitir de novo" })).toBeNull();
+    });
+
+    it.each([
+      ["disabled", /desativada e não emite.*precisa ativá-la/],
+      ["access_revoked", /sem acesso à empresa.*restabelecer a concessão/],
+      ["needs_confirmation", /precisa de confirmação/],
+    ] as const)("com a conexão %s, diz o que fazer e não oferece ação", (stopped, text) => {
+      page([rejected, { ...pending, id: "ev2" }], org, { ...connection, state: stopped });
+      expect(screen.getByText(text)).toBeTruthy();
+      expect(
+        screen.queryByRole("button", { name: /^(Corrigir|Completar) dados|^Tentar novamente/ }),
+      ).toBeNull();
+    });
+
+    it("cobrança devolvida não se corrige", () => {
+      page([{ ...rejected, reversed: true }]);
+      expect(correct()).toBeNull();
+    });
+  });
+
   it("distingue o pedido de emissão da autorização simulada e da autorização real", () => {
     const event = {
       ...pending,

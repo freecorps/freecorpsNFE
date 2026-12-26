@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { Fragment, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { organizationCapabilities } from "@freecorps/contracts/organizations";
 import { useMutation } from "convex/react";
@@ -17,6 +17,7 @@ import { FormField, Select } from "../ui/form";
 import { Callout, Card, EmptyState, SkeletonBlock, StatusBadge, type Tone } from "../ui/layout";
 import {
   errorMessages,
+  releaseRefusals,
   stripeError,
   type Connection,
   type EventState,
@@ -25,7 +26,8 @@ import {
 import { TakerForm } from "./stripe-taker";
 import { UsageGuidance, isUsageCode } from "../billing/usage-errors";
 
-// Events received by a connection, with the retry of a failed or rejected issuance.
+// Events received by a connection, with the release of a held charge and the correction or retry
+// of a rejected issuance.
 
 const eventTypeLabels: Record<string, string> = {
   "invoice.paid": "Fatura paga",
@@ -250,6 +252,9 @@ const CANCEL_BY_HAND = "abra a DPS acima e cancele por ela.";
 const ASK_TO_CANCEL =
   "um Operador, Administrador ou Proprietário com acesso à empresa pode cancelar pela DPS.";
 
+/** The form is of the event as it stands: released and rejected again, it does not reopen alone. */
+const formOf = (e: StripeEvent) => `${e.id}:${e.state}:${e.issuance?.id ?? ""}`;
+
 export function EventList({
   org,
   connection,
@@ -262,6 +267,8 @@ export function EventList({
 }) {
   const [state, setState] = useState<EventState | "">("");
   const [open, setOpen] = useState<string>();
+  // The server refuses any release while the connection is stopped (#1352).
+  const stoppedBy = archived ? undefined : releaseRefusals[connection.state];
   const { results, status, loadMore } = usePaginatedQuery(
     api.stripe.listEvents,
     { connectionId: connection.id, ...(state ? { state } : {}) },
@@ -287,6 +294,7 @@ export function EventList({
             ))}
           </Select>
         </FormField>
+        {stoppedBy ? <Callout tone="warning">{stoppedBy}</Callout> : null}
       </div>
       {status === "LoadingFirstPage" ? (
         <div className="gestao-body">
@@ -299,10 +307,10 @@ export function EventList({
               key={e.id}
               org={org}
               connection={connection}
-              archived={archived}
+              held={archived || Boolean(stoppedBy)}
               event={e}
-              completing={open === e.id}
-              setCompleting={(on) => setOpen(on ? e.id : undefined)}
+              completing={open === formOf(e)}
+              setCompleting={(on) => setOpen(on ? formOf(e) : undefined)}
             />
           ))}
         </ul>
@@ -327,17 +335,42 @@ export function EventList({
   );
 }
 
+function DpsLink({
+  org,
+  connection,
+  dps,
+}: {
+  org: Organization;
+  connection: Connection;
+  dps: Pick<NonNullable<StripeEvent["issuance"]>, "id" | "series" | "number"> & {
+    nfseNumber?: string | null;
+  };
+}) {
+  return (
+    <Link
+      className="ui-link ui-link--action"
+      to="/app/$organizationSlug/issuances"
+      params={{ organizationSlug: org.slug }}
+      search={{ company: connection.companyId, issuance: dps.id }}
+    >
+      DPS {dps.series}-{dps.number}
+      {dps.nfseNumber ? ` · NFS-e ${dps.nfseNumber}` : ""}
+    </Link>
+  );
+}
+
 function EventRow({
   org,
   connection,
-  archived,
+  held,
   event: e,
   completing,
   setCompleting,
 }: {
   org: Organization;
   connection: Connection;
-  archived: boolean;
+  /** Archived company or stopped connection: nothing is released. */
+  held: boolean;
   event: StripeEvent;
   completing: boolean;
   setCompleting: (on: boolean) => void;
@@ -351,6 +384,8 @@ function EventRow({
   const rejected = e.state === "issued" && e.issuance?.state === "rejected" && !e.reversed;
   // Absent from a platform of before #1351: the row then shows what it recorded.
   const outcome = e.cancellation ?? null;
+  // Absent from a platform of before #1352.
+  const previous = e.previous ?? [];
   const cancelFailed = e.state === "refund" && e.refundAction === "failed" && !outcome;
   // The refund's row tells it all; the charge's, only what waits for a person.
   const tells =
@@ -363,12 +398,11 @@ function EventRow({
   // Held by the connection's product scope: only an explicit retry vouches for the charge (#745).
   const scopeHeld = e.state === "failed" && Boolean(e.code?.startsWith("STRIPE_SCOPE_"));
   const canComplete =
-    !archived &&
+    !held &&
     Boolean(e.charge) &&
     !scopeHeld &&
-    (e.state === "pending_data" || e.state === "failed");
-  const canRetry =
-    !archived && Boolean(e.charge) && !e.reversed && (e.state === "failed" || rejected);
+    (e.state === "pending_data" || e.state === "failed" || rejected);
+  const canRetry = !held && Boolean(e.charge) && !e.reversed && (e.state === "failed" || rejected);
   const about = `${eventTypeLabels[e.type] ?? e.type}, ${e.charge?.reference ?? e.charge?.id ?? e.id}, ${formatDateTime(e.receivedAt)}`;
   function runRetry() {
     return run(() => retry({ eventId: e.id }));
@@ -385,7 +419,7 @@ function EventRow({
         <div className="ui-actions">
           {canComplete ? (
             <Button size="sm" aria-expanded={completing} onClick={() => setCompleting(!completing)}>
-              {"Completar dados "}
+              {rejected ? "Corrigir dados " : "Completar dados "}
               <span className="ui-visually-hidden">de {about}</span>
             </Button>
           ) : null}
@@ -411,15 +445,7 @@ function EventRow({
       </p>
       {e.issuance ? (
         <p className="gestao-meta">
-          <Link
-            className="ui-link ui-link--action"
-            to="/app/$organizationSlug/issuances"
-            params={{ organizationSlug: org.slug }}
-            search={{ company: connection.companyId, issuance: e.issuance.id }}
-          >
-            DPS {e.issuance.series}-{e.issuance.number}
-            {e.issuance.nfseNumber ? ` · NFS-e ${e.issuance.nfseNumber}` : ""}
-          </Link>{" "}
+          <DpsLink org={org} connection={connection} dps={e.issuance} />{" "}
           <StatusBadge tone={badgeOf(issuanceStates, e.issuance.state)[0]}>
             {connection.environment === "sandbox" && e.issuance.state === "authorized"
               ? "Simulação autorizada"
@@ -427,6 +453,17 @@ function EventRow({
           </StatusBadge>
           {connection.environment === "sandbox" ? " · Sem validade fiscal" : null}
           {e.issuance.code ? <> · {eventCodeText(e.issuance.code)}</> : null}
+        </p>
+      ) : null}
+      {previous.length ? (
+        <p className="gestao-meta">
+          {"Rejeitadas antes: "}
+          {previous.map((dps, i) => (
+            <Fragment key={dps.id}>
+              {i ? ", " : ""}
+              <DpsLink org={org} connection={connection} dps={dps} />
+            </Fragment>
+          ))}
         </p>
       ) : null}
       {e.state === "pending_data" && e.missing.length ? (
@@ -458,13 +495,13 @@ function EventRow({
           {connection.environment === "sandbox"
             ? "O simulador rejeitou a nota."
             : "O fisco rejeitou a nota."}{" "}
-          {archived
+          {held
             ? null
-            : "Corrija o motivo e use “Tentar novamente”: sai um novo pedido, com outro número de DPS."}
+            : "Se o motivo está nos dados do tomador, use “Corrigir dados”. Senão, resolva o motivo e use “Tentar novamente”. Nos dois casos sai um novo pedido, com outro número de DPS."}
         </Callout>
       ) : null}
       <Feedback error={error} />
-      {completing && !archived && e.charge ? (
+      {completing && canComplete ? (
         <TakerForm org={org} connection={connection} event={e} close={() => setCompleting(false)} />
       ) : null}
       <ConfirmDialog

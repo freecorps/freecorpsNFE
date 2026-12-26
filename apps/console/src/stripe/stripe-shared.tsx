@@ -44,7 +44,11 @@ export const errorMessages: Record<string, string> = {
   STRIPE_EVENT_NOT_RELEASABLE:
     "Este evento não pode mais ser liberado: ele já mudou de situação. Confira a lista.",
   STRIPE_CONNECTION_UNCONFIRMED:
-    "A empresa foi reativada, e a cobrança espera um proprietário ou administrador salvar a conexão ativa. Depois disso, use “Tentar novamente”.",
+    "A conexão precisa de confirmação: a cobrança espera um proprietário ou administrador salvar a conexão ativa. Depois disso, use “Tentar novamente”.",
+  STRIPE_CONNECTION_DISABLED:
+    "A conexão está desativada e não emite. Um proprietário ou administrador precisa ativá-la na configuração antes de liberar uma cobrança.",
+  STRIPE_CONNECTION_REVOKED:
+    "A conexão está sem acesso à empresa. Um proprietário ou administrador precisa restabelecer a concessão ou reativar o projeto, e salvar a conexão, antes de liberar uma cobrança.",
   STRIPE_CHARGE_REVERSED:
     "Esta cobrança foi reembolsada ou perdeu a disputa no Stripe: ela não vira nota.",
   SCOPE_DENIED:
@@ -88,6 +92,13 @@ export const stopReason = (c: Pick<Connection, "reactivated">) =>
   c.reactivated
     ? "A conexão espera confirmação desde que a empresa foi reativada. Pagamentos ficam registrados em espera, e reembolsos continuam valendo."
     : "O acesso do projeto a esta empresa foi revogado e concedido de novo, ou o projeto foi desativado e reativado.";
+
+/** The refusal of the server when a charge is released on a connection in this state. */
+export const releaseRefusals: Partial<Record<Connection["state"], string>> = {
+  disabled: errorMessages.STRIPE_CONNECTION_DISABLED,
+  access_revoked: errorMessages.STRIPE_CONNECTION_REVOKED,
+  needs_confirmation: errorMessages.STRIPE_CONNECTION_UNCONFIRMED,
+};
 
 /** Live state of the endpoint, from the connection's last event and last signature failure. */
 export function connectionStatus(

@@ -27,7 +27,8 @@ import {
 import { Card } from "../ui/layout";
 import { stripeError, type Config, type Connection, type StripeEvent } from "./stripe-shared";
 
-// Completing the taker of an event held for missing data; it replaces what Stripe sent for this
+// Completing the taker of an event held for missing data, or correcting the one of a rejected
+// NFS-e; it replaces what Stripe sent for this
 // charge only.
 
 export type Taker = FunctionArgs<typeof api.stripe.completeEvent>["taker"];
@@ -49,7 +50,7 @@ export type TakerDraft = {
   complement: string;
   district: string;
 };
-/** Prefill from what a person already completed, or from what Stripe sent. */
+/** Prefill from what a person completed or the rejected NFS-e was sent with, or from Stripe. */
 export function takerDraftOf(
   event: Pick<StripeEvent, "charge" | "taker">,
   market: Config["market"],
@@ -208,6 +209,8 @@ export function TakerForm({
   const complete = useMutation(api.stripe.completeEvent);
   const [draft, setDraft] = useState(() => takerDraftOf(event, connection.config.market));
   const id = `stripe-taker-${event.id}`;
+  // Only a rejected NFS-e opens the form after the request: sending makes another one.
+  const correcting = event.state === "issued";
   const { busy, error, run } = useAsyncAction((failure) => {
     // `taker.address.city` → `city`: the draft names its fields as the request does.
     const [group, ...path] = errorField(failure).split(".");
@@ -266,11 +269,18 @@ export function TakerForm({
     </FormField>
   );
   return (
-    <Card title="Completar dados do tomador" headingLevel={3} flat>
+    <Card
+      title={correcting ? "Corrigir dados do tomador" : "Completar dados do tomador"}
+      headingLevel={3}
+      flat
+    >
       <form className="ui-form" onSubmit={submit} aria-busy={busy} {...fields.props}>
         <p className="gestao-help">
           Os dados preenchidos aqui valem só para esta cobrança e substituem o que veio do Stripe.
           Para as próximas, corrija o cliente no Stripe.
+          {correcting
+            ? " A nota rejeitada fica no histórico, e o novo pedido usa outro número de DPS."
+            : null}
         </p>
         <fieldset className="gestao-fieldset" disabled={busy}>
           <legend>Tomador</legend>
@@ -379,8 +389,13 @@ export function TakerForm({
         </fieldset>
         <Feedback error={error} />
         <div className="ui-actions">
-          <Button type="submit" variant="primary" loading={busy} loadingLabel="Liberando…">
-            Liberar a emissão
+          <Button
+            type="submit"
+            variant="primary"
+            loading={busy}
+            loadingLabel={correcting ? "Enviando…" : "Liberando…"}
+          >
+            {correcting ? "Emitir de novo" : "Liberar a emissão"}
           </Button>
           <Button variant="ghost" onClick={close} disabled={busy}>
             Cancelar
