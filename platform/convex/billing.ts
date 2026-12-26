@@ -1288,13 +1288,8 @@ export const abandonCheckout = action({
         return { outcome: "expired" as const };
       };
       const closed = (await expireSession(cfg, sessionId)) ? await close() : null;
-      try {
-        await syncAsked(ctx, args.organizationId, cfg);
-      } catch (error) {
-        // It repeats by itself, and what Stripe says of the session is still worth telling.
-        if (!(error instanceof StripeApiError)) throw error;
-        console.error("billing.abandonCheckout.sync", error.message);
-      }
+      // Failed, it repeats by itself, and what Stripe says of the session is still worth telling.
+      await syncStopped(ctx, args.organizationId, cfg, "abandonCheckout");
       if (closed) return closed;
       // Read after the conference, so a payment that landed during it is seen here.
       const session = await stripeApi(
