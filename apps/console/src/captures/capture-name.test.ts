@@ -15,7 +15,7 @@ const sources = [
  * Com duas capturas na mesma aba, "captura fiscal" não diz qual (#1246): a da distribuição de NF-e
  * se chama "captura de NF-e". O nome antigo só fica no título dos termos que a empresa aceitou.
  */
-const oldName = /(?<!termos da )(?:captura fiscal|capturas fiscais)/i;
+const oldName = /(?<!termos da )(?:captura fiscal|capturas fiscais)|captura \$\{[^}]*"fiscal"/i;
 
 it('só o título dos termos ainda diz "captura fiscal"', () => {
   const found = sources.flatMap((source) =>

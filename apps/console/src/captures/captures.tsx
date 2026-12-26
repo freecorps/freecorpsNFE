@@ -219,7 +219,7 @@ function nextQuery(stream: Stream, now: number, production: boolean) {
       ? "Nenhuma: a captura volta sozinha quando a causa for resolvida"
       : "Nenhuma: consultas automáticas paradas até alguém agir";
   if (haltedStream(stream))
-    return `Quando a Freecorps liberar de novo a captura ${isNfse(stream.service) ? "de NFS-e" : "fiscal"}`;
+    return `Quando a Freecorps liberar de novo a captura de ${isNfse(stream.service) ? "NFS-e" : "NF-e"}`;
   if (termsStream(stream)) return "Depois do aceite dos novos termos";
   if (queryInFlight(stream)) return "Consulta em andamento";
   if (stream.nextAllowedAt <= now)
