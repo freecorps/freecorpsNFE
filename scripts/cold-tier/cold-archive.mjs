@@ -96,8 +96,8 @@ export function refusalOf(error) {
 export function guidanceOf(refusal) {
   if (refusal?.code !== "ARCHIVE_UPLOAD_MISMATCH") return null;
   const again = refusal.retryAt
-    ? "O mesmo original já chegou diferente várias vezes seguidas, e nada mais é enviado antes do retryAt. Descubra o que altera o envio (proxy, antivírus, disco ou rede desta máquina) e rode rehydrate de novo depois dele, de preferência em outra máquina ou rede."
-    : "Rode rehydrate de novo para reenviar o mesmo original.";
+    ? "O mesmo original já chegou diferente várias vezes, e nada mais é enviado antes do retryAt. Descubra o que altera o envio (proxy, antivírus, disco ou rede desta máquina) e rode rehydrate de novo depois dele, de preferência em outra máquina ou rede."
+    : "Rode rehydrate de novo para reenviar o mesmo original; se outra execução já concluiu a reidratação, não há mais nada a fazer.";
   return `Um original chegou diferente do pacote e foi apagado. O pacote no R2 continua intacto e nenhum original se perdeu. ${again}`;
 }
 function client(url, key) {

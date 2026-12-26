@@ -358,6 +358,13 @@ async function attempts(ctx: MutationCtx, runId: Id<"coldArchiveRuns">, previous
     .order("desc")
     .take(UPLOAD_PENDING_LIMIT + UPLOAD_REJECTED_LIMIT);
 }
+/** From when an original may be sent again, after `UPLOAD_REJECTED_LIMIT` rejected attempts. */
+function rejectedUntil(prior: Doc<"coldArchiveUploads">[]) {
+  const rejected = prior.filter((row) => row.rejected);
+  return rejected.length < UPLOAD_REJECTED_LIMIT
+    ? undefined
+    : rejected[0]!.startedAt + UPLOAD_REJECTED_PERIOD;
+}
 /** The attempts of an original that may still hide an orphan, newest first, up to the limit. */
 async function pendingAttempts(ctx: MutationCtx, runId: Id<"coldArchiveRuns">, previousId: string) {
   return ctx.db
@@ -402,8 +409,8 @@ function sameBytes(
  * An attempt that arrived with other bytes stopped its own execution and left nothing behind; a
  * later one may send the original again (#1447), because the executor checks the package against
  * its manifest before it asks for any upload, and `recordUpload` accepts only the exact bytes.
- * `UPLOAD_REJECTED_LIMIT` of them within `UPLOAD_REJECTED_PERIOD` refuse the next one unsent:
- * `ARCHIVE_UPLOAD_MISMATCH` with `retryAt`, when the oldest leaves the period.
+ * From `UPLOAD_REJECTED_LIMIT` of them on, each one refuses the next unsent for
+ * `UPLOAD_REJECTED_PERIOD`: `ARCHIVE_UPLOAD_MISMATCH` with `retryAt`.
  */
 export const beginUpload = internalMutation({
   args: { ...runArgs, metadata: metadataValue },
@@ -439,12 +446,9 @@ export const beginUpload = internalMutation({
       });
     } else if (rehydration.stage !== "files") throw new Error("ARCHIVE_REHYDRATE_FENCE");
     const now = Date.now();
-    const oldestRejected = prior.filter((row) => row.rejected)[UPLOAD_REJECTED_LIMIT - 1];
-    if (oldestRejected && oldestRejected.startedAt + UPLOAD_REJECTED_PERIOD > now)
-      throw new ConvexError({
-        code: "ARCHIVE_UPLOAD_MISMATCH",
-        retryAt: oldestRejected.startedAt + UPLOAD_REJECTED_PERIOD,
-      });
+    const retryAt = rejectedUntil(prior);
+    if (retryAt !== undefined && retryAt > now)
+      throw new ConvexError({ code: "ARCHIVE_UPLOAD_MISMATCH", retryAt });
     const pending = await pendingAttempts(ctx, run._id, metadata._id);
     if (pending.length >= UPLOAD_PENDING_LIMIT)
       throw new ConvexError({
@@ -513,7 +517,8 @@ async function discardDivergent(
  * inside the attempt's window, held by nothing else, so another organization's file can never be
  * claimed) and have the SHA-256, size and content type of the original. Then, in one transaction:
  * the intent, the ID map entry of the file and its capacity inventory. A blob with other bytes is
- * deleted and the attempt marked rejected (`discardDivergent`); the execution stops (`ok: false`).
+ * deleted and the attempt marked rejected (`discardDivergent`); the execution stops (`ok: false`),
+ * with `retryAt` once the original diverged too many times (`UPLOAD_REJECTED_LIMIT`).
  */
 export const recordUpload = internalMutation({
   args: {
@@ -522,7 +527,7 @@ export const recordUpload = internalMutation({
     attempt: v.number(),
     storageId: v.id("_storage"),
   },
-  returns: v.object({ ok: v.boolean() }),
+  returns: v.object({ ok: v.boolean(), retryAt: v.optional(v.number()) }),
   handler: async (ctx, args) => {
     archiveGate();
     const intent = await ctx.db
@@ -531,7 +536,10 @@ export const recordUpload = internalMutation({
         q.eq("runId", args.runId).eq("previousId", args.previousId).eq("attempt", args.attempt),
       )
       .unique();
-    if (intent && (await discardDivergent(ctx, intent, args.storageId))) return { ok: false };
+    if (intent && (await discardDivergent(ctx, intent, args.storageId))) {
+      const retryAt = rejectedUntil(await attempts(ctx, args.runId, args.previousId));
+      return { ok: false, ...(retryAt !== undefined ? { retryAt } : {}) };
+    }
     const { run, rehydration } = await restoring(ctx, args.runId, args.version);
     if (!intent) throw new Error("ARCHIVE_UPLOAD_UNKNOWN");
     if (intent.storageId === args.storageId) return { ok: true };
@@ -1208,8 +1216,10 @@ export const finish = internalMutation({
  * done the same cursor is returned, so the executor calls again until `isDone`. An attempt's
  * window is `UPLOAD_WINDOW` from its start, whatever other attempts of the same original did
  * meanwhile (#1448); it is judged only when the window ended `UPLOAD_ORPHAN_GRACE` ago, longer
- * than any flow takes between storing a blob and recording it. Inside the window, a blob with exactly the original's hash, size and content type, that no table of
- * `storageHolders` and no intent holds, is deleted. Repeating is harmless. Works in any state of
+ * than any flow takes between storing a blob and recording it. Inside the window, a blob with
+ * exactly the original's hash, size and content type, that no table of `storageHolders` and no
+ * intent holds, is deleted. A divergent blob whose `recordUpload` never ran is not found: nothing
+ * ties it to the attempt, and `_storage` is global. Repeating is harmless. Works in any state of
  * the run, so the operator can finish the collection after the run is back to `hot`.
  */
 export const collectUploadOrphans = internalMutation({

@@ -194,10 +194,15 @@ não é definitiva: rode `rehydrate` de novo, e o mesmo original é reenviado.
 Isso não afrouxa a proteção: cada execução confere o pacote contra o manifesto
 antes de enviar, então um pacote divergente para antes disso, e o servidor só
 aceita os bytes exatos. O que resta é o caminho entre a máquina do operador e
-o Convex. Quando a recusa traz `retryAt`, o mesmo original divergiu várias
-vezes em pouco tempo e nada é enviado até lá: procure o que altera o envio
+o Convex. Quando a recusa traz `retryAt`, o mesmo original já divergiu várias
+vezes e nada é enviado até lá: procure o que altera o envio
 (proxy, antivírus, disco, rede) antes de repetir, de preferência em outra
 máquina ou rede.
+
+Uma exceção: se a execução cai depois de um envio divergente e antes de
+`recordUpload`, o arquivo fica no armazenamento, e `orphans` não o encontra.
+Nada liga esse arquivo ao envio, e apagar por suposição poderia levar o de
+outra organização. Ele nunca vira o original.
 
 A primeira passagem insere as linhas na ordem do catálogo, então as listagens
 mantêm a ordem; cursores de paginação emitidos antes do arquivamento não

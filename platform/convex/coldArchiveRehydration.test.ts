@@ -386,6 +386,33 @@ it("keeps two organizations apart: one rehydrates, the other stays archived and 
       storageId: held.id,
     }),
   ).rejects.toThrow("ARCHIVE_UPLOAD_FOREIGN");
+  // Nor is it deleted as a divergent upload (#1447), stored before the attempt or during it.
+  await t.mutation(internal.coldArchiveRehydration.beginUpload, {
+    runId: one.runId,
+    version: 1,
+    metadata: { ...held.metadata, _id: one.storageId, size: held.metadata.size + 1 },
+  });
+  const during = await t.run(async (ctx) => {
+    const id = await ctx.storage.store(new Blob([XML_A]));
+    const { _id, _creationTime, ...artifact } = (await ctx.db
+      .query("documentArtifacts")
+      .collect()
+      .then((rows) => rows.find((row) => row.storageId === held.id)))!;
+    await ctx.db.insert("documentArtifacts", { ...artifact, storageId: id });
+    return id;
+  });
+  for (const storageId of [held.id, during]) {
+    await expect(
+      t.mutation(internal.coldArchiveRehydration.recordUpload, {
+        runId: one.runId,
+        version: 1,
+        previousId: one.storageId,
+        attempt: 2,
+        storageId,
+      }),
+    ).rejects.toThrow("ARCHIVE_UPLOAD_FOREIGN");
+    expect(await t.run((ctx) => ctx.db.system.get("_storage", storageId))).not.toBeNull();
+  }
   await t.run(async (ctx) => {
     for (const intent of await ctx.db.query("coldArchiveUploads").collect())
       await ctx.db.delete("coldArchiveUploads", intent._id);
@@ -398,7 +425,7 @@ it("keeps two organizations apart: one rehydrates, the other stays archived and 
   // the first organization's previous IDs never resolve for it.
   expect((await run(t, two))?.state).toBe("archived");
   const twoNow = await snapshot(t, two);
-  expect(count(twoNow)).toEqual({ ...twoArchived, documentArtifacts: 1 });
+  expect(count(twoNow)).toEqual({ ...twoArchived, documentArtifacts: 2 });
   expect(await mapEntries(t, two.runId)).toHaveLength(0);
   expect(await t.run((ctx) => ctx.db.get("idempotencyRecords", two.hot.idempotencyId))).toEqual(
     twoHot,

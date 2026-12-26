@@ -1434,7 +1434,11 @@ async function rehydrateFile({ source, fence, metadata, path, upload }) {
     result = parse(await source.mutation("coldArchiveRehydration:recordUpload", args));
   }
   // The server deleted what arrived. This execution stops (ADR 0009, §5); the next one may send again.
-  if (!result.ok) throw new Error("ARCHIVE_UPLOAD_MISMATCH");
+  if (!result.ok) {
+    const code = "ARCHIVE_UPLOAD_MISMATCH";
+    const refusal = { code, ...(result.retryAt ? { retryAt: result.retryAt } : {}) };
+    throw Object.assign(new Error(code), { refusal });
+  }
   return storageId;
 }
 /** A deterministic refusal of the server (an error code), which repeating cannot change. */

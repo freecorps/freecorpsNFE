@@ -399,33 +399,40 @@ it("resumes a run stopped long ago by a rejected upload, as the previous version
   await f.settled();
 });
 
-it("sends an original that keeps diverging a few times an hour, and never gets stuck (#1447)", async () => {
+it("makes an original that keeps diverging wait, at any pace, and never leaves it stuck (#1447)", async () => {
   const f = await interruptible();
   const minute = 60_000;
   const first = Date.now();
   const empty = await f.blobs();
   f.control.diverge = "hash";
-  for (let i = 0; i < UPLOAD_REJECTED_LIMIT; i++) {
-    vi.setSystemTime(first + i * minute);
-    await expect(f.rehydrate()).rejects.toThrow("ARCHIVE_UPLOAD_MISMATCH");
-    expect(f.control.sent).toBe(i + 1);
+  const stopped = () => f.rehydrate().catch((error: { refusal?: unknown }) => error.refusal);
+  // Hours apart: the pace of the operator does not hide that the cause stays.
+  for (let i = 1; i < UPLOAD_REJECTED_LIMIT; i++) {
+    expect(await stopped()).toEqual({ code: "ARCHIVE_UPLOAD_MISMATCH" });
+    expect(f.control.sent).toBe(i);
+    vi.setSystemTime(first + i * 120 * minute);
   }
+  // The last one allowed already says from when to try again.
+  const last = Date.now();
+  const told = await stopped();
   const refused = () => f.rehydrate().catch((error: { data?: unknown }) => error.data);
   const refusal = (await refused()) as { code: string; retryAt: number };
   expect(refusal.code).toBe("ARCHIVE_UPLOAD_MISMATCH");
-  // An hour after the first of them; the frozen clock moves a millisecond per call (`tick`).
-  expect(refusal.retryAt).toBeGreaterThanOrEqual(first + 60 * minute);
-  expect(refusal.retryAt).toBeLessThan(first + 60 * minute + 1_000);
+  expect(told).toEqual(refusal);
+  // An hour after it; the frozen clock moves a millisecond per call (`tick`).
+  expect(refusal.retryAt).toBeGreaterThanOrEqual(last + 60 * minute);
+  expect(refusal.retryAt).toBeLessThan(last + 60 * minute + 1_000);
   vi.setSystemTime(refusal.retryAt - minute / 2);
   expect(await refused()).toEqual(refusal);
   expect(f.control.sent).toBe(UPLOAD_REJECTED_LIMIT);
   // From `retryAt` on, one more; still diverging, it stops and waits again.
   vi.setSystemTime(refusal.retryAt);
-  await expect(f.rehydrate()).rejects.toThrow("ARCHIVE_UPLOAD_MISMATCH");
-  expect(await refused()).toMatchObject({ code: "ARCHIVE_UPLOAD_MISMATCH" });
+  const again = (await stopped()) as { retryAt: number };
+  expect(again.retryAt).toBeGreaterThanOrEqual(refusal.retryAt + 60 * minute);
+  expect(await refused()).toEqual({ code: "ARCHIVE_UPLOAD_MISMATCH", retryAt: again.retryAt });
   expect(f.control.sent).toBe(UPLOAD_REJECTED_LIMIT + 1);
   expect(await f.blobs()).toBe(empty);
-  vi.setSystemTime(refusal.retryAt + minute);
+  vi.setSystemTime(again.retryAt);
   f.control.diverge = null;
   await f.rehydrate();
   await f.settled();
