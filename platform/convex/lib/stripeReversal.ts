@@ -1,7 +1,7 @@
 import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
-import type { MutationCtx } from "../_generated/server";
-import type { StripeConnectionConfig } from "./stripeValues";
+import type { MutationCtx, QueryCtx } from "../_generated/server";
+import type { StripeCancellation, StripeConnectionConfig } from "./stripeValues";
 
 /**
  * What a full refund or lost dispute does to the NFS-e of its charge (ADR 0006), by the fiscal
@@ -14,15 +14,19 @@ export type ReversalCode =
   | "CANCEL_UNCONFIRMED"
   | "CANCEL_QUEUED"
   | "CANCEL_WAITING"
+  | "CANCEL_REQUESTED"
   | "ISSUANCE_REJECTED"
   | "ALREADY_CANCELLED";
 
 export function reversalCode(
   policy: StripeConnectionConfig["refundPolicy"],
   state: Doc<"issuances">["state"] | undefined,
+  /** A cancellation of the NFS-e is in progress: another reversal joins it, and asks nothing. */
+  cancelling: boolean,
 ): ReversalCode {
   if (state === "rejected") return "ISSUANCE_REJECTED";
   if (state === "cancelled") return "ALREADY_CANCELLED";
+  if (cancelling) return "CANCEL_REQUESTED";
   if (policy === "notify") return "CANCEL_SUGGESTED";
   return state === "processing" ? "CANCEL_WAITING" : "CANCEL_QUEUED";
 }
@@ -31,7 +35,51 @@ export function reversalCode(
 export function refundActionOf(code: ReversalCode): Doc<"stripeEvents">["refundAction"] {
   if (code === "CANCEL_SUGGESTED" || code === "CANCEL_UNCONFIRMED") return "suggested";
   if (code === "CANCEL_WAITING") return "waiting";
+  if (code === "CANCEL_REQUESTED") return "requested";
   return undefined;
+}
+
+const lastCancellation = async (ctx: QueryCtx, issuance: Doc<"issuances"> | null) =>
+  issuance?.cancellationId
+    ? await ctx.db.get("issuanceCancellations", issuance.cancellationId)
+    : null;
+export const cancellationInProgress = async (ctx: QueryCtx, issuance: Doc<"issuances"> | null) =>
+  (await lastCancellation(ctx, issuance))?.state === "processing";
+
+/**
+ * How the cancellation a reversal asked for or suggested stands now (#1351). The rows keep only
+ * what the reversal did; the outcome is read from the NFS-e's last cancellation, whoever asked for
+ * it, so it never goes stale. At most two reads per row. A rejection answers only the rows that
+ * asked: a suggestion, or a request refused before it, still stands.
+ */
+export async function cancellationOutcome(
+  ctx: QueryCtx,
+  event: Doc<"stripeEvents">,
+  issuance: Doc<"issuances"> | null,
+): Promise<StripeCancellation | null> {
+  const asked = event.code === "CANCEL_REQUESTED" || event.refundAction === "requested";
+  const suggested =
+    event.refundAction !== undefined ||
+    event.code === "CANCEL_SUGGESTED" ||
+    event.code === "CANCEL_UNCONFIRMED";
+  if (!asked && !suggested) return null;
+  const last = await lastCancellation(ctx, issuance);
+  if (!last || (last.state === "rejected" && !asked)) return null;
+  const op = last.state === "processing" ? await ctx.db.get("operations", last.operationId) : null;
+  return {
+    state: last.state,
+    sent: last.submissions > 0,
+    operation: op
+      ? {
+          id: op._id,
+          state: op.state,
+          uncertain: op.uncertain,
+          byIntegration: op.projectId === event.projectId,
+        }
+      : null,
+    code: last.code ?? null,
+    rejections: last.rejections ?? [],
+  };
 }
 
 /**

@@ -2949,6 +2949,212 @@ describe("conexão Stripe", () => {
     expect(await f.t.run((ctx) => ctx.db.query("issuanceCancellations").collect())).toHaveLength(0);
   });
 
+  describe("desfecho do cancelamento na linha do evento (#1351)", () => {
+    /** `marker` goes in the reason, where the simulator reads it. */
+    const requested = async (marker = "") => {
+      const f = await fixture();
+      const id = await connect(f, { refundPolicy: "cancel" });
+      await deliver(f, id, invoicePaid());
+      const [issuance] = await issuances(f);
+      await drive(f.t, issuance!.operationId);
+      await deliver(f, id, refund(true));
+      const cancellation = await f.t.run(async (ctx) => {
+        const row = (await ctx.db.query("issuanceCancellations").first())!;
+        await ctx.db.patch("issuanceCancellations", row._id, { reason: `${row.reason}${marker}` });
+        return row;
+      });
+      return { f, id, issuance: issuance!, operationId: cancellation.operationId };
+    };
+    /** What each row of the list says of the cancellation, the refund's first. */
+    const listed = async (f: Fixture, id: Id<"stripeConnections">) => {
+      // The work moves the clock past the first owner's session.
+      const owner = await person(f.t, f.scope.organizationId, "owner");
+      const { page } = await owner.query(api.stripe.listEvents, {
+        connectionId: id,
+        paginationOpts: { numItems: 10, cursor: null },
+      });
+      return page.map((e) => [e.stripeEventId, e.cancellation]);
+    };
+    const both = (outcome: object | null) => [
+      ["evt_refund_1", outcome],
+      ["evt_invoice_1", outcome],
+    ];
+    const processing = (
+      operationState: string,
+      { byIntegration = true, uncertain = false } = {},
+    ) => ({
+      state: "processing",
+      sent: uncertain,
+      operation: { id: expect.any(String), state: operationState, uncertain, byIntegration },
+      code: null,
+      rejections: [],
+    });
+    const final = (state: string, fields: object = {}) => ({
+      state,
+      sent: true,
+      operation: null,
+      code: null,
+      rejections: [],
+      ...fields,
+    });
+    const setCancelScope = (f: Fixture, granted: boolean) =>
+      f.t.run(async (ctx) => {
+        const grant = (await ctx.db
+          .query("projectCompanies")
+          .withIndex("by_projectId_and_companyId", (q) =>
+            q.eq("projectId", f.where.projectId).eq("companyId", f.where.companyId),
+          )
+          .unique())!;
+        const others = grant.scopes.filter((s) => s !== "documents:cancel");
+        await ctx.db.patch("projectCompanies", grant._id, {
+          scopes: granted ? [...others, "documents:cancel"] : others,
+        });
+      });
+
+    it("pedido e confirmado", async () => {
+      const { f, id, operationId } = await requested();
+      expect(await listed(f, id)).toEqual(both(processing("queued")));
+      await drive(f.t, operationId);
+      expect(await listed(f, id)).toEqual(both(final("registered")));
+    });
+
+    it("rejeitado pelo fisco traz o motivo; o novo pedido feito pela DPS vale nas duas linhas", async () => {
+      const { f, id, issuance, operationId } = await requested("[simular:rejeicao]");
+      await drive(f.t, operationId);
+      expect(await listed(f, id)).toEqual(
+        both(
+          final("rejected", {
+            code: "ADN_REJECTED",
+            rejections: [
+              { code: "SIM200", message: expect.stringContaining("Cancelamento rejeitado") },
+            ],
+          }),
+        ),
+      );
+      const member = await person(f.t, f.scope.organizationId, "owner");
+      await member.mutation(api.issuanceConsole.cancel, {
+        organizationId: f.where.organizationId,
+        companyId: f.where.companyId,
+        environment: "sandbox",
+        issuanceId: issuance._id,
+        idempotencyKey: "cancelamento-manual-1351",
+        reasonCode: "2",
+        reason: "Serviço não prestado ao cliente.",
+      });
+      expect(await listed(f, id)).toEqual(both(processing("queued", { byIntegration: false })));
+    });
+
+    it("encerrado sem transporte não é rejeição do fisco", async () => {
+      const { f, id, operationId } = await requested();
+      vi.stubEnv("FNFE_NFSE_SANDBOX_TRANSPORT", "producao-restrita");
+      vi.stubEnv("FNFE_NFSE_RESTRICTED_COMPANIES", f.where.companyId);
+      await drive(f.t, operationId);
+      expect(await listed(f, id)).toEqual(
+        both(final("rejected", { sent: false, code: "ISSUANCE_TRANSPORT_DISABLED" })),
+      );
+    });
+
+    it("sem resposta do fisco segue em andamento até reconciliar", async () => {
+      const { f, id, operationId } = await requested("[simular:timeout]");
+      await drive(f.t, operationId, 1);
+      expect(await listed(f, id)).toEqual(both(processing("reconciling", { uncertain: true })));
+      await drive(f.t, operationId);
+      expect(await listed(f, id)).toEqual(both(final("registered")));
+    });
+
+    it("parado antes de sair não é incerto: nada foi ao fisco", async () => {
+      const { f, id, operationId } = await requested();
+      await setCancelScope(f, false);
+      await drive(f.t, operationId);
+      expect(await listed(f, id)).toEqual(both(processing("paused")));
+    });
+
+    it("reembolso e disputa na fila juntos fazem um pedido só", async () => {
+      const { f, operationId } = await requested();
+      const rows = await events(f);
+      // The dispute was queued before the refund's request went out.
+      await f.t.run((ctx) =>
+        ctx.db.insert("stripeEvents", {
+          ...(Object.fromEntries(
+            Object.entries(rows[1]!).filter(([key]) => !key.startsWith("_")),
+          ) as Omit<(typeof rows)[number], "_id" | "_creationTime">),
+          stripeEventId: "evt_dispute_1",
+          code: "CANCEL_QUEUED",
+          reversal: { ...rows[1]!.reversal!, kind: "dispute", id: "dp_1" },
+        }),
+      );
+      await setCancelScope(f, false);
+      const queued = (await events(f))[2]!._id;
+      await f.t.mutation(internal.stripe.processEvent, { eventId: queued, step: "cancel" });
+      expect((await events(f)).map((e) => [e.code ?? null, e.refundAction ?? null])).toEqual([
+        [null, "requested"],
+        ["CANCEL_REQUESTED", null],
+        ["CANCEL_REQUESTED", null],
+      ]);
+      const cancellations = await f.t.run((ctx) => ctx.db.query("issuanceCancellations").collect());
+      expect(cancellations.map((c) => c.operationId)).toEqual([operationId]);
+    });
+
+    it("a sugestão e o pedido recusado mostram o cancelamento que a pessoa fez depois", async () => {
+      for (const refundPolicy of ["notify", "cancel"] as const) {
+        const f = await fixture();
+        const id = await connect(f, { refundPolicy });
+        await deliver(f, id, invoicePaid());
+        const [issuance] = await issuances(f);
+        await drive(f.t, issuance!.operationId);
+        await setCancelScope(f, false);
+        await deliver(f, id, refund(true));
+        expect((await events(f))[0]!.refundAction).toBe(
+          refundPolicy === "notify" ? "suggested" : "failed",
+        );
+        expect(await listed(f, id)).toEqual(both(null));
+        await setCancelScope(f, true);
+        const member = await person(f.t, f.scope.organizationId, "owner");
+        await member.mutation(api.issuanceConsole.cancel, {
+          organizationId: f.where.organizationId,
+          companyId: f.where.companyId,
+          environment: "sandbox",
+          issuanceId: issuance!._id,
+          idempotencyKey: `cancelamento-manual-${refundPolicy}`,
+          reasonCode: "2",
+          reason: "Serviço não prestado ao cliente.",
+        });
+        expect(await listed(f, id)).toEqual(both(processing("queued", { byIntegration: false })));
+      }
+    });
+
+    it.each([
+      ["sem a permissão de cancelar", (f: Fixture) => setCancelScope(f, false)],
+      [
+        "com a política de só avisar",
+        (f: Fixture, id: Id<"stripeConnections">) =>
+          f.t.run(async (ctx) => {
+            const { config: current } = (await ctx.db.get("stripeConnections", id))!;
+            await ctx.db.patch("stripeConnections", id, {
+              config: { ...current, refundPolicy: "notify" },
+            });
+          }),
+      ],
+    ] as const)(
+      "a disputa que chega com o cancelamento já pedido não pede outro: %s",
+      async (_, change) => {
+        const { f, id } = await requested();
+        await change(f, id);
+        await deliver(f, id, dispute());
+        expect(
+          (await events(f)).map((e) => [e.stripeEventId, e.code ?? null, e.refundAction ?? null]),
+        ).toEqual([
+          ["evt_invoice_1", null, "requested"],
+          ["evt_refund_1", "CANCEL_REQUESTED", null],
+          ["evt_dispute_1", "CANCEL_REQUESTED", null],
+        ]);
+        expect(
+          await f.t.run((ctx) => ctx.db.query("issuanceCancellations").collect()),
+        ).toHaveLength(1);
+      },
+    );
+  });
+
   describe("fatura paga por mais de um pagamento (#1349)", () => {
     // Shapes and amounts of a real test-mode invoice on API 2026-11-18.endive.
     const link = (n: 1 | 2, object: object = {}) => ({
