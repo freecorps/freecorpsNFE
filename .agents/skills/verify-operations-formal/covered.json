@@ -143,7 +143,7 @@
       "file": "packages/fiscal-nfse/src/nacional.ts",
       "name": "fiscalAbsence",
       "actions": ["Act"],
-      "sha256": "14d747746c60d3b36dde3abad181c9fc007462019bad4934a88b3caf13667bf6"
+      "sha256": "0ba5b98c24eb604d95f9dfff891bbeb7455d781874af70d66640e5a80fcd3d8f"
     },
     {
       "file": "platform/convex/issuanceProcessing.ts",

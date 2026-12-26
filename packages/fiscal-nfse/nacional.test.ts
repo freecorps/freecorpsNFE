@@ -958,6 +958,24 @@ describe("envelope de erro com outros nomes de campo (#1401)", () => {
       target: SEFIN,
     });
 
+  it("código sem texto num campo não vira rejeição pelo texto de outro", async () => {
+    const body = { erros: [{ codigo: "E0001" }], erro: { mensagem: "Falha" } };
+    const uncertain = { kind: "uncertain", code: "RESPONSE_UNREADABLE" };
+    expect(await issue(400, body)).toMatchObject(uncertain);
+    expect(await cancel(400, body)).toMatchObject(uncertain);
+  });
+
+  it("E0014, o código de DPS já existente, reconcilia mesmo com mensagem genérica", async () => {
+    for (const body of [
+      { erro: { codigo: "E0014" }, mensagem: "Falha geral" },
+      { erros: [{ codigo: "E0014", descricao: "Rejeição" }] },
+    ])
+      expect(await issue(400, body)).toMatchObject({
+        kind: "uncertain",
+        code: "DPS_ALREADY_EXISTS",
+      });
+  });
+
   it.each(["erro", "Erro", "erros", "Erros", "errors"])(
     "%s, objeto ou lista, é rejeição com a mensagem do fisco, na emissão e no cancelamento",
     async (name) => {
@@ -965,7 +983,10 @@ describe("envelope de erro com outros nomes de campo (#1401)", () => {
         const refused = { kind: "definitive", code: "ADN_REJECTED", rejections: READ };
         expect(await issue(400, { [name]: value })).toMatchObject(refused);
         expect(await cancel(400, { [name]: value })).toMatchObject(refused);
-        expect(await consult({ [name]: value })).toMatchObject({ kind: "not-found" });
+        // `errors` é nome de gateway: rejeita, mas sozinho não prova que a nota não existe.
+        expect(await consult({ [name]: value })).toMatchObject({
+          kind: name === "errors" ? "uncertain" : "not-found",
+        });
       }
     },
   );
@@ -1019,9 +1040,9 @@ describe("envelope de erro com outros nomes de campo (#1401)", () => {
     });
     expect(extractRejections({ mensagem: E.descricao, erro: E })).toEqual(READ);
     expect(extractRejections({ mensagem: "Falha geral", erros: [{}] })).toEqual([]);
-    // Na lista `erros`, a mensagem genérica não descarta que o código seja o de duplicidade.
+    // Na lista `erros`, a mensagem genérica não descarta que o código seja de duplicidade.
     expect(
-      await issue(400, { mensagem: "Falha geral", erros: [{ codigo: "E0014" }] }),
+      await issue(400, { mensagem: "Falha geral", erros: [{ codigo: "E0001" }] }),
     ).toMatchObject({ kind: "uncertain", code: "RESPONSE_UNREADABLE" });
   });
 
@@ -1069,6 +1090,12 @@ describe("envelope de erro com outros nomes de campo (#1401)", () => {
         code: "RESPONSE_UNREADABLE",
         rejections: READ,
       });
+    for (const erro of ["Prazo expirado", ["Prazo expirado"], { motivo: "Prazo expirado" }])
+      expect(await cancel(200, { erro })).toMatchObject({
+        kind: "uncertain",
+        code: "RESPONSE_UNREADABLE",
+        rejections: [],
+      });
     expect(await cancel(200, { eventoXmlGZipB64: gzipB64(evento), erro: E })).toMatchObject({
       kind: "success",
       eventXml: evento,
@@ -1077,13 +1104,20 @@ describe("envelope de erro com outros nomes de campo (#1401)", () => {
       kind: "success",
       alreadyRegistered: true,
     });
-    for (const body of [{ erros: [] }, { erro: null }, { mensagem: "Evento registrado" }])
+    for (const body of [
+      { erros: [] },
+      { erro: null },
+      { erro: "" },
+      { erro: {} },
+      { mensagem: "Evento registrado" },
+    ])
       expect(await cancel(200, body)).toMatchObject({ kind: "success", alreadyRegistered: false });
   });
 
   it("errors de um gateway no 404 não prova que a nota não existe", async () => {
     for (const errors of [
       [{ code: "404", message: "Not Found" }],
+      [{ code: "E404", message: "Not Found" }],
       [{ code: "route_not_found", message: "no route matched" }],
       { id: ["The value is not valid."] },
     ])

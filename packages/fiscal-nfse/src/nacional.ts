@@ -272,7 +272,8 @@ const FISCAL_CODE = /^[A-Z]{0,2}\d{1,5}$/;
  * Campos do envelope que trazem erros, cada um objeto ou lista. A rejeição, o diagnóstico e a
  * prova de ausência leem daqui: um nome aceito só num deles deixava a rejeição sem leitura (#1401).
  */
-const ERROR_FIELDS = ["erros", "errors", "Erros", "erro", "Erro"];
+const LIST_FIELDS = ["erros", "errors", "Erros"];
+const ERROR_FIELDS = [...LIST_FIELDS, "erro", "Erro"];
 
 /**
  * Itens legíveis de `fields`: objetos com código ou mensagem. A Sefin varia a caixa dos campos
@@ -299,6 +300,10 @@ function envelopeItems(body: Record<string, unknown>, fields = ERROR_FIELDS): Re
   }
   return items;
 }
+
+/** Campo com algum conteúdo, legível ou não: nem nulo, nem texto, lista ou objeto vazio. */
+const filled = (value: unknown) =>
+  value && typeof value === "object" ? Object.keys(value).length > 0 : !!value;
 
 /** Códigos de erro do envelope, sem mensagens. */
 function errorCodes(body: Record<string, unknown>): string[] {
@@ -353,33 +358,31 @@ function isJson(text: string): boolean {
  * Um 404 só prova que a DPS (ou a NFS-e) não existe quando o corpo é o JSON do
  * fisco: o envelope do padrão nacional (`tipoAmbiente`, `versaoAplicativo`,
  * `dataHoraProcessamento`, que a IMA devolve até no 404) ou erro/alerta
- * legível. `errors` é também o nome que gateways usam, e só vale com código do
- * fisco (E0010). 404 vazio, HTML ou outro JSON (como o erro de rota do servidor
+ * legível. `errors` é também o nome que gateways usam e fica de fora. 404 vazio, HTML ou outro JSON (como o erro de rota do servidor
  * de aplicação, `timestamp`/`status`/`error`/`path`) pode vir de uma rota que
  * não existe ou de um proxy, e não autoriza reenvio: em 09/10/2026 a IMA
  * respondeu 404 a uma rota errada e a DPS foi reenviada (#197).
  */
 const ABSENCE_ENVELOPE = ["tipoAmbiente", "versaoAplicativo", "dataHoraProcessamento"];
 const ABSENCE_FIELDS = [...ERROR_FIELDS.filter((f) => f !== "errors"), "alertas", "Alertas"];
-const LETTERED_CODE = /^[A-Z]{1,2}\d{1,5}$/;
 export function fiscalAbsence(response: NfseHttpResponse): boolean {
   if (response.status !== 404) return false;
   const body = parseJson(response.body);
   if (!body) return false;
   if (ABSENCE_ENVELOPE.some((key) => body[key] !== undefined && body[key] !== null)) return true;
-  return (
-    envelopeItems(body, ABSENCE_FIELDS).length > 0 ||
-    envelopeItems(body, ["errors"]).some(({ code }) => LETTERED_CODE.test(code ?? ""))
-  );
+  return envelopeItems(body, ABSENCE_FIELDS).length > 0;
 }
 
 /**
  * Rejeições do envelope. Sem a lista `erros`, a mensagem de topo entra junto: ela pode ser o único
  * texto, ou o único lugar em que o fisco diz que a DPS já existe. Com a lista, a mensagem é
- * genérica e não pode dar texto a uma rejeição só com código. Vazio quando nada é legível.
+ * genérica e não pode dar texto a uma rejeição só com código; nem ela, nem o texto de `erro`.
+ * Vazio quando nada é legível.
  */
 export function extractRejections(body: Record<string, unknown> | null): Rejection[] {
   if (!body) return [];
+  const listed = envelopeItems(body, LIST_FIELDS);
+  if (listed.length && codeOnly(listed)) return listed;
   const items = envelopeItems(body);
   if (Array.isArray(body.erros ?? body.errors ?? body.Erros)) return items;
   const message = str(body.mensagem ?? body.message);
@@ -448,7 +451,8 @@ function checkEnvironment(endpoint: NfseEndpoint, tpAmb: number) {
     );
 }
 
-const DUPLICATE_DPS = /j[áa] existe|duplicad/i;
+/** E0014 é o código da Sefin para a DPS que já gerou NFS-e: vale sem o texto. */
+const DUPLICATE_DPS = /j[áa] existe|duplicad|^E0014\b/i;
 const DUPLICATE_EVENT = /j[áa].{0,20}registrad|duplicad/i;
 
 // O sinal de duplicidade pode vir no código, na mensagem ou no complemento.
@@ -982,10 +986,11 @@ async function submitCancelEvent(
           rejections: [],
         };
       }
-    // Sem o evento, um erro no corpo desmente o 2xx: o reenvio do mesmo pedido esclarece.
-    const errors = eventXml === null && result.body ? envelopeItems(result.body) : [];
+    // Sem o evento, um erro no corpo, mesmo sem leitura, desmente o 2xx: o reenvio esclarece.
+    const body = eventXml === null ? (result.body ?? {}) : {};
+    const errors = envelopeItems(body);
     const alreadyRegistered = mentions(errors, DUPLICATE_EVENT);
-    if (errors.length && !alreadyRegistered)
+    if (!alreadyRegistered && ERROR_FIELDS.some((field) => filled(body[field])))
       return {
         ...base,
         kind: "uncertain",
