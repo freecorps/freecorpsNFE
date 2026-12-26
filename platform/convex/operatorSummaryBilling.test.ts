@@ -68,6 +68,32 @@ describe("operatorSummary.billingOrganization", () => {
     expect(text).not.toContain("https://");
   });
 
+  it("diz a mensalidade recusada, a anulada e a cobrança por vir (#1414, #1415)", async () => {
+    const f = await fixture();
+    await startCard(f);
+    const read = async () =>
+      (
+        await f.t.query(internal.operatorSummary.billingOrganization, {
+          organizationId: f.organizationId,
+        })
+      ).accounts[0];
+    expect(await read()).toMatchObject({ voidedRenewalCents: null, pendingRenewal: null });
+    const pendingRenewal = { amountDueCents: 14900, current: true };
+    await f.t.run(async (ctx) => {
+      const account = (await ctx.db.query("billingAccounts").first())!;
+      await ctx.db.patch("billingAccounts", account._id, {
+        openInvoice: { id: "in_9", amountDueCents: 14900, url: null, monthly: true },
+        voidedRenewalCents: 5000,
+        pendingRenewal,
+      });
+    });
+    expect(await read()).toMatchObject({
+      openInvoice: { amountDueCents: 14900, hasUrl: false, monthly: true },
+      voidedRenewalCents: 5000,
+      pendingRenewal,
+    });
+  });
+
   it("organização sem cobrança responde vazio; alvo ausente, duplo ou desconhecido falha", async () => {
     const f = await fixture();
     const other = await f.org("Outra organização sintética");

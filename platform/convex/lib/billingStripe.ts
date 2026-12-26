@@ -446,9 +446,12 @@ export const refusedMonthly = (
 
 /**
  * Whether `invoice` is a renewal Stripe will still charge for the first time: it stays a draft for
- * about an hour after the anniversary, and cancelling the renewal does not stop it (#1415).
+ * about an hour after the anniversary, and cancelling the renewal does not stop it (#1415). Ending
+ * the subscription at once does, and leaves the draft there: only one of `live` counts.
  */
-export const untriedRenewal = (invoice: InvoiceFacts) =>
+export const untriedRenewal = (invoice: InvoiceFacts, live: string[]) =>
+  invoice.subscriptionId !== null &&
+  live.includes(invoice.subscriptionId) &&
   (invoice.status === "draft" || invoice.status === "open") &&
   !invoice.attempted &&
   invoice.amountDue > 0 &&

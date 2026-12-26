@@ -1406,6 +1406,8 @@ export const reconcile = internalMutation({
     prices: pricesValue,
     annualPrices: pricesValue.partial(),
     annualSubscriptions: v.array(v.string()),
+    /** The subscriptions of the customer that have not ended. */
+    liveSubscriptions: v.array(v.string()),
     /** The `billing_cycle_anchor` of each subscription of the customer, in ms (invariant 6). */
     anchors: v.array(v.object({ subscriptionId: v.string(), anchor: v.number() })),
     sessions: v.array(
@@ -1538,7 +1540,9 @@ export const reconcile = internalMutation({
     const open = args.invoices.find(
       (invoice) => invoice.status === "open" && invoice.attempted && invoice.amountDue > 0,
     );
-    const untried = args.invoices.find(untriedRenewal);
+    const untried = args.invoices.find((invoice) =>
+      untriedRenewal(invoice, args.liveSubscriptions),
+    );
     const now = Date.now();
     // Told as void only once Stripe says so, whoever voided it (#1414).
     const { openInvoice: owed, voidedRenewalCents: told } = account;
@@ -1954,6 +1958,7 @@ async function syncOnce(
       prices,
       annualPrices,
       annualSubscriptions: annualIds,
+      liveSubscriptions: live.map((sub) => sub.id),
       anchors: [...anchors, ...gone],
       sessions,
     });

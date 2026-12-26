@@ -121,6 +121,15 @@ describe("mensalidade do novo período ainda por cobrar (#1415)", () => {
     });
   });
 
+  it("encerrada a assinatura na hora, o rascunho que ficou não é cobrança por vir", async () => {
+    const { f, monthly } = await anniversary();
+    await sync(f);
+    expect(await pending(f)).toMatchObject({ current: true });
+    monthly.status = "canceled";
+    await sync(f);
+    expect(await pending(f)).toBeNull();
+  });
+
   it("rascunho avulso ou sem valor não é cobrança por vir", async () => {
     const { f, customer, monthly, draft } = await anniversary();
     draft.billing_reason = "manual";

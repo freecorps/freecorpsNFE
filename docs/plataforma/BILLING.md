@@ -108,7 +108,9 @@ cobrança em `pendingRenewal`, e a tela a mostra, sem dizer que nada será
 cobrado (#1415; prova: `platform/convex/billingRenewalPending.test.ts` ›
 "cancelada a renovação com a fatura %s, a conta diz que ela ainda vem").
 Conferido em modo de teste em 26/12/2026, com relógio de teste: cancelada a
-renovação no intervalo, o cartão bom foi cobrado e o ruim, recusado.
+renovação no intervalo, o cartão bom foi cobrado e o ruim, recusado. Encerrada a
+assinatura na hora, o rascunho fica lá e nunca é cobrado, por isso só conta o de
+uma assinatura viva.
 
 O rascunho não pode ser anulado. Pago um anual nesse intervalo, a mensalidade
 ainda é cobrada: se passar, fica retida; se for recusada, a conferência

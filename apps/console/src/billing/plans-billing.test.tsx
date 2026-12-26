@@ -514,6 +514,7 @@ it.each([
     if (!annual.annual) {
       const annualDialog = ask("Assinar Intermediário anual no cartão");
       expect(annualDialog).toMatch(/ainda vai cobrar a mensalidade de R\$\s149,00/);
+      expect(annualDialog).toContain("o substitui sem desconto: para não pagar as duas");
       expect(annualDialog).toContain("fica em análise pela equipe");
     }
   },
@@ -533,7 +534,22 @@ it("pago o anual com a mensalidade do novo mês ainda por cobrar, a tela avisa q
   });
   const { container } = show();
   expect(container.textContent).toMatch(/ainda pode cobrar a mensalidade de R\$\s149,00/);
-  expect(nextCharge()).toMatch(/R\$\s1\.490,00 em/);
+  expect(nextCharge()).toMatch(/^Próxima cobrançaR\$\s149,00 .*Depois dela: R\$\s1\.490,00 em/);
+  // Neither the annual cancelled right after nor one not granted hides it.
+  const data = state.data as BillingOverview;
+  const cancelled = { ...data.account!.subscription!, cancelAtPeriodEnd: true };
+  for (const [patch, after] of [
+    [{ account: { ...data.account!, subscription: cancelled } }, "nenhuma. O plano termina em"],
+    [{ plan: null, subscriptionTerm: false, annualBlocked: false }, "nenhuma enquanto a cobrança"],
+  ] as const) {
+    cleanup();
+    state.data = { ...data, ...patch };
+    const text = show().container.textContent;
+    expect(nextCharge()).toMatch(/^Próxima cobrançaR\$\s149,00/);
+    expect(nextCharge()).toContain(`Depois dela: ${after}`);
+    expect(text).toMatch(/ainda pode cobrar a mensalidade de R\$\s149,00/);
+    expect(text.includes("O plano anual a substituiu")).toBe(!("annualBlocked" in patch));
+  }
 });
 
 it("com a mensalidade recusada, assinar o anual avisa da anulação antes, e a tela só a afirma depois do Stripe (#1414)", () => {

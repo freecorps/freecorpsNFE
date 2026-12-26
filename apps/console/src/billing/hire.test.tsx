@@ -377,6 +377,8 @@ it("com a mensalidade recusada de uma assinatura encerrada, só o anual avisa da
     show({ data, cycle });
     expect(screen.getByRole("button", { name: "Pagar com cartão no Stripe" })).toBeTruthy();
     expect(/pedimos ao Stripe que anule/.test(document.body.textContent)).toBe(cycle === "annual");
+    // Stripe gave up on it: neither charged again nor a month to buy.
+    expect(document.body.textContent).not.toContain("ainda pode cobrá-la");
     cleanup();
   }
 });
