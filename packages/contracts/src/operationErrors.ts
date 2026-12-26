@@ -303,7 +303,8 @@ export const undeclaredErrors: Partial<Record<PublicErrorCode, string>> = {
   INVALID_QUERY:
     "A validação estrita do contrato recusa antes, com INVALID_REQUEST, a consulta que o domínio recusaria com INVALID_QUERY.",
   ALREADY_ACCEPTED: "Só o cancelamento de arquivo do painel responde esse código.",
-  NFE_VOIDING_INVALID: "Só a faixa de números da NF-e, pedida no painel, responde esse código.",
+  NFE_VOIDING_INVALID:
+    "Só a faixa de números da NF-e, pedida no painel, responde esse código, também para a série acima de 889; a REST não recebe série nem faixa.",
   NFE_VOIDING_NUMBER_UNKNOWN:
     "Só a faixa de números da NF-e, pedida no painel, responde esse código; a REST inutiliza o número de uma emissão que ela lê.",
   NFE_VOIDING_RANGE_MIXED: "Só a faixa de números da NF-e, pedida no painel, responde esse código.",

@@ -118,7 +118,7 @@ const messages: Record<string, string> = {
     "O prazo de cancelamento da NF-e, de 24 horas desde a autorização, terminou.",
   NFE_EVENT_TRANSPORT_UNAVAILABLE:
     "O autorizador que decidiu esta emissão não atende mais a empresa.",
-  NFE_VOIDING_INVALID: "Série ou faixa de números inválida.",
+  NFE_VOIDING_INVALID: "Série fora de 0 a 889 ou faixa de números inválida.",
   NFE_VOIDING_RANGE_TOO_LARGE: "A faixa passa do limite de números por inutilização.",
   NFE_VOIDING_NUMBER_UNKNOWN: "A faixa tem número que a plataforma não reservou para esta empresa.",
   NFE_VOIDING_NUMBER_NOT_VOIDABLE:

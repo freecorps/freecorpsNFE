@@ -196,7 +196,7 @@ const errorMeaning: { [K in Code]: [(typeof External.publicErrorStatus)[K], stri
     409,
     "O autorizador que decidiu a emissão deixou de atender a empresa: ela saiu da homologação da SEFAZ.",
   ],
-  NFE_VOIDING_INVALID: [400, "Série ou faixa de números inválida na inutilização."],
+  NFE_VOIDING_INVALID: [400, "Série fora de 0 a 889 ou faixa de números inválida na inutilização."],
   NFE_VOIDING_RANGE_TOO_LARGE: [400, "A faixa de inutilização passa de 20 números."],
   NFE_VOIDING_NUMBER_UNKNOWN: [409, "Um número da faixa não tem emissão nesta empresa."],
   NFE_VOIDING_NUMBER_NOT_VOIDABLE: [

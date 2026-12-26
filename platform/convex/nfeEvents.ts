@@ -20,6 +20,7 @@ import {
   type NfeSnapshot,
 } from "./lib/nfeIssuanceCore";
 import {
+  MAX_NFE_SERIES,
   MAX_NFE_VOIDING_RANGE,
   NFE_CANCEL_DEADLINE_MS,
   NFE_HOLD_RELEASED,
@@ -310,12 +311,10 @@ export async function requestNfeVoiding(
     if (keyHash !== undefined) return deny("SCOPE_DENIED");
     range = { series: args.series, first: args.first, last: args.last };
     const valid = (n: number) => Number.isSafeInteger(n) && n >= 1;
-    if (
-      !/^(?:0|[1-9]\d{0,2})$/.test(range.series) ||
-      !valid(range.first) ||
-      !valid(range.last) ||
-      range.last < range.first
-    )
+    // The profile's limit: no issuance here ever uses a series above it (ADR 0016, §4).
+    if (!/^(?:0|[1-9]\d{0,2})$/.test(range.series) || Number(range.series) > MAX_NFE_SERIES)
+      return deny("NFE_VOIDING_INVALID", { field: "series" });
+    if (!valid(range.first) || !valid(range.last) || range.last < range.first)
       return deny("NFE_VOIDING_INVALID");
     if (range.last - range.first + 1 > MAX_NFE_VOIDING_RANGE)
       return deny("NFE_VOIDING_RANGE_TOO_LARGE");

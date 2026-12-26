@@ -276,7 +276,9 @@ pedido cujo transporte o deployment não serve mais à empresa é recusado
   guardado; 573 (duplicidade) sem o evento na consulta fica inconclusivo.
 - **Inutilização só de número rejeitado.** Autorizado, denegado, cancelado,
   em processamento, já inutilizado ou nunca reservado é recusado; isso inclui
-  a rejeição local depois da reserva, que não tem chave. A chave de API
+  a rejeição local depois da reserva, que não tem chave. A série da faixa tem o
+  limite do perfil: fora de 0 a 889, a recusa é da série
+  (`NFE_VOIDING_INVALID`, `field: "series"`), e não do número (#1334). A chave de API
   inutiliza só o número de uma emissão rejeitada do próprio projeto; a faixa
   (até 20 números) é do painel, com Proprietário ou Administrador, e pode
   cobrir emissões de vários projetos da empresa. Por isso a emissão lista e
