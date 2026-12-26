@@ -31,7 +31,8 @@ type State =
   | { kind: "empty" }
   | { kind: "reading" }
   | { kind: "error"; message: string }
-  | { kind: "read"; name: string; nfe: ViewedNfe };
+  // `away`: a pessoa levou o foco para outro lugar durante a leitura, e a nota não o puxa.
+  | { kind: "read"; name: string; nfe: ViewedNfe; away?: boolean };
 
 const parseXml = (xml: string) => new DOMParser().parseFromString(xml, "application/xml");
 
@@ -62,30 +63,46 @@ export function XmlViewer() {
       window.removeEventListener("drop", stop);
     };
   }, []);
-  const busy = !ready || state.kind === "reading";
+  // Durante a leitura os controles ficam `aria-disabled`, nunca `disabled`: o navegador tiraria o
+  // foco do que a pessoa acabou de usar, e uma falha a deixaria no `body` (#1297).
+  const reading = state.kind === "reading";
+  const busy = !ready || reading;
 
-  async function open(file: File) {
+  /** Começa a leitura e devolve quem mostra o desfecho dela. */
+  function start() {
+    const from = document.activeElement;
     setState({ kind: "reading" });
+    return (next: State) => {
+      const now = document.activeElement;
+      // No `body`, a pessoa saiu com um clique fora, a menos que o controle focado tenha sumido
+      // com a nota anterior.
+      const away = now !== from && (now !== document.body || from?.isConnected === true);
+      setState(next.kind === "read" ? { ...next, away } : next);
+    };
+  }
+  async function open(file: File) {
+    const settle = start();
     if (file.size > VIEWER_MAX_BYTES) {
-      setState({ kind: "error", message: problemMessage(new ViewerError("too-large")) });
+      settle({ kind: "error", message: problemMessage(new ViewerError("too-large")) });
       return;
     }
     try {
-      setState(readBytes(new Uint8Array(await file.arrayBuffer()), file.name));
+      settle(readBytes(new Uint8Array(await file.arrayBuffer()), file.name));
     } catch {
-      setState({ kind: "error", message: "O navegador não conseguiu abrir o arquivo." });
+      settle({ kind: "error", message: "O navegador não conseguiu abrir o arquivo." });
     }
   }
   async function openExample() {
-    setState({ kind: "reading" });
+    if (busy) return;
+    const settle = start();
     try {
       const response = await fetch(exampleXml);
       if (!response.ok) throw new Error(String(response.status));
-      setState(
+      settle(
         readBytes(new Uint8Array(await response.arrayBuffer()), "nfe-demonstracao.xml (fictícia)"),
       );
     } catch {
-      setState({
+      settle({
         kind: "error",
         message: "Não foi possível baixar o XML de exemplo. Tente de novo.",
       });
@@ -133,14 +150,24 @@ export function XmlViewer() {
             className="xml-viewer__input"
             type="file"
             accept=".xml,application/xml,text/xml"
-            disabled={busy}
+            disabled={!ready}
+            aria-disabled={reading || undefined}
+            onClick={(event) => {
+              if (busy) event.preventDefault();
+            }}
             onChange={(event) => {
               const file = event.currentTarget.files?.[0];
               event.currentTarget.value = "";
-              if (file) void open(file);
+              if (file && !busy) void open(file);
             }}
           />
-          <button type="button" className="pill" disabled={busy} onClick={() => void openExample()}>
+          <button
+            type="button"
+            className="pill"
+            disabled={!ready}
+            aria-disabled={reading || undefined}
+            onClick={() => void openExample()}
+          >
             Usar a nota de exemplo
           </button>
         </div>
@@ -158,8 +185,13 @@ export function XmlViewer() {
             <p>{state.message}</p>
           </div>
         ) : null}
+        {state.kind === "read" && state.away ? (
+          <p className="sr-only">A NF-e {state.nfe.number} foi aberta nesta página.</p>
+        ) : null}
       </div>
-      {state.kind === "read" ? <NfeView name={state.name} nfe={state.nfe} onClear={clear} /> : null}
+      {state.kind === "read" ? (
+        <NfeView name={state.name} nfe={state.nfe} takeFocus={!state.away} onClear={clear} />
+      ) : null}
     </div>
   );
 }
@@ -205,15 +237,19 @@ function Party({ title, party }: { title: string; party: ViewedParty }) {
 export function NfeView({
   name,
   nfe,
+  takeFocus = true,
   onClear,
 }: {
   name: string;
   nfe: ViewedNfe;
+  takeFocus?: boolean;
   onClear?: () => void;
 }) {
   // Quem usa leitor de tela ou teclado vai direto à nota lida.
   const heading = useRef<HTMLHeadingElement>(null);
-  useEffect(() => heading.current?.focus(), [nfe]);
+  useEffect(() => {
+    if (takeFocus) heading.current?.focus();
+  }, [nfe, takeFocus]);
   return (
     <div className="xml-viewer__result">
       <div className="xml-viewer__head">
