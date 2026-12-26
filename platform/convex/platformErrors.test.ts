@@ -595,8 +595,12 @@ describe("pagamento retido (#1312, #1333)", () => {
       await ctx.db.delete("organizations", organizationId);
     });
     await t.mutation(internal.billing.reportHeldAfterClosure, { organizationId, attempt: 0 });
-    await hours(t, 26);
+    await hours(t, 24);
+    // A newer payment does not put off the reminder of this one.
+    const newer = await hold(t, organizationId);
+    await hours(t, 2);
     expect(reminders(fetch)).toBe(1);
+    await settle(t, newer);
     await settle(t, renewal);
     await hours(t, 50);
     expect(reminders(fetch)).toBe(1);

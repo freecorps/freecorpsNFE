@@ -509,7 +509,6 @@ it("o reembolso não encerra a espera e põe para lembrar o pagamento retido des
     await deliver(f, refund);
     await processEvents(f);
   }
-  await f.t.action(internal.billing.sync, { organizationId: f.organizationId });
   const { rows, jobs } = await chain();
   expect(rows).toHaveLength(1);
   expect(jobs).toHaveLength(1);

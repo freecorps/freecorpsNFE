@@ -89,6 +89,8 @@ export async function allHeldPayments(ctx: QueryCtx, limit: number) {
   return [...blocked, ...below.filter((grant) => grant.state !== "blocked" && needsPerson(grant))];
 }
 const REMINDER_INTERVAL = 24 * 60 * 60 * 1000;
+/** Unsettled renewals read for the reminder: a conference pays for this read while no chain runs. */
+const REMINDER_SCAN = 100;
 /**
  * The oldest payment, of any organization, the operator was told of and nobody settled: a blocked
  * one, or a `RENEWAL_BELOW_UPGRADE` of a closed organization, as `applyInvoice` and
@@ -102,14 +104,17 @@ async function oldestReported(ctx: QueryCtx) {
       q.eq("state", "blocked").eq("resolvedBy", undefined),
     )
     .first();
-  if (blocked) return blocked;
-  for await (const grant of ctx.db
+  const below = await ctx.db
     .query("billingGrants")
     .withIndex("by_code_and_resolvedBy", (q) =>
       q.eq("code", "RENEWAL_BELOW_UPGRADE").eq("resolvedBy", undefined),
-    ))
+    )
+    .take(REMINDER_SCAN);
+  for (const grant of below) {
+    if (blocked && blocked.createdAt <= grant.createdAt) break;
     if (needsPerson(grant) && (await closureOf(ctx, grant.organizationId))) return grant;
-  return null;
+  }
+  return blocked;
 }
 async function scheduleReminder(
   ctx: MutationCtx,
