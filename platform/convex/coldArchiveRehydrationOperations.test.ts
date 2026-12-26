@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
 import { internal } from "./_generated/api";
-import type { Id } from "./_generated/dataModel";
+import type { Doc, Id } from "./_generated/dataModel";
 import { platformTest } from "../../tests/helpers/platform";
 import { ARCHIVE_DAY, assertOrganizationHot } from "./lib/coldArchiveCore";
 import { archivedIdEntry } from "./lib/coldArchiveIdMap";
@@ -9,11 +9,13 @@ import {
   ORPHAN_SCAN_PAGE,
   ORPHAN_SCAN_TIES,
   UPLOAD_PENDING_LIMIT,
+  UPLOAD_REJECTED_LIMIT,
   orphanScanStep,
 } from "./lib/coldArchiveRehydration";
 import { collectOrphans } from "../../scripts/lib/cold-archive.mjs";
 import {
   type Source,
+  type T,
   adapter,
   XML_A,
   openOrganization,
@@ -154,16 +156,6 @@ it("collects the orphan of an upload interrupted before its intent was completed
     ctx.storage.store(new Blob([XML_A], { type: "application/xml" })),
   );
   const result = await rehydrateWith(t, org, archived, { upload: crashing });
-  // The storage's clock and the mutation's are not the same: a blob stored just before the next
-  // attempt may carry a creation time a little after its `startedAt` (seen in CI, with the
-  // clock in 20 ms steps). Pin that boundary: the next attempt starts 1 ms before the late orphan.
-  await t.run(async (ctx) => {
-    const late = (await ctx.db.system.get("_storage", lateOrphan))!;
-    const next = (await ctx.db.query("coldArchiveUploads").collect()).find(
-      (intent) => intent.attempt === 2,
-    )!;
-    await ctx.db.patch("coldArchiveUploads", next._id, { startedAt: late._creationTime - 1 });
-  });
   // Too recent to judge: another flow could still be about to record a blob like it.
   expect(result).toMatchObject({ orphansDeleted: 0, orphansPending: 1 });
   expect(await t.run((ctx) => ctx.db.system.get("_storage", orphan._id))).not.toBeNull();
@@ -202,18 +194,33 @@ it("collects the orphan of an upload interrupted before its intent was completed
   });
 });
 
-/** Rehydration of one organization whose upload can be cut before or after the file is stored. */
+/** `XML_A`, the first original sent, as a broken path delivers it: one property differs each time. */
+const DIVERGENT = {
+  hash: new Blob([XML_A.replace("A", "B")], { type: "application/xml" }),
+  size: new Blob([XML_A.slice(0, -1)], { type: "application/xml" }),
+  contentType: new Blob([XML_A], { type: "text/plain" }),
+};
+/**
+ * Rehydration of one organization whose upload can be cut before or after the file is stored, or
+ * arrive with other bytes.
+ */
 async function interruptible() {
   const t = platformTest();
   const org = await openOrganization(t);
   const before = count(await snapshot(t, org));
   const archived = await archive(t, org);
   const store = uploader(t);
-  const control = { cut: null as null | "before" | "after", sent: 0 };
+  const control = {
+    cut: null as null | "before" | "after",
+    diverge: null as null | keyof typeof DIVERGENT,
+    sent: 0,
+  };
   const upload = async (args: { path: string; contentType?: string }) => {
     control.sent++;
     if (control.cut === "before") throw new Error("synthetic interruption");
-    const id = await store(args);
+    const id = control.diverge
+      ? await t.run((ctx) => ctx.storage.store(DIVERGENT[control.diverge!]))
+      : await store(args);
     if (control.cut === "after") throw new Error("synthetic interruption");
     return id;
   };
@@ -239,6 +246,7 @@ async function interruptible() {
     control,
     blobs,
     settled,
+    upload,
     rehydrate: () => rehydrateWith(t, org, archived, { upload }),
   };
 }
@@ -307,11 +315,11 @@ it("stops sending an original while too many uploads may hide an orphan, and fre
   vi.setSystemTime(first + UPLOAD_PENDING_LIMIT * minute);
   const refusal = (await refused()) as { code: string; retryAt: number };
   expect(refusal.code).toBe("ARCHIVE_UPLOAD_ATTEMPTS");
-  // The second attempt closed the first one's window, a minute later plus the slack; one more hour.
+  // The first attempt's window (70 minutes) and the grace (one hour) after it.
   // The frozen clock moves a millisecond per call (`tick`), so the instant is not exact.
   const { retryAt } = refusal;
-  expect(retryAt).toBeGreaterThanOrEqual(first + 62 * minute);
-  expect(retryAt).toBeLessThan(first + 62 * minute + 1_000);
+  expect(retryAt).toBeGreaterThanOrEqual(first + 130 * minute);
+  expect(retryAt).toBeLessThan(first + 130 * minute + 1_000);
   vi.setSystemTime(retryAt - minute / 2);
   expect(await refused()).toEqual(refusal);
   expect(f.control.sent).toBe(UPLOAD_PENDING_LIMIT);
@@ -321,8 +329,8 @@ it("stops sending an original while too many uploads may hide an orphan, and fre
   await expect(f.rehydrate()).rejects.toThrow("synthetic interruption");
   expect(await refused()).toMatchObject({ code: "ARCHIVE_UPLOAD_ATTEMPTS" });
   expect(f.control.sent).toBe(UPLOAD_PENDING_LIMIT + 1);
-  // One less: the slack of the first window reaches the second orphan, just as old.
-  expect(await f.blobs()).toBe(empty + UPLOAD_PENDING_LIMIT - 1);
+  // The first window reaches the other orphans too, all older than the grace: only the new one left.
+  expect(await f.blobs()).toBe(empty + 1);
   // With the upload back, the next place freed ends the rehydration.
   vi.setSystemTime(retryAt + minute);
   f.control.cut = null;
@@ -331,6 +339,250 @@ it("stops sending an original while too many uploads may hide an orphan, and fre
   vi.setSystemTime(Date.now() + 3 * 60 * minute);
   await collectOrphans({ source: f.archived.source, runId: f.org.runId });
   expect(await f.blobs()).toBe(empty + f.archived.manifest.files);
+  await f.settled();
+});
+
+const attemptsOf = (t: T, previousId: string) =>
+  t.run(async (ctx) =>
+    (await ctx.db.query("coldArchiveUploads").collect()).filter(
+      (intent) => intent.previousId === previousId,
+    ),
+  );
+
+it.each(["hash", "size", "contentType"] as const)(
+  "stops at an original that arrives with another %s, and the next execution ends (#1447)",
+  async (diverge) => {
+    const f = await interruptible();
+    const empty = await f.blobs();
+    f.control.diverge = diverge;
+    await expect(f.rehydrate()).rejects.toThrow("ARCHIVE_UPLOAD_MISMATCH");
+    // One upload, already gone, and never the original in use: nothing maps to it.
+    expect(f.control.sent).toBe(1);
+    expect(await f.blobs()).toBe(empty);
+    const [{ previousId, ...rejected }] = (await f.t.run((ctx) =>
+      ctx.db.query("coldArchiveUploads").collect(),
+    )) as [Doc<"coldArchiveUploads">];
+    expect(rejected).toMatchObject({ attempt: 1, rejected: true });
+    expect(rejected).not.toHaveProperty("storageId");
+    expect(
+      await f.t.run((ctx) => archivedIdEntry(ctx, f.org.organizationId, previousId)),
+    ).toBeNull();
+    await expect(
+      f.t.run((ctx) => assertOrganizationHot(ctx, f.org.organizationId)),
+    ).rejects.toThrow("ORGANIZATION_ARCHIVED");
+    f.control.diverge = null;
+    expect(await f.rehydrate()).toMatchObject({ orphansDeleted: 0, orphansPending: 0 });
+    await f.settled();
+    expect(await f.blobs()).toBe(empty + f.archived.manifest.files);
+    // What diverged stays recorded beside the attempt that ended.
+    expect(await attemptsOf(f.t, previousId)).toMatchObject([
+      { attempt: 1, rejected: true },
+      { attempt: 2, storageId: expect.any(String) },
+    ]);
+  },
+);
+
+it("resumes a run stopped long ago by a rejected upload, as the previous version left it (#1447)", async () => {
+  const f = await interruptible();
+  f.control.cut = "before";
+  await expect(f.rehydrate()).rejects.toThrow("synthetic interruption");
+  await f.t.run(async (ctx) => {
+    const intent = (await ctx.db.query("coldArchiveUploads").first())!;
+    await ctx.db.patch("coldArchiveUploads", intent._id, {
+      rejected: true,
+      collectedAt: Date.now(),
+    });
+  });
+  vi.setSystemTime(Date.now() + 30 * ARCHIVE_DAY);
+  f.control.cut = null;
+  await f.rehydrate();
+  await f.settled();
+});
+
+it("makes an original that keeps diverging wait, at any pace, and never leaves it stuck (#1447)", async () => {
+  const f = await interruptible();
+  const minute = 60_000;
+  const first = Date.now();
+  const empty = await f.blobs();
+  f.control.diverge = "hash";
+  const stopped = () => f.rehydrate().catch((error: { refusal?: unknown }) => error.refusal);
+  // Hours apart: the pace of the operator does not hide that the cause stays.
+  for (let i = 1; i < UPLOAD_REJECTED_LIMIT; i++) {
+    expect(await stopped()).toEqual({ code: "ARCHIVE_UPLOAD_MISMATCH" });
+    expect(f.control.sent).toBe(i);
+    vi.setSystemTime(first + i * 120 * minute);
+  }
+  // The last one allowed already says from when to try again.
+  const last = Date.now();
+  const told = await stopped();
+  const refused = () => f.rehydrate().catch((error: { data?: unknown }) => error.data);
+  const refusal = (await refused()) as { code: string; retryAt: number };
+  expect(refusal.code).toBe("ARCHIVE_UPLOAD_MISMATCH");
+  expect(told).toEqual(refusal);
+  // An hour after it; the frozen clock moves a millisecond per call (`tick`).
+  expect(refusal.retryAt).toBeGreaterThanOrEqual(last + 60 * minute);
+  expect(refusal.retryAt).toBeLessThan(last + 60 * minute + 1_000);
+  vi.setSystemTime(refusal.retryAt - minute / 2);
+  expect(await refused()).toEqual(refusal);
+  expect(f.control.sent).toBe(UPLOAD_REJECTED_LIMIT);
+  // From `retryAt` on, one more; still diverging, it stops and waits again.
+  vi.setSystemTime(refusal.retryAt);
+  const again = (await stopped()) as { retryAt: number };
+  expect(again.retryAt).toBeGreaterThanOrEqual(refusal.retryAt + 60 * minute);
+  expect(await refused()).toEqual({ code: "ARCHIVE_UPLOAD_MISMATCH", retryAt: again.retryAt });
+  expect(f.control.sent).toBe(UPLOAD_REJECTED_LIMIT + 1);
+  expect(await f.blobs()).toBe(empty);
+  vi.setSystemTime(again.retryAt);
+  f.control.diverge = null;
+  await f.rehydrate();
+  await f.settled();
+  expect(await f.blobs()).toBe(empty + f.archived.manifest.files);
+});
+
+it("still refuses a package that does not match its manifest before sending, after a divergence (#1447)", async () => {
+  const f = await interruptible();
+  f.control.diverge = "hash";
+  await expect(f.rehydrate()).rejects.toThrow("ARCHIVE_UPLOAD_MISMATCH");
+  f.control.diverge = null;
+  const { objects } = f.archived.store;
+  const key = f.archived.manifest.objectKey;
+  const sealed = objects.get(key)!;
+  const broken = Buffer.from(sealed);
+  broken[broken.length >> 1]! ^= 1;
+  objects.set(key, broken);
+  await expect(f.rehydrate()).rejects.toThrow("Cifra corrompida");
+  expect(f.control.sent).toBe(1);
+  expect((await run(f.t, f.org))?.state).toBe("restoring");
+  objects.set(key, sealed);
+  await f.rehydrate();
+  await f.settled();
+});
+
+it.each([
+  { other: "cut after its upload", ends: false },
+  { other: "that ends the rehydration", ends: true },
+])(
+  "deletes the divergent upload of an execution overtaken by another $other (#1447)",
+  async ({ ends }) => {
+    const f = await interruptible();
+    const empty = await f.blobs();
+    // The first execution's file arrives different, and the other one runs before it is recorded.
+    let overtaken = false;
+    const slow = async (args: { path: string; contentType?: string }) => {
+      expect(overtaken).toBe(false);
+      overtaken = true;
+      f.control.diverge = "hash";
+      const id = await f.upload(args);
+      f.control.diverge = null;
+      f.control.cut = ends ? null : "after";
+      if (ends) await f.rehydrate();
+      else await expect(f.rehydrate()).rejects.toThrow("synthetic interruption");
+      return id;
+    };
+    await expect(rehydrateWith(f.t, f.org, f.archived, { upload: slow })).rejects.toThrow(
+      "ARCHIVE_UPLOAD_MISMATCH",
+    );
+    // Only what the other execution stored is left: its originals, or its own orphan.
+    expect(await f.blobs()).toBe(empty + (ends ? f.archived.manifest.files : 1));
+    f.control.cut = null;
+    if (!ends) await f.rehydrate();
+    await f.settled();
+    vi.setSystemTime(Date.now() + 3 * 60 * 60_000);
+    await collectOrphans({ source: f.archived.source, runId: f.org.runId });
+    expect(await f.blobs()).toBe(empty + f.archived.manifest.files);
+    await f.settled();
+  },
+);
+
+it.each([
+  { other: "recorded it and stopped", ends: false },
+  { other: "ended the rehydration", ends: true },
+])(
+  "collects the late upload of an original after another execution $other (#1448)",
+  async ({ ends }) => {
+    const f = await interruptible();
+    const empty = await f.blobs();
+    const minute = 60_000;
+    let late: Id<"_storage"> | undefined;
+    // The first execution sends slowly: its file is stored minutes after the other one's.
+    const slow = async (args: { path: string; contentType?: string }) => {
+      const other = async (sent: { path: string; contentType?: string }) => {
+        if (!ends && f.control.sent === 1) f.control.cut = "before";
+        return f.upload(sent);
+      };
+      const running = rehydrateWith(f.t, f.org, f.archived, { upload: other });
+      if (ends) await running;
+      else await expect(running).rejects.toThrow("synthetic interruption");
+      f.control.cut = null;
+      vi.setSystemTime(Date.now() + 10 * minute);
+      return (late = await f.upload(args));
+    };
+    await expect(rehydrateWith(f.t, f.org, f.archived, { upload: slow })).rejects.toThrow(
+      ends ? "ARCHIVE_STALE_FENCE" : "ARCHIVE_UPLOAD_FENCE",
+    );
+    const collect = () => collectOrphans({ source: f.archived.source, runId: f.org.runId });
+    // Another flow could still record a blob like it: nothing is judged before the grace.
+    expect(await collect()).toMatchObject({ orphansDeleted: 0 });
+    vi.setSystemTime(Date.now() + 3 * 60 * minute);
+    // The original in use has the same bytes, and before the second pass only its intent and its
+    // inventory hold it: the collection takes the late copy alone.
+    expect(await collect()).toEqual({ orphansDeleted: 1, orphansPending: 0 });
+    expect(await f.t.run((ctx) => ctx.db.system.get("_storage", late!))).toBeNull();
+    if (!ends) await f.rehydrate();
+    await f.settled();
+    expect(await f.blobs()).toBe(empty + f.archived.manifest.files);
+  },
+);
+
+it("answers the same to a rejection whose response was lost (#1447)", async () => {
+  const f = await interruptible();
+  f.control.diverge = "hash";
+  let lost = 0;
+  const source: Source = {
+    query: f.archived.source.query,
+    mutation: async (path, args) => {
+      const result = await f.archived.source.mutation(path, args);
+      if (path === "coldArchiveRehydration:recordUpload" && !lost++)
+        throw new Error("synthetic lost response");
+      return result;
+    },
+  };
+  await expect(rehydrateWith(f.t, f.org, f.archived, { source, upload: f.upload })).rejects.toThrow(
+    "ARCHIVE_UPLOAD_MISMATCH",
+  );
+});
+
+it("counts the uploads that may hide an orphan behind any number of rejected ones (#1447)", async () => {
+  const f = await interruptible();
+  f.control.cut = "before";
+  await expect(f.rehydrate()).rejects.toThrow("synthetic interruption");
+  const first = (await f.t.run((ctx) => ctx.db.query("coldArchiveUploads").first()))!;
+  const { _id, _creationTime, attempt: _attempt, ...intent } = first;
+  await f.t.run(async (ctx) => {
+    for (let i = 2; i <= 2 * UPLOAD_PENDING_LIMIT; i++)
+      await ctx.db.insert("coldArchiveUploads", {
+        ...intent,
+        attempt: i,
+        ...(i > UPLOAD_PENDING_LIMIT ? { rejected: true, collectedAt: intent.startedAt } : {}),
+      });
+  });
+  vi.setSystemTime(Date.now() + 3 * 60 * 60_000);
+  await expect(
+    f.t.mutation(internal.coldArchiveRehydration.beginUpload, {
+      runId: f.org.runId,
+      version: 1,
+      metadata: {
+        _id: intent.previousId,
+        _creationTime: intent.previousCreationTime,
+        sha256: intent.sha256,
+        size: intent.size,
+        contentType: intent.contentType,
+      },
+    }),
+  ).rejects.toThrow("ARCHIVE_UPLOAD_ATTEMPTS");
+  // The executor collects them, old enough by now, and goes on.
+  f.control.cut = null;
+  await f.rehydrate();
   await f.settled();
 });
 

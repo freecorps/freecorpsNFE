@@ -28,8 +28,9 @@ import {
   ORPHAN_SCAN_PAGE,
   UPLOAD_ORPHAN_GRACE,
   UPLOAD_PENDING_LIMIT,
+  UPLOAD_REJECTED_LIMIT,
+  UPLOAD_REJECTED_PERIOD,
   UPLOAD_WINDOW,
-  UPLOAD_WINDOW_SLACK,
   canonicalRow,
   mapSideRows,
   orphanScanStep,
@@ -347,7 +348,7 @@ const metadataValue = v.object({
   size: v.number(),
   contentType: v.optional(v.string()),
 });
-/** The latest attempts of an original, newest first; a completed or rejected one is always the newest. */
+/** The latest attempts of an original, newest first; a completed one is always the newest. */
 async function attempts(ctx: MutationCtx, runId: Id<"coldArchiveRuns">, previousId: string) {
   return ctx.db
     .query("coldArchiveUploads")
@@ -355,12 +356,32 @@ async function attempts(ctx: MutationCtx, runId: Id<"coldArchiveRuns">, previous
       q.eq("runId", runId).eq("previousId", previousId),
     )
     .order("desc")
+    .take(UPLOAD_PENDING_LIMIT + UPLOAD_REJECTED_LIMIT);
+}
+/** From when an original may be sent again, after `UPLOAD_REJECTED_LIMIT` rejected attempts. */
+function rejectedUntil(prior: Doc<"coldArchiveUploads">[]) {
+  const rejected = prior.filter((row) => row.rejected);
+  return rejected.length < UPLOAD_REJECTED_LIMIT
+    ? undefined
+    : rejected[0]!.startedAt + UPLOAD_REJECTED_PERIOD;
+}
+/** The attempts of an original that may still hide an orphan, newest first, up to the limit. */
+async function pendingAttempts(ctx: MutationCtx, runId: Id<"coldArchiveRuns">, previousId: string) {
+  return ctx.db
+    .query("coldArchiveUploads")
+    .withIndex("by_runId_and_previousId_and_collectedAt", (q) =>
+      q.eq("runId", runId).eq("previousId", previousId).eq("collectedAt", undefined),
+    )
+    .order("desc")
     .take(UPLOAD_PENDING_LIMIT);
 }
-/** Until when an attempt's blob may have been created, given the next attempt of the original. */
-function attemptWindowEnd(attempt: { startedAt: number }, next?: { startedAt: number } | null) {
-  return next ? next.startedAt + UPLOAD_WINDOW_SLACK : attempt.startedAt + UPLOAD_WINDOW;
-}
+/**
+ * When the orphan collection may judge an attempt: its whole window ended a grace ago. The next
+ * attempt does not close it, since an upload under way may still end after another execution
+ * started, or even completed, one of its own (#1448).
+ */
+const judgeableAt = (attempt: { startedAt: number }) =>
+  attempt.startedAt + UPLOAD_WINDOW + UPLOAD_ORPHAN_GRACE;
 /** Whether the blob has the bytes the intent expects. */
 function sameBytes(
   blob: { sha256: string; size: number; contentType?: string } | null,
@@ -384,6 +405,12 @@ function sameBytes(
  * Attempts add up over every execution, so their total is no limit (#1439). What is bounded is the
  * orphans one original may have: the attempts not collected yet, `UPLOAD_PENDING_LIMIT`. Past it,
  * `ARCHIVE_UPLOAD_ATTEMPTS` with `retryAt`, when `collectUploadOrphans` can judge the oldest one.
+ *
+ * An attempt that arrived with other bytes stopped its own execution and left nothing behind; a
+ * later one may send the original again (#1447), because the executor checks the package against
+ * its manifest before it asks for any upload, and `recordUpload` accepts only the exact bytes.
+ * From `UPLOAD_REJECTED_LIMIT` of them on, each one refuses the next unsent for
+ * `UPLOAD_REJECTED_PERIOD`: `ARCHIVE_UPLOAD_MISMATCH` with `retryAt`.
  */
 export const beginUpload = internalMutation({
   args: { ...runArgs, metadata: metadataValue },
@@ -418,12 +445,15 @@ export const beginUpload = internalMutation({
         filesBytes: metadata.size,
       });
     } else if (rehydration.stage !== "files") throw new Error("ARCHIVE_REHYDRATE_FENCE");
-    if (prior.some((row) => row.rejected)) throw new Error("ARCHIVE_UPLOAD_MISMATCH");
-    const pending = prior.filter((row) => row.collectedAt === undefined);
+    const now = Date.now();
+    const retryAt = rejectedUntil(prior);
+    if (retryAt !== undefined && retryAt > now)
+      throw new ConvexError({ code: "ARCHIVE_UPLOAD_MISMATCH", retryAt });
+    const pending = await pendingAttempts(ctx, run._id, metadata._id);
     if (pending.length >= UPLOAD_PENDING_LIMIT)
       throw new ConvexError({
         code: "ARCHIVE_UPLOAD_ATTEMPTS",
-        retryAt: attemptWindowEnd(pending.at(-1)!, pending.at(-2)) + UPLOAD_ORPHAN_GRACE,
+        retryAt: judgeableAt(pending.at(-1)!),
       });
     const attempt = (prior[0]?.attempt ?? 0) + 1;
     await ctx.db.insert("coldArchiveUploads", {
@@ -435,7 +465,7 @@ export const beginUpload = internalMutation({
       sha256: metadata.sha256,
       size: metadata.size,
       ...(metadata.contentType !== undefined ? { contentType: metadata.contentType } : {}),
-      startedAt: Date.now(),
+      startedAt: now,
     });
     return { attempt, uploadUrl: await ctx.storage.generateUploadUrl() };
   },
@@ -450,12 +480,45 @@ async function held(ctx: MutationCtx, storageId: Id<"_storage">) {
     .first());
 }
 
+/** Whether the blob was not created by this attempt's upload, or something already holds it. */
+async function foreignBlob(
+  ctx: MutationCtx,
+  blob: { _id: Id<"_storage">; _creationTime: number },
+  intent: Doc<"coldArchiveUploads">,
+) {
+  return (
+    blob._creationTime < intent.startedAt ||
+    blob._creationTime > intent.startedAt + UPLOAD_WINDOW ||
+    (await held(ctx, blob._id))
+  );
+}
+/**
+ * Deletes what an attempt uploaded with other bytes than the original's and marks the attempt
+ * rejected; `true` also when repeated, its response lost. It does not depend on the run nor on the
+ * attempt being the latest: an execution overtaken by another brings its file here too, and the
+ * orphan collection, which looks for the original's bytes, would never find it.
+ */
+async function discardDivergent(
+  ctx: MutationCtx,
+  intent: Doc<"coldArchiveUploads">,
+  storageId: Id<"_storage">,
+) {
+  if (intent.storageId) return false;
+  const blob = await ctx.db.system.get("_storage", storageId);
+  if (!blob) return intent.rejected === true;
+  if (sameBytes(blob, intent) || (await foreignBlob(ctx, blob, intent))) return false;
+  await ctx.storage.delete(blob._id);
+  await ctx.db.patch("coldArchiveUploads", intent._id, { rejected: true, collectedAt: Date.now() });
+  return true;
+}
+
 /**
  * Completes an attempt with the storage ID the upload returned. The blob must be fresh (created
  * inside the attempt's window, held by nothing else, so another organization's file can never be
  * claimed) and have the SHA-256, size and content type of the original. Then, in one transaction:
  * the intent, the ID map entry of the file and its capacity inventory. A blob with other bytes is
- * deleted and the attempt marked rejected; the rehydration stops (`ok: false`).
+ * deleted and the attempt marked rejected (`discardDivergent`); the execution stops (`ok: false`),
+ * with `retryAt` once the original diverged too many times (`UPLOAD_REJECTED_LIMIT`).
  */
 export const recordUpload = internalMutation({
   args: {
@@ -464,15 +527,20 @@ export const recordUpload = internalMutation({
     attempt: v.number(),
     storageId: v.id("_storage"),
   },
-  returns: v.object({ ok: v.boolean() }),
+  returns: v.object({ ok: v.boolean(), retryAt: v.optional(v.number()) }),
   handler: async (ctx, args) => {
-    const { run, rehydration } = await restoring(ctx, args.runId, args.version);
+    archiveGate();
     const intent = await ctx.db
       .query("coldArchiveUploads")
       .withIndex("by_runId_and_previousId_and_attempt", (q) =>
-        q.eq("runId", run._id).eq("previousId", args.previousId).eq("attempt", args.attempt),
+        q.eq("runId", args.runId).eq("previousId", args.previousId).eq("attempt", args.attempt),
       )
       .unique();
+    if (intent && (await discardDivergent(ctx, intent, args.storageId))) {
+      const retryAt = rejectedUntil(await attempts(ctx, args.runId, args.previousId));
+      return { ok: false, ...(retryAt !== undefined ? { retryAt } : {}) };
+    }
+    const { run, rehydration } = await restoring(ctx, args.runId, args.version);
     if (!intent) throw new Error("ARCHIVE_UPLOAD_UNKNOWN");
     if (intent.storageId === args.storageId) return { ok: true };
     const latest = (await attempts(ctx, run._id, args.previousId))[0];
@@ -480,21 +548,10 @@ export const recordUpload = internalMutation({
       throw new Error("ARCHIVE_UPLOAD_FENCE");
     const blob = await ctx.db.system.get("_storage", args.storageId);
     if (!blob) throw new Error("ARCHIVE_UPLOAD_MISSING");
-    if (
-      blob._creationTime < intent.startedAt ||
-      blob._creationTime > intent.startedAt + UPLOAD_WINDOW ||
-      (await held(ctx, blob._id))
-    )
-      throw new Error("ARCHIVE_UPLOAD_FOREIGN");
-    const now = Date.now();
-    if (!sameBytes(blob, intent)) {
-      await ctx.storage.delete(blob._id);
-      await ctx.db.patch("coldArchiveUploads", intent._id, { rejected: true, collectedAt: now });
-      return { ok: false };
-    }
+    if (await foreignBlob(ctx, blob, intent)) throw new Error("ARCHIVE_UPLOAD_FOREIGN");
     await ctx.db.patch("coldArchiveUploads", intent._id, {
       storageId: blob._id,
-      collectedAt: now,
+      collectedAt: Date.now(),
     });
     await recordArchiveId(ctx, {
       organizationId: run.organizationId,
@@ -1156,11 +1213,13 @@ export const finish = internalMutation({
  * between the upload and `recordUpload` leaves a blob nothing points to. One attempt and at most
  * `ORPHAN_SCAN_PAGE` blobs of its window per call (a single `paginate`, over the attempts); the
  * position in the window is kept on the attempt (`scannedThrough`), and while the window is not
- * done the same cursor is returned, so the executor calls again until `isDone`. An attempt's window runs from its start to the next attempt of the same original, or to
- * `UPLOAD_WINDOW` without one; it is judged only when the window ended `UPLOAD_ORPHAN_GRACE`
- * ago, longer than any flow takes between storing a blob and recording it. Inside the window, a
- * blob with exactly the original's hash, size and content type, that no table of
- * `storageHolders` and no intent holds, is deleted. Repeating is harmless. Works in any state of
+ * done the same cursor is returned, so the executor calls again until `isDone`. An attempt's
+ * window is `UPLOAD_WINDOW` from its start, whatever other attempts of the same original did
+ * meanwhile (#1448); it is judged only when the window ended `UPLOAD_ORPHAN_GRACE` ago, longer
+ * than any flow takes between storing a blob and recording it. Inside the window, a blob with
+ * exactly the original's hash, size and content type, that no table of `storageHolders` and no
+ * intent holds, is deleted. A divergent blob whose `recordUpload` never ran is not found: nothing
+ * ties it to the attempt, and `_storage` is global. Repeating is harmless. Works in any state of
  * the run, so the operator can finish the collection after the run is back to `hot`.
  */
 export const collectUploadOrphans = internalMutation({
@@ -1184,17 +1243,7 @@ export const collectUploadOrphans = internalMutation({
     let deleted = 0;
     const intent = page.page[0];
     if (intent) {
-      const next = await ctx.db
-        .query("coldArchiveUploads")
-        .withIndex("by_runId_and_previousId_and_attempt", (q) =>
-          q
-            .eq("runId", intent.runId)
-            .eq("previousId", intent.previousId)
-            .gt("attempt", intent.attempt),
-        )
-        .first();
-      const end = attemptWindowEnd(intent, next);
-      if (end + UPLOAD_ORPHAN_GRACE > now)
+      if (judgeableAt(intent) > now)
         return { deleted, pending: 1, isDone: page.isDone, continueCursor: page.continueCursor };
       const cursor =
         intent.scannedThrough === undefined
@@ -1203,7 +1252,9 @@ export const collectUploadOrphans = internalMutation({
       const read = await ctx.db.system
         .query("_storage")
         .withIndex("by_creation_time", (q) =>
-          q.gte("_creationTime", cursor?.through ?? intent.startedAt).lte("_creationTime", end),
+          q
+            .gte("_creationTime", cursor?.through ?? intent.startedAt)
+            .lte("_creationTime", intent.startedAt + UPLOAD_WINDOW),
         )
         .take(ORPHAN_SCAN_PAGE + (cursor?.seenAtThrough.length ?? 0));
       const { judge, next: resume } = orphanScanStep(read, cursor);

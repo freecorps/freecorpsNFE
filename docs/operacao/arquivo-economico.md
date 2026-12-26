@@ -170,8 +170,8 @@ novo. Nenhum webhook é enfileirado e nada conta no consumo mensal.
 O executor nunca escolhe arquivo fora da intenção de upload
 (`coldArchiveUploads`) nem procura por hash. Uma queda entre o envio e
 `recordUpload` deixa um arquivo órfão; o fim de `rehydrate` faz uma coleta e
-informa `orphansPending`, o que ainda é recente demais. Depois de uma hora,
-repita:
+informa `orphansPending`, o que ainda é recente demais. Depois de duas horas e
+meia, repita:
 
 ```sh
 node scripts/cold-tier/cold-archive.mjs orphans plano.json RUN_ID
@@ -183,6 +183,26 @@ que ainda podem ter deixado órfão: acima dele, o executor coleta o que já dá
 para julgar e, se não liberar vaga, para com `ARCHIVE_UPLOAD_ATTEMPTS`. Rode
 `rehydrate` outra vez a partir do `retryAt` da resposta (milissegundos desde
 1970): antes disso, nada é enviado.
+
+Um original que chega com hash, tamanho ou tipo de conteúdo diferente do
+pacote para a execução na hora, como manda a
+[ADR 0009, §5](../adr/0009-custodia-fria-de-organizacoes-abertas.md#5-reidratação-com-identidades-novas),
+com `ARCHIVE_UPLOAD_MISMATCH`, e o servidor apaga o que chegou. A ADR não diz
+como retomar; a decisão da
+[#1447](https://github.com/Freecorps/freecorpsNFE/issues/1447) é que a parada
+não é definitiva: rode `rehydrate` de novo, e o mesmo original é reenviado.
+Isso não afrouxa a proteção: cada execução confere o pacote contra o manifesto
+antes de enviar, então um pacote divergente para antes disso, e o servidor só
+aceita os bytes exatos. O que resta é o caminho entre a máquina do operador e
+o Convex. Quando a recusa traz `retryAt`, o mesmo original já divergiu várias
+vezes e nada é enviado até lá: procure o que altera o envio
+(proxy, antivírus, disco, rede) antes de repetir, de preferência em outra
+máquina ou rede.
+
+Uma exceção: se a execução cai depois de um envio divergente e antes de
+`recordUpload`, o arquivo fica no armazenamento, e `orphans` não o encontra.
+Nada liga esse arquivo ao envio, e apagar por suposição poderia levar o de
+outra organização. Ele nunca vira o original.
 
 A primeira passagem insere as linhas na ordem do catálogo, então as listagens
 mantêm a ordem; cursores de paginação emitidos antes do arquivamento não
