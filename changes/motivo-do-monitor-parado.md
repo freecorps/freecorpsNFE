@@ -1,0 +1,1 @@
+- Em Operação e suporte, o monitor de Produção que para porque o responsável, o projeto ou a concessão da empresa perdeu o acesso diz "acesso revogado" também quando a empresa só tem a emissão liberada; antes o aviso culpava a captura e mandava liberar uma, o que não resolvia (#1244).
