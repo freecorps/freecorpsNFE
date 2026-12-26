@@ -18,8 +18,14 @@ export const billingOpenInvoice = v.object({
   id: v.string(),
   amountDueCents: v.number(),
   url: v.union(v.string(), v.null()),
-  /** The refused renewal of a monthly (`refusedMonthly`): voided once an annual is paid (#1414). */
+  /**
+   * The refused renewal of a monthly or of an annual (`unpaidRenewal`): voided once the
+   * subscription that replaces theirs is paid (#1414, #1437).
+   */
   monthly: v.optional(v.literal(true)),
+  annual: v.optional(v.literal(true)),
+  /** It was, and Stripe has not confirmed the void yet: paying it would buy nothing. */
+  replaced: v.optional(v.literal(true)),
 });
 /**
  * The renewal of the period that began, which Stripe has not tried to charge yet and will, even with
@@ -79,10 +85,12 @@ export const billingTables = {
     subscription: v.optional(billingSubscription),
     openInvoice: v.optional(billingOpenInvoice),
     /**
-     * What the refused renewal charged, once Stripe said it is void beside the annual that replaced
-     * its monthly (#1414). Only for the screen; it goes when no annual is in force.
+     * What the renewal charged, once Stripe said it is void beside the subscription that replaced
+     * its own (#1414). Only for the screen: it goes when no annual is in force or, replaced by a
+     * monthly, at the end of the month that did (`voidedRenewalUntil`).
      */
     voidedRenewalCents: v.optional(v.number()),
+    voidedRenewalUntil: v.optional(v.number()),
     pendingRenewal: v.optional(billingPendingRenewal),
     /**
      * Legacy, written before #600: the marks of the last conference now live in

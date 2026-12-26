@@ -62,9 +62,10 @@ import {
   readInvoices,
   readPortalSession,
   readSubscriptions,
-  refusedMonthly,
+  refusedCharge,
   stripeApi,
   subscriptionFacts,
+  unpaidRenewal,
   untriedRenewal,
   type AnnualPrices,
   type BillingConfig,
@@ -104,6 +105,7 @@ import {
   pendingGrants,
   periodStart,
   renews,
+  replacedRenewals,
 } from "./lib/billingCore";
 
 /**
@@ -193,7 +195,7 @@ export const overview = query({
         renewalTier: v.union(paidTier, v.null()),
         subscription: v.union(billingSubscription, v.null()),
         openInvoice: v.union(billingOpenInvoice, v.null()),
-        /** The refused renewal of the monthly the annual in force replaced, void at Stripe (#1414). */
+        /** The renewal the subscription in force replaced, void at Stripe (#1414, #1437). */
         voidedRenewalCents: v.union(v.number(), v.null()),
         pendingRenewal: v.union(billingPendingRenewal, v.null()),
         syncedAt: v.union(v.number(), v.null()),
@@ -354,7 +356,14 @@ export const overview = query({
             renewalTier: account.renewalTier ?? null,
             subscription: account.subscription ?? null,
             openInvoice: account.openInvoice ?? null,
-            voidedRenewalCents: annualBlocked ? (account.voidedRenewalCents ?? null) : null,
+            voidedRenewalCents:
+              account.voidedRenewalUntil === undefined
+                ? annualBlocked
+                  ? (account.voidedRenewalCents ?? null)
+                  : null
+                : account.voidedRenewalUntil > now
+                  ? (account.voidedRenewalCents ?? null)
+                  : null,
             pendingRenewal: account.pendingRenewal ?? null,
             syncedAt: (await conferenceOf(ctx, account)).syncedAt ?? null,
             syncError: account.syncError ?? null,
@@ -1378,6 +1387,12 @@ const pricesValue = v.object({
   intermediate: priceValue,
   large: priceValue,
 });
+/** `Catalog`: the verified prices and the annual subscriptions of the customer. */
+const catalogValue = {
+  prices: pricesValue,
+  annualPrices: pricesValue.partial(),
+  annualSubscriptions: v.array(v.string()),
+};
 /**
  * Applies what Stripe says now. The facts are read fresh from the API, so the order in which
  * the webhooks arrived does not matter, and each invoice is weighed once. Conferences of the
@@ -1403,11 +1418,11 @@ export const reconcile = internalMutation({
     olderInvoices: v.array(invoiceFacts),
     /** Unsettled invoices Stripe no longer has: a draft somebody deleted. */
     deletedInvoices: v.array(v.string()),
-    prices: pricesValue,
-    annualPrices: pricesValue.partial(),
-    annualSubscriptions: v.array(v.string()),
+    ...catalogValue,
     /** The subscriptions of the customer that have not ended. */
     liveSubscriptions: v.array(v.string()),
+    /** Of those, the ones that renew. */
+    renewingSubscriptions: v.array(v.string()),
     /** The `billing_cycle_anchor` of each subscription of the customer, in ms (invariant 6). */
     anchors: v.array(v.object({ subscriptionId: v.string(), anchor: v.number() })),
     sessions: v.array(
@@ -1537,23 +1552,33 @@ export const reconcile = internalMutation({
       sub && sub.id !== account.subscription?.id
         ? (tier ?? account.renewalTier)
         : account.renewalTier;
-    const open = args.invoices.find(
-      (invoice) => invoice.status === "open" && invoice.attempted && invoice.amountDue > 0,
-    );
+    const open = args.invoices.find((invoice) => refusedCharge(invoice) && invoice.amountDue > 0);
     const untried = args.invoices.find((invoice) =>
       untriedRenewal(invoice, args.liveSubscriptions),
     );
     const now = Date.now();
+    const replaced = await replacedRenewals(
+      ctx,
+      args.organizationId,
+      now,
+      read,
+      args,
+      args.renewingSubscriptions,
+    );
+    const openCycle = open && unpaidRenewal(open, args);
     // Told as void only once Stripe says so, whoever voided it (#1414).
-    const { openInvoice: owed, voidedRenewalCents: told } = account;
-    const voided =
-      owed?.monthly && read.some((invoice) => invoice.id === owed.id && invoice.status === "void")
-        ? owed.amountDueCents
-        : told;
-    const voidedRenewalCents =
-      voided !== undefined && (await termsInForce(ctx, args.organizationId, now)).length
-        ? voided
-        : undefined;
+    const voided = read.find(
+      (invoice) =>
+        invoice.status === "void" &&
+        invoice.id === account.openInvoice?.id &&
+        replaced.has(invoice.id),
+    );
+    const inTerm = (await termsInForce(ctx, args.organizationId, now)).length > 0;
+    const plan = await planFor(ctx, args.organizationId);
+    const told = voided
+      ? { cents: voided.amountDue, until: inTerm ? undefined : (plan?.endsAt ?? undefined) }
+      : { cents: account.voidedRenewalCents, until: account.voidedRenewalUntil };
+    const telling = told.cents !== undefined && (told.until ? told.until > now : inTerm);
     // Every conference leaves its marks; only one that changed what Stripe says rewrites the
     // account, so the mutations reading it do not collide with a conference that confirmed it (#600).
     if (last.row)
@@ -1593,13 +1618,17 @@ export const reconcile = internalMutation({
               id: open.id,
               amountDueCents: open.amountDue,
               url: open.hostedUrl,
-              ...(refusedMonthly(open, args.prices, args.annualPrices, args.annualSubscriptions)
-                ? { monthly: true as const }
-                : {}),
+              ...(openCycle ? { [openCycle]: true as const } : {}),
+              ...(replaced.has(open.id) ? { replaced: true as const } : {}),
             },
           }
         : {}),
-      ...(voidedRenewalCents !== undefined ? { voidedRenewalCents } : {}),
+      ...(telling
+        ? {
+            voidedRenewalCents: told.cents,
+            ...(told.until ? { voidedRenewalUntil: told.until } : {}),
+          }
+        : {}),
       ...(untried
         ? {
             pendingRenewal: {
@@ -1826,8 +1855,8 @@ async function syncStopped(
   }
 }
 /**
- * Voids a refused monthly renewal (`refusedMonthly`) an annual replaced, so Stripe stops trying it
- * (#1414). Without an idempotency key: Stripe voids only an open invoice, so a repeat does nothing,
+ * Voids a refused renewal another subscription replaced (`replacedRenewals`), so Stripe stops trying
+ * it (#1414). Without an idempotency key: Stripe voids only an open invoice, so a repeat does nothing,
  * and a key would replay a refusal after its cause is gone. Refused because it was paid or voided
  * meanwhile, it is settled: the caller reads it again, and money received waits for a person.
  */
@@ -1945,6 +1974,8 @@ async function syncOnce(
       },
       target.customerId,
     );
+    const renewingSubscriptions = live.filter((sub) => !sub.cancelAtPeriodEnd).map((sub) => sub.id);
+    const catalog = { prices, annualPrices, annualSubscriptions: annualIds };
     const change = await ctx.runMutation(internal.billing.reconcile, {
       organizationId,
       livemode: cfg.livemode,
@@ -1955,10 +1986,9 @@ async function syncOnce(
       invoices: facts,
       olderInvoices: olderFacts,
       deletedInvoices: deleted,
-      prices,
-      annualPrices,
-      annualSubscriptions: annualIds,
+      ...catalog,
       liveSubscriptions: live.map((sub) => sub.id),
+      renewingSubscriptions,
       anchors: [...anchors, ...gone],
       sessions,
     });
@@ -1974,14 +2004,21 @@ async function syncOnce(
         !sub.cancelAtPeriodEnd &&
         sub.status !== "incomplete",
     );
-    // Its refused renewal is voided for the same reason (#1414), and only then: an annual not paid,
-    // expired or held for a person brings no term.
-    const refused = [...facts, ...olderFacts].filter((invoice) =>
-      refusedMonthly(invoice, prices, annualPrices, annualIds),
+    // A refused renewal another subscription replaced is voided for the same reason (#1414, #1437),
+    // and only once that one was granted: not paid, expired or held for a person, it brings nothing.
+    const unpaid = [...facts, ...olderFacts].filter(
+      (invoice) => refusedCharge(invoice) && unpaidRenewal(invoice, catalog),
     );
-    const annualPaid =
-      monthlies.length + refused.length > 0 &&
-      (await ctx.runQuery(internal.billing.cardTermInForce, { organizationId, asOf: Date.now() }));
+    const { annualPaid, invoices: voidable } =
+      monthlies.length + unpaid.length > 0
+        ? await ctx.runQuery(internal.billing.replacedByPaid, {
+            organizationId,
+            asOf: Date.now(),
+            read: [...facts, ...olderFacts],
+            ...catalog,
+            renewingSubscriptions,
+          })
+        : { annualPaid: false, invoices: [] };
     const replaced = annualPaid ? monthlies : [];
     for (const sub of replaced)
       await stripeApi(cfg, "POST", `/v1/subscriptions/${encodeURIComponent(sub.id)}`, {
@@ -1991,7 +2028,7 @@ async function syncOnce(
     // already granted, and the conference is repeated until the void is done (`retrySync`).
     let settled = 0;
     let unvoided: StripeApiError | undefined;
-    for (const invoice of annualPaid ? refused : [])
+    for (const invoice of unpaid.filter(({ id }) => voidable.includes(id)))
       try {
         await voidInvoice(cfg, invoice.id);
         settled++;
@@ -2036,14 +2073,34 @@ async function syncOnce(
   }
   return left ?? readAt;
 }
-/** Whether a term bought by a card subscription is in force or scheduled at `asOf`. */
-export const cardTermInForce = internalQuery({
-  args: { ...scope, asOf: v.number() },
-  returns: v.boolean(),
-  handler: async (ctx, args) =>
-    (await termsInForce(ctx, args.organizationId, args.asOf)).some(
+/**
+ * What the payments granted so far replaced: the monthlies that renew, when a term bought by a card
+ * subscription is in force or scheduled at `asOf`, and the invoices of `replacedRenewals`.
+ */
+export const replacedByPaid = internalQuery({
+  args: {
+    ...scope,
+    asOf: v.number(),
+    read: v.array(invoiceFacts),
+    ...catalogValue,
+    renewingSubscriptions: v.array(v.string()),
+  },
+  returns: v.object({ annualPaid: v.boolean(), invoices: v.array(v.string()) }),
+  handler: async (ctx, args) => ({
+    annualPaid: (await termsInForce(ctx, args.organizationId, args.asOf)).some(
       (term) => term.stripeSubscriptionId !== undefined,
     ),
+    invoices: [
+      ...(await replacedRenewals(
+        ctx,
+        args.organizationId,
+        args.asOf,
+        args.read,
+        args,
+        args.renewingSubscriptions,
+      )),
+    ],
+  }),
 });
 
 /** Wait before the n-th retry: 1 min, 4 min, 16 min… up to 6 h. */

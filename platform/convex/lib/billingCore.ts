@@ -15,6 +15,7 @@ import {
   termMonth,
   termTierAt,
   termUpgradeCents,
+  termsInForce,
   upgradableTerm,
 } from "./planTerms";
 import { isTermMonthStart, isTermReference, termMonthStart } from "./annualTerms";
@@ -25,7 +26,9 @@ import {
   ANNUAL_CYCLE,
   ENDED_STATUSES,
   invoiceGrant,
+  unpaidRenewal,
   type AnnualPrices,
+  type Catalog,
   type CatalogPrices,
   type InvoiceFacts,
   type PaidTier,
@@ -490,6 +493,58 @@ export async function unsettledAfter(
   return [...ids];
 }
 
+/**
+ * The invoices of `read` that renew a subscription another one, paid since, replaced: unpaid, they
+ * are voided at Stripe, since their money would buy nothing (#1414, #1437). Only what was granted
+ * replaces: an annual, by its term in force, or a monthly, by the paid month that covers `now` and
+ * began no earlier than the period refused. The replaced subscription must not renew, since of two
+ * that do a person chooses (`SUBSCRIPTION_DUPLICATE`), save a monthly beside an annual, which the
+ * conference stops by itself (#1249).
+ */
+export async function replacedRenewals(
+  ctx: QueryCtx,
+  organizationId: Id<"organizations">,
+  now: number,
+  read: readonly InvoiceFacts[],
+  catalog: Catalog,
+  renewing: readonly string[],
+) {
+  const renewals = read.flatMap((invoice) => {
+    const cycle = unpaidRenewal(invoice, catalog);
+    return cycle ? [{ invoice, cycle, from: invoice.lines[0]!.periodStart }] : [];
+  });
+  const replaced = new Set<string>();
+  if (!renewals.length) return replaced;
+  const terms = (await termsInForce(ctx, organizationId, now)).flatMap((term) =>
+    term.stripeSubscriptionId
+      ? [{ subscriptionId: term.stripeSubscriptionId, from: term.firstPeriod }]
+      : [],
+  );
+  const plan = await planFor(ctx, organizationId);
+  const months: typeof terms = [];
+  if (plan && !plan.termId && !planEnded(plan, now))
+    for (const { id, status, subscriptionId, lines } of read) {
+      const line = lines.find((item) => item.periodStart <= now && now < item.periodEnd);
+      if (status !== "paid" || !subscriptionId || !line) continue;
+      const grant = await ctx.db
+        .query("billingGrants")
+        .withIndex("by_invoiceId", (q) => q.eq("invoiceId", id))
+        .first();
+      if (grant?.organizationId === organizationId && grant.state === "applied")
+        months.push({ subscriptionId, from: line.periodStart });
+    }
+  for (const { invoice, cycle, from } of renewals) {
+    const other = (paid: (typeof terms)[number]) =>
+      paid.subscriptionId !== invoice.subscriptionId && paid.from >= from;
+    if (
+      (cycle === "monthly" && terms.length) ||
+      (!renewing.includes(invoice.subscriptionId!) && [...terms, ...months].some(other))
+    )
+      replaced.add(invoice.id);
+  }
+  return replaced;
+}
+
 /** Records how one invoice was weighed, once (`billingGrants`). */
 type GrantRecord = (
   state: Doc<"billingGrants">["state"],
@@ -645,8 +700,12 @@ export async function applyInvoice(
   // A plan a term granted, the access left by a rescinded term included, ends with the term
   // month: a monthly would replace it (one paid plan at a time, ADR 0012), so a person looks.
   if (active && plan.termId) return void (await record("blocked", "ANNUAL_TERM_ACTIVE"));
+  // Two months of the card overlap, as a refused renewal paid after the month that replaced it:
+  // the money bought nothing, so a person looks (#1437). A plan the team assigned was not paid here.
   if (active && plan.endsAt !== null && plan.endsAt > end)
-    return void (await record("skipped", "SUPERSEDED"));
+    return void ((await paidByCard(ctx, plan))
+      ? await record("blocked", "DUPLICATE_PAYMENT")
+      : await record("skipped", "SUPERSEDED"));
   if (
     active &&
     plan.endsAt === end &&
@@ -745,7 +804,7 @@ async function applyAnnualInvoice(
   if (closure) return void (await record("blocked", "ORGANIZATION_CLOSED"));
   const plan = await planFor(ctx, organizationId);
   if (plan?.catalogTier === "custom") return void (await record("blocked", "PLAN_CUSTOM"));
-  if (await annualTermBlocks(ctx, organizationId, firstPeriod, now))
+  if (await annualTermBlocks(ctx, organizationId, firstPeriod, endsAt, now))
     return void (await record("blocked", "ANNUAL_TERM_ACTIVE"));
   // The subscription of a rescinded term should have been cancelled (`stopTermRenewal`); a year
   // it still charged is not a new term, the money waits for a refund.

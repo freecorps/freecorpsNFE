@@ -96,8 +96,8 @@ tela mostra a cobrança em aberto no lugar dele (#1251; prova:
 `apps/console/src/billing/plans-billing.test.tsx` › "cancelar a renovação do
 $cycle em atraso diz que a cobrança recusada continua, e a tela segue o que foi
 gravado (#1251)"). Conferido em modo de teste em 25/12/2026, com relógio de
-teste, no mensal e no anual (a retomada, só no mensal). A exceção é a mensal
-[substituída por um anual](#mensalidade-recusada-e-anual).
+teste, no mensal e no anual (a retomada, só no mensal). A exceção é a
+[substituída por outra assinatura](#renovação-não-paga-e-nova-assinatura).
 
 ### Cancelar logo depois do aniversário
 
@@ -114,7 +114,7 @@ uma assinatura viva.
 
 O rascunho não pode ser anulado. Pago um anual nesse intervalo, a mensalidade
 ainda é cobrada: se passar, fica retida; se for recusada, a conferência
-[a anula](#mensalidade-recusada-e-anual).
+[a anula](#renovação-não-paga-e-nova-assinatura).
 
 ### Troca de plano na renovação do mensal
 
@@ -153,8 +153,9 @@ de três estados:
 
 - `applied`: plano ativado por `activateCatalogPlan` até o fim do período
   comprado; uma fatura anual cria um termo.
-- `skipped`: nada a fazer, como um mês já pago cobrado R$ 0 ou um mês
-  posterior já em vigor. Uma fatura antiga nunca encurta o plano.
+- `skipped`: nada a fazer, como um mês já pago cobrado R$ 0 ou um plano mais
+  longo que a equipe atribuiu. Uma fatura antiga nunca encurta o plano; se o
+  plano mais longo foi pago no cartão, ela é um pagamento duplicado.
 - `blocked`: o dinheiro entrou e uma pessoa resolve, por reembolso no painel
   do Stripe ou ajuste por `usage:assignPlan`, e marca com
   `billing:resolveReview`. Entram aqui o pagamento duplicado, atrasado, de
@@ -421,16 +422,22 @@ Checkout pedidos ao mesmo tempo nunca seguem os dois"):
   o anual já a substituiu e cada fatura dela ficaria `blocked` com o dinheiro
   recebido.
 
-#### Mensalidade recusada e anual
+#### Renovação não paga e nova assinatura
 
-Pago o anual, a conferência anula no Stripe a renovação recusada da mensal,
-para a próxima tentativa não cobrar um mês que ficaria `blocked`. O mantenedor
-decidiu assim em 26/12/2026, com aviso na tela antes de assinar (#1414).
+Paga outra assinatura, a conferência anula no Stripe a renovação recusada da
+anterior, para a próxima tentativa, ou o link dela, não cobrar um período que
+nada compraria. O mantenedor decidiu assim em 26/12/2026 para a mensal trocada
+pelo anual, com aviso na tela antes de assinar (#1414); a troca de anual por
+anual, de mensal por mensal e de anual por mensal segue a mesma regra (#1437).
 
-- **Só com o termo concedido.** Anual aberto, vencido ou retido para a equipe
-  não anula nada. Anular não tem volta, por isso `refusedMonthly` exige que a
-  própria fatura prove ser a renovação recusada de uma mensal do catálogo, sem
-  nada recebido; na dúvida, ela fica como está.
+- **Só com a nova concedida.** Assinatura aberta, vencida ou retida para a
+  equipe não anula nada. Anular não tem volta, por isso `unpaidRenewal` exige
+  que a própria fatura prove ser a renovação de uma assinatura do catálogo, sem
+  nada recebido, e `replacedRenewals`, que o período pago da outra cubra agora e
+  não tenha começado antes; na dúvida, ela fica como está.
+- **A anterior não pode renovar.** De duas que renovam, a escolha é de uma
+  pessoa (`SUBSCRIPTION_DUPLICATE`). A exceção é a mensal ao lado do anual, que a
+  conferência já para sozinha.
 - **Cobrada antes do anual, a mensalidade concede o mês**, que o anual do mesmo
   plano ou de um maior substitui sem desconto, como qualquer mensal em vigor. A
   tela diz isso antes de assinar. Um anual menor, já aberto no Checkout e pago
@@ -442,8 +449,15 @@ decidiu assim em 26/12/2026, com aviso na tela antes de assinar (#1414).
   (prova: `platform/convex/billingReplacedInvoice.test.ts` › "paga depois do
   anual (%s) e lida na mesma conferência, fica retida em vez de virar um mês já
   substituído").
-- **Falha.** A conferência se repete até o Stripe responder, sem desfazer o
-  anual nem segurar o resto do trabalho dela: a ação que a pessoa pediu termina
+- **Nas outras trocas, o dinheiro também não some.** Paga depois da nova, a
+  mensalidade fica retida como `DUPLICATE_PAYMENT`, e o segundo ano, como
+  `ANNUAL_TERM_ACTIVE`: antes da #1437 a primeira era ignorada, e o segundo virava
+  outro termo por cima do que já valia. O ano pago ao lado de um mês do cartão
+  vale e substitui esse mês, como qualquer anual (prova:
+  `platform/convex/billingReplacedInvoice.test.ts` › "do %s para o %s: paga depois
+  da nova, o dinheiro fica retido em vez de sumir, ou compra o ano").
+- **Falha.** A conferência se repete até o Stripe responder, sem desfazer a
+  assinatura nova nem segurar o resto do trabalho dela: a ação que a pessoa pediu termina
   como certa, e o erro aparece em `syncRetry` de
   `operatorSummary:billingOrganization` e, se durar, no
   [aviso à equipe](#eventos-e-reconciliação) (prova:
@@ -452,7 +466,8 @@ decidiu assim em 26/12/2026, com aviso na tela antes de assinar (#1414).
   vai sem chave de idempotência: anular de novo não faz nada, e a chave
   repetiria por um dia uma recusa cuja causa, como a permissão, já foi corrigida.
 - **Tela.** Só diz que a fatura foi anulada depois de ler isso no Stripe. Até
-  lá, não oferece o link de pagamento.
+  lá, não oferece o link de pagamento. O aviso fica enquanto houver um anual em
+  vigor ou, na troca por um mensal, até o fim do mês que a substituiu.
 
 Conferido em modo de teste em 26/12/2026, com relógio de teste: anulada, a
 fatura perde a próxima tentativa e não aceita pagamento, a mensal volta de
@@ -880,7 +895,7 @@ Configuração parcial ou inválida derruba as funções de cobrança com
 indisponível. A chave restrita precisa de escrita em Customers, Checkout
 Sessions, Subscriptions, Invoices e Customer Portal, e leitura de Prices e
 Charges. Sem a escrita em Invoices, a mensalidade recusada
-[não é anulada](#mensalidade-recusada-e-anual), a conferência se repete até a
+[não é anulada](#renovação-não-paga-e-nova-assinatura), a conferência se repete até a
 permissão existir, e a equipe é [avisada](#eventos-e-reconciliação). Ela não lê Webhook Endpoints: a conferência abaixo usa outra chave.
 
 No painel do Stripe, no modo de teste e no `live`, antes de ligar:

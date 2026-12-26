@@ -88,7 +88,13 @@ describe("operatorSummary.billingOrganization", () => {
       });
     });
     expect(await read()).toMatchObject({
-      openInvoice: { amountDueCents: 14900, hasUrl: false, monthly: true },
+      openInvoice: {
+        amountDueCents: 14900,
+        hasUrl: false,
+        monthly: true,
+        annual: false,
+        replaced: false,
+      },
       voidedRenewalCents: 5000,
       pendingRenewal,
     });
