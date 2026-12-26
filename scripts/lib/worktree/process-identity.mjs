@@ -128,7 +128,7 @@ export async function stopRecordedProcesses(record) {
         continue;
       }
       if (process.platform === "win32") {
-        await stopProcessTree(pid);
+        await stopWindowsTree(pid);
       } else {
         // Só o líder vivo sinaliza o próprio grupo. A limpeza externa nunca
         // escala contra um PGID guardado depois de uma espera assíncrona.
@@ -148,6 +148,69 @@ export async function stopRecordedProcesses(record) {
   }
   if (errors.length) fail(errors.map((error) => error.message).join("\n"));
   return stopped;
+}
+
+/** Todo processo do Windows, como `{ pid, parent, started }`, ou `null` se a consulta falhou. */
+function windowsProcesses() {
+  const result = spawnSync(
+    "powershell.exe",
+    [
+      "-NoProfile",
+      "-NonInteractive",
+      "-Command",
+      'Get-CimInstance Win32_Process | Where-Object CreationDate | ForEach-Object { "$($_.ProcessId) $($_.ParentProcessId) $($_.CreationDate.ToFileTimeUtc())" }',
+    ],
+    { encoding: "utf8", windowsHide: true, timeout: 10_000 },
+  );
+  if (result.error || result.status !== 0 || !result.stdout.trim()) return null;
+  return result.stdout
+    .trim()
+    .split(/\r?\n/)
+    .map((line) => {
+      const [pid, parent, started] = line.trim().split(" ").map(Number);
+      return { pid, parent, started };
+    });
+}
+
+/**
+ * Encerra a árvore e só volta quando ela saiu. O `taskkill` pode falhar inteiro
+ * ou deixar um filho, como o backend na porta, e o código de saída dele não
+ * separa isso de um filho que saiu sozinho. Por isso a árvore é listada antes.
+ */
+async function stopWindowsTree(pid) {
+  const processes = windowsProcesses();
+  if (!processes) {
+    if (!processIsRunning(pid)) return;
+    fail(`Não consegui listar os filhos do PID ${pid}; preservando o registro. Repita o comando.`);
+  }
+  const tree = processes.filter((entry) => entry.pid === pid);
+  for (const parent of tree) {
+    // Um pai mais novo que o filho é outro processo que herdou o PID do pai.
+    tree.push(
+      ...processes.filter(
+        (entry) =>
+          entry.parent === parent.pid && entry.started >= parent.started && !tree.includes(entry),
+      ),
+    );
+  }
+  await stopProcessTree(pid);
+  const deadline = performance.now() + 10_000;
+  let alive;
+  while ((alive = tree.filter((entry) => processIsRunning(entry.pid))).length > 0) {
+    if (performance.now() >= deadline) {
+      // Um PID vivo com outra data de criação já é de outro programa.
+      const current = windowsProcesses();
+      if (current)
+        alive = alive.filter((entry) =>
+          current.some((other) => other.pid === entry.pid && other.started === entry.started),
+        );
+      if (alive.length === 0) return;
+      fail(
+        `O Windows não encerrou o PID ${alive.map((entry) => entry.pid).join(", ")}; preservando o registro. Encerre-o manualmente e repita o comando.`,
+      );
+    }
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
 }
 
 // `ps -g` seleciona sessão no Linux e grupo no BSD/macOS. O líder detached é

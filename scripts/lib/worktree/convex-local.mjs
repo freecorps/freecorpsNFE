@@ -118,11 +118,14 @@ export function ensureLocalNode(paths) {
  * nomear esse par, o descritor ainda é o de antes do reinício — e sondar a
  * porta que ele nomeia responderia alegremente do backend de OUTRO worktree,
  * que é exatamente a confusão que a fixação existe para impedir.
+ *
+ * @param {{ ports?: { cloud: number, site: number }, signal?: AbortSignal, timeoutMs?: number }} [options]
  */
 export async function waitForBackend(paths, child, options = {}) {
-  const { ports, timeoutMs = 120_000 } = options;
+  const { ports, signal, timeoutMs = 120_000 } = options;
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
+    signal?.throwIfAborted();
     // `signalCode` também: morto por sinal (OOM, um `ensureBackendStopped` de
     // outro CLI, um Ctrl+C na janela errada) deixa `exitCode` em null, e olhar
     // só para ele gastaria os 120s inteiros para depois culpar o timeout.
@@ -336,6 +339,15 @@ export async function stopWorktreeBackends(paths, options = {}) {
     } catch {
       // Já saiu.
     }
+  }
+  // No POSIX o SIGKILL ao processo do próprio usuário não é recusado. No Windows
+  // o encerramento pode falhar, e o backend continuaria na porta reservada.
+  if (isWindows) {
+    const alive = pids.filter(processIsRunning);
+    if (alive.length > 0)
+      fail(
+        `O backend Convex local deste worktree continua rodando (PID ${alive.join(", ")}). Encerre-o manualmente e repita o comando.`,
+      );
   }
   return pids;
 }

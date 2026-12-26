@@ -10,11 +10,14 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { afterAll, beforeAll, expect, it, onTestFinished, vi } from "vite-plus/test";
 import {
   directoryIdentity,
+  finish,
+  list,
   prune,
+  remove,
   removeDetachedDirectory,
   settledCandidate,
 } from "../lib/worktree/lifecycle.mjs";
@@ -22,13 +25,16 @@ import { finishedMarkerContent } from "../lib/worktree/merged.mjs";
 import { cleanup } from "../lib/worktree/session.mjs";
 import { withOperation } from "../lib/worktree/operation.mjs";
 import { worktreePaths } from "../lib/worktree/paths.mjs";
+import { assignPort, readAssignments } from "../lib/worktree/registry.mjs";
 
 const root = mkdtempSync(join(tmpdir(), "fnfe-auto-"));
 const repo = join(root, "principal");
+/** O checkout de onde o comando roda. */
+let current = repo;
 vi.mock("../lib/worktree/paths.mjs", async (original) => ({
   ...(await original<typeof import("../lib/worktree/paths.mjs")>()),
   get currentRoot() {
-    return repo;
+    return current;
   },
 }));
 vi.mock("../lib/worktree/orphans.mjs", () => ({ reapDeletedWorktrees: vi.fn() }));
@@ -139,4 +145,99 @@ it("a marca do finish só vale para a branch concluída e depois do prazo", asyn
   rmSync(join(path, "local"));
   expect((await collect()).pruned).toEqual(["concluida"]);
   expect(git("rev-parse", "refs/heads/concluida")).toBe(head);
+}, 30000);
+
+/** Tudo que o comando imprimiu, uma linha por chamada. */
+function captureOutput() {
+  const lines: string[] = [];
+  const spies = (["log", "warn"] as const).map((method) =>
+    vi.spyOn(console, method).mockImplementation((...args) => void lines.push(args.join(" "))),
+  );
+  onTestFinished(() => spies.forEach((spy) => spy.mockRestore()));
+  return () => lines.splice(0).join("\n");
+}
+
+it.each(['{"app":', "null", '{"app":"outro"}'])(
+  "registro de aplicativo ilegível (%s) aparece com caminho e saída, sem travar nem apagar",
+  async (content) => {
+    const output = captureOutput();
+    const broken = join(root, "ilegivel");
+    const neighbor = join(root, "vizinha");
+    for (const path of [broken, neighbor]) {
+      git("worktree", "add", "-q", "-B", path === broken ? "ilegivel" : "vizinha", path);
+      await cleanup({ root: path, settle: true });
+    }
+    const file = worktreePaths(broken).appFile;
+    writeFileSync(file, content);
+    output();
+
+    const rows = list();
+    expect(rows.map((row) => row.app)).toEqual(["platform", "ilegível", "platform"]);
+    const listed = output();
+    expect(listed).toContain(file);
+    expect(listed).toMatch(/apague/i);
+
+    // A coleta do `install` segue com os outros e diz por que este ficou.
+    expect((await collect()).pruned).toEqual(["vizinha"]);
+    expect(output()).toContain(file);
+    await expect(remove(broken, { force: true })).rejects.toThrow(file);
+    expect(existsSync(join(broken, ".git"))).toBe(true);
+
+    // Seguir a instrução devolve o worktree à coleta.
+    rmSync(file);
+    expect((await collect()).pruned).toEqual(["ilegivel"]);
+  },
+  60000,
+);
+
+it("finish e settle dizem só as portas que liberaram", async () => {
+  const output = captureOutput();
+  const path = join(root, "portas");
+  git("worktree", "add", "-q", "-b", "portas", path);
+  onTestFinished(() => {
+    current = repo;
+  });
+  const paths = worktreePaths(path);
+  const reserved = () => Object.keys(readAssignments(repo));
+  const commandsUnderTest = [
+    () => cleanup({ root: path, settle: true }),
+    async () => {
+      current = path;
+      await finish({ fetch: false, sweep: false });
+      current = repo;
+    },
+  ];
+  for (const command of commandsUnderTest) {
+    // Sem banco local, só há a porta do frontend.
+    assignPort(path, { cwd: repo });
+    output();
+    await command();
+    expect(output()).toMatch(/Porta do frontend liberada\.(?!.*Convex)/);
+    expect(reserved()).toEqual([]);
+  }
+  mkdirSync(dirname(paths.localConfig), { recursive: true });
+  writeFileSync(
+    paths.localConfig,
+    JSON.stringify({ deploymentName: "local-fixture", ports: { cloud: 3344, site: 3345 } }),
+  );
+  writeFileSync(join(repo, ".git", "info", "exclude"), "platform/\n");
+  for (const command of commandsUnderTest) {
+    output();
+    await command();
+    expect(output()).toMatch(/Porta do frontend liberada\..*3344\/3345 continuam reservadas/);
+  }
+}, 60000);
+
+it("finish não diz que parou os processos quando outra operação segura o worktree", async () => {
+  const output = captureOutput();
+  const path = join(root, "ocupada");
+  git("worktree", "add", "-q", "-b", "ocupada", path);
+  current = path;
+  onTestFinished(() => {
+    current = repo;
+  });
+  await withOperation(worktreePaths(path), "sync", () => finish({ fetch: false, sweep: false }));
+  const text = output();
+  expect(text).not.toMatch(/Processos parados/);
+  expect(text).toMatch(/worktree status/);
 }, 30000);
