@@ -190,7 +190,7 @@ const aliases: Record<
     code: "RATE_LIMITED",
     status: 429,
     message:
-      "Cota do plano atingida. Cotas mensais renovam no próximo período. Um proprietário ou administrador muda o plano no painel, em Uso e plano, ou, no Personalizado, com o suporte. Documentos e exportações autorizadas continuam disponíveis.",
+      "Cota do plano atingida. Um proprietário ou administrador confere o consumo e muda o plano no painel, em Uso e plano, ou, no Personalizado, com o suporte. Documentos e exportações autorizadas continuam disponíveis.",
   },
   // #1146: a state, not a rate. No `Retry-After`, because nobody knows when an export ends.
   EXPORTS_RUNNING: {

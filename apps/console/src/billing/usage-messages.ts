@@ -11,8 +11,7 @@ import { formatInteger } from "../lib/format";
 export type UsageAudience = "manager" | "member";
 /** O que o aviso precisa da organização: o papel decide a orientação; o slug, o link. */
 export type UsageOrg = { slug: string; capabilities: { manageOrganization: boolean } };
-const quota =
-  "Esta operação atingiu o limite do plano. Cotas mensais renovam no próximo período. Seus documentos continuam disponíveis.";
+const quota = "Esta operação atingiu o limite do plano. Seus documentos continuam disponíveis.";
 const inactive =
   "O plano está fora da vigência. A leitura e a exportação autorizadas continuam disponíveis.";
 const required =
@@ -25,7 +24,7 @@ const terms =
   "A organização ainda não aceitou os termos de uso em vigor e não cria operações novas. A leitura e a exportação autorizadas continuam disponíveis. Um proprietário aceita os termos no aviso no topo da organização.";
 const messages: Record<UsageAudience | "unknown", Record<string, string>> = {
   manager: {
-    QUOTA_EXCEEDED: `${quota} Mude o plano em Organização › Uso e plano. No Personalizado, fale com o suporte.`,
+    QUOTA_EXCEEDED: `${quota} Confira o consumo e, se preciso, mude o plano em Organização › Uso e plano. No Personalizado, fale com o suporte.`,
     PLAN_INACTIVE: `${inactive} Renove ou contrate o plano em Organização › Uso e plano. No Personalizado, fale com o suporte.`,
     CAPACITY_INVENTORY_REQUIRED: inventory,
     TERMS_OF_USE_REQUIRED: terms,
