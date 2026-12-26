@@ -127,6 +127,15 @@ não oferece o envio nem "Aceitar convite".
 - **Código.** Uma action gera bytes aleatórios e envia apenas o SHA-256 para
   uma mutation interna, que revalida o gestor e reserva `sending`. Existe no
   máximo um convite válido pendente ou em envio por organização e e-mail.
+- **Vaga.** O envio recusa quando o plano não comporta mais um membro, com o
+  mesmo helper do aceite (`requireEntitySlot`), para o gestor saber na hora.
+  Pelo mesmo helper, também recusa sem plano ou com o plano fora da vigência,
+  quando o aceite seria recusado. O
+  convite não reserva vaga: dois podem disputar a última, e quem decide é o
+  aceite. Recusado ali por falta de vaga, o convite continua pendente e pode ser
+  confirmado depois, dentro do prazo (prova:
+  `platform/convex/organizations.test.ts` › "sending holds no slot: the
+  acceptance decides, and a pending invitation answers first").
 - **Entrega.** Uma mutation confirma `pending` apenas após o aceite do
   destinatário pelo provedor, ou pelo coletor local. Resposta ambígua ou falha
   deixa `delivery-failed`, sem autorização de aceite. Não há retry automático,

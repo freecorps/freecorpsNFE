@@ -12,6 +12,7 @@ import { Button, buttonClass } from "../ui/button";
 import { DataTable, type Column } from "../ui/data-table";
 import { ConfirmDialog } from "../ui/dialog";
 import { FormField, Input, Select, controlProps, invalidFields, useFieldErrors } from "../ui/form";
+import { usageAudience, usageErrorMessage } from "../billing/usage-messages";
 import { errorCode } from "../lib/errors";
 import { checkFields } from "../session/account-validation";
 import { useRecentLogin } from "../session/recent-login";
@@ -330,6 +331,13 @@ function Members({ org, contextKey }: { org: Organization; contextKey: string })
     </Page>
   );
 }
+/** What the plan refuses here is the invitation: the common texts speak of documents. */
+function sendFailure(error: unknown, org: Organization) {
+  if (errorCode(error) === "QUOTA_EXCEEDED")
+    return "A organização chegou ao limite de membros do plano, e o convite não foi enviado. Remova um membro ou mude o plano em Organização › Uso e plano.";
+  const usage = usageErrorMessage(error, usageAudience(org));
+  return usage ? `O convite não foi enviado. ${usage}` : failure(error);
+}
 function InvitationForm({
   org,
   contextKey,
@@ -394,7 +402,7 @@ function InvitationForm({
           ].includes(errorCode(error))
             ? "invitation-email"
             : undefined,
-          failure(error),
+          sendFailure(error, org),
         ),
       );
     } finally {

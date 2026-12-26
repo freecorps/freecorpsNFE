@@ -1,8 +1,10 @@
 import { useEffect, useEffectEvent, useRef, useState, type FormEvent } from "react";
 import { useNavigate } from "@tanstack/react-router";
-import { useAction, useConvexConnectionState } from "convex/react";
+import { useAction, useConvexConnectionState, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "../../../../platform/convex/_generated/api";
+import { isUsageCode } from "../billing/usage-messages";
+import { errorCode } from "../lib/errors";
 import { formatDateTime } from "../lib/format";
 import { Button } from "../ui/button";
 import { FormField, Input, controlProps, useStepFocus } from "../ui/form";
@@ -14,20 +16,76 @@ import {
 } from "../session/session-handoff";
 import { AcceptedCompanies, previewCompanies, type Accepted } from "./invitation-companies";
 import { Pending, Feedback, failure, labels } from "./organization-forms";
+
+type Joined = { organizationName: string; result: Accepted };
+/**
+ * What a reconnection may not take away (#1402). It mounts the screen again to ask the server
+ * once more: the code goes back to a new preview, and the acceptance, which the server answers
+ * only once, comes back as it was. In memory only, and only for the account it belongs to.
+ */
+let kept: {
+  owner: string;
+  token: string;
+  /** An acceptance was sent and the connection may have dropped before its answer. */
+  unanswered: boolean;
+  joined: Joined | null;
+} | null = null;
+/** The screen mounted now: an acceptance may be answered after a remount. */
+let show: (joined: Joined) => void = () => undefined;
+function keptFor(owner: string) {
+  return kept?.owner === owner ? kept : null;
+}
+/**
+ * The code a screen that just mounted opens with. Another account's memory ends here, so a late
+ * answer to it finds nothing to fill.
+ */
+function openingCode(owner: string) {
+  kept = keptFor(owner);
+  return takePendingInvitation() || (kept?.token ?? "");
+}
+
+/**
+ * The plan and the archive are the organization's business: the invited person only reads whom to
+ * talk to. `null` for a refusal that is not about them.
+ */
+function organizationRefusal(code: string) {
+  if (!isUsageCode(code) && code !== "ORGANIZATION_ARCHIVED") return null;
+  return code === "QUOTA_EXCEEDED"
+    ? "A organização chegou ao limite de membros, e sua entrada não foi confirmada. Fale com quem convidou você. Quando houver vaga, confirme de novo aqui."
+    : "A organização não pode receber novos membros agora, e sua entrada não foi confirmada. Fale com quem convidou você.";
+}
+
+/** `unanswered`: an earlier acceptance of this same invitation went without an answer. */
+function refusal(error: unknown, unanswered: boolean | undefined) {
+  return unanswered && errorCode(error) === "INVITATION_UNAVAILABLE"
+    ? "Não recebemos a resposta do aceite. Sua entrada pode ter valido: confira se a organização aparece na sua lista."
+    : failure(error);
+}
+
 export function AcceptInvitation() {
   const connection = useConvexConnectionState();
-  return connection.isWebSocketConnected ? (
-    <InvitationAcceptance key={connection.connectionCount} />
+  // The account the server confirmed, already subscribed by `ProtectedLayout`.
+  const owner = useQuery(api.access.session)?.email;
+  // Leaving the page is not a reconnection: nothing waits for another visit.
+  useEffect(() => {
+    const { pathname } = window.location;
+    return () => {
+      if (window.location.pathname !== pathname) kept = null;
+    };
+  }, []);
+  return connection.isWebSocketConnected && owner ? (
+    <InvitationAcceptance key={`${owner}:${connection.connectionCount}`} owner={owner} />
   ) : (
     <Pending />
   );
 }
-function InvitationAcceptance() {
+function InvitationAcceptance({ owner }: { owner: string }) {
   const preview = useAction(api.invitations.preview),
     accept = useAction(api.invitations.accept),
     navigate = useNavigate();
   // The code from the e-mail link, handed over once from memory (never storage or the URL).
-  const [opened] = useState(takePendingInvitation);
+  // After a reconnection, the code this screen had already checked.
+  const [opened] = useState(() => openingCode(owner));
   const [token, setToken] = useState(opened),
     [details, setDetails] = useState<FunctionReturnType<typeof api.invitations.preview> | null>(
       null,
@@ -36,9 +94,7 @@ function InvitationAcceptance() {
     [error, setError] = useState(""),
     [fieldError, setFieldError] = useState("");
   // The acceptance answer, with the companies granted and dropped, shown before leaving (#32).
-  const [accepted, setAccepted] = useState<{ organizationName: string; result: Accepted } | null>(
-    null,
-  );
+  const [accepted, setAccepted] = useState(() => keptFor(owner)?.joined ?? null);
   const step = accepted
     ? "accepted"
     : details
@@ -49,7 +105,8 @@ function InvitationAcceptance() {
   // Reading the title is what announces the organization found and the acceptance: a live region
   // on top of the focus would say the same twice.
   const title = useRef<HTMLHeadingElement>(null);
-  useStepFocus(step, () => title.current ?? document.getElementById("invitation-code"));
+  // The page may mount again with the acceptance to show (`kept`).
+  useStepFocus(step, () => title.current ?? document.getElementById("invitation-code"), "code");
   async function check(code: string) {
     const normalized = normalizeInvitationCode(code);
     setError("");
@@ -65,11 +122,13 @@ function InvitationAcceptance() {
       return;
     }
     setBusy(true);
+    if (keptFor(owner)?.token !== normalized)
+      kept = { owner, token: normalized, unanswered: false, joined: null };
     try {
       setToken(normalized);
       setDetails(await preview({ token: normalized }));
     } catch (error) {
-      setError(failure(error));
+      setError(refusal(error, keptFor(owner)?.unanswered));
     } finally {
       setBusy(false);
     }
@@ -77,8 +136,12 @@ function InvitationAcceptance() {
   // Opened from the link: show the organization and the role right away, still asking to confirm.
   const previewLink = useEffectEvent(check);
   useEffect(() => {
-    if (opened) void previewLink(opened);
-  }, [opened]);
+    show = setAccepted;
+    // An acceptance may have been answered between the first render and this effect.
+    const joined = keptFor(owner)?.joined;
+    if (joined) setAccepted(joined);
+    else if (opened) void previewLink(opened);
+  }, [opened, owner]);
   async function inspect(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     await check(token);
@@ -86,14 +149,26 @@ function InvitationAcceptance() {
   async function confirm(organizationName: string) {
     setBusy(true);
     setError("");
+    const unanswered = keptFor(owner)?.unanswered;
+    const attempt = (kept = { owner, token, unanswered: true, joined: null });
     try {
-      const result = await accept({ token });
+      const joined = { organizationName, result: await accept({ token }) };
+      // The person left the page meanwhile, or moved to another code: the answer stays out. A
+      // second acceptance of the same one does not hide the first, which is the one that counted.
+      if (keptFor(owner)?.token !== token) return;
+      kept = { owner, token: "", unanswered: false, joined };
       setToken("");
-      setAccepted({ organizationName, result });
       setDetails(null);
+      show(joined);
     } catch (error) {
-      setDetails(null);
-      setError(failure(error));
+      const code = errorCode(error);
+      const reason = organizationRefusal(code);
+      // A coded refusal answers this attempt, not an earlier one: only the organization's own prove
+      // that the invitation is still pending. Without a code, the answer may be lost on the way.
+      if (code && kept === attempt) kept = { ...attempt, unanswered: !reason && !!unanswered };
+      // The invitation is still valid: the organization stays, and the person may try again.
+      if (!reason) setDetails(null);
+      setError(reason ?? refusal(error, unanswered));
     } finally {
       setBusy(false);
     }
@@ -161,6 +236,8 @@ function InvitationAcceptance() {
                   variant="ghost"
                   disabled={busy}
                   onClick={() => {
+                    kept = null;
+                    setError("");
                     setToken("");
                     setDetails(null);
                   }}

@@ -184,11 +184,19 @@ export class FakeConvex {
     this.prewarms.push({ name: getFunctionName(query), args });
     this.#ask(getFunctionName(query), args);
   }
-  connectionState() {
-    return { isWebSocketConnected: true, hasInflightRequests: false, connectionCount: 1 };
+  #connection = { isWebSocketConnected: true, hasInflightRequests: false, connectionCount: 1 };
+  #connectionListeners = new Set<() => void>();
+  /** Derruba ou refaz o WebSocket: cada reconexão tem um `connectionCount` maior. */
+  connection(state: { isWebSocketConnected: boolean; connectionCount: number }) {
+    this.#connection = { ...this.#connection, ...state };
+    for (const listener of this.#connectionListeners) listener();
   }
-  subscribeToConnectionState() {
-    return () => undefined;
+  connectionState() {
+    return this.#connection;
+  }
+  subscribeToConnectionState(listener: () => void) {
+    this.#connectionListeners.add(listener);
+    return () => void this.#connectionListeners.delete(listener);
   }
 }
 
