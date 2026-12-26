@@ -55,7 +55,7 @@ export const codes: Record<string, string> = {
   TASK_FAILED: "Falha definitiva da tarefa",
   INVALID_FILE: "Arquivo inválido",
   DUPLICATE: "Documento já importado",
-  NO_DOCUMENTS: "Nenhum documento no arquivo",
+  NO_DOCUMENTS: "Nenhum documento novo na última consulta",
   CORRELATION_INCOMPLETE: "Evento sem operação vinculada",
   SWEEP_CONTINUES: "Aguardando o início dos reprocessamentos da página para ler a próxima",
 };

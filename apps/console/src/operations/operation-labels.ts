@@ -191,7 +191,7 @@ const auditCodes: Record<string, string> = {
   MANIFESTATION_NOT_FOUND: "Pedido de ciência não encontrado",
   MANIFESTATION_SUPERSEDED: "Pedido de ciência substituído por outro",
   MANIFESTATION_SETTLED: "Ciência já tem resultado",
-  MANIFESTATION_TERMS_REQUIRED: "Termos da Ciência da Operação ainda não aceitos",
+  MANIFESTATION_TERMS_REQUIRED: "Pedido feito sem os termos em vigor da Ciência da Operação",
   RATE_LIMITED: "Limite por minuto atingido",
   EXPORT_FAILED: "Exportação falhou",
 };
