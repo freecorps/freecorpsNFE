@@ -18,7 +18,7 @@ e cobrada no ambiente em que aconteceu, `sandbox` ou `production`
 | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------- |
 | Importação | Um `importFiles` confirmado, inclusive XML rejeitado pelo parser. Reserva no pedido e confirmação após upload validado.                     | Arquivos por mês             |
 | Documento  | Um `fiscalDocuments` publicado; artefatos, resumos, eventos e reprocessamentos da mesma identidade não somam outra unidade.                 | Notas por mês ou informativo |
-| Captura    | Consulta lógica de distribuição admitida antes do transporte. A reconciliação da mesma intenção conserva a identidade.                      | Consultas por mês            |
+| Captura    | Consulta lógica de distribuição admitida antes do transporte, se houver um. A reconciliação da mesma intenção conserva a identidade.        | Consultas por mês            |
 | CNPJ       | Despacho à fonte, mesmo com resultado incerto. Cache não conta.                                                                             | Despachos por mês            |
 | Bytes      | Bytes de originais confirmados e lotes brutos/envelopes persistidos na captura. Não inclui índices, itens, PFX ou todo o estoque histórico. | Bytes recebidos por mês      |
 | Webhook    | Uma entrega admitida por evento e destino. Retry e reenvio da mesma entrega não somam. Admissão não significa recebimento confirmado.       | Entregas por mês             |

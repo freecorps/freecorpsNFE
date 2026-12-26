@@ -17,10 +17,10 @@ A captura consulta a distribuição DF-e da Receita em nome da empresa e guarda 
 
 A fonte não garante o XML completo de toda nota nem o histórico inteiro. Ela guarda cada documento por 90 dias depois de recebê-lo. Ninguém informa NSU: a captura começa do primeiro registro que a fonte ainda tem e segue a fila sozinha.
 
-| Ambiente     | O que a captura faz                                                                                                               |
-| ------------ | --------------------------------------------------------------------------------------------------------------------------------- |
-| `sandbox`    | Não consulta a Receita: a consulta para com `FISCAL_TRANSPORT_DISABLED`, sem documento. Serve para ensaiar comandos e permissões. |
-| `production` | Consulta a Receita com o certificado A1 da empresa, depois que ela ativa a captura de NF-e.                                       |
+| Ambiente     | O que a captura faz                                                                                                                                  |
+| ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `sandbox`    | Não consulta a Receita: a captura para com `FISCAL_TRANSPORT_DISABLED`, sem documento e sem gastar a cota. Serve para ensaiar comandos e permissões. |
+| `production` | Consulta a Receita com o certificado A1 da empresa, depois que ela ativa a captura de NF-e.                                                          |
 
 A captura de NFC-e não faz parte da 1.0. A de [NFS-e](#nfse) tem ativação própria e ainda não
 está disponível em `production` no serviço hospedado. A de CT-e e CT-e OS existe só no `sandbox`, em
@@ -155,7 +155,7 @@ aba Captura da empresa e no Início do painel.
 - `SOURCE_999`: a Receita respondeu com um erro não catalogado (999), que não aponta problema na consulta. Com `state` `active`, a captura tenta de novo sozinha, até duas vezes, em `nextAllowedAt`. No terceiro 999 seguido ela entra em `attention`: retome, e se parar de novo com 999 fale com o suporte.
 - `CAPTURE_FISCAL_DENIED`: a ativação ou o certificado A1 da empresa deixou de valer antes da consulta, e nada foi enviado à Receita. Confira a captura de NF-e e o certificado da empresa e retome.
 - `CERTIFICATE_UNAVAILABLE`: a empresa não tem A1 próprio válido. Envie ou renove o A1. Em Produção, a captura volta sozinha quando o certificado é ativado; no sandbox, retome-a depois.
-- `PLAN_REQUIRED`: a organização não tem plano com cotas de consultas (ou notas, no Essencial) e bytes para Produção, ou está só no plano Sandbox. Um Proprietário ou Administrador [ativa o plano](/docs/ajuda#planos) em <Ui>Uso e plano</Ui>, e a ativação rearma a captura. No sandbox, o código só diz que falta um plano: o plano Sandbox serve, o Proprietário o ativa, se disponível para a organização, e a captura precisa ser retomada depois.
+- `PLAN_REQUIRED`: a organização não tem plano com cotas de consultas (ou notas, no Essencial) e bytes para Produção, ou está só no plano Sandbox. Um Proprietário ou Administrador [ativa o plano](/docs/ajuda#planos) em <Ui>Uso e plano</Ui>, e a ativação rearma a captura. No sandbox, a captura não gasta cota, mas ativar ou retomar pode ser recusado por falta de plano: o plano Sandbox serve, e o Proprietário o ativa, se disponível para a organização.
 - `PLAN_INACTIVE`: o plano está fora da vigência. Um Proprietário ou Administrador confere o plano em <Ui>Uso e plano</Ui> e o renova ou ativa outro. No Personalizado, a renovação é pelo canal de [Como pedir ajuda](/docs/ajuda#pedir-ajuda).
 - `QUOTA_EXCEEDED`: a cota de capturas, de notas novas (no Essencial) ou de bytes do plano em Produção foi atingida. A captura volta sozinha quando houver saldo e plano elegível. Cada consulta precisa de 18 MiB disponíveis para a reserva temporária; só os bytes efetivamente recebidos ficam contabilizados.
 - `CAPTURE_RELEASE_WITHDRAWN`: a captura de NF-e foi desativada, pela empresa ou pela Freecorps. Ative de novo a captura de NF-e no painel e retome.

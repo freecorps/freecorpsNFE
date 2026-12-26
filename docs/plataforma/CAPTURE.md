@@ -2,7 +2,8 @@
 
 A captura lê a distribuição de DF-e do Ambiente Nacional para uma empresa
 declarada, com o A1 ativo dela. Em `sandbox`, o site não consulta a fonte: a
-consulta termina com `FISCAL_TRANSPORT_DISABLED`. Em `production`, o site lê
+captura para com `FISCAL_TRANSPORT_DISABLED`, sem gastar cota nem reservar a
+janela da fonte. Em `production`, o site lê
 a distribuição real só para a empresa que ligou a captura de NF-e
 ([liberação fiscal no site](#liberação-fiscal-no-site), ADR 0007). A prova
 manual da #50 consultou a fonte real em homologação e em produção, com avanço
@@ -513,8 +514,11 @@ como `capture-production`, separado do orçamento da #50, com um teto de
 consultas autorizadas por empresa em qualquer hora; no teto, a consulta é
 adiada, sem cota nem janela gastas
 ([recusa antes do envio](#coordenação-e-recuperação)). Streams de `sandbox`
-no site continuam sem transporte fiscal. O site recusa `FNFE_FISCAL_PROOF` e
-qualquer `FNFE_CAPTURE_TRANSPORT` diferente de vazio, `disabled` ou `sefaz`.
+no site continuam sem transporte fiscal: ativar, retomar ou chegar a vez de
+uma consulta agendada para em atenção antes da cota e da janela (#1357), nas
+três capturas, porque sem consulta não há o que cobrar nem o que espaçar. O
+site recusa `FNFE_FISCAL_PROOF` e qualquer `FNFE_CAPTURE_TRANSPORT` diferente
+de vazio, `disabled` ou `sefaz`.
 
 **Agenda no site.** A próxima consulta é agendada pelo próprio stream, sem
 cron. Com fila pendente, um segundo; no fim da fila, o intervalo mínimo da
@@ -873,7 +877,9 @@ executa vai para `attention` com o código da pausa e emite um
 única por versão do stream: um dispatch atrasado ou o watchdog da tentativa
 pausada não emitem outro evento. Só a operação que o stream está executando,
 e só com o stream ativo, muda o stream. No sandbox e no alvo da #50 nada
-muda: o painel já deriva a atenção da operação pausada. Numa captura
+muda: o painel já deriva a atenção da operação pausada. No Sandbox do site,
+a falta de transporte não é pausa: a operação falha com
+`FISCAL_TRANSPORT_DISABLED`, e o stream entra em atenção e emite o evento. Numa captura
 iniciada no console, que não tem destinos de webhook, o evento fica na
 outbox e o aviso chega pelo painel.
 

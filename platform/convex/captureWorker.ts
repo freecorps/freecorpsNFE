@@ -26,6 +26,12 @@ export const execute = internalAction({
     const claim = { operationId: args.operationId, generation: args.generation, fence: args.fence };
     const input = await ctx.runMutation(internal.captureProcessing.prepare, claim);
     if (!input) return { kind: "definitive", code: "CAPTURE_INACTIVE" };
+    // Decided by `prepare`, never by a new reading of the variables: nothing was reserved.
+    if (!input.transport) {
+      const code = "FISCAL_TRANSPORT_DISABLED";
+      await ctx.runMutation(internal.captureProcessing.failed, { ...claim, code });
+      return { kind: "definitive", code };
+    }
     // Nothing is sent before the window: a wait, never a failure (#421).
     if (input.waitUntil > Date.now())
       return { kind: "wait", code: "SOURCE_COOLDOWN", notBefore: input.waitUntil };

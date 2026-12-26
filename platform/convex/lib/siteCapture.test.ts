@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
-import { internal } from "../_generated/api";
+import { api, internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import { requirePlatformEnvironment } from "../environment";
 import { SITE_CAPTURE_ACTION } from "./siteCapture";
@@ -22,7 +22,8 @@ import {
   respond,
   streamOf,
 } from "../../../tests/helpers/siteCapture";
-import { stubBuildSha } from "../../../tests/helpers/platform";
+import { person, stubBuildSha } from "../../../tests/helpers/platform";
+import { opOf } from "../../../tests/helpers/siteCaptureContinuity";
 
 /**
  * ADR 0007, phase 4: on the hosted site, a released company's production stream reaches the
@@ -96,17 +97,136 @@ describe("transporte real no site", () => {
     );
     expect(audit.some((a) => a.action === "transport")).toBe(false);
   });
-  it("stream de sandbox no site continua sem transporte fiscal", async () => {
+  it("Produção cobra uma consulta e reserva a hora antes do envio; retomar dentro dela só espera", async () => {
     const f = await siteFixture();
-    await f.t.run(async (ctx) => {
-      await ctx.db.patch("apiKeys", f.scope.keyId, { environment: "sandbox" });
-    });
-    const stream = await f.command("sandbox", "activate");
-    const token = await f.claim(stream.operationId);
+    const owner = await person(f.t, f.scope.organizationId, "owner");
+    const where = {
+      organizationId: f.scope.organizationId,
+      companyId: f.scope.companyId,
+      environment: "production" as const,
+    };
+    const { id } = await owner.mutation(api.captures.activate, where);
+    const captures = async () =>
+      (await f.t.run((ctx) => ctx.db.query("usageEvents").collect()))
+        .filter((event) => event.metric === "captures")
+        .map((event) => [event.environment, event.state, event.quantity]);
+    const token = await f.claim((await streamOf(f, id)).operationId!);
+    const at = Date.now();
+    expect(await f.t.mutation(internal.captureProcessing.prepare, token)).not.toBeNull();
+    const reserved = await streamOf(f, id);
+    expect(reserved.nextAllowedAt).toBeGreaterThanOrEqual(at + 3_600_000);
+    expect(reserved.lastAttemptAt).toBeGreaterThanOrEqual(at);
+    expect(await captures()).toEqual([["production", "committed", 1]]);
+    // Paused with the answer lost and resumed: the next query waits for the same window.
+    const control = async (action: "pause" | "resume") =>
+      owner.mutation(api.captures.control, {
+        ...where,
+        action,
+        expectedVersion: (await streamOf(f, id)).version,
+      });
+    await control("pause");
+    await control("resume");
+    const again = await f.claim((await streamOf(f, id)).operationId!);
     const transport = transportOk();
     try {
-      const result = await f.t.action(internal.captureWorker.execute, { ...token, request: "{}" });
-      expect(result).toMatchObject({ code: "FISCAL_TRANSPORT_DISABLED" });
+      expect(await f.t.action(internal.captureWorker.execute, { ...again, request: "{}" })).toEqual(
+        {
+          kind: "wait",
+          code: "SOURCE_COOLDOWN",
+          notBefore: reserved.nextAllowedAt,
+        },
+      );
+      expect(transport).not.toHaveBeenCalled();
+    } finally {
+      transport.mockRestore();
+    }
+    expect((await streamOf(f, id)).nextAllowedAt).toBe(reserved.nextAllowedAt);
+    expect(await captures()).toEqual([["production", "committed", 1]]);
+  });
+  it("sandbox do site: ativar, retomar e a consulta agendada param sem cobrar nem reservar a janela (#1357)", async () => {
+    const f = await siteFixture();
+    await f.t.run((ctx) => ctx.db.patch("apiKeys", f.scope.keyId, { environment: "sandbox" }));
+    const owner = await person(f.t, f.scope.organizationId, "owner");
+    const where = {
+      organizationId: f.scope.organizationId,
+      companyId: f.scope.companyId,
+      environment: "sandbox" as const,
+    };
+    const send = (action: "activate" | "resume", expectedVersion?: number) =>
+      f.t.mutation(internal.captureRest.dispatch, {
+        keyHash: f.keyHash,
+        environment: "sandbox",
+        companyId: f.scope.companyId,
+        action,
+        ...(expectedVersion ? { expectedVersion } : {}),
+      });
+    const transport = transportOk();
+    /** Runs the stream's query through the real worker; it must stop with nothing spent. */
+    const stopsFree = async (attentions: number) => {
+      const running = (await owner.query(api.captures.get, where))!;
+      const { generation } = await opOf(f, running.operationId!);
+      const before = await streamOf(f, running.id);
+      await f.t.action(internal.operationWorker.run, {
+        operationId: running.operationId!,
+        generation,
+      });
+      const [usage, capacity, outbox] = await f.t.run(async (ctx) => [
+        await ctx.db.query("usageEvents").collect(),
+        await ctx.db.query("capacityEvents").collect(),
+        await ctx.db.query("outboxEvents").collect(),
+      ]);
+      expect(usage.filter((e) => e.metric === "captures" || e.metric === "bytes")).toEqual([]);
+      expect(capacity.filter((e) => e.metric === "filesBytes")).toEqual([]);
+      // Ended, not paused: the operation has no resume of its own; the capture has.
+      expect(await opOf(f, running.operationId!)).toMatchObject({
+        state: "failed",
+        code: "FISCAL_TRANSPORT_DISABLED",
+        uncertain: false,
+      });
+      const view = (await owner.query(api.captures.get, where))!;
+      expect(view).toMatchObject({
+        state: "attention",
+        code: "FISCAL_TRANSPORT_DISABLED",
+        nextAllowedAt: before.nextAllowedAt,
+        lastAttemptAt: null,
+        freecorpsCut: false,
+      });
+      expect(await owner.query(api.captures.history, where)).toEqual([]);
+      expect(outbox.filter((e) => e.type === "connection.attention_required")).toHaveLength(
+        attentions,
+      );
+      return view;
+    };
+    try {
+      await send("activate");
+      const stopped = await stopsFree(1);
+      await send("resume", stopped.version);
+      const again = await stopsFree(2);
+      // A window reserved before the fix does not hold the answer: there is no source to protect.
+      await f.t.run((ctx) =>
+        ctx.db.patch("captureStreams", again.id, { nextAllowedAt: Date.now() + 3_600_000 }),
+      );
+      await send("resume", again.version);
+      const held = await stopsFree(3);
+      // A query the stream scheduled by itself stops the same way.
+      await f.t.run(async (ctx) => {
+        const operationId = held.operationId!;
+        await ctx.db.patch("captureStreams", held.id, {
+          state: "active",
+          code: undefined,
+          nextAllowedAt: 0,
+        });
+        const { request } = (await ctx.db.get("operations", operationId))!;
+        await ctx.db.patch("operations", operationId, {
+          state: "succeeded",
+          stage: "checkpoint",
+          code: undefined,
+          request: JSON.stringify({ ...JSON.parse(request), version: held.version }),
+        });
+      });
+      await f.t.mutation(internal.captureProcessing.published, { operationId: held.operationId! });
+      expect((await streamOf(f, held.id)).operationId).not.toBe(held.operationId);
+      await stopsFree(4);
       expect(transport).not.toHaveBeenCalled();
     } finally {
       transport.mockRestore();

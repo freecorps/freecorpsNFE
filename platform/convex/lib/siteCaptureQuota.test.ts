@@ -336,7 +336,10 @@ describe("continuidade da captura em Produção", () => {
     await expect(consoleStart(f)).rejects.toThrow("PLAN_REQUIRED");
     await expect(f.command("production", "activate")).rejects.toThrow("PLAN_REQUIRED");
     expect(await written(f)).toEqual({ streams: 0, operations: 0, usage: 0 });
-    // The sandbox, without a plan, is admitted and metered as before.
+    // The sandbox, without a plan, is admitted and metered where it has a source: the local
+    // profile. On the site it stops before the quota (#1357, `siteCapture.test.ts`).
+    vi.unstubAllEnvs();
+    stub(development);
     await f.t.run((ctx) => ctx.db.patch("apiKeys", f.scope.keyId, { environment: "sandbox" }));
     const sandbox = await f.command("sandbox", "activate");
     expect(

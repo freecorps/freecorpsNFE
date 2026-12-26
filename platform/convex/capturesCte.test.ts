@@ -266,12 +266,20 @@ it("stops a CT-e query on the hosted sandbox before the quota and the vault", as
   stub(site);
   await runStream(f);
   expect(await f.t.run((ctx) => ctx.db.get("operations", view.operationId))).toMatchObject({
-    state: "paused",
+    state: "failed",
     code: "FISCAL_TRANSPORT_DISABLED",
   });
   const usage = await f.t.run((ctx) => ctx.db.query("usageEvents").take(10));
   expect(usage.filter((event) => event.metric === "captures")).toEqual([]);
   expect(await f.t.run((ctx) => ctx.db.query("captureBatches").take(5))).toEqual([]);
+  // The stop is the stream's attention, told by webhook like the NF-e's (#1357).
+  expect(await f.t.run((ctx) => ctx.db.get("captureStreams", view.id))).toMatchObject({
+    state: "attention",
+    code: "FISCAL_TRANSPORT_DISABLED",
+    nextAllowedAt: 0,
+  });
+  const events = await f.t.run((ctx) => ctx.db.query("outboxEvents").take(10));
+  expect(events.filter((e) => e.type === "connection.attention_required")).toHaveLength(1);
 });
 
 it("claims nothing for a production CT-e stream of a company whose NF-e capture is released", async () => {

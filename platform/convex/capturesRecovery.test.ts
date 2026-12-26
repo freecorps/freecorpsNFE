@@ -16,6 +16,7 @@ import {
   moveStream,
 } from "../../tests/helpers/captures";
 import { stubBuildSha } from "../../tests/helpers/platform";
+import { site, stub } from "../../tests/helpers/siteCapture";
 
 /**
  * Recovery of a capture: uncertain answers, 589, gaps by consNSU, repeated NSU, fences and
@@ -92,6 +93,28 @@ it("releases capture byte reservation when transport is disabled before receivin
   expect(events.find((event) => event.metric === "bytes")?.state).toBe("released");
   const totals = await f.t.run((ctx) => ctx.db.query("usageTotals").collect());
   expect(totals.find((row) => row.metric === "bytes")).toMatchObject({ committed: 0, reserved: 0 });
+});
+
+it("without transport, an uncertain query charged before frees its bytes and keeps its unit and window (#1357)", async () => {
+  const f = await fixture();
+  await f.command("activate");
+  const token = await claim(f);
+  await f.t.mutation(internal.captureProcessing.prepare, token);
+  const { nextAllowedAt } = await f.command();
+  stub(site);
+  await expireAndRerun(f, token);
+  const [op, stream, events, usage, capacity] = await f.t.run(async (ctx) => [
+    await ctx.db.get("operations", token.operationId),
+    await ctx.db.query("captureStreams").first(),
+    await ctx.db.query("usageEvents").collect(),
+    await ctx.db.query("usageTotals").collect(),
+    await ctx.db.query("capacityTotals").collect(),
+  ]);
+  expect(op).toMatchObject({ state: "failed", code: "FISCAL_TRANSPORT_DISABLED" });
+  expect(stream).toMatchObject({ state: "attention", nextAllowedAt });
+  expect(events.filter((event) => event.metric === "captures")).toHaveLength(1);
+  expect(usage.find((row) => row.metric === "bytes")).toMatchObject({ committed: 0, reserved: 0 });
+  expect(capacity.filter((row) => row.metric === "filesBytes" && row.reserved !== 0)).toEqual([]);
 });
 
 it.each(["backoffice", "persisted-before-fix"] as const)(
