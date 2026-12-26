@@ -8,7 +8,7 @@ import {
   type QueryCtx,
 } from "./_generated/server";
 import { issueTicket } from "./documentDownloads";
-import { decodeBoundCursor, nextBoundCursor } from "./lib/boundCursor";
+import { paginateBound } from "./lib/boundCursor";
 import { refuseArchived } from "./lib/companyArchive";
 import { companyAudit, requireCompany } from "./lib/companyAccess";
 import { eventDecision, isHeld, nfeVoidingView } from "./lib/nfeEventCore";
@@ -356,25 +356,29 @@ async function heldCancellationRows(
     where.companyId,
     where.environment,
   ]);
-  const batch = await ctx.db
-    .query("nfeCancellations")
-    .withIndex("by_companyId_environment_state_protocol_status_hold_at", (q) =>
-      q
-        .eq("companyId", where.companyId)
-        .eq("environment", where.environment)
-        .eq("state", "processing")
-        .eq("protocol.status", undefined)
-        // Without a hold the field is absent, which the index orders before any number.
-        .gte("hold.at", 0),
-    )
-    .order("desc")
-    .paginate({ cursor: decodeBoundCursor(cursor, binding), numItems: limit });
+  const batch = await paginateBound(
+    ctx.db
+      .query("nfeCancellations")
+      .withIndex("by_companyId_environment_state_protocol_status_hold_at", (q) =>
+        q
+          .eq("companyId", where.companyId)
+          .eq("environment", where.environment)
+          .eq("state", "processing")
+          .eq("protocol.status", undefined)
+          // Without a hold the field is absent, which the index orders before any number.
+          .gte("hold.at", 0),
+      )
+      .order("desc"),
+    binding,
+    cursor,
+    { numItems: limit },
+  );
   const rows = await Promise.all(
     batch.page.map((row) => ctx.db.get("nfeIssuances", row.nfeIssuanceId)),
   );
   return {
     rows: rows.filter((row) => row !== null),
-    nextCursor: nextBoundCursor(binding, batch),
+    nextCursor: batch.nextCursor,
   };
 }
 
@@ -553,12 +557,10 @@ export async function listNfeVoidings(
           .eq("companyId", companyId)
           .eq("environment", "sandbox"),
       );
-  const batch = await rows
-    .order("desc")
-    .paginate({ cursor: decodeBoundCursor(cursor, binding), numItems: limit });
+  const batch = await paginateBound(rows.order("desc"), binding, cursor, { numItems: limit });
   return {
     page: await Promise.all(batch.page.map((row) => nfeVoidingView(ctx, row))),
-    nextCursor: nextBoundCursor(binding, batch),
+    nextCursor: batch.nextCursor,
   };
 }
 

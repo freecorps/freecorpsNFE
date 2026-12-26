@@ -7,6 +7,7 @@ import type { WithoutSystemFields } from "convex/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import { listConsoleNfeIssuances, listNfeVoidings } from "./nfeIssuanceConsole";
 import { person, usePlatformEnvironment } from "../../tests/helpers/platform";
+import { tampered } from "../../tests/helpers/pageCursors";
 import { nfeFixture } from "../../tests/helpers/nfeIssuance";
 import { claimOperation, code, drive } from "../../tests/helpers/issuance";
 import { nfeRequest, nfeView, type NfeFixture } from "../../tests/helpers/nfeIssuance";
@@ -1023,6 +1024,10 @@ describe("encerramento da retenção por decisão (#919)", () => {
     expect(last.nextCursor).toBeNull();
     // O cursor dos retidos não continua a lista inteira.
     expect(await code(issuancePage(f, undefined, { cursor: first.nextCursor }))).toBe(
+      "INVALID_CURSOR",
+    );
+    const corrupted = tampered(first.nextCursor!);
+    expect(await code(issuancePage(f, "cancellation_held", { cursor: corrupted }))).toBe(
       "INVALID_CURSOR",
     );
     expect(await code(issuancePage(f, "cancellation_held", { limit: 51 }))).toBe(

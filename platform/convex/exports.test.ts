@@ -14,6 +14,7 @@ import { fixture as xmlFixture } from "../../tests/helpers/nfe-corpus";
 import { keepInline, writeContent } from "../../tests/helpers/document-footprint";
 import { code } from "../../tests/helpers/issuance";
 import { person, platformTest } from "../../tests/helpers/platform";
+import { cursorAnswers, EXPECTED_CURSOR_ANSWERS } from "../../tests/helpers/pageCursors";
 import { cte, processed, signedCte } from "../../packages/fiscal-nfe/tests/cteFixtures";
 const hash = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
 beforeEach(() => {
@@ -201,6 +202,11 @@ it("pagina as partes e recusa cursores inválidos ou de outra exportação sem r
       retryable: false,
     });
   }
+  expect(
+    await cursorAnswers(f.t, (value) =>
+      f.request(`${path(job.id)}${value ? `&cursor=${encodeURIComponent(value)}` : ""}`),
+    ),
+  ).toEqual(EXPECTED_CURSOR_ANSWERS);
   const next = await f.request(`${path(job.id)}&cursor=${cursor}`);
   expect((await next.json()).data).toMatchObject({ page: [{ id: ids[50] }], nextCursor: null });
 });

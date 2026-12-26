@@ -1,3 +1,4 @@
+import type { PaginationOptions, PaginationResult } from "convex/server";
 import { ConvexError } from "convex/values";
 
 /** Só a falha de leitura do cursor é erro do cliente. */
@@ -5,7 +6,8 @@ export function handleCursorError(cursor: string | null, error: unknown): never 
   if (
     cursor !== null &&
     error instanceof Error &&
-    (/InvalidCursor|invalid cursor|cursor.*invalid/i.test(error.message) ||
+    // O Convex diz `InvalidCursor` só do cursor de outra consulta; do adulterado, a outra frase.
+    (/InvalidCursor|invalid cursor|cursor.*invalid|failed to parse cursor/i.test(error.message) ||
       // O erro de JSON do convex-test precisa identificar o próprio cursor.
       error.message.endsWith(`"${cursor}" is not valid JSON`))
   )
@@ -58,4 +60,23 @@ export function nextBoundCursor(
   batch: { isDone: boolean; continueCursor: string },
 ): string | null {
   return batch.isDone ? null : encodeBoundCursor(binding, batch.continueCursor);
+}
+
+/**
+ * Uma página de `query` com o cursor amarrado a `binding`: lê o cursor do chamador, pagina e
+ * devolve o seguinte. Toda lista da API ou do console com cursor amarrado passa por aqui, para que
+ * o cursor que o Convex não aceita responda `INVALID_CURSOR`, e não uma falha repetível (#1411).
+ */
+export async function paginateBound<Row>(
+  query: { paginate: (options: PaginationOptions) => Promise<PaginationResult<Row>> },
+  binding: string,
+  value: string | null,
+  options: Omit<PaginationOptions, "cursor">,
+): Promise<{ page: Row[]; nextCursor: string | null }> {
+  // Uma continuação vazia reiniciaria a lista em vez de avançar.
+  const cursor = decodeBoundCursor(value, binding, (native) => native !== "");
+  const batch = await query
+    .paginate({ ...options, cursor })
+    .catch((error: unknown) => handleCursorError(cursor, error));
+  return { page: batch.page, nextCursor: nextBoundCursor(binding, batch) };
 }

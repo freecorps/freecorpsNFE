@@ -10,6 +10,7 @@ import {
   usePlatformEnvironment,
 } from "../../tests/helpers/platform";
 import { code, drive } from "../../tests/helpers/issuance";
+import { tampered } from "../../tests/helpers/pageCursors";
 import {
   nfeFixture,
   nfeInput,
@@ -777,6 +778,7 @@ describe("permissões e isolamento", () => {
     const { nextCursor } = await read(f, null, 1);
     expect((await read(f, nextCursor, 1)).page.map((row) => row.first)).toEqual([1]);
     expect(await code(read(other, nextCursor, 1))).toBe("INVALID_CURSOR");
+    expect(await code(read(f, tampered(nextCursor!), 1))).toBe("INVALID_CURSOR");
   });
 
   it("o membro cancela a emissão de um projeto; o aviso vai ao projeto dela", async () => {

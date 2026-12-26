@@ -231,8 +231,10 @@ export const route = jsonRoute(
       company: url.searchParams.get("companyId") ?? "",
     };
     if (request.method === "POST") {
-      // The contract fixes the path, a single `companyId` and the empty body.
-      if (route?.name !== "reprocessDocument") return deny("INVALID_REQUEST");
+      // The contract fixes the path, a single `companyId` and the empty body; what breaks one of
+      // them was already refused, so only an unknown path arrives without this route.
+      if (route?.name !== "reprocessDocument")
+        return deny("NOT_FOUND", { reason: "UNKNOWN_ROUTE" });
       const data = await ctx.runMutation(internal.documentRest.reprocess, {
         ...args,
         documentId: (route.value.path as { documentId: string }).documentId,

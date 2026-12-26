@@ -22,7 +22,7 @@ import { contentNeed, ITEMS_PAGE_BYTES, type ContentPlan } from "./lib/documentC
 import type { DetailData, ItemsData, VersionsData } from "./lib/documentRender";
 import { originalId } from "./lib/coldArchiveOrigin";
 import { denialCode, deny, requireMembership } from "./lib/organizationAccess";
-import { decodeBoundCursor, nextBoundCursor } from "./lib/boundCursor";
+import { decodeBoundCursor, paginateBound } from "./lib/boundCursor";
 import { ensureConsoleProject } from "./lib/projectAccess";
 import { requestProjection } from "./documentProjection";
 import { mutation } from "./_generated/server";
@@ -117,9 +117,9 @@ async function listDocumentRows(
     args.key ?? null,
     args.completeness ?? null,
   ]);
-  const cursor = decodeBoundCursor(args.cursor, binding);
   if (args.key) {
-    if (cursor) return deny("INVALID_CURSOR");
+    // One document at most: this search never hands out a cursor.
+    if (args.cursor) return deny("INVALID_CURSOR");
     const doc = await ctx.db
       .query("fiscalDocuments")
       .withIndex("by_organizationId_companyId_environment_model_fiscalKey", (q) =>
@@ -153,17 +153,21 @@ async function listDocumentRows(
     if (args.page !== undefined && args.page > 1) return deny("INVALID_REQUEST");
     // The summaries come from the document's own index, newest first; the other filters apply
     // to each row read, so a page may come shorter than the limit and still have a next one.
-    const batch = await ctx.db
-      .query("fiscalDocuments")
-      .withIndex("by_organizationId_and_companyId_and_environment_and_completeness", (q) =>
-        q
-          .eq("organizationId", args.organizationId)
-          .eq("companyId", args.companyId)
-          .eq("environment", args.environment)
-          .eq("completeness", SUMMARY_COMPLETENESS),
-      )
-      .order("desc")
-      .paginate({ cursor, numItems: args.limit, maximumRowsRead: 50, maximumBytesRead: 250_000 });
+    const batch = await paginateBound(
+      ctx.db
+        .query("fiscalDocuments")
+        .withIndex("by_organizationId_and_companyId_and_environment_and_completeness", (q) =>
+          q
+            .eq("organizationId", args.organizationId)
+            .eq("companyId", args.companyId)
+            .eq("environment", args.environment)
+            .eq("completeness", SUMMARY_COMPLETENESS),
+        )
+        .order("desc"),
+      binding,
+      args.cursor,
+      { numItems: args.limit, maximumRowsRead: 50, maximumBytesRead: 250_000 },
+    );
     const rows: ListedRow[] = [];
     for (const doc of batch.page) {
       if (
@@ -183,7 +187,7 @@ async function listDocumentRows(
     }
     return {
       page: rows,
-      nextCursor: nextBoundCursor(binding, batch),
+      nextCursor: batch.nextCursor,
       position: null,
     };
   }
@@ -227,18 +231,22 @@ async function listDocumentRows(
       position: { total: counted.total, page: counted.page },
     };
   }
-  const batch = await ctx.db
-    .query("documentListings")
-    .withIndex("by_companyId_environment_filterKey_date", (q) =>
-      q
-        .eq("companyId", args.companyId)
-        .eq("environment", args.environment)
-        .eq("filterKey", filterKey)
-        .gte("date", args.from ?? 0)
-        .lte("date", args.to ?? Number.MAX_SAFE_INTEGER),
-    )
-    .order("desc")
-    .paginate({ cursor, numItems: args.limit, maximumRowsRead: 50, maximumBytesRead: 250_000 });
+  const batch = await paginateBound(
+    ctx.db
+      .query("documentListings")
+      .withIndex("by_companyId_environment_filterKey_date", (q) =>
+        q
+          .eq("companyId", args.companyId)
+          .eq("environment", args.environment)
+          .eq("filterKey", filterKey)
+          .gte("date", args.from ?? 0)
+          .lte("date", args.to ?? Number.MAX_SAFE_INTEGER),
+      )
+      .order("desc"),
+    binding,
+    args.cursor,
+    { numItems: args.limit, maximumRowsRead: 50, maximumBytesRead: 250_000 },
+  );
   const rows = await Promise.all(
     batch.page.map(async (row) => {
       const { doc, version } = await loadScopedDocument(ctx, args, row.documentId);
@@ -247,7 +255,7 @@ async function listDocumentRows(
   );
   return {
     page: rows,
-    nextCursor: nextBoundCursor(binding, batch),
+    nextCursor: batch.nextCursor,
     position: null,
   };
 }
@@ -391,7 +399,6 @@ export async function documentVersions(
           ? "service-invoice-event"
           : args.kind;
   const binding = `${doc._id}:${args.kind ?? "*"}`;
-  const cursor = decodeBoundCursor(args.cursor, binding);
   const query = kind
     ? ctx.db
         .query("documentVersions")
@@ -403,14 +410,16 @@ export async function documentVersions(
         .withIndex("by_documentId_publishedAt", (q) =>
           q.eq("documentId", doc._id).gt("publishedAt", 0),
         );
-  const batch = await query
-    .order("desc")
-    .paginate({ cursor, numItems: args.limit, maximumRowsRead: 20, maximumBytesRead: 500_000 });
+  const batch = await paginateBound(query.order("desc"), binding, args.cursor, {
+    numItems: args.limit,
+    maximumRowsRead: 20,
+    maximumBytesRead: 500_000,
+  });
   return {
     renderer: "versions",
     data: {
       page: await Promise.all(batch.page.map((version) => versionInfo(ctx, version))),
-      nextCursor: nextBoundCursor(binding, batch),
+      nextCursor: batch.nextCursor,
     },
     needs: await Promise.all(
       batch.page.map((version, index) => contentNeed(ctx, `v${index}`, version, { result: true })),
@@ -602,17 +611,20 @@ export async function documentFiles(
   if (!Number.isSafeInteger(args.limit) || args.limit < 1 || args.limit > 20)
     return deny("INVALID_PAGINATION");
   const binding = `${args.organizationId}:${args.companyId}:${args.projectId}:${args.environment}:${doc._id}:files`;
-  const cursor = decodeBoundCursor(args.cursor, binding);
-  const batch = await ctx.db
-    .query("documentArtifacts")
-    .withIndex("by_companyId_environment_documentId_importedAt", (q) =>
-      q
-        .eq("companyId", args.companyId)
-        .eq("environment", args.environment)
-        .eq("documentId", doc._id),
-    )
-    .order("desc")
-    .paginate({ cursor, numItems: args.limit, maximumRowsRead: 20, maximumBytesRead: 200_000 });
+  const batch = await paginateBound(
+    ctx.db
+      .query("documentArtifacts")
+      .withIndex("by_companyId_environment_documentId_importedAt", (q) =>
+        q
+          .eq("companyId", args.companyId)
+          .eq("environment", args.environment)
+          .eq("documentId", doc._id),
+      )
+      .order("desc"),
+    binding,
+    args.cursor,
+    { numItems: args.limit, maximumRowsRead: 20, maximumBytesRead: 200_000 },
+  );
   return {
     page: await Promise.all(
       batch.page.map(async (artifact) => {
@@ -633,7 +645,7 @@ export async function documentFiles(
         };
       }),
     ),
-    nextCursor: nextBoundCursor(binding, batch),
+    nextCursor: batch.nextCursor,
   };
 }
 export const files = query({
@@ -656,18 +668,21 @@ export async function unclassifiedArtifacts(
     return deny("INVALID_PAGINATION");
   // `nfseBatch`: a cursor of the index read before #44 is refused, never resumed on this one.
   const binding = `${args.companyId}:${args.environment}:unclassified:nfseBatch`;
-  const cursor = decodeBoundCursor(args.cursor, binding);
-  const batch = await ctx.db
-    .query("documentArtifacts")
-    .withIndex("by_companyId_environment_documentId_nfseBatch_importedAt", (q) =>
-      q
-        .eq("companyId", args.companyId)
-        .eq("environment", args.environment)
-        .eq("documentId", undefined)
-        .eq("nfseBatch", undefined),
-    )
-    .order("desc")
-    .paginate({ cursor, numItems: args.limit, maximumRowsRead: 20, maximumBytesRead: 200_000 });
+  const batch = await paginateBound(
+    ctx.db
+      .query("documentArtifacts")
+      .withIndex("by_companyId_environment_documentId_nfseBatch_importedAt", (q) =>
+        q
+          .eq("companyId", args.companyId)
+          .eq("environment", args.environment)
+          .eq("documentId", undefined)
+          .eq("nfseBatch", undefined),
+      )
+      .order("desc"),
+    binding,
+    args.cursor,
+    { numItems: args.limit, maximumRowsRead: 20, maximumBytesRead: 200_000 },
+  );
   const page = await Promise.all(
     batch.page.map(async (artifact) => {
       const { file, op, version, listed } = await unclassifiedOrigin(ctx, artifact);
@@ -690,7 +705,7 @@ export async function unclassifiedArtifacts(
   );
   return {
     page: page.filter((entry) => entry !== null),
-    nextCursor: nextBoundCursor(binding, batch),
+    nextCursor: batch.nextCursor,
   };
 }
 /** At most this many files without a document are counted; above it the console says "20+". */

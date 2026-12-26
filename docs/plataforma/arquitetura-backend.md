@@ -368,11 +368,13 @@ comuns da implementação:
   `lib/operationCore.ts` (convenção, sem verificação); a deduplicação
   documental é independente.
 - Paginação por cursor opaco, vinculado a filtros e escopo (prova:
-  `platform/convex/documents.test.ts` › "bounded filters and cursors reject
-  changed context and malformed input"), com desempate estável (convenção, sem
-  verificação). O limite de página é
-  definido por rota no contrato (em geral até 50). Uma lista vazia pode ter
-  próxima página.
+  `platform/convex/documentRest.test.ts` › "cursor válido de outra organização,
+  lista ou filtro é recusado nas listas de documentos (#1411)"), com desempate
+  estável (convenção, sem verificação). A lista que pagina no Convex usa
+  `paginateBound`; as entregas de webhook expõem o cursor nativo, sem vínculo, e
+  chamam `handleCursorError`. O `convex-test` não reproduz a recusa do Convex
+  real a um cursor adulterado; a prova usa `tests/helpers/pageCursors.ts`. O limite de página é definido por rota no
+  contrato (em geral até 50). Uma lista vazia pode ter próxima página.
 - Valores fiscais são decimais em texto canônico com escala documentada
   (prova: `packages/fiscal-core/index.test.ts` › "preserves declared scale and
   leading zeros across JSON") e sem perda de precisão (prova:

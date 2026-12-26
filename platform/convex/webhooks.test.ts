@@ -18,6 +18,7 @@ import { fixture as xmlFixture } from "../../tests/helpers/nfe-corpus";
 import { processNfe } from "../../packages/fiscal-nfe/src/index";
 import type { Id } from "./_generated/dataModel";
 import { modules } from "../../tests/helpers/convex-modules";
+import { cursorAnswers, EXPECTED_CURSOR_ANSWERS } from "../../tests/helpers/pageCursors";
 import {
   archiveCompany,
   companyCommand,
@@ -702,6 +703,21 @@ it("refuses a company removed from the key and pauses queued delivery after gran
     attempts: 0,
   });
   expect(post).not.toHaveBeenCalled();
+});
+it("cursor adulterado na lista de entregas responde 400, e falha interna continua 503 (#1411)", async () => {
+  const f = await fixture(),
+    e = await f.create();
+  for (const key of ["a", "b"]) await f.event(e.endpoint.id, `cursor-de-entregas-${key}`);
+  const path = `/v1/webhook-deliveries?endpointId=${e.endpoint.id}&limit=1`;
+  expect(
+    await cursorAnswers(
+      f.t,
+      (cursor) =>
+        f.rest(`${path}${cursor !== null ? `&cursor=${encodeURIComponent(cursor)}` : ""}`),
+      // This list hands out the Convex cursor itself, without a binding.
+      (_next, native) => native,
+    ),
+  ).toEqual(EXPECTED_CURSOR_ANSWERS);
 });
 it("não oferece nem aceita reenvio para destino desativado ou excluído, e reativar devolve o reenvio (#1010)", async () => {
   const f = await fixture(),
