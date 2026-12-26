@@ -370,7 +370,8 @@ const pdf = await renderDanfe(xml, { events: [procEventoNFe], origin, logo });
 ```
 
 `logo` é opcional: PNG ou JPEG da logomarca do emitente. Para guardar uma logo
-e usá-la depois, confira antes com `checkDanfeLogo`.
+e usá-la depois, confira antes com `checkDanfeLogo`, que também recusa o arquivo
+cortado (`DANFE_LOGO_INCOMPLETE`); `renderDanfe` não faz essa conferência.
 
 A situação impressa vem de `processNfe` e `deriveFiscalSituation`, as mesmas
 da importação: sem assinatura XML válida e protocolo completo da mesma chave e

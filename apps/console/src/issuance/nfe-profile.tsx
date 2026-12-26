@@ -343,6 +343,8 @@ const logoMessages: Record<string, string> = {
   NFE_PROFILE_REQUIRED: "Salve o perfil NF-e antes de enviar a logomarca.",
   NFE_LOGO_INVALID:
     "O DANFE não aceita esta imagem. Envie um PNG ou JPEG comum, sem animação, com até 1 milhão de pixels e 2000 de lado.",
+  NFE_LOGO_INCOMPLETE:
+    "O arquivo da imagem está incompleto ou danificado. Exporte a logomarca de novo e envie outra vez.",
   NFE_LOGO_TOO_LARGE: "A imagem passa de 128 KB. Reduza o tamanho e envie de novo.",
   COMPANY_ARCHIVED: "A logomarca de uma empresa arquivada não pode ser alterada.",
 };

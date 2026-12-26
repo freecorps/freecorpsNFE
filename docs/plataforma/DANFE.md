@@ -55,10 +55,18 @@ sem logo. O formato, PNG ou JPEG, vem da assinatura dos bytes, nunca do nome.
 O PDF regrava os pixels sem os filtros do PNG, e uma imagem pequena em bytes pode
 gerar um PDF enorme; por isso há um limite de pixels além do de bytes.
 
-Quem guarda uma logo para usar depois confere antes com `checkDanfeLogo`, que a
-decodifica com o mesmo código de `renderDanfe`. Conferir só o cabeçalho não
-basta: o `pdf-lib` recusa imagens de cabeçalho correto, como o PNG animado, e a
-recusa deixaria todas as NF-e emitidas da empresa sem DANFE. A orientação EXIF
+Quem guarda uma logo para usar depois confere antes com `checkDanfeLogo`. Conferir
+só o cabeçalho não basta: o `pdf-lib` recusa imagens de cabeçalho correto, como o
+PNG animado, e a recusa deixaria todas as NF-e emitidas da empresa sem DANFE.
+Também não basta passar pelo `pdf-lib` (#1257): o JPEG entra no PDF sem ser
+decodificado, e o PNG cortado prende o decodificador num laço sem fim. Por isso o
+arquivo cortado é recusado antes, com `DANFE_LOGO_INCOMPLETE`: o JPEG é percorrido
+até o marcador de fim, e o PNG até o último bloco, com os dados descomprimidos
+pelo zlib do Node. O JPEG não é decodificado: um dado trocado no meio, sem corte,
+passa. `renderDanfe` não faz essa conferência, de propósito: a logo cortada que
+alguém gravou antes dela continua saindo no DANFE até ser trocada. Quem usa o
+pacote sem `checkDanfeLogo` não deve passar PNG de origem desconhecida a
+`renderDanfe`. A orientação EXIF
 do JPEG não é aplicada. O DANFSe não tem logo: o leiaute nacional
 fixa o quadro.
 
@@ -84,6 +92,14 @@ que dependem do XML só são preenchidos quando a tag existe, como a NT determin
 no item 4.4. Data, hora e emissão saem como estão no XML, sem conversão de
 fuso. O campo reservado ao tipo de regime de apuração do IBS e da CBS sai
 vazio, porque a NT ainda não definiu a tag.
+
+O código de situação tributária do ICMS sai com o nome da tag do item: `CSOSN`
+nos grupos do Simples, `CST` nos demais, seja qual for o CRT. São os dois campos
+que o MOC 7.0, Anexo II, item 3.2, deixa dividir a coluna com o CFOP; o modelo da
+NT 2026.010 só mostra o exemplo com `CST`. O título da coluna é `CSOSN/CFOP`
+quando todos os itens têm CSOSN e, nos outros casos, o `CST / CFOP` do modelo. A
+nota mista existe: a NT 2023.001, regra N12-20, deixa o emitente do Simples usar
+CST 02, 15, 53 e 61 no combustível monofásico.
 
 Quando o item tem `gRed`, as alíquotas de IBS UF, IBS Município e CBS
 impressas são a `pAliqEfet`; sem `gRed`, a alíquota vigente (`pIBSUF`,
@@ -200,8 +216,10 @@ Fontes conferidas em 31/10/2026, baixadas do portal nacional:
   II. Dele se confirmou que o DANFE é documento auxiliar e não substitui a
   NF-e (item 2.2.4) e que o Anexo II especifica DANFE e código de barras.
 
-O Anexo II, Manual de Especificações Técnicas do DANFE e Código de Barras, não
-foi localizado no portal. Sem ele, estas escolhas são suposições:
+O [Anexo II do MOC 7.0](https://www.confaz.fazenda.gov.br/legislacao/arquivo-manuais/moc7-anexo-ii-manual-especificacoes-tecnicas-danfe-codigo-barras.pdf),
+Manual de Especificações Técnicas do DANFE e Código de Barras, foi localizado no
+Confaz em 25/12/2026 e, até aqui, conferido só para o rótulo do CST e do CSOSN
+(#1257). Estas escolhas foram feitas sem ele e seguem como suposições:
 
 - Margem de 14 pt (cerca de 5 mm), fonte Helvetica e corpos de 4,5 a 14 pt.
 - Textos das marcas de situação e do campo de protocolo sem autorização.

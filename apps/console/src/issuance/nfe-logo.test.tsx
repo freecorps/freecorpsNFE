@@ -73,6 +73,9 @@ it("mostra a recusa do servidor e a prévia da logo atual, que pode ser retirada
   expect(screen.getByText(/120 × 40 pixels/)).toBeTruthy();
   await choose(new File([PNG], "logo.svg", { type: "image/svg+xml" }));
   expect(screen.getByRole("alert").textContent).toContain("PNG ou JPEG");
+  state.mutate.mockRejectedValueOnce(new ConvexError({ code: "NFE_LOGO_INCOMPLETE" }));
+  await choose(new File([PNG], "logo.jpg", { type: "image/jpeg" }));
+  expect(screen.getByRole("alert").textContent).toContain("incompleto ou danificado");
   state.mutate.mockResolvedValueOnce({ changed: true });
   await act(async () => {
     fireEvent.click(screen.getByRole("button", { name: "Retirar logomarca" }));

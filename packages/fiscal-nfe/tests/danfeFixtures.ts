@@ -57,6 +57,9 @@ export interface FixtureOptions {
   duplicates?: number;
   volumes?: number;
   issqn?: boolean;
+  crt?: "1" | "2" | "3" | "4";
+  /** Grupo de ICMS de cada item, no lugar do ICMS00; o último vale para os itens seguintes. */
+  icms?: string[];
   /** `null`: XML sem nfeProc. */
   protocol?: ProtocolOptions | null;
   /** Altera a NF-e já assinada, antes de montar o nfeProc. */
@@ -70,6 +73,9 @@ export function accessKey(cnpj = "11222333000181") {
 
 const LONG =
   "com descrição extensa para testar a quebra de linha no quadro de produtos, mantendo todas as palavras do XML";
+
+const ICMS00 =
+  "<ICMS00><orig>0</orig><CST>00</CST><modBC>3</modBC><vBC>100.00</vBC><pICMS>18.00</pICMS><vICMS>18.00</vICMS></ICMS00>";
 
 function det(n: number, options: FixtureOptions) {
   const is =
@@ -91,7 +97,7 @@ function det(n: number, options: FixtureOptions) {
     `<NCM>21069090</NCM><CFOP>5102</CFOP><uCom>UN</uCom><qCom>2.0000</qCom><vUnCom>50.0000000001</vUnCom>` +
     `<vProd>100.00</vProd><cEANTrib>SEM GTIN</cEANTrib><uTrib>UN</uTrib><qTrib>2.0000</qTrib>` +
     `<vUnTrib>50.0000000001</vUnTrib><indTot>1</indTot></prod><imposto>` +
-    `<ICMS><ICMS00><orig>0</orig><CST>00</CST><modBC>3</modBC><vBC>100.00</vBC><pICMS>18.00</pICMS><vICMS>18.00</vICMS></ICMS00></ICMS>` +
+    `<ICMS>${options.icms?.[Math.min(n, options.icms.length) - 1] ?? ICMS00}</ICMS>` +
     `<IPI><cEnq>999</cEnq><IPITrib><CST>50</CST><vBC>100.00</vBC><pIPI>5.00</pIPI><vIPI>5.00</vIPI></IPITrib></IPI>` +
     `<PIS><PISNT><CST>07</CST></PISNT></PIS><COFINS><COFINSNT><CST>07</CST></COFINSNT></COFINS>` +
     `${is}${rtc}</imposto>` +
@@ -151,7 +157,7 @@ export function unsignedNfe(options: FixtureOptions = {}) {
     `<emit><CNPJ>${cnpj}</CNPJ><xNome>${options.emitterName ?? "EMITENTE SINTETICO DE TESTE LTDA"}</xNome><xFant>SINTETICO</xFant>` +
     `<enderEmit><xLgr>${options.emitterStreet ?? "Rua Exemplo"}</xLgr><nro>100</nro><xBairro>Centro</xBairro><cMun>3550308</cMun>` +
     `<xMun>Sao Paulo</xMun><UF>SP</UF><CEP>01001000</CEP><fone>1130000000</fone></enderEmit>` +
-    `<IE>110042490114</IE>${options.issqn ? "<IM>12345</IM><CNAE>6201501</CNAE>" : ""}<CRT>3</CRT></emit>` +
+    `<IE>110042490114</IE>${options.issqn ? "<IM>12345</IM><CNAE>6201501</CNAE>" : ""}<CRT>${options.crt ?? "3"}</CRT></emit>` +
     `<dest><CNPJ>11444777000161</CNPJ><xNome>DESTINATARIO SINTETICO S/A</xNome><enderDest><xLgr>Avenida Exemplo</xLgr>` +
     `<nro>200</nro><xCpl>Sala 3</xCpl><xBairro>Jardim Teste</xBairro><cMun>3509502</cMun><xMun>Campinas</xMun><UF>SP</UF>` +
     `<CEP>13000000</CEP><fone>19999990000</fone></enderDest><indIEDest>1</indIEDest><IE>244000000110</IE></dest>` +
