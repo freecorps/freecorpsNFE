@@ -204,7 +204,7 @@ export const dispatch = internalMutation({
         await retryDelivery(ctx, id, body.expectedGeneration as number, args.key, args.keyHash),
       );
     }
-    return deny("NOT_FOUND");
+    return deny("NOT_FOUND", { reason: "UNKNOWN_ROUTE" });
   },
 });
 export const route = jsonRoute(

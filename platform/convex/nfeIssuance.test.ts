@@ -20,6 +20,7 @@ import { encodeOriginal } from "./lib/documentOriginalRead";
 import { redPixels, solidLogo } from "../../tests/helpers/logo";
 import { FreecorpsClient } from "../../packages/sdk/src/index";
 import { nfeIssuanceStatus } from "../../apps/console/src/issuance/nfe-issuance-status";
+import { cursorAnswers, EXPECTED_CURSOR_ANSWERS } from "../../tests/helpers/pageCursors";
 import {
   nfeFixture,
   nfeInput,
@@ -933,6 +934,25 @@ describe("REST /v1/nfe-issuances", () => {
     });
     expect(consolePage.page.map((row) => row.id)).toEqual([done.id]);
     expect(consolePage.nextCursor).toBeNull();
+  });
+
+  it("cursor adulterado na lista responde 400, e falha interna continua 503 (#1411)", async () => {
+    const f = await nfeFixture();
+    const other = await nfeFixture(f.t);
+    for (const g of [f, other])
+      for (const key of ["cursor-a", "cursor-b"]) await nfeRequest(g, key);
+    const page = (g: NfeFixture, cursor: string | null, extra = "") =>
+      call(
+        g,
+        `/v1/nfe-issuances?companyId=${g.scope.companyId}&limit=1${extra}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`,
+      );
+    expect(await cursorAnswers(f.t, (cursor) => page(f, cursor))).toEqual(EXPECTED_CURSOR_ANSWERS);
+    const { data } = (await (await page(other, null)).json()) as { data: { nextCursor: string } };
+    expect(data.nextCursor).toBeTruthy();
+    // Of another organization, and of the same list without the filter.
+    const own = (await (await page(f, null)).json()) as { data: { nextCursor: string } };
+    for (const refused of [page(f, data.nextCursor), page(f, own.data.nextCursor, "&state=queued")])
+      expect(await (await refused).json()).toMatchObject({ error: { code: "INVALID_CURSOR" } });
   });
 
   it("aceita, lista, consulta e baixa os XML; reimportar o nfeProc converge ao mesmo documento", async () => {

@@ -5,7 +5,8 @@ export function handleCursorError(cursor: string | null, error: unknown): never 
   if (
     cursor !== null &&
     error instanceof Error &&
-    (/InvalidCursor|invalid cursor|cursor.*invalid/i.test(error.message) ||
+    // O Convex diz `InvalidCursor` só do cursor de outra consulta; do adulterado, a outra frase.
+    (/InvalidCursor|invalid cursor|cursor.*invalid|failed to parse cursor/i.test(error.message) ||
       // O erro de JSON do convex-test precisa identificar o próprio cursor.
       error.message.endsWith(`"${cursor}" is not valid JSON`))
   )

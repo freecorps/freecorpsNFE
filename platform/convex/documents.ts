@@ -22,7 +22,7 @@ import { contentNeed, ITEMS_PAGE_BYTES, type ContentPlan } from "./lib/documentC
 import type { DetailData, ItemsData, VersionsData } from "./lib/documentRender";
 import { originalId } from "./lib/coldArchiveOrigin";
 import { denialCode, deny, requireMembership } from "./lib/organizationAccess";
-import { decodeBoundCursor, nextBoundCursor } from "./lib/boundCursor";
+import { decodeBoundCursor, handleCursorError, nextBoundCursor } from "./lib/boundCursor";
 import { ensureConsoleProject } from "./lib/projectAccess";
 import { requestProjection } from "./documentProjection";
 import { mutation } from "./_generated/server";
@@ -163,7 +163,8 @@ async function listDocumentRows(
           .eq("completeness", SUMMARY_COMPLETENESS),
       )
       .order("desc")
-      .paginate({ cursor, numItems: args.limit, maximumRowsRead: 50, maximumBytesRead: 250_000 });
+      .paginate({ cursor, numItems: args.limit, maximumRowsRead: 50, maximumBytesRead: 250_000 })
+      .catch((error: unknown) => handleCursorError(cursor, error));
     const rows: ListedRow[] = [];
     for (const doc of batch.page) {
       if (
@@ -238,7 +239,8 @@ async function listDocumentRows(
         .lte("date", args.to ?? Number.MAX_SAFE_INTEGER),
     )
     .order("desc")
-    .paginate({ cursor, numItems: args.limit, maximumRowsRead: 50, maximumBytesRead: 250_000 });
+    .paginate({ cursor, numItems: args.limit, maximumRowsRead: 50, maximumBytesRead: 250_000 })
+    .catch((error: unknown) => handleCursorError(cursor, error));
   const rows = await Promise.all(
     batch.page.map(async (row) => {
       const { doc, version } = await loadScopedDocument(ctx, args, row.documentId);
@@ -405,7 +407,8 @@ export async function documentVersions(
         );
   const batch = await query
     .order("desc")
-    .paginate({ cursor, numItems: args.limit, maximumRowsRead: 20, maximumBytesRead: 500_000 });
+    .paginate({ cursor, numItems: args.limit, maximumRowsRead: 20, maximumBytesRead: 500_000 })
+    .catch((error: unknown) => handleCursorError(cursor, error));
   return {
     renderer: "versions",
     data: {
@@ -612,7 +615,8 @@ export async function documentFiles(
         .eq("documentId", doc._id),
     )
     .order("desc")
-    .paginate({ cursor, numItems: args.limit, maximumRowsRead: 20, maximumBytesRead: 200_000 });
+    .paginate({ cursor, numItems: args.limit, maximumRowsRead: 20, maximumBytesRead: 200_000 })
+    .catch((error: unknown) => handleCursorError(cursor, error));
   return {
     page: await Promise.all(
       batch.page.map(async (artifact) => {
@@ -667,7 +671,8 @@ export async function unclassifiedArtifacts(
         .eq("nfseBatch", undefined),
     )
     .order("desc")
-    .paginate({ cursor, numItems: args.limit, maximumRowsRead: 20, maximumBytesRead: 200_000 });
+    .paginate({ cursor, numItems: args.limit, maximumRowsRead: 20, maximumBytesRead: 200_000 })
+    .catch((error: unknown) => handleCursorError(cursor, error));
   const page = await Promise.all(
     batch.page.map(async (artifact) => {
       const { file, op, version, listed } = await unclassifiedOrigin(ctx, artifact);

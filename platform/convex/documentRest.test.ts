@@ -1,10 +1,13 @@
 import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
+import http from "./http";
 import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { HANDED_SELECTION_CHARS, handedSelection } from "./lib/documentContentPlan";
 import { documentsFixture } from "../../tests/helpers/documents";
 import { writeContent } from "../../tests/helpers/document-footprint";
 import { platformTest } from "../../tests/helpers/platform";
+import { fixture as xmlFixture } from "../../tests/helpers/nfe-corpus";
+import { cursorAnswers, EXPECTED_CURSOR_ANSWERS } from "../../tests/helpers/pageCursors";
 
 /** The REST detail reads go through the Node reader only when a version's content is a blob (#640). */
 beforeEach(() => {
@@ -196,4 +199,90 @@ it("a seleção entregue à action não prova acesso: só sai o que a chave sele
 it("seleção grande demais para os argumentos da action não é entregue", () => {
   expect(handedSelection("x".repeat(HANDED_SELECTION_CHARS))).toHaveProperty("selected");
   expect(handedSelection("x".repeat(HANDED_SELECTION_CHARS + 1))).toEqual({});
+});
+
+/** A company whose five document lists have a second page: `lists` maps each to its path. */
+async function pagedDocuments(t = platformTest()) {
+  const f = await documentsFixture(t);
+  const event = await f.importXml(xmlFixture("event-110111"));
+  await f.importXml(xmlFixture("summary-authorized"));
+  await f.importXml(xmlFixture("invoice-authorized"));
+  for (const id of ["a", "b"]) await f.importXml(Buffer.from(`<unknown>${id}</unknown>`));
+  const documentId = event.file.documentId as Id<"fiscalDocuments">;
+  await f.t.run(async (ctx) => {
+    // Copies of the rows the lists read: a second listed document entry and a second event.
+    const listing = (await ctx.db.query("documentListings").collect()).find(
+      (row) => row.documentId === documentId && row.filterKey === "*:*",
+    )!;
+    const { _id: _listing, _creationTime: _at, ...listed } = listing;
+    await ctx.db.insert("documentListings", { ...listed, date: listed.date + 1 });
+    const version = (await ctx.db.get("documentVersions", event.version._id))!;
+    const { _id: _version, _creationTime: _when, ...published } = version;
+    await ctx.db.insert("documentVersions", published);
+  });
+  const lists = {
+    documentos: "/v1/documents",
+    versões: `/v1/documents/${documentId}/versions`,
+    eventos: `/v1/documents/${documentId}/events`,
+    arquivos: `/v1/documents/${documentId}/files`,
+    "arquivos sem documento": "/v1/document-artifacts",
+  };
+  const page = (path: string, cursor: string | null, extra = "") =>
+    f.get(path, `&limit=1${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}${extra}`);
+  return { f, lists, page };
+}
+
+it("cursor adulterado nas listas de documentos responde 400, e falha interna continua 503 (#1411)", async () => {
+  const { f, lists, page } = await pagedDocuments();
+  for (const [name, path] of Object.entries(lists))
+    expect
+      .soft([name, await cursorAnswers(f.t, (cursor) => page(path, cursor))])
+      .toEqual([name, EXPECTED_CURSOR_ANSWERS]);
+});
+
+it("cursor válido de outra organização, projeto ou filtro é recusado em cada lista (#1411)", async () => {
+  const mine = await pagedDocuments();
+  const other = await pagedDocuments(mine.f.t);
+  const next = async (answer: Promise<Response>) =>
+    ((await (await answer).json()) as { data: { nextCursor: string } }).data.nextCursor;
+  const refused = async (name: string, answer: Promise<Response>) => {
+    const response = await answer;
+    const code = ((await response.json()) as { error?: { code: string } }).error?.code;
+    expect.soft([name, response.status, code]).toEqual([name, 400, "INVALID_CURSOR"]);
+  };
+  for (const [name, path] of Object.entries(mine.lists)) {
+    const foreign = await next(other.page(other.lists[name as keyof typeof other.lists], null));
+    expect(foreign).toBeTruthy();
+    await refused(`${name}, outra organização`, mine.page(path, foreign));
+  }
+  const { documentos, versões, eventos } = mine.lists;
+  await refused(
+    "outro filtro",
+    mine.page(documentos, await next(mine.page(documentos, null)), "&source=imported-xml"),
+  );
+  await refused("versões em eventos", mine.page(eventos, await next(mine.page(versões, null))));
+});
+
+it("caminho desconhecido sob um recurso da API responde 404 com UNKNOWN_ROUTE em cada método (#1411)", async () => {
+  const f = await documentsFixture();
+  const { file } = await f.importXml();
+  const answer = async (path: string, method: string) => {
+    const response = await f.request(path, method);
+    const { error } = (await response.json()) as { error: { code: string; reason?: string } };
+    return [response.status, error.code, error.reason];
+  };
+  const unknown = [404, "NOT_FOUND", "UNKNOWN_ROUTE"];
+  expect(await answer(`/v1/documents/${file.documentId}/qualquer`, "POST")).toEqual(unknown);
+  // Every resource with a path below it, except the ones another credential opens.
+  const resources = http
+    .getRoutes()
+    .filter(
+      ([path, method]) =>
+        /^\/v1\/[^/]+\/.*\*$/.test(path) && method !== "OPTIONS" && !path.includes("/stripe/"),
+    );
+  expect(resources.length).toBeGreaterThan(15);
+  for (const [path, method] of resources)
+    expect
+      .soft([method, path, ...(await answer(path.replace("*", "x/qualquer"), method))])
+      .toEqual([method, path, ...unknown]);
 });

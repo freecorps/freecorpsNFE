@@ -56,7 +56,7 @@ import { municipalAdhesionRefusal, requireMunicipalAdhesion } from "./lib/munici
 import { recordAudit } from "./lib/operationalAudit";
 import { scopeFields } from "./lib/operationValues";
 import { boundedPagination, deny } from "./lib/organizationAccess";
-import { decodeBoundCursor, nextBoundCursor } from "./lib/boundCursor";
+import { decodeBoundCursor, handleCursorError, nextBoundCursor } from "./lib/boundCursor";
 import { sha256Hex } from "./lib/sha256";
 
 /**
@@ -528,7 +528,8 @@ export async function listIssuancePage(
         )
   )
     .order("desc")
-    .paginate({ cursor, numItems: args.limit, maximumRowsRead: 100 });
+    .paginate({ cursor, numItems: args.limit, maximumRowsRead: 100 })
+    .catch((error: unknown) => handleCursorError(cursor, error));
   const page: IssuanceView[] = [];
   for (const row of batch.page)
     if (row.organizationId === scope.organizationId) page.push(await issuanceView(ctx, row));

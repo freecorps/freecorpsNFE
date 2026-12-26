@@ -12,7 +12,7 @@ import {
   type MutationCtx,
   type QueryCtx,
 } from "./_generated/server";
-import { decodeBoundCursor, nextBoundCursor } from "./lib/boundCursor";
+import { decodeBoundCursor, handleCursorError, nextBoundCursor } from "./lib/boundCursor";
 import { checkCapacity, reserveCapacity } from "./lib/capacityCore";
 import { refuseArchivedRequest } from "./lib/companyArchive";
 import { issuanceCertificate, type CompanyIssuanceScope } from "./lib/issuanceCore";
@@ -291,7 +291,8 @@ export async function nfeIssuanceRows(
         );
   const batch = await query
     .order("desc")
-    .paginate({ cursor, numItems: args.limit, maximumRowsRead: 100 });
+    .paginate({ cursor, numItems: args.limit, maximumRowsRead: 100 })
+    .catch((error: unknown) => handleCursorError(cursor, error));
   return {
     rows: batch.page.filter((row) => row.organizationId === scope.organizationId),
     nextCursor: nextBoundCursor(binding, batch),

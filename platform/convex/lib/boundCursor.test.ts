@@ -42,6 +42,10 @@ it("preserva falhas da consulta que não indicam um cursor inválido", () => {
   const invalid = new Error("InvalidCursor");
   expect(() => handleCursorError(null, invalid)).toThrow(invalid);
   expect(refused(() => handleCursorError("cursor", invalid))).toBe("INVALID_CURSOR");
+  // The real Convex's text for a corrupted cursor (#1411).
+  const corrupted = new Error("Failed to parse cursor");
+  expect(refused(() => handleCursorError("cursor", corrupted))).toBe("INVALID_CURSOR");
+  expect(() => handleCursorError(null, corrupted)).toThrow(corrupted);
 });
 
 it("o fim da lista não tem próximo cursor", () => {

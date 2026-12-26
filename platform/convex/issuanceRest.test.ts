@@ -24,6 +24,7 @@ import { downloadQuota, losesFileOnceAuthorized } from "../../tests/helpers/down
 import { encryptCertificate } from "./lib/certificateCrypto";
 import { syntheticCertificate } from "../../tests/helpers/certificates";
 import { signApiRequest } from "../auth-transport";
+import { cursorAnswers, EXPECTED_CURSOR_ANSWERS } from "../../tests/helpers/pageCursors";
 import { routes, errorResponse } from "../../packages/contracts/src/external";
 import type { WebhookEnvelope } from "../../packages/contracts/src/webhooks";
 
@@ -530,6 +531,13 @@ describe("leitura, lista e artefatos", () => {
       `/v1/issuances?companyId=${f.scope.companyId}&state=authorized&cursor=${encodeURIComponent(first.nextCursor!)}`,
     );
     expect(await errorCode(wrong)).toBe("400:INVALID_CURSOR");
+    expect(
+      await cursorAnswers(f.t, (cursor) =>
+        f.call(
+          `/v1/issuances?companyId=${f.scope.companyId}&limit=1${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`,
+        ),
+      ),
+    ).toEqual(EXPECTED_CURSOR_ANSWERS);
     const rejected = await f.call(`/v1/issuances?companyId=${f.scope.companyId}&state=rejected`);
     const filtered = routes.listIssuances.output.parse(await rejected.json()).data;
     expect(filtered.page.map((row) => [row.id, row.state, row.code])).toEqual([

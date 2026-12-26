@@ -168,7 +168,7 @@ export const companyRoute = jsonRoute({ notFound: "Empresa não encontrada." }, 
   const { url } = input;
   const tail = url.pathname.slice("/v1/companies".length);
   if (tail && (!tail.startsWith("/") || tail.slice(1).includes("/") || tail.length === 1))
-    return deny("NOT_FOUND");
+    return deny("NOT_FOUND", { reason: "UNKNOWN_ROUTE" });
   if (
     [...url.searchParams.keys()].some((k) => !["limit", "cursor"].includes(k)) ||
     url.searchParams.getAll("limit").length > 1 ||

@@ -8,7 +8,7 @@ import {
   type QueryCtx,
 } from "./_generated/server";
 import { issueTicket } from "./documentDownloads";
-import { decodeBoundCursor, nextBoundCursor } from "./lib/boundCursor";
+import { decodeBoundCursor, handleCursorError, nextBoundCursor } from "./lib/boundCursor";
 import { refuseArchived } from "./lib/companyArchive";
 import { companyAudit, requireCompany } from "./lib/companyAccess";
 import { eventDecision, isHeld, nfeVoidingView } from "./lib/nfeEventCore";
@@ -356,6 +356,7 @@ async function heldCancellationRows(
     where.companyId,
     where.environment,
   ]);
+  const native = decodeBoundCursor(cursor, binding);
   const batch = await ctx.db
     .query("nfeCancellations")
     .withIndex("by_companyId_environment_state_protocol_status_hold_at", (q) =>
@@ -368,7 +369,8 @@ async function heldCancellationRows(
         .gte("hold.at", 0),
     )
     .order("desc")
-    .paginate({ cursor: decodeBoundCursor(cursor, binding), numItems: limit });
+    .paginate({ cursor: native, numItems: limit })
+    .catch((error: unknown) => handleCursorError(native, error));
   const rows = await Promise.all(
     batch.page.map((row) => ctx.db.get("nfeIssuances", row.nfeIssuanceId)),
   );
@@ -536,6 +538,7 @@ export async function listNfeVoidings(
     companyId,
     "sandbox",
   ]);
+  const native = decodeBoundCursor(cursor, binding);
   const table = ctx.db.query("nfeVoidings");
   const rows = held
     ? table.withIndex("by_companyId_environment_state_protocol_status_hold_at", (q) =>
@@ -555,7 +558,8 @@ export async function listNfeVoidings(
       );
   const batch = await rows
     .order("desc")
-    .paginate({ cursor: decodeBoundCursor(cursor, binding), numItems: limit });
+    .paginate({ cursor: native, numItems: limit })
+    .catch((error: unknown) => handleCursorError(native, error));
   return {
     page: await Promise.all(batch.page.map((row) => nfeVoidingView(ctx, row))),
     nextCursor: nextBoundCursor(binding, batch),
