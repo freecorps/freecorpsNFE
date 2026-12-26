@@ -62,9 +62,11 @@ import {
   readInvoices,
   readPortalSession,
   readSubscriptions,
-  refusedMonthly,
+  chargeableRenewal,
+  refusedCharge,
   stripeApi,
   subscriptionFacts,
+  unpaidRenewal,
   untriedRenewal,
   type AnnualPrices,
   type BillingConfig,
@@ -104,6 +106,7 @@ import {
   pendingGrants,
   periodStart,
   renews,
+  replacedRenewals,
 } from "./lib/billingCore";
 
 /**
@@ -193,7 +196,7 @@ export const overview = query({
         renewalTier: v.union(paidTier, v.null()),
         subscription: v.union(billingSubscription, v.null()),
         openInvoice: v.union(billingOpenInvoice, v.null()),
-        /** The refused renewal of the monthly the annual in force replaced, void at Stripe (#1414). */
+        /** The renewal the subscription in force replaced, void at Stripe (#1414, #1437). */
         voidedRenewalCents: v.union(v.number(), v.null()),
         pendingRenewal: v.union(billingPendingRenewal, v.null()),
         syncedAt: v.union(v.number(), v.null()),
@@ -353,8 +356,23 @@ export const overview = query({
         ? {
             renewalTier: account.renewalTier ?? null,
             subscription: account.subscription ?? null,
-            openInvoice: account.openInvoice ?? null,
-            voidedRenewalCents: annualBlocked ? (account.voidedRenewalCents ?? null) : null,
+            // A row no conference rewrote since `replaced` was added says it by the annual alone.
+            openInvoice: account.openInvoice
+              ? {
+                  ...account.openInvoice,
+                  ...(account.openInvoice.monthly && annualBlocked
+                    ? { replaced: true as const }
+                    : {}),
+                }
+              : null,
+            voidedRenewalCents:
+              account.voidedRenewalUntil === undefined
+                ? annualBlocked
+                  ? (account.voidedRenewalCents ?? null)
+                  : null
+                : account.voidedRenewalUntil > now
+                  ? (account.voidedRenewalCents ?? null)
+                  : null,
             pendingRenewal: account.pendingRenewal ?? null,
             syncedAt: (await conferenceOf(ctx, account)).syncedAt ?? null,
             syncError: account.syncError ?? null,
@@ -1378,6 +1396,12 @@ const pricesValue = v.object({
   intermediate: priceValue,
   large: priceValue,
 });
+/** `Catalog`: the verified prices and the annual subscriptions of the customer. */
+const catalogValue = {
+  prices: pricesValue,
+  annualPrices: pricesValue.partial(),
+  annualSubscriptions: v.array(v.string()),
+};
 /**
  * Applies what Stripe says now. The facts are read fresh from the API, so the order in which
  * the webhooks arrived does not matter, and each invoice is weighed once. Conferences of the
@@ -1403,11 +1427,11 @@ export const reconcile = internalMutation({
     olderInvoices: v.array(invoiceFacts),
     /** Unsettled invoices Stripe no longer has: a draft somebody deleted. */
     deletedInvoices: v.array(v.string()),
-    prices: pricesValue,
-    annualPrices: pricesValue.partial(),
-    annualSubscriptions: v.array(v.string()),
+    ...catalogValue,
     /** The subscriptions of the customer that have not ended. */
     liveSubscriptions: v.array(v.string()),
+    /** Of those, the ones that renew. */
+    renewingSubscriptions: v.array(v.string()),
     /** The `billing_cycle_anchor` of each subscription of the customer, in ms (invariant 6). */
     anchors: v.array(v.object({ subscriptionId: v.string(), anchor: v.number() })),
     sessions: v.array(
@@ -1537,23 +1561,33 @@ export const reconcile = internalMutation({
       sub && sub.id !== account.subscription?.id
         ? (tier ?? account.renewalTier)
         : account.renewalTier;
-    const open = args.invoices.find(
-      (invoice) => invoice.status === "open" && invoice.attempted && invoice.amountDue > 0,
-    );
+    const open = args.invoices.find((invoice) => refusedCharge(invoice) && invoice.amountDue > 0);
     const untried = args.invoices.find((invoice) =>
       untriedRenewal(invoice, args.liveSubscriptions),
     );
     const now = Date.now();
+    const replaced = await replacedRenewals(
+      ctx,
+      args.organizationId,
+      now,
+      read,
+      args,
+      args.renewingSubscriptions,
+    );
+    const openCycle = open && unpaidRenewal(open, args);
     // Told as void only once Stripe says so, whoever voided it (#1414).
-    const { openInvoice: owed, voidedRenewalCents: told } = account;
-    const voided =
-      owed?.monthly && read.some((invoice) => invoice.id === owed.id && invoice.status === "void")
-        ? owed.amountDueCents
-        : told;
-    const voidedRenewalCents =
-      voided !== undefined && (await termsInForce(ctx, args.organizationId, now)).length
-        ? voided
-        : undefined;
+    const voided = read.find(
+      (invoice) =>
+        invoice.status === "void" &&
+        [account.openInvoice?.id, account.pendingRenewal?.id].includes(invoice.id) &&
+        replaced.has(invoice.id),
+    );
+    const inTerm = (await termsInForce(ctx, args.organizationId, now)).length > 0;
+    const plan = await planFor(ctx, args.organizationId);
+    const told = voided
+      ? { cents: voided.amountDue, until: inTerm ? undefined : (plan?.endsAt ?? undefined) }
+      : { cents: account.voidedRenewalCents, until: account.voidedRenewalUntil };
+    const telling = told.cents !== undefined && (told.until ? told.until > now : inTerm);
     // Every conference leaves its marks; only one that changed what Stripe says rewrites the
     // account, so the mutations reading it do not collide with a conference that confirmed it (#600).
     if (last.row)
@@ -1593,18 +1627,24 @@ export const reconcile = internalMutation({
               id: open.id,
               amountDueCents: open.amountDue,
               url: open.hostedUrl,
-              ...(refusedMonthly(open, args.prices, args.annualPrices, args.annualSubscriptions)
-                ? { monthly: true as const }
-                : {}),
+              ...(openCycle ? { [openCycle]: true as const } : {}),
+              ...(replaced.has(open.id) ? { replaced: true as const } : {}),
             },
           }
         : {}),
-      ...(voidedRenewalCents !== undefined ? { voidedRenewalCents } : {}),
+      ...(telling
+        ? {
+            voidedRenewalCents: told.cents,
+            ...(told.until ? { voidedRenewalUntil: told.until } : {}),
+          }
+        : {}),
       ...(untried
         ? {
             pendingRenewal: {
+              id: untried.id,
               amountDueCents: untried.amountDue,
               current: untried.subscriptionId === sub?.id,
+              ...(replaced.has(untried.id) ? { replaced: true as const } : {}),
             },
           }
         : {}),
@@ -1826,19 +1866,26 @@ async function syncStopped(
   }
 }
 /**
- * Voids a refused monthly renewal (`refusedMonthly`) an annual replaced, so Stripe stops trying it
- * (#1414). Without an idempotency key: Stripe voids only an open invoice, so a repeat does nothing,
- * and a key would replay a refusal after its cause is gone. Refused because it was paid or voided
- * meanwhile, it is settled: the caller reads it again, and money received waits for a person.
+ * Voids an unpaid renewal another subscription replaced (`replacedRenewals`), so Stripe never
+ * charges it (#1414). It voids no draft, so one is finalized first without `auto_advance`: open, it
+ * is not charged by itself, whatever happens to the void (#1415). Without an idempotency key: Stripe
+ * voids only an open invoice, so a repeat does nothing, and a key would replay a refusal after its
+ * cause is gone. Refused because it was paid or voided meanwhile, it is settled: the caller reads it
+ * again, and money received waits for a person.
  */
-async function voidInvoice(cfg: BillingConfig, invoiceId: string) {
-  const path = `/v1/invoices/${encodeURIComponent(invoiceId)}`;
-  try {
-    await stripeApi(cfg, "POST", `${path}/void`);
-  } catch (error) {
-    if (!(error instanceof StripeApiError && error.definitive)) throw error;
-    if ((await stripeApi(cfg, "GET", path)).status === "open") throw error;
-  }
+async function voidInvoice(cfg: BillingConfig, { id, status }: InvoiceFacts) {
+  const path = `/v1/invoices/${encodeURIComponent(id)}`;
+  /** One step out of `from`: refused because the invoice already left it is no failure. */
+  const step = async (from: string, action: string, params?: Params) => {
+    try {
+      await stripeApi(cfg, "POST", `${path}/${action}`, params);
+    } catch (error) {
+      if (!(error instanceof StripeApiError && error.definitive)) throw error;
+      if ((await stripeApi(cfg, "GET", path)).status === from) throw error;
+    }
+  };
+  if (status === "draft") await step("draft", "finalize", { auto_advance: false });
+  await step("open", "void");
 }
 /**
  * Answers when the last read of the subscriptions and invoices began, or why the work is not whole:
@@ -1945,6 +1992,8 @@ async function syncOnce(
       },
       target.customerId,
     );
+    const renewingSubscriptions = live.filter((sub) => !sub.cancelAtPeriodEnd).map((sub) => sub.id);
+    const catalog = { prices, annualPrices, annualSubscriptions: annualIds };
     const change = await ctx.runMutation(internal.billing.reconcile, {
       organizationId,
       livemode: cfg.livemode,
@@ -1955,10 +2004,9 @@ async function syncOnce(
       invoices: facts,
       olderInvoices: olderFacts,
       deletedInvoices: deleted,
-      prices,
-      annualPrices,
-      annualSubscriptions: annualIds,
+      ...catalog,
       liveSubscriptions: live.map((sub) => sub.id),
+      renewingSubscriptions,
       anchors: [...anchors, ...gone],
       sessions,
     });
@@ -1974,14 +2022,26 @@ async function syncOnce(
         !sub.cancelAtPeriodEnd &&
         sub.status !== "incomplete",
     );
-    // Its refused renewal is voided for the same reason (#1414), and only then: an annual not paid,
-    // expired or held for a person brings no term.
-    const refused = [...facts, ...olderFacts].filter((invoice) =>
-      refusedMonthly(invoice, prices, annualPrices, annualIds),
+    // A renewal not paid yet that another subscription replaced, refused or still to be charged, is
+    // voided for the same reason (#1414, #1415, #1437), and only once that one was granted: not
+    // paid, expired or held for a person, it brings nothing.
+    const unpaid = [...facts, ...olderFacts].filter(
+      (invoice) =>
+        chargeableRenewal(
+          invoice,
+          live.map((sub) => sub.id),
+        ) && unpaidRenewal(invoice, catalog),
     );
-    const annualPaid =
-      monthlies.length + refused.length > 0 &&
-      (await ctx.runQuery(internal.billing.cardTermInForce, { organizationId, asOf: Date.now() }));
+    const { annualPaid, invoices: voidable } =
+      monthlies.length + unpaid.length > 0
+        ? await ctx.runQuery(internal.billing.replacedByPaid, {
+            organizationId,
+            asOf: Date.now(),
+            read: [...facts, ...olderFacts],
+            ...catalog,
+            renewingSubscriptions,
+          })
+        : { annualPaid: false, invoices: [] };
     const replaced = annualPaid ? monthlies : [];
     for (const sub of replaced)
       await stripeApi(cfg, "POST", `/v1/subscriptions/${encodeURIComponent(sub.id)}`, {
@@ -1991,9 +2051,9 @@ async function syncOnce(
     // already granted, and the conference is repeated until the void is done (`retrySync`).
     let settled = 0;
     let unvoided: StripeApiError | undefined;
-    for (const invoice of annualPaid ? refused : [])
+    for (const invoice of unpaid.filter(({ id }) => voidable.includes(id)))
       try {
-        await voidInvoice(cfg, invoice.id);
+        await voidInvoice(cfg, invoice);
         settled++;
       } catch (error) {
         if (!(error instanceof StripeApiError)) throw error;
@@ -2036,14 +2096,34 @@ async function syncOnce(
   }
   return left ?? readAt;
 }
-/** Whether a term bought by a card subscription is in force or scheduled at `asOf`. */
-export const cardTermInForce = internalQuery({
-  args: { ...scope, asOf: v.number() },
-  returns: v.boolean(),
-  handler: async (ctx, args) =>
-    (await termsInForce(ctx, args.organizationId, args.asOf)).some(
+/**
+ * What the payments granted so far replaced: the monthlies that renew, when a term bought by a card
+ * subscription is in force or scheduled at `asOf`, and the invoices of `replacedRenewals`.
+ */
+export const replacedByPaid = internalQuery({
+  args: {
+    ...scope,
+    asOf: v.number(),
+    read: v.array(invoiceFacts),
+    ...catalogValue,
+    renewingSubscriptions: v.array(v.string()),
+  },
+  returns: v.object({ annualPaid: v.boolean(), invoices: v.array(v.string()) }),
+  handler: async (ctx, args) => ({
+    annualPaid: (await termsInForce(ctx, args.organizationId, args.asOf)).some(
       (term) => term.stripeSubscriptionId !== undefined,
     ),
+    invoices: [
+      ...(await replacedRenewals(
+        ctx,
+        args.organizationId,
+        args.asOf,
+        args.read,
+        args,
+        args.renewingSubscriptions,
+      )),
+    ],
+  }),
 });
 
 /** Wait before the n-th retry: 1 min, 4 min, 16 min… up to 6 h. */
@@ -2056,6 +2136,20 @@ function failureCode(error: unknown) {
   return "SYNC_FAILED";
 }
 
+/** The mode of the account whose conference is failing (`syncRetry`), or null. */
+export const syncPending = internalQuery({
+  args: scope,
+  returns: v.union(v.boolean(), v.null()),
+  handler: async (ctx, args) =>
+    (
+      await ctx.db
+        .query("billingAccounts")
+        .withIndex("by_organizationId_and_livemode", (q) =>
+          q.eq("organizationId", args.organizationId),
+        )
+        .take(2)
+    ).find((account) => account.syncRetry)?.livemode ?? null,
+});
 /**
  * Scheduled after each paid period, by the retries and by the events; quietly does nothing
  * without billing. A failure schedules the next try (`retrySync`) instead of being lost.
@@ -2067,7 +2161,14 @@ export const sync = internalAction({
     let livemode: boolean | undefined;
     try {
       const cfg = config();
-      if (!cfg) return null;
+      if (!cfg) {
+        // Billing off asks nothing of Stripe, but a conference already failing is not dropped by the
+        // keys missing for a while, as when they are being replaced.
+        const pending = await ctx.runQuery(internal.billing.syncPending, args);
+        if (pending === null) return null;
+        livemode = pending;
+        throw new StripeApiError(0, "BILLING_DISABLED");
+      }
       livemode = cfg.livemode;
       await syncOrganization(ctx, args.organizationId, cfg);
     } catch (error) {
@@ -2115,6 +2216,15 @@ async function scheduleSyncRetry(
     syncRetry: { code, attempts, since: retry?.since ?? now, nextAt: now + delay },
   });
   await ctx.scheduler.runAfter(delay, internal.billing.sync, { organizationId });
+  // Every try from here on is recorded, and the channel e-mails once while they go on. One alert
+  // per cause, not per organization: a broken key fails them all (`conferenceFailures`).
+  if (attempts > STOP_ATTEMPTS)
+    await recordPlatformError(
+      ctx,
+      { source: "convex", kind: "BillingConferenceFailed", where: "billing:sync" },
+      "server",
+      code,
+    );
 }
 export const retrySync = internalMutation({
   args: { ...scope, livemode: v.optional(v.boolean()), code: v.string() },
@@ -2422,18 +2532,22 @@ export const resolveReview = internalMutation({
   },
 });
 
-/** Times one alert of `reportHeldAfterClosure` is recorded, within 12 hours. */
-const HELD_REPORTS = 4;
+/**
+ * Times one alert is recorded, within 12 hours: the channel e-mails again only when the same alert
+ * is recorded again, so one that failed or met a ceiling goes then.
+ */
+const REPORTS = 4;
+/** Wait before an alert is recorded for the n-th time after the first. */
+const reportDelay = (attempt: number) => attempt * 2 * 60 * 60 * 1000;
 /**
  * Tells the operator that a payment waits for a person: the owner closed the organization with one
  * (`organizationClosure.close`, #1312), or one was blocked, after the closure or in an organization
  * still open, which cannot contract by card until it is settled (`applyInvoice`, #1333). The name
  * is of the first case; jobs already scheduled call it. The alert names nobody;
  * `operatorSummary:heldPayments` lists the payments, also after the purge. A different set of
- * payments is another alert. The channel e-mails again only when the same alert is recorded again,
- * so it is, while one of its payments is still held (`grantIds`, the ones first told): one already
- * sent only counts, one that failed or met a ceiling goes then. Past these 12 hours the daily
- * reminder goes on (`remindHeldPayments`).
+ * payments is another alert, recorded again (`REPORTS`) while one of its payments is still held
+ * (`grantIds`, the ones first told). Past these 12 hours the daily reminder goes on
+ * (`remindHeldPayments`).
  */
 export const reportHeldAfterClosure = internalMutation({
   args: {
@@ -2460,15 +2574,84 @@ export const reportHeldAfterClosure = internalMutation({
       "server",
       grantIds.join(),
     );
-    if (attempt + 1 < HELD_REPORTS)
+    if (attempt + 1 < REPORTS)
       await ctx.scheduler.runAfter(
-        (attempt + 1) * 2 * 60 * 60 * 1000,
+        reportDelay(attempt + 1),
         internal.billing.reportHeldAfterClosure,
         { organizationId, attempt: attempt + 1, grantIds },
       );
     return null;
   },
 });
+
+const flaggedStop = v.union(
+  v.object({ stop: v.literal("stopForClosure"), organizationId: v.id("organizations") }),
+  v.object({
+    stop: v.literal("stopTermRenewal"),
+    organizationId: v.id("organizations"),
+    subscriptionId: v.string(),
+  }),
+  v.object({ stop: v.literal("stopBlockedAnnual"), grantId: v.id("billingGrants") }),
+  v.object({ stop: v.literal("expireCheckout"), sessionId: v.string() }),
+);
+/** Whether the stop still waits for a person: its flag goes once a repetition does it. */
+async function stillFlagged(ctx: MutationCtx, flagged: Infer<typeof flaggedStop>) {
+  switch (flagged.stop) {
+    case "stopForClosure":
+      return !!(await closureOf(ctx, flagged.organizationId))?.billingStopFailed;
+    case "stopTermRenewal":
+      return !!(
+        await ctx.db
+          .query("platformPlanTerms")
+          .withIndex("by_organizationId_and_rescission_renewalStopFailed_at", (q) =>
+            q
+              .eq("organizationId", flagged.organizationId)
+              .gte("rescission.renewalStopFailed.at", 0),
+          )
+          .take(20)
+      ).some((term) => term.stripeSubscriptionId === flagged.subscriptionId);
+    case "stopBlockedAnnual":
+      return (
+        (await ctx.db.get("billingGrants", flagged.grantId))?.subscriptionStop?.state === "failed"
+      );
+    case "expireCheckout":
+      return (
+        (
+          await ctx.db
+            .query("billingCheckouts")
+            .withIndex("by_sessionId", (q) => q.eq("sessionId", flagged.sessionId))
+            .unique()
+        )?.expiry === "failed"
+      );
+  }
+}
+/**
+ * Tells the operator that the retries of a stop ran out and Stripe may still charge. The alert says
+ * which stop, never whose: the lists of the operator do (`closureStopFailures`,
+ * `subscriptionStopFailures`, `checkoutExpiryFailures`). Each one stopped is an alert of its own.
+ */
+export const reportStopFailed = internalMutation({
+  args: { flagged: flaggedStop, attempt: v.number() },
+  returns: v.null(),
+  handler: async (ctx, { flagged, attempt }) => {
+    if (!(await stillFlagged(ctx, flagged))) return null;
+    const { stop, ...subject } = flagged;
+    await recordPlatformError(
+      ctx,
+      { source: "convex", kind: "BillingStopFailed", where: `billing:${stop}` },
+      "server",
+      Object.values(subject).join(),
+    );
+    if (attempt + 1 < REPORTS)
+      await ctx.scheduler.runAfter(reportDelay(attempt + 1), internal.billing.reportStopFailed, {
+        flagged,
+        attempt: attempt + 1,
+      });
+    return null;
+  },
+});
+const reportStop = (ctx: MutationCtx, flagged: Infer<typeof flaggedStop>) =>
+  ctx.scheduler.runAfter(0, internal.billing.reportStopFailed, { flagged, attempt: 0 });
 
 /**
  * Reminds the operator once a day while a payment, of any organization, waits for a person (#1432).
@@ -2494,7 +2677,40 @@ export const remindHeldPayments = internalMutation({
  * How many rows each operator list below returns; `capped` says there are more, which show up as
  * these are settled.
  */
-const OPERATOR_CAP = { events: 100, closures: 50, checkouts: 50 };
+const OPERATOR_CAP = { events: 100, closures: 50, checkouts: 50, conferences: 50, stops: 50 };
+/**
+ * For the operator: the organizations whose conference with Stripe keeps failing, the ones failing
+ * for longest first. Each is repeated by itself until it succeeds (`retrySync`), and leaves then.
+ */
+export const conferenceFailures = internalQuery({
+  args: {},
+  returns: v.object({
+    conferences: v.array(
+      v.object({
+        organizationId: v.id("organizations"),
+        code: v.string(),
+        attempts: v.number(),
+        since: v.number(),
+        nextAt: v.number(),
+      }),
+    ),
+    capped: v.boolean(),
+  }),
+  handler: async (ctx) => {
+    const accounts = await ctx.db
+      .query("billingAccounts")
+      .withIndex("by_syncRetry_since", (q) => q.gte("syncRetry.since", 0))
+      .take(OPERATOR_CAP.conferences + 1);
+    return {
+      conferences: accounts
+        .slice(0, OPERATOR_CAP.conferences)
+        .flatMap(({ organizationId, syncRetry }) =>
+          syncRetry ? [{ organizationId, ...syncRetry }] : [],
+        ),
+      capped: accounts.length > OPERATOR_CAP.conferences,
+    };
+  },
+});
 /**
  * For the operator: the events whose attempts ran out, newest first. One of a known organization
  * is settled by its next successful conference (`retrySync`); one without an organization (its
@@ -2540,7 +2756,7 @@ export const failedEvents = internalQuery({
   },
 });
 
-/** Retries before a stop (`stopForClosure`, `stopTermRenewal`, `expireCheckout`) is flagged for a person. */
+/** Retries before a stop is flagged for a person, and before a failing conference is told. */
 const STOP_ATTEMPTS = 5;
 /** Closed Checkouts of the organization whose session may still be paid (`expiry`). */
 export const unexpiredCheckouts = internalQuery({
@@ -2561,6 +2777,42 @@ export const unexpiredCheckouts = internalQuery({
     return rows.flatMap((row) => (row.sessionId ? [row.sessionId] : []));
   },
 });
+/** The Stripe modes in which the organization has a Customer. */
+export const accountModes = internalQuery({
+  args: scope,
+  returns: v.array(v.boolean()),
+  handler: async (ctx, args) =>
+    (
+      await ctx.db
+        .query("billingAccounts")
+        .withIndex("by_organizationId_and_livemode", (q) =>
+          q.eq("organizationId", args.organizationId),
+        )
+        .take(2)
+    ).map((account) => account.livemode),
+});
+/**
+ * The configuration a stop asks Stripe with, or null when the organization has no Customer: billing
+ * was never on for it, or its rows were purged. With a Customer, a configuration that is broken,
+ * absent or of test mode over a live Customer fails the stop as a Stripe failure does: it is
+ * retried and then flagged, never dropped (#1437).
+ */
+async function stopConfig(
+  ctx: Pick<ActionCtx, "runQuery">,
+  organizationId: Id<"organizations">,
+): Promise<BillingConfig | null> {
+  const modes = await ctx.runQuery(internal.billing.accountModes, { organizationId });
+  if (!modes.length) return null;
+  let cfg: BillingConfig | null;
+  try {
+    cfg = config();
+  } catch (error) {
+    throw new StripeApiError(0, failureCode(error));
+  }
+  if (!cfg) throw new StripeApiError(0, "BILLING_DISABLED");
+  if (!cfg.livemode && modes.includes(true)) throw new StripeApiError(0, "BILLING_MODE_MISMATCH");
+  return cfg;
+}
 /**
  * A closed organization is not charged again. Its open Checkout expires, as one closed before whose
  * expiry Stripe has not confirmed (#1203), and every subscription Stripe still has live for the
@@ -2575,17 +2827,18 @@ export const stopForClosure = internalAction({
   args: { ...scope, attempt: v.number() },
   returns: v.null(),
   handler: async (ctx, args) => {
-    const cfg = config();
-    if (!cfg) return null;
-    const target = await ctx.runQuery(internal.billing.syncTarget, {
-      organizationId: args.organizationId,
-      livemode: cfg.livemode,
-    });
-    if (!target) return null;
-    const unexpired: string[] = await ctx.runQuery(internal.billing.unexpiredCheckouts, {
-      organizationId: args.organizationId,
-    });
+    let cfg: BillingConfig | null;
     try {
+      cfg = await stopConfig(ctx, args.organizationId);
+      if (!cfg) return null;
+      const target = await ctx.runQuery(internal.billing.syncTarget, {
+        organizationId: args.organizationId,
+        livemode: cfg.livemode,
+      });
+      if (!target) return null;
+      const unexpired: string[] = await ctx.runQuery(internal.billing.unexpiredCheckouts, {
+        organizationId: args.organizationId,
+      });
       // A Checkout paid after this would start a new subscription: it expires first, and one
       // completed meanwhile left its subscription for the listing below. One Stripe does not
       // expire must not hold back the cancellation (#1228): its error waits, and the retry then
@@ -2644,6 +2897,8 @@ export const markClosureStop = internalMutation({
     await ctx.db.patch("organizationClosures", closure._id, {
       billingStopFailed: args.code === null ? undefined : { at: Date.now(), code: args.code },
     });
+    if (args.code !== null)
+      await reportStop(ctx, { stop: "stopForClosure", organizationId: args.organizationId });
     return null;
   },
 });
@@ -2717,9 +2972,10 @@ export const stopTermRenewal = internalAction({
   args: { ...scope, subscriptionId: v.string(), attempt: v.number() },
   returns: v.null(),
   handler: async (ctx, args) => {
-    const cfg = config();
-    if (!cfg) return null;
+    let cfg: BillingConfig | null;
     try {
+      cfg = await stopConfig(ctx, args.organizationId);
+      if (!cfg) return null;
       const target = await ctx.runQuery(internal.billing.syncTarget, {
         organizationId: args.organizationId,
         livemode: cfg.livemode,
@@ -2763,8 +3019,49 @@ export const markRenewalStop = internalMutation({
   args: { ...scope, subscriptionId: v.string(), code: v.union(v.string(), v.null()) },
   returns: v.null(),
   handler: async (ctx, args) => {
-    await markTermRenewalStop(ctx, args.organizationId, args.subscriptionId, args.code);
+    const { organizationId, subscriptionId, code } = args;
+    await markTermRenewalStop(ctx, organizationId, subscriptionId, code);
+    if (code !== null)
+      await reportStop(ctx, { stop: "stopTermRenewal", organizationId, subscriptionId });
     return null;
+  },
+});
+/**
+ * For the operator: the annual subscriptions that could not be cancelled, of rescinded terms
+ * (`stopTermRenewal`) and of blocked first charges (`stopBlockedAnnual`), with what each one takes
+ * to be run again with `attempt: 0`.
+ */
+export const subscriptionStopFailures = internalQuery({
+  args: {},
+  returns: v.object({
+    terms: v.array(v.object({ organizationId: v.id("organizations"), subscriptionId: v.string() })),
+    grants: v.array(
+      v.object({ organizationId: v.id("organizations"), grantId: v.id("billingGrants") }),
+    ),
+    capped: v.boolean(),
+  }),
+  handler: async (ctx) => {
+    const terms = await ctx.db
+      .query("platformPlanTerms")
+      .withIndex("by_rescission_renewalStopFailed_at", (q) =>
+        q.gte("rescission.renewalStopFailed.at", 0),
+      )
+      .take(OPERATOR_CAP.stops + 1);
+    const grants = await ctx.db
+      .query("billingGrants")
+      .withIndex("by_subscriptionStop_state", (q) => q.eq("subscriptionStop.state", "failed"))
+      .take(OPERATOR_CAP.stops + 1);
+    return {
+      terms: terms
+        .slice(0, OPERATOR_CAP.stops)
+        .flatMap(({ organizationId, stripeSubscriptionId: subscriptionId }) =>
+          subscriptionId ? [{ organizationId, subscriptionId }] : [],
+        ),
+      grants: grants
+        .slice(0, OPERATOR_CAP.stops)
+        .map(({ organizationId, _id: grantId }) => ({ organizationId, grantId })),
+      capped: Math.max(terms.length, grants.length) > OPERATOR_CAP.stops,
+    };
   },
 });
 
@@ -2799,6 +3096,8 @@ export const markAnnualStop = internalMutation({
     await ctx.db.patch("billingGrants", grant._id, {
       subscriptionStop: { ...grant.subscriptionStop, state: args.state },
     });
+    if (args.state === "failed")
+      await reportStop(ctx, { stop: "stopBlockedAnnual", grantId: grant._id });
     return null;
   },
 });
@@ -2814,15 +3113,16 @@ export const stopBlockedAnnual = internalAction({
   args: { ...scope, grantId: v.id("billingGrants"), attempt: v.number() },
   returns: v.null(),
   handler: async (ctx, args) => {
-    const cfg = config();
-    if (!cfg) return null;
-    const target = await ctx.runQuery(internal.billing.blockedAnnualTarget, {
-      organizationId: args.organizationId,
-      grantId: args.grantId,
-      livemode: cfg.livemode,
-    });
-    if (!target) return null;
+    let cfg: BillingConfig | null;
     try {
+      cfg = await stopConfig(ctx, args.organizationId);
+      if (!cfg) return null;
+      const target = await ctx.runQuery(internal.billing.blockedAnnualTarget, {
+        organizationId: args.organizationId,
+        grantId: args.grantId,
+        livemode: cfg.livemode,
+      });
+      if (!target) return null;
       await cancelSubscription(cfg, target.customerId, target.subscriptionId);
     } catch (error) {
       if (!(error instanceof StripeApiError)) throw error;
@@ -2899,9 +3199,10 @@ export const expireCheckout = internalAction({
   args: { ...scope, sessionId: v.string(), attempt: v.optional(v.number()) },
   returns: v.null(),
   handler: async (ctx, args) => {
-    const cfg = config();
-    if (!cfg) return null;
+    let cfg: BillingConfig | null;
     try {
+      cfg = await stopConfig(ctx, args.organizationId);
+      if (!cfg) return null;
       await expireSession(cfg, args.sessionId);
     } catch (error) {
       if (!(error instanceof StripeApiError)) throw error;
@@ -2953,6 +3254,7 @@ export const checkoutNotExpired = internalMutation({
     }
     if (args.attempt >= STOP_ATTEMPTS) {
       await ctx.db.patch("billingCheckouts", row._id, { expiry: "failed", updatedAt: now });
+      await reportStop(ctx, { stop: "expireCheckout", sessionId: args.sessionId });
       await ctx.scheduler.runAt(row.expiresAt, internal.billing.checkoutExpired, {
         sessionId: args.sessionId,
       });

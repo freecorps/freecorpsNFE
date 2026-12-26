@@ -422,27 +422,49 @@ export function anchorYear(anchor: number | undefined, start: number, end: numbe
   );
 }
 
+/** The verified prices and what else says of which cycle an invoice is. */
+export type Catalog = {
+  prices: CatalogPrices;
+  annualPrices: AnnualPrices;
+  annualSubscriptions: readonly string[];
+};
 /**
- * Whether `invoice` is a monthly renewal Stripe tried to charge and is still owed, with nothing
- * received: the only kind voided when a paid annual replaces the monthly (#1414). Voiding has no
- * way back, so the invoice must say all of it, and any other is left alone: a renewal of a
- * subscription that is not annual, every line of it at a verified monthly price.
+ * The cycle of the renewal `invoice` bills, or null when it is not one, whole: nothing received, of
+ * a subscription, and every line of it at a verified price of that subscription's cycle. Only these
+ * are voided when another subscription replaces theirs (#1414, #1437): voiding has no way back, so
+ * the invoice must say all of it.
  */
-export const refusedMonthly = (
+export function unpaidRenewal(
   invoice: InvoiceFacts,
-  prices: CatalogPrices,
-  annual: AnnualPrices,
-  annualSubscriptions: readonly string[],
-) =>
-  invoice.status === "open" &&
-  invoice.attempted &&
-  invoice.amountDue > 0 &&
-  invoice.amountPaid === 0 &&
-  invoice.billingReason === "subscription_cycle" &&
-  invoice.subscriptionId !== null &&
-  !annualSubscriptions.includes(invoice.subscriptionId) &&
-  invoice.lines.length > 0 &&
-  invoice.lines.every((line) => pricedTier(prices, annual, line.priceId)?.cycle === "monthly");
+  { prices, annualPrices, annualSubscriptions }: Catalog,
+): Cycle | null {
+  if (
+    invoice.amountDue <= 0 ||
+    invoice.amountPaid !== 0 ||
+    invoice.billingReason !== "subscription_cycle" ||
+    invoice.subscriptionId === null ||
+    !invoice.lines.length
+  )
+    return null;
+  const cycle = annualSubscriptions.includes(invoice.subscriptionId) ? "annual" : "monthly";
+  return invoice.lines.every(
+    (line) => pricedTier(prices, annualPrices, line.priceId)?.cycle === cycle,
+  )
+    ? cycle
+    : null;
+}
+/**
+ * Whether an `unpaidRenewal` can still be charged or paid, so it is worth voiding: open, tried or
+ * not, or a draft Stripe will charge, which it never does once the subscription ended (#1415).
+ */
+export const chargeableRenewal = (invoice: InvoiceFacts, live: readonly string[]) =>
+  invoice.status === "open" ||
+  (invoice.status === "draft" &&
+    invoice.subscriptionId !== null &&
+    live.includes(invoice.subscriptionId));
+/** Stripe tried to charge it and it is still owed. */
+export const refusedCharge = (invoice: InvoiceFacts) =>
+  invoice.status === "open" && invoice.attempted;
 
 /**
  * Whether `invoice` is a renewal Stripe will still charge for the first time: it stays a draft for

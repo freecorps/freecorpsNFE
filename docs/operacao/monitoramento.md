@@ -128,6 +128,32 @@ e-mail que não sai (teto da hora, endereço ausente, recusa do provedor) tem
 novas chances nas horas seguintes e, depois, no lembrete de cada dia. A lista
 mostra o pagamento mesmo sem e-mail.
 
+### Cobrança que o Stripe não deixa parar ou conferir
+
+`BillingStopFailed` e `BillingConferenceFailed` também não dizem de quem é.
+Costumam ser a chave: inválida, ausente ou sem uma
+[permissão](../plataforma/BILLING.md#configuração) (`STRIPE_403_…` na lista).
+Corrija a chave antes de repetir.
+
+- **`BillingStopFailed`:** as repetições de uma parada acabaram, e o Stripe
+  ainda pode cobrar o cliente. O assunto diz qual foi, e nada a repete sozinho.
+  Rode a lista dela e repita cada linha com `bunx convex run`, os ids da lista e
+  `attempt: 0`:
+
+  | No assunto                  | Lista                              | Repetir com                 |
+  | --------------------------- | ---------------------------------- | --------------------------- |
+  | `billing:stopForClosure`    | `billing:closureStopFailures`      | `billing:stopForClosure`    |
+  | `billing:stopTermRenewal`   | `billing:subscriptionStopFailures` | `billing:stopTermRenewal`   |
+  | `billing:stopBlockedAnnual` | `billing:subscriptionStopFailures` | `billing:stopBlockedAnnual` |
+  | `billing:expireCheckout`    | `billing:checkoutExpiryFailures`   | `billing:expireCheckout`    |
+
+- **`BillingConferenceFailed`:** a conferência de uma organização falha há mais
+  de cinco horas, e com ela o que depende dela, como anular a mensalidade
+  substituída. `billing:conferenceFailures` lista as organizações e a causa. Ela
+  se repete sozinha a cada seis horas; `billing:sync` com `organizationId` a
+  adianta. Há um aviso por causa, não por organização: uma chave quebrada falha
+  em todas.
+
 ## Site fora do ar
 
 O workflow `Uptime monitor` (`.github/workflows/uptime-monitor.yml`) roda por

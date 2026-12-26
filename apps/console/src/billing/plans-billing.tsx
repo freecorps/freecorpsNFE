@@ -258,21 +258,31 @@ export function cardState(data: BillingOverview) {
   return { live, renewing, owed, due, current, renewal, unconfirmed, restores };
 }
 
+/** A renewal Stripe refused, by the cycle of its subscription, or null for any other invoice. */
+const refusedRenewal = (invoice: NonNullable<BillingOverview["account"]>["openInvoice"]) =>
+  invoice?.monthly ? "mensalidade recusada" : invoice?.annual ? "cobrança anual recusada" : null;
+
 /**
- * What happens to the month of the monthly not paid yet when an annual is signed, refused (#1414) or
- * still to be charged (#1415), or null when there is none. Stripe voids a refused one only after the
- * annual is paid, and may charge it until then, unless it gave up and ended the subscription.
+ * What happens to a renewal not paid yet when a subscription of `cycle` is signed, refused (#1414,
+ * #1437) or still to be charged (#1415), or null when there is none. Stripe voids it only after the
+ * new one is paid, and may charge it until then, unless it gave up and ended the
+ * subscription.
  */
-export function unpaidMonthHelp(data: BillingOverview) {
+export function unpaidRenewalHelp(data: BillingOverview, cycle: "monthly" | "annual") {
   if (data.annualBlocked) return null;
   const { live, owed, due } = cardState(data);
   const replaced = "um anual do mesmo plano ou de um maior o substitui sem desconto";
-  if (due && !live?.annual)
-    return `O Stripe ainda vai cobrar a mensalidade de ${price(due.amountDueCents)} do mês que acabou de começar. Cobrada antes do pagamento do anual, ela paga esse mês, e ${replaced}: para aproveitar o mês pago, assine o anual perto do fim dele. Cobrada depois, o pagamento fica em análise pela equipe; recusada, pedimos ao Stripe que a anule quando o anual for pago.`;
+  if (due && !live?.annual && cycle === "annual")
+    return `O Stripe ainda vai cobrar a mensalidade de ${price(due.amountDueCents)} do mês que acabou de começar. Cobrada antes do pagamento do anual, ela paga esse mês, e ${replaced}: para aproveitar o mês pago, assine o anual perto do fim dele. Se o anual for pago antes, pedimos ao Stripe que cancele essa cobrança; se ele a fizer mesmo assim, o pagamento fica em análise pela equipe.`;
   const refused = data.account?.openInvoice;
-  if (!refused?.monthly) return null;
-  return `Se você assinar o anual, não precisa pagar a mensalidade recusada de ${price(refused.amountDueCents)}: confirmado o pagamento do anual, pedimos ao Stripe que anule essa fatura.${
-    owed
+  const name = refusedRenewal(refused ?? null);
+  if (!refused || !name || refused.replaced) return null;
+  const [signing, paid] =
+    cycle === "annual"
+      ? ["assinar o anual", "do anual"]
+      : ["assinar de novo", "da nova assinatura"];
+  return `Se você ${signing}, não precisa pagar a ${name} de ${price(refused.amountDueCents)}: confirmado o pagamento ${paid}, pedimos ao Stripe que anule essa fatura.${
+    owed && refused.monthly && cycle === "annual"
       ? ` Até a anulação, ele ainda pode cobrá-la. Cobrada antes do pagamento do anual, ela paga o mês atual, e ${replaced}; cobrada depois, o pagamento fica em análise pela equipe.`
       : ""
   }`;
@@ -478,21 +488,26 @@ export function Billing({
           : ""
       }`
     : null;
-  /** The month Stripe is about to charge for the monthly before the one shown (#1415). */
+  /** The period Stripe is about to charge for the subscription before the one shown (#1415). */
   const pendingMonth =
     data.account?.pendingRenewal && !data.account.pendingRenewal.current
       ? data.account.pendingRenewal
       : null;
   const openInvoice = data.account?.openInvoice ?? null;
-  // The annual replaced its monthly: paying it would buy nothing, so no link to pay is given (#1414).
-  const replacedInvoice = openInvoice?.monthly && data.annualBlocked ? openInvoice : null;
+  const refusedName = refusedRenewal(openInvoice);
+  // Paying it would buy nothing, so no link to pay is given (#1414).
+  const replacedInvoice = openInvoice?.replaced ? openInvoice : null;
   const voidedCents = data.account?.voidedRenewalCents ?? null;
-  const annualHelp = data.catalog && data.annualEnabled ? unpaidMonthHelp(data) : null;
-  /** What Stripe may still charge for the monthly before the annual shown. */
+  const help = (cycle: "monthly" | "annual") =>
+    data.catalog && (cycle === "monthly" ? !live : data.annualEnabled && !live?.annual)
+      ? unpaidRenewalHelp(data, cycle)
+      : null;
+  const signingHelp = help("monthly") ?? help("annual");
+  /** What Stripe may still charge for the subscription before the one shown. */
   const earlierCharge = pendingMonth
-    ? `${price(pendingMonth.amountDueCents)} do mês que tinha começado na assinatura mensal anterior`
-    : openInvoice?.monthly && !owed && (replacedInvoice || termless)
-      ? `${price(openInvoice.amountDueCents)} da mensalidade recusada da assinatura anterior`
+    ? `${price(pendingMonth.amountDueCents)} do período que tinha começado na assinatura anterior`
+    : openInvoice && refusedName && !owed && (replacedInvoice || termless)
+      ? `${price(openInvoice.amountDueCents)} da ${refusedName} da assinatura anterior`
       : null;
   const nextCharge = owed
     ? `${price(owed.amountDueCents)} em aberto: a cobrança foi recusada, e o Stripe ainda pode tentar de novo.${renewing ? "" : " Depois dela, nenhuma: a renovação está cancelada."}`
@@ -631,8 +646,8 @@ export function Billing({
           ...(voidedCents !== null
             ? [
                 {
-                  term: "Mensalidade recusada",
-                  value: `${price(voidedCents)}, anulada no Stripe. O plano anual a substituiu, e ela não será cobrada.`,
+                  term: "Cobrança anulada",
+                  value: `${price(voidedCents)} da assinatura anterior. O Stripe confirmou a anulação, e ela não será cobrada.`,
                 },
               ]
             : []),
@@ -645,9 +660,9 @@ export function Billing({
         ]}
       />
       {replacedInvoice ? (
-        <Callout tone="warning" title="Mensalidade recusada em anulação">
-          O plano anual substituiu a mensalidade recusada de {price(replacedInvoice.amountDueCents)}
-          . O Stripe ainda não confirmou a anulação dessa fatura: não a pague. Se ele a cobrar antes
+        <Callout tone="warning" title="Cobrança recusada em anulação">
+          A assinatura atual substituiu a {refusedName} de {price(replacedInvoice.amountDueCents)}.
+          O Stripe ainda não confirmou a anulação dessa fatura: não a pague. Se ele a cobrar antes
           disso, o pagamento fica em análise pela equipe. Use “Conferir pagamento” para ver a
           situação.
         </Callout>
@@ -665,16 +680,17 @@ export function Billing({
               Pagar fatura no Stripe
             </a>
           ) : null}
-          {annualHelp && !data.paymentHeld ? <p>{annualHelp}</p> : null}
+          {signingHelp && !data.paymentHeld ? <p>{signingHelp}</p> : null}
         </Callout>
       ) : null}
       {pendingMonth ? (
-        <Callout tone="warning" title="Mensalidade ainda por cobrar">
-          O Stripe ainda pode cobrar a mensalidade de {price(pendingMonth.amountDueCents)} do mês
-          que tinha começado na assinatura mensal anterior.
-          {data.annualBlocked
-            ? " O plano anual a substituiu: se a cobrança passar, o pagamento fica em análise pela equipe; se for recusada, pedimos ao Stripe que a anule."
-            : null}
+        <Callout
+          tone="warning"
+          title={pendingMonth.replaced ? "Cobrança em cancelamento" : "Cobrança ainda por fazer"}
+        >
+          {pendingMonth.replaced
+            ? `A assinatura atual substituiu a cobrança de ${price(pendingMonth.amountDueCents)} do período que tinha começado na assinatura anterior. O Stripe ainda não confirmou o cancelamento: se ele a cobrar antes disso, o pagamento fica em análise pela equipe. Use “Conferir pagamento” para ver a situação.`
+            : `O Stripe ainda pode cobrar ${price(pendingMonth.amountDueCents)} do período que tinha começado na assinatura anterior.`}
         </Callout>
       ) : null}
       {unconfirmed && renewal && !action.busy ? (
@@ -864,11 +880,11 @@ export function Billing({
         }
         description={
           pending?.kind === "checkout" && pending.cycle === "annual"
-            ? `Você será levado ao Stripe. ${price(annual[pending.tier])} são cobrados no pagamento, e os 12 meses vão até o mesmo dia e horário do ano seguinte.${replaces(pending.tier) ? ` O ${tierNames[current!]} mensal em vigor é substituído na hora, sem desconto dos dias restantes.` : ""} Depois, a renovação é anual, nesse dia e horário.${annualHelp ? ` ${annualHelp}` : ""}`
+            ? `Você será levado ao Stripe. ${price(annual[pending.tier])} são cobrados no pagamento, e os 12 meses vão até o mesmo dia e horário do ano seguinte.${replaces(pending.tier) ? ` O ${tierNames[current!]} mensal em vigor é substituído na hora, sem desconto dos dias restantes.` : ""} Depois, a renovação é anual, nesse dia e horário.${help("annual") ? ` ${help("annual")}` : ""}`
             : pending?.kind === "checkout"
               ? live
                 ? `Você será levado ao Stripe para pagar a diferença integral do mês do plano${data.plan?.endsAt ? `, que termina em ${formatBrasiliaInstant(data.plan.endsAt)}` : ""}. O plano muda quando o Stripe confirmar o pagamento, até essa mesma data, e a renovação passa a ser pelo novo plano.`
-                : `Você será levado ao Stripe. ${price(monthly[pending.tier])} são cobrados no pagamento, integrais e sem pró-rata, e o mês vai até o mesmo dia e horário do mês seguinte. Depois, ${price(monthly[pending.tier])} por mês, cobrados nesse dia e horário.`
+                : `Você será levado ao Stripe. ${price(monthly[pending.tier])} são cobrados no pagamento, integrais e sem pró-rata, e o mês vai até o mesmo dia e horário do mês seguinte. Depois, ${price(monthly[pending.tier])} por mês, cobrados nesse dia e horário.${help("monthly") ? ` ${help("monthly")}` : ""}`
               : pending?.kind === "abandon"
                 ? "O link de pagamento deixa de valer. Se o pagamento já tiver sido feito, ele continua valendo."
                 : pending?.kind === "renewal" && pending.change === "cancel"

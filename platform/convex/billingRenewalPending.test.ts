@@ -78,7 +78,7 @@ describe("mensalidade do novo período ainda por cobrar (#1415)", () => {
   ])("%s, ela deixa de estar por vir", async (_, result, openInvoice) => {
     const { f, draft } = await anniversary();
     await sync(f);
-    expect(await pending(f)).toEqual({ amountDueCents: 14900, current: true });
+    expect(await pending(f)).toEqual({ id: draft.id, amountDueCents: 14900, current: true });
     Object.assign(draft, { attempted: true, ...result });
     await sync(f);
     const { account } = await f.billing();
@@ -87,8 +87,9 @@ describe("mensalidade do novo período ainda por cobrar (#1415)", () => {
     else expect(account?.openInvoice).toBeNull();
   });
 
-  it("pago o anual antes dela, continua dita, como de outra assinatura", async () => {
-    const { f, customer } = await anniversary();
+  it("pago o anual antes dela, e sem o Stripe cancelá-la ainda, continua dita, como de outra assinatura", async () => {
+    const { f, customer, draft } = await anniversary();
+    f.fake.state.failPaths = [`/v1/invoices/${String(draft.id)}/finalize`];
     await f.owner.action(api.billing.changeRenewal, {
       organizationId: f.organizationId,
       change: "cancel",
@@ -116,7 +117,7 @@ describe("mensalidade do novo período ainda por cobrar (#1415)", () => {
       annualBlocked: true,
       account: {
         subscription: { id: sub.id },
-        pendingRenewal: { amountDueCents: 14900, current: false },
+        pendingRenewal: { amountDueCents: 14900, current: false, replaced: true },
       },
     });
   });

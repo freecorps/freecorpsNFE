@@ -360,7 +360,7 @@ it("aberta direto pelo endereço com um pagamento em análise, explica a espera 
   expect(document.body.textContent).toContain("use antes “Cancelar renovação”");
 });
 
-it("com a mensalidade recusada de uma assinatura encerrada, só o anual avisa da anulação (#1414)", () => {
+it("com a cobrança recusada de uma assinatura encerrada, contratar avisa da anulação nos dois ciclos (#1414, #1437)", () => {
   const data = overview({
     annualEnabled: true,
     account: {
@@ -376,7 +376,11 @@ it("com a mensalidade recusada de uma assinatura encerrada, só o anual avisa da
   for (const cycle of ["monthly", "annual"] as const) {
     show({ data, cycle });
     expect(screen.getByRole("button", { name: "Pagar com cartão no Stripe" })).toBeTruthy();
-    expect(/pedimos ao Stripe que anule/.test(document.body.textContent)).toBe(cycle === "annual");
+    expect(document.body.textContent).toMatch(
+      cycle === "annual"
+        ? /confirmado o pagamento do anual, pedimos ao Stripe que anule/
+        : /não precisa pagar a mensalidade recusada de R\$\s149,00: confirmado o pagamento da nova assinatura/,
+    );
     // Stripe gave up on it: neither charged again nor a month to buy.
     expect(document.body.textContent).not.toContain("ainda pode cobrá-la");
     cleanup();

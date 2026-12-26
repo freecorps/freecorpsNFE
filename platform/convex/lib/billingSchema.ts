@@ -18,16 +18,26 @@ export const billingOpenInvoice = v.object({
   id: v.string(),
   amountDueCents: v.number(),
   url: v.union(v.string(), v.null()),
-  /** The refused renewal of a monthly (`refusedMonthly`): voided once an annual is paid (#1414). */
+  /**
+   * The refused renewal of a monthly or of an annual (`unpaidRenewal`): voided once the
+   * subscription that replaces theirs is paid (#1414, #1437).
+   */
   monthly: v.optional(v.literal(true)),
+  annual: v.optional(v.literal(true)),
+  /** It was, and Stripe has not confirmed the void yet: paying it would buy nothing. */
+  replaced: v.optional(v.literal(true)),
 });
 /**
  * The renewal of the period that began, which Stripe has not tried to charge yet and will, even with
  * the renewal cancelled since (#1415). `current`: of the subscription in the account.
  */
 export const billingPendingRenewal = v.object({
+  /** Absent on a row no conference rewrote since it was added. */
+  id: v.optional(v.string()),
   amountDueCents: v.number(),
   current: v.boolean(),
+  /** As in `billingOpenInvoice`: it is being cancelled before the charge. */
+  replaced: v.optional(v.literal(true)),
 });
 /**
  * A closure by Freecorps waiting for Stripe to say whether something was paid
@@ -79,10 +89,12 @@ export const billingTables = {
     subscription: v.optional(billingSubscription),
     openInvoice: v.optional(billingOpenInvoice),
     /**
-     * What the refused renewal charged, once Stripe said it is void beside the annual that replaced
-     * its monthly (#1414). Only for the screen; it goes when no annual is in force.
+     * What the renewal charged, once Stripe said it is void beside the subscription that replaced
+     * its own (#1414). Only for the screen: it goes when no annual is in force or, replaced by a
+     * monthly, at the end of the month that did (`voidedRenewalUntil`).
      */
     voidedRenewalCents: v.optional(v.number()),
+    voidedRenewalUntil: v.optional(v.number()),
     pendingRenewal: v.optional(billingPendingRenewal),
     /**
      * Legacy, written before #600: the marks of the last conference now live in
@@ -112,7 +124,9 @@ export const billingTables = {
     updatedAt: v.number(),
   })
     .index("by_organizationId_and_livemode", ["organizationId", "livemode"])
-    .index("by_customerId", ["customerId"]),
+    .index("by_customerId", ["customerId"])
+    // The conferences that keep failing, of any organization (`billing:conferenceFailures`).
+    .index("by_syncRetry_since", ["syncRetry.since"]),
   /**
    * The marks of the last conference of one account (#600), apart from it: every conference
    * writes here, and `billingAccounts` is written only when what Stripe says changed, so the
@@ -229,6 +243,8 @@ export const billingTables = {
       "organizationId",
       "subscriptionStop.state",
     ])
+    // The ones of any organization that could not be stopped (`billing:subscriptionStopFailures`).
+    .index("by_subscriptionStop_state", ["subscriptionStop.state"])
     // The grant that wrote the plan row in force (`paidByCard`).
     .index("by_organizationId_and_state_and_planVersion", [
       "organizationId",

@@ -515,12 +515,14 @@ it.each([
       const annualDialog = ask("Assinar Intermediário anual no cartão");
       expect(annualDialog).toMatch(/ainda vai cobrar a mensalidade de R\$\s149,00/);
       expect(annualDialog).toContain("o substitui sem desconto: para aproveitar o mês pago");
-      expect(annualDialog).toContain("fica em análise pela equipe");
+      expect(annualDialog).toContain(
+        "Se o anual for pago antes, pedimos ao Stripe que cancele essa cobrança",
+      );
     }
   },
 );
 
-it("pago o anual com a mensalidade do novo mês ainda por cobrar, a tela avisa que ela vem (#1415)", () => {
+it("pago o anual com a mensalidade do novo mês ainda por cobrar, a tela só diz que foi cancelada depois do Stripe (#1415)", () => {
   const signed = subscribed().account!;
   state.data = overview({
     plan: { tier: "intermediate", endsAt: DEC_10, annual: true },
@@ -529,27 +531,44 @@ it("pago o anual com a mensalidade do novo mês ainda por cobrar, a tela avisa q
     account: {
       ...signed,
       subscription: { ...signed.subscription!, annual: true },
-      pendingRenewal: { amountDueCents: 14_900, current: false },
+      pendingRenewal: { amountDueCents: 14_900, current: false, replaced: true },
     },
   });
   const { container } = show();
-  expect(container.textContent).toMatch(/ainda pode cobrar a mensalidade de R\$\s149,00/);
+  expect(container.textContent).toMatch(/substituiu a cobrança de R\$\s149,00/);
+  expect(container.textContent).toContain("ainda não confirmou o cancelamento");
   expect(nextCharge()).toMatch(/^Próxima cobrançaR\$\s149,00 .*Depois dela: R\$\s1\.490,00 em/);
   // Neither the annual cancelled right after nor one not granted hides it.
   const data = state.data as BillingOverview;
   const cancelled = { ...data.account!.subscription!, cancelAtPeriodEnd: true };
   for (const [patch, after] of [
     [{ account: { ...data.account!, subscription: cancelled } }, "nenhuma. O plano termina em"],
-    [{ plan: null, subscriptionTerm: false, annualBlocked: false }, "nenhuma enquanto a cobrança"],
+    [
+      {
+        plan: null,
+        subscriptionTerm: false,
+        annualBlocked: false,
+        account: { ...data.account!, pendingRenewal: { amountDueCents: 14_900, current: false } },
+      },
+      "nenhuma enquanto a cobrança",
+    ],
   ] as const) {
     cleanup();
     state.data = { ...data, ...patch };
     const text = show().container.textContent;
     expect(nextCharge()).toMatch(/^Próxima cobrançaR\$\s149,00/);
     expect(nextCharge()).toContain(`Depois dela: ${after}`);
-    expect(text).toMatch(/ainda pode cobrar a mensalidade de R\$\s149,00/);
-    expect(text.includes("O plano anual a substituiu")).toBe(!("annualBlocked" in patch));
+    expect(text).toMatch(
+      "plan" in patch ? /ainda pode cobrar R\$\s149,00/ : /substituiu a cobrança de R\$\s149,00/,
+    );
   }
+  cleanup();
+  state.data = {
+    ...data,
+    account: { ...data.account!, pendingRenewal: null, voidedRenewalCents: 14_900 },
+  };
+  expect(show().container.textContent).toMatch(/Cobrança anuladaR\$\s149,00/);
+  expect(nextCharge()).toMatch(/^Próxima cobrançaR\$\s1\.490,00 em/);
 });
 
 it("com a mensalidade recusada, assinar o anual avisa da anulação antes, e a tela só a afirma depois do Stripe (#1414)", () => {
@@ -586,10 +605,14 @@ it("com a mensalidade recusada, assinar o anual avisa da anulação antes, e a t
   const paid = { plan: owing.plan, subscriptionTerm: true, annualBlocked: true };
   const waiting = show1414({
     ...paid,
-    account: { ...signed, subscription: annualSub, openInvoice: { ...invoice, monthly: true } },
+    account: {
+      ...signed,
+      subscription: annualSub,
+      openInvoice: { ...invoice, monthly: true, replaced: true },
+    },
   });
   expect(waiting.textContent).toContain("ainda não confirmou a anulação dessa fatura");
-  expect(waiting.textContent).not.toContain("anulada no Stripe");
+  expect(waiting.textContent).not.toContain("confirmou a anulação, e ela");
   expect(screen.queryByRole("link", { name: "Pagar fatura no Stripe" })).toBeNull();
   // Stripe may still charge it, whatever became of the annual.
   for (const [annual, cancelAtPeriodEnd, after] of [
@@ -602,7 +625,7 @@ it("com a mensalidade recusada, assinar o anual avisa da anulação antes, e a t
       account: {
         ...signed,
         subscription: { ...annualSub, cancelAtPeriodEnd },
-        openInvoice: { ...invoice, monthly: true },
+        openInvoice: { ...invoice, monthly: true, ...("plan" in annual ? { replaced: true } : {}) },
       },
     });
     expect(nextCharge()).toMatch(/^Próxima cobrançaR\$\s149,00 da mensalidade recusada/);
@@ -612,9 +635,46 @@ it("com a mensalidade recusada, assinar o anual avisa da anulação antes, e a t
     ...paid,
     account: { ...signed, subscription: annualSub, voidedRenewalCents: 14_900 },
   });
-  expect(done.textContent).toMatch(/Mensalidade recusadaR\$\s149,00, anulada no Stripe/);
+  expect(done.textContent).toMatch(/Cobrança anuladaR\$\s149,00 da assinatura anterior/);
   expect(done.textContent).not.toContain("ainda não confirmou");
 });
+
+it.each([
+  { from: "mensal", flag: { monthly: true as const }, cents: 14_900, name: "mensalidade recusada" },
+  {
+    from: "anual",
+    flag: { annual: true as const },
+    cents: 149_000,
+    name: "cobrança anual recusada",
+  },
+])(
+  "com a cobrança recusada de um $from encerrado, assinar o mensal avisa da anulação e depois a mostra (#1437)",
+  ({ flag, cents, name }) => {
+    const openInvoice = {
+      id: "in_2",
+      amountDueCents: cents,
+      url: "https://invoice.stripe.com/i/2",
+      ...flag,
+    };
+    const signed = subscribed().account!;
+    state.data = overview({ account: { ...signed, subscription: null, openInvoice } });
+    const promise = `não precisa pagar a ${name} de`;
+    expect(show().container.textContent).toContain(promise);
+    expect(ask("Assinar Intermediário no cartão")).toContain(promise);
+    // Paid: no promise, no link, and what Stripe may still charge comes first.
+    cleanup();
+    state.data = subscribed({ openInvoice: { ...openInvoice, replaced: true } });
+    const waiting = show().container.textContent;
+    expect(waiting).toContain(`A assinatura atual substituiu a ${name} de`);
+    expect(waiting).not.toContain(promise);
+    expect(screen.queryByRole("link", { name: "Pagar fatura no Stripe" })).toBeNull();
+    expect(nextCharge()).toContain(`da ${name} da assinatura anterior`);
+    cleanup();
+    state.data = subscribed({ voidedRenewalCents: cents });
+    expect(show().container.textContent).toMatch(/Cobrança anuladaR\$/);
+    expect(nextCharge()).not.toContain("assinatura anterior");
+  },
+);
 
 it("a fatura aberta de uma assinatura anterior não vira a próxima cobrança da que está em dia (#1251)", () => {
   state.data = subscribed({ openInvoice: { id: "in_old", amountDueCents: 5_000, url: null } });

@@ -178,5 +178,7 @@ export const planTables = {
     .index("by_organizationId_and_rescission_renewalStopFailed_at", [
       "organizationId",
       "rescission.renewalStopFailed.at",
-    ]),
+    ])
+    // The same of any organization (`billing:subscriptionStopFailures`).
+    .index("by_rescission_renewalStopFailed_at", ["rescission.renewalStopFailed.at"]),
 };

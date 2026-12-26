@@ -92,19 +92,21 @@ export async function termsEnd(ctx: QueryCtx, organizationId: Id<"organizations"
 }
 
 /**
- * Why a new annual term starting at the instant `start` cannot be sold: a term already covers
- * that instant, or another term is scheduled and not yet ended at `now`. A renewal charged in an
- * active term's last month starts at its `endsAt`, which it no longer covers, so the renewal
- * leaves no gap; a scheduled term that ended blocked (`TERM_ENDED`) no longer stops new sales.
+ * Why a paid year from `start` to `end` cannot become a term: another one overlaps it, or is
+ * scheduled and not yet ended at `now`. A refused renewal paid late starts before the annual that
+ * replaced it, so its start alone says nothing (#1437). A renewal charged in an active term's last
+ * month starts at its `endsAt`, so it leaves no gap; a scheduled term that ended blocked
+ * (`TERM_ENDED`) no longer stops new sales.
  */
 export async function annualTermBlocks(
   ctx: QueryCtx,
   organizationId: Id<"organizations">,
   start: number,
+  end: number,
   now: number,
 ) {
   return !!(
-    (await termCovering(ctx, organizationId, start)) ||
+    (await termOverlapping(ctx, organizationId, start, end)) ||
     (await ctx.db
       .query("platformPlanTerms")
       .withIndex("by_organizationId_and_state_and_endsAt", (q) =>

@@ -1,10 +1,11 @@
 import { describe, expect, it, vi } from "vite-plus/test";
 import { api, internal } from "./_generated/api";
 import { person, usePlatformEnvironment } from "../../tests/helpers/platform";
-import { termEndsAt } from "./lib/annualTerms";
+import { addMonths, termEndsAt } from "./lib/annualTerms";
 import {
   BILLING_ENVIRONMENT,
   NOV_10,
+  OCT,
   YEARLY_PRICES,
   annualCycleInvoice,
   annualStartInvoice,
@@ -133,6 +134,22 @@ describe("fatura mensal recusada depois de pago o anual (#1414)", () => {
     expect((await f.billing()).account).toMatchObject(after);
     await sync(f);
     expect((await f.billing()).account).toMatchObject(after);
+  });
+
+  it("a linha gravada antes de a conta dizer que a fatura foi substituída também não oferece pagá-la", async () => {
+    const { f, customer, refused } = await refusedMonthly();
+    payAnnual(f, customer);
+    f.fake.state.failPaths = [`/v1/invoices/${String(refused.id)}/void`];
+    await sync(f);
+    await f.t.run(async (ctx) => {
+      const { _id, openInvoice } = (await ctx.db.query("billingAccounts").first())!;
+      const { replaced: _, ...before } = openInvoice!;
+      await ctx.db.patch("billingAccounts", _id, { openInvoice: before });
+    });
+    expect((await f.billing()).account?.openInvoice).toMatchObject({
+      monthly: true,
+      replaced: true,
+    });
   });
 
   it("a anulação sem resposta não desfaz o anual e se repete sozinha até o Stripe confirmar", async () => {
@@ -266,14 +283,12 @@ describe("fatura mensal recusada depois de pago o anual (#1414)", () => {
     });
   });
 
-  it("só a fatura recusada da mensal: rascunho, sem tentativa, avulsa, da anual e de outro cliente ficam", async () => {
+  it("só a renovação não paga da mensal: parte paga, avulsa, da anual e de outro cliente ficam", async () => {
     const { f, customer, monthly, refused } = await refusedMonthly();
     const { sub } = payAnnual(f, customer);
     const cycle = cycleInvoice(customer, monthly.id, NOV_10);
     const open = { status: "open", amount_paid: 0 };
     const others: Json[] = [
-      { ...cycle, ...open, status: "draft", attempted: false },
-      { ...cycle, ...open, attempted: false },
       { ...cycle, ...open, amount_paid: 100 },
       { ...cycle, ...open, status: "uncollectible" },
       { ...cycle, ...open, billing_reason: "manual", parent: null },
@@ -403,5 +418,367 @@ describe("fatura mensal recusada depois de pago o anual (#1414)", () => {
       openInvoice: null,
       voidedRenewalCents: null,
     });
+  });
+});
+
+type Cycle = "monthly" | "annual";
+const cycleName = { monthly: "mensal", annual: "anual" };
+const OCT_2027 = Date.UTC(2027, 9, 10, 12);
+/** A card subscription of `cycle` whose renewal was refused a day ago, cancelled since. */
+async function refusedRenewal(cycle: Cycle, { cancel = true } = {}) {
+  vi.setSystemTime(OCT);
+  if (cycle === "monthly") return { ...(await refusedMonthly({ cancel })), cents: 14900 };
+  const f = await fixture();
+  await f.t.mutation(internal.plans.configureAnnual, {
+    enabled: true,
+    expectedVersion: 1,
+    evidence: "synthetic-annual-on",
+  });
+  f.fake.state.prices.push(...YEARLY_PRICES);
+  const { customer } = await startCard(f);
+  const old = f.fake.subscribe(customer, "intermediate", OCT_2027);
+  (old.items.data[0] as Json).price = YEARLY_PRICES[0];
+  f.fake.invoice({
+    id: "in_annual_signing",
+    ...annualStartInvoice(customer, old.id, f.organizationId),
+  });
+  await sync(f);
+  vi.setSystemTime(OCT_2027 + DAY);
+  f.owner = await person(f.t, f.organizationId, "owner", { sessionExpiresAt: OCT_2027 + 60 * DAY });
+  old.status = "past_due";
+  old.cancel_at_period_end = cancel;
+  const refused: Json = f.fake.invoice({
+    id: "in_annual_refused",
+    ...annualCycleInvoice(customer, old.id, OCT_2027),
+    status: "open",
+    amount_paid: 0,
+    status_transitions: {},
+    hosted_invoice_url: "https://invoice.stripe.com/i/synthetic",
+  });
+  await sync(f);
+  return { f, customer, monthly: old, refused, cents: 149000 };
+}
+/** The Checkout of a new subscription of `cycle`, and Stripe charging its first period. */
+async function subscribeAgain(f: Fixture, customer: string, cycle: Cycle, fields: Json = {}) {
+  await f.owner.action(api.billing.checkout, {
+    organizationId: f.organizationId,
+    tier: "intermediate",
+    key: "again-key",
+    ...(cycle === "annual" ? { cycle } : {}),
+  });
+  if (cycle === "annual") return payAnnual(f, customer, fields);
+  const sub = f.fake.subscribe(customer, "intermediate");
+  const invoice: Json = f.fake.invoice({
+    ...startInvoice(customer, sub.id, f.organizationId, 14900),
+    id: "in_again",
+    status_transitions: { paid_at: s(Date.now()) },
+    ...fields,
+  });
+  return { sub, invoice };
+}
+const switches = (
+  [
+    ["monthly", "monthly"],
+    ["annual", "annual"],
+    ["annual", "monthly"],
+  ] as const
+).map(([from, to]) => [cycleName[from], cycleName[to], from, to] as const);
+
+describe("renovação recusada depois de paga outra assinatura (#1437)", () => {
+  it.each(switches)(
+    "do %s para o %s: a recusada é anulada uma vez, e a tela sabe disso só depois do Stripe",
+    async (_, __, from, to) => {
+      const { f, customer, refused, cents } = await refusedRenewal(from);
+      const flag = from === "annual" ? { annual: true } : { monthly: true };
+      expect((await f.billing()).account?.openInvoice).toEqual({
+        id: refused.id,
+        amountDueCents: cents,
+        url: refused.hosted_invoice_url,
+        ...flag,
+      });
+      const { sub, invoice } = await subscribeAgain(f, customer, to);
+      f.fake.state.failPaths = [`/v1/invoices/${String(refused.id)}/void`];
+      await sync(f);
+      expect((await f.billing()).account).toMatchObject({
+        subscription: { id: sub.id },
+        openInvoice: { id: refused.id, ...flag, replaced: true },
+        voidedRenewalCents: null,
+      });
+      f.fake.state.failPaths = [];
+      f.fake.state.calls.length = 0;
+      await sync(f);
+      await sync(f);
+      expect(voids(f)).toEqual([refused.id]);
+      expect([refused.status, invoice.status]).toEqual(["void", "paid"]);
+      expect(await f.billing()).toMatchObject({
+        paymentHeld: false,
+        account: { openInvoice: null, voidedRenewalCents: cents },
+      });
+      expect(await f.plan()).toMatchObject({ catalogTier: "intermediate" });
+    },
+  );
+
+  it.each(switches)(
+    "do %s para o %s: paga depois da nova, o dinheiro fica retido em vez de sumir, ou compra o ano",
+    async (_, __, from, to) => {
+      const { f, customer, refused } = await refusedRenewal(from);
+      await subscribeAgain(f, customer, to);
+      vi.setSystemTime(Date.now() + 1000);
+      pay(refused);
+      await sync(f);
+      expect(voids(f)).toEqual([]);
+      // A year paid beside a month in force replaces it, as any annual does.
+      const buys = from === "annual" && to === "monthly";
+      expect(await grants(f)).toContainEqual({
+        invoiceId: refused.id,
+        ...(buys
+          ? { state: "applied", code: undefined }
+          : {
+              state: "blocked",
+              code: to === "annual" ? "ANNUAL_TERM_ACTIVE" : "DUPLICATE_PAYMENT",
+            }),
+      });
+      expect((await f.billing()).paymentHeld).toBe(!buys);
+    },
+  );
+
+  it.each(switches)(
+    "do %s para o %s: nova não paga ou retida, ou a anterior ainda renovando, não anula nada",
+    async (_, __, from, to) => {
+      for (const kept of ["unpaid", "held", "renewing"] as const) {
+        const { f, customer, monthly, refused } = await refusedRenewal(from);
+        await subscribeAgain(
+          f,
+          customer,
+          to,
+          kept === "unpaid"
+            ? { status: "open", amount_paid: 0, attempted: false, status_transitions: {} }
+            : kept === "held"
+              ? { amount_paid: 1 }
+              : {},
+        );
+        // Resumed at Stripe's own panel: both renew, and a person chooses.
+        if (kept === "renewing") monthly.cancel_at_period_end = false;
+        await sync(f);
+        expect([kept, voids(f), refused.status]).toEqual([kept, [], "open"]);
+        const { account, paymentHeld } = await f.billing();
+        expect(account?.openInvoice ?? {}).not.toHaveProperty("replaced");
+        expect(paymentHeld).toBe(kept === "held");
+      }
+    },
+  );
+
+  it("a recusada da própria assinatura nova fica, e o aviso da anterior sai com o mês que a substituiu", async () => {
+    const { f, customer, refused } = await refusedRenewal("monthly");
+    const { sub } = await subscribeAgain(f, customer, "monthly");
+    await sync(f);
+    expect(voids(f)).toEqual([refused.id]);
+    // The new one is refused in its turn: its own paid month says nothing against it.
+    const next = addMonths(NOV_10 + DAY, 1);
+    vi.setSystemTime(next + DAY);
+    f.owner = await person(f.t, f.organizationId, "owner", { sessionExpiresAt: next + 60 * DAY });
+    Object.assign(sub, { status: "past_due", cancel_at_period_end: true });
+    const second: Json = f.fake.invoice({
+      ...cycleInvoice(customer, sub.id, next),
+      status: "open",
+      amount_paid: 0,
+    });
+    await sync(f);
+    expect(voids(f)).toEqual([refused.id]);
+    expect((await f.billing()).account).toMatchObject({
+      openInvoice: { id: second.id, monthly: true },
+      // The notice of the first left with the month that replaced it.
+      voidedRenewalCents: null,
+    });
+  });
+
+  it("a mensalidade recusada de outra organização não é anulada", async () => {
+    const one = await refusedRenewal("monthly");
+    const { f } = one;
+    const theirs: Json = f.fake.invoice({
+      ...cycleInvoice("cus_other", one.monthly.id, NOV_10),
+      status: "open",
+      amount_paid: 0,
+    });
+    await f.t.run(async (ctx) => {
+      const row = (await ctx.db.query("billingConferences").first())!;
+      await ctx.db.patch("billingConferences", row._id, {
+        unsettledInvoices: [String(one.refused.id), String(theirs.id)],
+      });
+    });
+    await subscribeAgain(f, one.customer, "monthly");
+    await sync(f);
+    expect(voids(f)).toEqual([one.refused.id]);
+    expect(theirs.status).toBe("open");
+  });
+});
+
+/** What was asked of one invoice, in order. */
+const asked = (f: Fixture, invoice: Json) =>
+  f.fake.state.calls.flatMap((call) => {
+    const [, id, step] = /^\/v1\/invoices\/([^/]+)\/(.+)$/.exec(call.path) ?? [];
+    return id === invoice.id ? [[step, call.params.get("auto_advance")]] : [];
+  });
+const cancelled = [
+  ["finalize", "false"],
+  ["void", null],
+];
+/** Five minutes past the anniversary of the monthly, cancelled, its renewal still a draft. */
+async function draftedMonthly() {
+  const { refused: draft, ...rest } = await refusedMonthly();
+  vi.setSystemTime(NOV_10 + 5 * 60_000);
+  rest.monthly.status = "active";
+  Object.assign(draft, { status: "draft", attempted: false });
+  await rest.f.t.run(async (ctx) => {
+    const row = (await ctx.db.query("billingConferences").first())!;
+    await ctx.db.patch("billingConferences", row._id, { readAt: 0 });
+  });
+  await sync(rest.f);
+  return { ...rest, draft };
+}
+
+describe("mensalidade ainda em rascunho quando a nova assinatura é paga (#1415)", () => {
+  it.each(["annual", "monthly"] as const)(
+    "pago o %s, ela é cancelada antes da cobrança, uma vez, e a conta só o diz depois do Stripe",
+    async (to) => {
+      const { f, customer, draft } = await draftedMonthly();
+      expect((await f.billing()).account).toMatchObject({
+        pendingRenewal: { id: draft.id, current: true },
+        voidedRenewalCents: null,
+      });
+      await subscribeAgain(f, customer, to);
+      await sync(f);
+      await sync(f);
+      expect(asked(f, draft)).toEqual(cancelled);
+      expect(draft).toMatchObject({ status: "void", attempted: false, amount_paid: 0 });
+      expect(await f.billing()).toMatchObject({
+        paymentHeld: false,
+        account: { openInvoice: null, pendingRenewal: null, voidedRenewalCents: 14900 },
+      });
+    },
+  );
+
+  it.each([
+    ["finalizar", "/finalize"],
+    ["anular", "/void"],
+  ])("sem resposta ao %s, nada é cobrado, e a conferência seguinte termina", async (_, path) => {
+    for (const ended of [false, true]) {
+      const { f, customer, monthly, draft } = await draftedMonthly();
+      await subscribeAgain(f, customer, "annual");
+      f.fake.state.failPaths = [`/v1/invoices/${String(draft.id)}${path}`];
+      await sync(f);
+      expect(draft).toMatchObject({
+        status: path === "/void" ? "open" : "draft",
+        attempted: false,
+      });
+      expect((await f.billing()).account).toMatchObject({
+        pendingRenewal: { current: false, replaced: true },
+        voidedRenewalCents: null,
+      });
+      expect(
+        await f.t.run(async (ctx) => (await ctx.db.query("billingAccounts").first())!.syncRetry),
+      ).toMatchObject({ attempts: 1 });
+      f.fake.state.failPaths = [];
+      // Ended meanwhile, Stripe never charges the draft; one already open can still be paid.
+      if (ended) monthly.status = "canceled";
+      vi.advanceTimersByTime(60_000);
+      await f.t.finishInProgressScheduledFunctions();
+      expect(draft.status).toBe(ended && path === "/finalize" ? "draft" : "void");
+      vi.setSystemTime(OCT);
+    }
+  });
+
+  it("a resposta perdida do pedido de finalizar não impede a anulação", async () => {
+    const { f, customer, draft } = await draftedMonthly();
+    await subscribeAgain(f, customer, "annual");
+    const stripe = globalThis.fetch;
+    let lost = false;
+    vi.stubGlobal("fetch", async (input: string | URL, init?: RequestInit) => {
+      const response = await stripe(input, init);
+      if (lost || !String(input).endsWith("/finalize")) return response;
+      lost = true;
+      throw new TypeError("synthetic lost response");
+    });
+    await sync(f);
+    await sync(f);
+    expect(asked(f, draft)).toEqual(cancelled);
+    expect(draft.status).toBe("void");
+  });
+
+  it.each([
+    ["finalizada e cobrada pelo Stripe antes do pedido", "/finalize"],
+    ["paga entre finalizar e anular", "/void"],
+  ])("%s, o dinheiro fica retido, sem reembolso", async (_, path) => {
+    const { f, customer, draft } = await draftedMonthly();
+    await subscribeAgain(f, customer, "annual");
+    const stripe = globalThis.fetch;
+    vi.stubGlobal("fetch", async (input: string | URL, init?: RequestInit) => {
+      if (String(input).endsWith(path)) pay(Object.assign(draft, { attempted: true }));
+      return stripe(input, init);
+    });
+    await sync(f);
+    expect(draft.status).toBe("paid");
+    expect(await grants(f)).toContainEqual({
+      invoiceId: draft.id,
+      state: "blocked",
+      code: "ANNUAL_TERM_ACTIVE",
+    });
+    expect(await f.billing()).toMatchObject({
+      paymentHeld: true,
+      account: { pendingRenewal: null, voidedRenewalCents: null },
+    });
+    expect(f.fake.state.calls.some((call) => call.path.includes("refund"))).toBe(false);
+  });
+
+  it("finalizada pelo Stripe e ainda não tentada, é só anulada", async () => {
+    const { f, customer, draft } = await draftedMonthly();
+    draft.status = "open";
+    await subscribeAgain(f, customer, "annual");
+    await sync(f);
+    expect(asked(f, draft)).toEqual([["void", null]]);
+  });
+
+  it("anual não pago ou retido não cancela nada", async () => {
+    for (const fields of [
+      { status: "open", amount_paid: 0, attempted: false, status_transitions: {} },
+      { amount_paid: 1 },
+    ]) {
+      vi.setSystemTime(OCT);
+      const { f, customer, draft } = await draftedMonthly();
+      await subscribeAgain(f, customer, "annual", fields);
+      await sync(f);
+      expect(asked(f, draft)).toEqual([]);
+      expect(draft.status).toBe("draft");
+      expect((await f.billing()).account?.pendingRenewal).not.toHaveProperty("replaced");
+    }
+  });
+
+  it("rascunho avulso, da assinatura nova, da encerrada e de outro cliente ficam", async () => {
+    const { f, customer, monthly, draft } = await draftedMonthly();
+    const { sub } = await subscribeAgain(f, customer, "annual");
+    const unpaid = { status: "draft", attempted: false, amount_paid: 0 };
+    const cycle = cycleInvoice(customer, monthly.id, NOV_10);
+    const others = [
+      { ...cycle, ...unpaid, billing_reason: "manual", parent: null },
+      { ...cycle, ...unpaid, amount_due: 0 },
+      { ...annualCycleInvoice(customer, sub.id, NOV_10), ...unpaid },
+      { ...cycleInvoice("cus_other", monthly.id, NOV_10), ...unpaid },
+    ].map((fields) => f.fake.invoice(fields));
+    await f.t.run(async (ctx) => {
+      const row = (await ctx.db.query("billingConferences").first())!;
+      await ctx.db.patch("billingConferences", row._id, {
+        unsettledInvoices: [draft, others.at(-1)!].map((invoice) => String((invoice as Json).id)),
+      });
+    });
+    await sync(f);
+    expect(asked(f, draft)).toEqual(cancelled);
+    for (const other of others) expect(asked(f, other)).toEqual([]);
+
+    vi.setSystemTime(OCT);
+    const gone = await draftedMonthly();
+    gone.monthly.status = "canceled";
+    await subscribeAgain(gone.f, gone.customer, "annual");
+    await sync(gone.f);
+    expect(asked(gone.f, gone.draft)).toEqual([]);
   });
 });
