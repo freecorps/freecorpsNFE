@@ -2873,7 +2873,12 @@ describe("conexão Stripe", () => {
   });
 
   describe("conexão desligada (#1087)", () => {
-    const turn = async (f: Fixture, id: Id<"stripeConnections">, active: boolean) => {
+    const turn = async (
+      f: Fixture,
+      id: Id<"stripeConnections">,
+      active: boolean,
+      overrides: Partial<StripeConnectionConfig> = {},
+    ) => {
       const connection = (await f.t.run((ctx) => ctx.db.get("stripeConnections", id)))!;
       // The deliveries move the clock past the first owner's session.
       const owner = await person(f.t, f.scope.organizationId, "owner");
@@ -2881,7 +2886,7 @@ describe("conexão Stripe", () => {
         connectionId: id,
         expectedVersion: connection.version,
         name: connection.name,
-        config: connection.config,
+        config: { ...connection.config, ...overrides },
         active,
       });
       return owner;
@@ -2938,6 +2943,57 @@ describe("conexão Stripe", () => {
       expect(await issuances(f)).toMatchObject([{ state: "authorized" }]);
       expect(await f.t.run((ctx) => ctx.db.query("issuanceCancellations").collect())).toEqual([]);
     });
+
+    const on = { active: true, policy: "cancel" } as const;
+    const off = { active: false, policy: "cancel" } as const;
+    const notifying = { active: true, policy: "notify" } as const;
+    it.each([
+      ["desligada na chegada e religada depois", [off, on], "CANCEL_SUGGESTED"],
+      ["ligada na chegada, desligada e religada", [on, off, on], "CANCEL_REQUESTED"],
+      ["ligada na chegada e desligada depois", [on, off], "CANCEL_SUGGESTED"],
+      ["política trocada para cancelar", [notifying, on], "CANCEL_SUGGESTED"],
+      ["política trocada para sugerir", [on, notifying], "CANCEL_REQUESTED"],
+      ["registro anterior ao campo", [on], "CANCEL_SUGGESTED"],
+    ] as const)(
+      "reembolso antes da ligação da fatura vale pela política da chegada: %s (#1347)",
+      async (what, [arrival, ...later], outcome) => {
+        const f = await fixture();
+        const id = await connect(f, { refundPolicy: "cancel" });
+        const set = (s: typeof on | typeof off | typeof notifying) =>
+          turn(f, id, s.active, { refundPolicy: s.policy });
+        await deliver(f, id, basilInvoicePaid());
+        await drive(f.t, (await issuances(f))[0]!.operationId);
+        await set(arrival);
+        await deliver(f, id, refund());
+        const waiting = await row(f, "evt_refund_1");
+        expect(waiting).toMatchObject({ state: "refund", code: "NO_ISSUANCE" });
+        if (what === "registro anterior ao campo")
+          await f.t.run((ctx) =>
+            ctx.db.patch("stripeEvents", waiting._id, { refundPolicy: undefined }),
+          );
+        for (const change of later) await set(change);
+        await deliver(f, id, refund());
+        await deliver(f, id, invoicePaymentPaid());
+        const outcomes = async () => ({
+          refund: (await row(f, "evt_refund_1")).code,
+          charge: (await row(f, "evt_invoice_1")).refundAction,
+          cancellations: (await f.t.run((ctx) => ctx.db.query("issuanceCancellations").collect()))
+            .length,
+        });
+        const cancels = outcome === "CANCEL_REQUESTED";
+        const expected = {
+          refund: outcome,
+          charge: cancels ? "requested" : "suggested",
+          cancellations: cancels ? 1 : 0,
+        };
+        expect(await outcomes()).toEqual(expected);
+        // Redelivered, or the link sent again as another event, once the connection cancels alone.
+        await set(on);
+        for (const event of [refund(), invoicePaymentPaid(), invoicePaymentPaid("evt_link_2")])
+          await deliver(f, id, event);
+        expect(await outcomes()).toEqual(expected);
+      },
+    );
 
     it("pagamento novo continua ignorado, e o reembolso parcial não impede a retida", async () => {
       const f = await fixture();

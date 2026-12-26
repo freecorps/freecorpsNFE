@@ -316,9 +316,19 @@ depois de religar. Nada é cancelado nesse estado: para a nota que já existe, o
 cancelamento é só sugerido (`CANCEL_SUGGESTED`), mesmo com `refundPolicy:
 "cancel"`, e religar não o pede sozinho (prova:
 `platform/convex/stripe.test.ts` › "desligada, o reembolso só sugere cancelar a
-nota autorizada, e religar não cancela sozinho"). O reembolso descartado antes
-da #1087 não foi guardado: confira no Stripe antes de tentar de novo uma
-cobrança antiga retida numa conexão que já ficou desligada.
+nota autorizada, e religar não cancela sozinho").
+
+O reembolso que chega antes da ligação da fatura espera por ela em `NO_ISSUANCE`
+e guarda a política da chegada (`refundPolicy` do evento). É essa que vale quando
+a ligação vem, mesmo que alguém tenha religado a conexão ou trocado a política
+no intervalo (#1347). A ligação que chega com a conexão desligada só sugere, e o
+reembolso gravado antes desse campo também (prova:
+`platform/convex/stripe.test.ts` › "reembolso antes da ligação da fatura vale
+pela política da chegada: %s (#1347)").
+
+O reembolso descartado antes da #1087 não foi guardado: confira no Stripe antes
+de tentar de novo uma cobrança antiga retida numa conexão que já ficou
+desligada.
 
 ### Empresa arquivada
 
