@@ -279,10 +279,16 @@ it("two executions resuming at once after ten interrupted uploads bring each ori
   const f = await interruptible();
   f.control.cut = "after";
   for (let i = 0; i < 10; i++) await expect(f.rehydrate()).rejects.toThrow("synthetic");
+  const stuck = await f.blobs();
   f.control.cut = null;
   // One may lose the fence to the other; what matters is that the rehydration ends, once.
   const ended = await Promise.allSettled([f.rehydrate(), f.rehydrate()]);
   expect(ended.map((result) => result.status)).toContain("fulfilled");
+  await f.settled();
+  // The loser may leave an orphan too; the collection takes them all and only them.
+  vi.setSystemTime(Date.now() + 3 * 60 * 60_000);
+  await collectOrphans({ source: f.archived.source, runId: f.org.runId });
+  expect(await f.blobs()).toBe(stuck - 10 + f.archived.manifest.files);
   await f.settled();
 });
 

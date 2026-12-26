@@ -1408,7 +1408,7 @@ export async function measureAdmission({ run, order, entries, fileBytes, cold })
  * Sends one original through its intent; a completed intent is reused and nothing is sent. An
  * upload that fails stops the execution. When earlier executions left too many attempts to judge
  * (`ARCHIVE_UPLOAD_ATTEMPTS`), the orphans old enough are collected and the intent is asked once
- * more; still refused, the execution stops until the server's `retryAt`.
+ * more; still refused, this execution stops, and one started from the server's `retryAt` on sends.
  */
 async function rehydrateFile({ source, fence, metadata, path, upload }) {
   const begin = async () =>
