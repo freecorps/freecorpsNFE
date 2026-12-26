@@ -775,7 +775,16 @@ describe("NFS-e emitida em documents/1", () => {
           sha256: sha256HexSync(good),
         });
       });
+      // Two reads at once, as the backfill beside a scheduled one: only one publishes it.
+      const start = { cancellationId: cancellation._id, round: 3 };
+      await t.mutation(internal.issuanceProcessing.startCancelEventRead, start);
       await read(3);
+      const twin = await t.run(async (ctx) =>
+        (await ctx.db.query("operations").collect())
+          .filter((row) => row.task.name === "documents.cancel_event")
+          .at(-2),
+      );
+      expect((await drive(t, twin!._id)).state).toBe("succeeded");
       expect(consulted).not.toHaveBeenCalled();
       expect(sent).toHaveBeenCalledTimes(direct ? 1 : 2);
       const kept = await originals(t, documentId);

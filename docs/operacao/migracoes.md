@@ -124,8 +124,10 @@ De `platform/`, com o alvo conferido como em [Rodar](#rodar):
    suporte; `refused` é XML que o processamento leu e recusou, e
    `unavailable`, emissão sem o XML preservado: as duas pedem investigação, e
    repetir não muda nada. A exceção é o evento de cancelamento que o leitor
-   recusou (#1373): cada execução relê o XML guardado, e um leitor novo o
-   publica.
+   recusou (#1373): cada execução pede outra leitura do XML guardado, e um
+   leitor novo o publica. Ela segue as condições das leituras agendadas: com a
+   chave que cancelou revogada, o A1 inutilizável ou o transporte fechado, não
+   roda, e `refused` se repete.
 
 ## Remover um índice
 

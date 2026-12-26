@@ -1085,6 +1085,16 @@ export const checkpointCancelEvent = internalMutation({
     const event = await artifactOf(ctx, issuance._id, "cancel-event", cancellation._id);
     const { unread } = JSON.parse(response) as { unread: string | null };
     if (event && !unread) {
+      // The backfill may ask for a read while a scheduled one runs (#1373): only one publishes.
+      const documentId = issuance.documentId;
+      const originals = documentId
+        ? await ctx.db
+            .query("documentArtifacts")
+            .withIndex("by_documentId", (q) => q.eq("documentId", documentId))
+            .take(MAX_CAPTURED_ORIGINALS)
+        : [];
+      if (originals.some((row) => row.source === "issued-xml" && row.sha256 === event.sha256))
+        return null;
       if (cancellation.eventRefused)
         await ctx.db.patch("issuanceCancellations", cancellation._id, { eventRefused: undefined });
       await publishCancelEvent(ctx, op, issuance, event);
