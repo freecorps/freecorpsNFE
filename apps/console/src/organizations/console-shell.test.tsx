@@ -302,7 +302,7 @@ describe("Início", () => {
     render(<OrganizationStart org={org("owner")} contextKey="k" />);
     const pending = screen.getByRole("region", { name: "Pendências" });
     expect(
-      within(pending).getByText("Captura fiscal (Produção) aguardando novos termos"),
+      within(pending).getByText("Captura de NF-e (Produção) aguardando novos termos"),
     ).toBeTruthy();
     expect(within(pending).getByText(/Um Proprietário ou Administrador aceita/)).toBeTruthy();
     expect(

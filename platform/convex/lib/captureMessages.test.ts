@@ -12,7 +12,7 @@ import {
 
 describe("textos da captura de NFS-e (ADR 0018)", () => {
   const service = "nfse-distribution";
-  it("em Produção, nenhum texto cita a Receita nem a captura fiscal de NF-e", () => {
+  it("em Produção, nenhum texto cita a Receita nem a captura de NF-e", () => {
     for (const code of [
       ...streamCodes.filter(
         // The 656 and the gap of 90 days are the Receita's alone.
@@ -28,7 +28,7 @@ describe("textos da captura de NFS-e (ADR 0018)", () => {
     ]) {
       const said = JSON.stringify(stopMessage({ code, service }, true));
       if (code !== "CAPTURE_TERMS_PENDING")
-        expect(said, code).not.toMatch(/Receita|captura fiscal/);
+        expect(said, code).not.toMatch(/Receita|captura de NF-e/);
       expect(knownCaptureCode(code, true, service), code).toBe(true);
     }
     expect(
@@ -145,7 +145,9 @@ describe("mensagens da captura (#432)", () => {
     for (const code of ["ACCESS_REVOKED", "FISCAL_TRANSPORT_DISABLED"]) {
       const cut = stopMessage({ code, freecorpsCut: true }, true)!;
       expect(cut.action, code).toBe("resume");
-      expect(cut.reason, code).toMatch(/^A Freecorps pausou a captura fiscal de todas as empresas/);
+      expect(cut.reason, code).toMatch(
+        /^A Freecorps pausou a captura de NF-e de todas as empresas/,
+      );
       expect(cut.todo, code).toBe("Retome a captura: ela continua do ponto em que parou.");
       expect(`${cut.reason} ${cut.todo}`).not.toMatch(jargon);
       // Without the mark, the code's own words.
@@ -234,10 +236,10 @@ describe("mensagens da captura (#432)", () => {
     // A code with nothing to receive (#461): check it with the origin, or start the capture by the
     // button of that environment.
     expect(captureFailureText("TRANSFER_NOT_FOUND", true)).toBe(
-      "Nenhuma outra organização tem uma captura desta empresa para transferir. Confira o código com a organização de origem. Se não houver transferência, use Iniciar captura fiscal.",
+      "Nenhuma outra organização tem uma captura desta empresa para transferir. Confira o código com a organização de origem. Se não houver transferência, use Iniciar captura de NF-e.",
     );
     expect(captureFailureText("TRANSFER_NOT_FOUND", false)).toMatch(
-      /use Ativar captura no sandbox\.$/,
+      /use Ativar captura de NF-e no sandbox\.$/,
     );
   });
   it("a recusa da Receita pelo código dela, e o código desconhecido, ainda dizem algo útil", () => {
@@ -326,6 +328,27 @@ describe("mensagens da captura (#432)", () => {
       const production = captureMessage("PLAN_REQUIRED", true, "queries", service)!;
       expect(production.reason).toMatch(/exige um plano pago/);
       expect(production.todo).toMatch(/volta sozinha/);
+    },
+  );
+  it.each(["nfe-distribution", "nfse-distribution"])(
+    "inventário pendente no Sandbox pede a retomada depois da conferência (#1443; %s)",
+    (service) => {
+      const code = "CAPACITY_INVENTORY_REQUIRED";
+      const sandbox = captureMessage(code, false, "queries", service)!;
+      const refusal = captureFailureText(code, false, service)!;
+      const origin = { kind: "integration", integration: "ERP Serra" } as const;
+      const integration = forOrigin(sandbox, origin, service).todo!;
+      // `resumeOrganizationCaptures` only reads Produção.
+      for (const said of [sandbox.todo!, refusal, integration]) {
+        expect(said).toMatch(/Solicite a conferência à Freecorps e espere o fim dela/);
+        expect(said).not.toMatch(/volta a ser avaliada|volta sozinha/);
+      }
+      expect(sandbox.todo).toMatch(/Depois, retome a captura\.$/);
+      expect(refusal).toMatch(/Depois, tente novamente\.$/);
+      expect(integration).toMatch(/O projeto “ERP Serra” precisa retomar a captura/);
+      const production = captureMessage(code, true, "queries", service)!;
+      expect(production.todo).toMatch(/volta a ser avaliada após o inventário/);
+      expect(forOrigin(production, origin, service)).toBe(production);
     },
   );
   it("cada código diz o que resolve a causa, de acordo com o que fazer", () => {
@@ -424,7 +447,7 @@ describe("mensagens da captura (#432)", () => {
     expect(releaseFailureText("UNHEARD_OF")).toMatch(/Não foi possível concluir/);
   });
   it("a recusa que as duas liberações dividem nomeia a captura do pedido (#1133)", () => {
-    expect(releaseFailureText("SCOPE_DENIED")).toMatch(/muda a captura fiscal\.$/);
+    expect(releaseFailureText("SCOPE_DENIED")).toMatch(/muda a captura de NF-e\.$/);
     expect(releaseFailureText("SCOPE_DENIED", "nfse-distribution")).toBe(
       "Somente Proprietário ou Administrador ativa ou desativa a captura de NFS-e.",
     );
@@ -436,16 +459,16 @@ describe("mensagens da captura (#432)", () => {
 });
 
 describe("situação e últimas consultas (#433)", () => {
-  it("um só vocabulário para o painel e para os selos da captura fiscal", () => {
+  it("um só vocabulário para o painel e para os selos da captura de NF-e", () => {
     expect(captureSituation("active")).toEqual({
       label: "Captura ativa",
-      fiscal: "Captura fiscal ativa",
+      fiscal: "Captura de NF-e ativa",
       nfse: "Captura de NFS-e ativa",
       tone: "success",
     });
-    expect(captureSituation("paused").fiscal).toBe("Captura fiscal pausada");
+    expect(captureSituation("paused").fiscal).toBe("Captura de NF-e pausada");
     expect(captureSituation("attention")).toMatchObject({
-      fiscal: "Captura fiscal precisa de atenção",
+      fiscal: "Captura de NF-e precisa de atenção",
       nfse: "Captura de NFS-e precisa de atenção",
       tone: "warning",
     });

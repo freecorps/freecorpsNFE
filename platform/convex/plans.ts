@@ -274,8 +274,9 @@ export const overview = query({
     const archive = await archiveStatus(ctx, args.organizationId);
     const checkout = await openCheckout(ctx, args.organizationId, now);
     const terms = await termViews(ctx, args.organizationId, now, annualOnSale);
-    const canClaimFree =
-      enabled && settings!.admissionsUntil > now && membership.role === "owner" && !plan && !claim;
+    const freeOpen = enabled && settings!.admissionsUntil > now && !plan;
+    const isOwner = membership.role === "owner";
+    const canClaimFree = freeOpen && isOwner && !claim;
     return {
       enabled,
       ...(enabled
@@ -306,9 +307,13 @@ export const overview = query({
         : null,
       availability: {
         canClaimFree,
+        // `OWNER_ONLY`: this person lacks the role, and the console names who activates it (#1444).
+        // Whether the owner still can (one Sandbox per person) is the owner's to read.
         reason: canClaimFree
           ? null
-          : "Plano Sandbox sujeito à elegibilidade, inventário e orçamento disponível.",
+          : freeOpen && !isOwner
+            ? "OWNER_ONLY"
+            : "Plano Sandbox sujeito à elegibilidade, inventário e orçamento disponível.",
       },
       annualEnabled: annualOnSale,
       checkout: !!checkout,

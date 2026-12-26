@@ -129,7 +129,7 @@ Cada ambiente tem saldo próprio sob os mesmos números do plano. O limite de
 (`notes`), que só existe em Produção e, no plano que a tem, substitui ali
 `imports` e `captures` ([Cota de notas do Essencial](#cota-de-notas-do-essencial)). Até a #429 os dois ambientes somavam
 contra um limite só: um teste no sandbox podia esgotar a cota e pausar a
-captura fiscal no site, e o inverso também. Agora o limite atingido num
+captura de NF-e no site, e o inverso também. Agora o limite atingido num
 ambiente não recusa nem pausa nada no outro. Em consequência, a organização
 pode consumir, somando os dois ambientes, até o dobro de cada limite do plano.
 Os números de cada plano não mudaram.
@@ -365,7 +365,8 @@ Contas com dados anteriores ou restaurados exigem `capacity:inventory`, em
 páginas. O inventário reconcilia fontes, remove contabilidade órfã e reconta
 reservas e estoque; gravações concorrentes reiniciam a recontagem. Enquanto
 não terminar, `CAPACITY_INVENTORY_REQUIRED` recusa novas admissões. Plano e
-inventário concluídos reavaliam capturas pausadas. Estoque não renova no mês.
+inventário concluídos reavaliam as capturas de Produção pausadas; no Sandbox,
+alguém as retoma. Estoque não renova no mês.
 
 O mapa de IDs de uma organização reidratada do arquivo econômico
 (`coldArchiveIdMap`, ADR 0009, §6) conta em `databaseBytes`, como os registros
@@ -462,7 +463,7 @@ Resultado externo incerto conserva a reserva até reconciliação. Não libere
 essa reserva por timeout nem avance o NSU sem persistência.
 A reserva sai do saldo de `bytes` do ambiente da captura, que no site é
 `production`. Importações e capturas do sandbox não consomem a margem de
-18 MiB de que a captura fiscal precisa para a próxima consulta. O confirmado
+18 MiB de que a captura de NF-e precisa para a próxima consulta. O confirmado
 costuma ser uma fração pequena da reserva, mas a revisão técnica da #429
 manteve a reserva no teto aceito pelo conector. Ela e o teto de 120 consultas
 autorizadas por empresa em qualquer hora não aumentam com o preço do plano.

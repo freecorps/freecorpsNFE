@@ -82,7 +82,7 @@ const narrow = grant("c2", "Empresa Jatobá", ["companies:read"]);
 const box = (name: string | RegExp) => screen.getByRole("checkbox", { name }) as HTMLInputElement;
 
 describe("chave de API herda a concessão do projeto", () => {
-  it("abre Produção só para a empresa com a captura fiscal ativada", () => {
+  it("abre Produção só para a empresa com a captura de NF-e ativada", () => {
     const released = grant(
       "c3",
       "Empresa Embaúba",

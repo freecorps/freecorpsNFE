@@ -184,7 +184,7 @@ export function CaptureTermsPage() {
   return (
     <ArchivedTerms
       title="Termos da captura fiscal"
-      description={`Termos de ${termsDate(version)}, como o painel os mostra a quem ativa a captura fiscal de uma empresa.`}
+      description={`Termos de ${termsDate(version)}, como o painel os mostra a quem ativa a captura de NF-e de uma empresa.`}
       standing={termsStanding(version)}
       version={version}
       sha256={archived.sha256}

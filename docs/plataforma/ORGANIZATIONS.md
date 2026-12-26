@@ -15,7 +15,7 @@ As ações que deixam acesso ou confiança depois do fim da sessão, e as duas q
 encerram a organização ou a conta sem volta, exigem um login por senha recente
 (`requireRecentLogin`, em `platform/convex/lib/organizationAccess.ts`):
 
-- ativar a emissão real, a captura fiscal de NF-e ou a captura NFS-e;
+- ativar a emissão real, a captura de NF-e ou a captura NFS-e;
 - criar ou rotacionar uma chave de API e enviar um certificado A1;
 - pedir e confirmar a troca do e-mail da conta;
 - convidar proprietário ou administrador e promover alguém a esses papéis;

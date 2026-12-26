@@ -294,15 +294,15 @@ describe("sem captura", () => {
     state.queries["captures:get:production"] = null;
     state.queries["captureRelease:status"] = release("withdrawn", { blocked: true });
     render(<Captures org={manager} companyId={"company" as never} />);
-    expect(screen.getByText("Captura fiscal suspensa pela Freecorps")).toBeTruthy();
+    expect(screen.getByText("Captura de NF-e suspensa pela Freecorps")).toBeTruthy();
     expect(screen.queryByText(/reative|Ativar de novo/)).toBeNull();
     cleanup();
     state.queries["captures:get:sandbox"] = stream();
     state.queries["captures:get:production"] = null;
     state.queries["captureRelease:status"] = release("withdrawn", { available: false });
     render(<Captures org={manager} companyId={"company" as never} />);
-    expect(screen.getByText("Captura fiscal interrompida neste site")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: /captura fiscal/ })).toBeNull();
+    expect(screen.getByText("Captura de NF-e interrompida neste site")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /captura de NF-e/ })).toBeNull();
   });
 });
 

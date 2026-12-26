@@ -127,9 +127,9 @@ const tab = "/app/equipe/companies/c1?aba=captura";
 
 describe("pendência de captura em Produção com o painel no Sandbox (#1210)", () => {
   it.each([
-    ["NF-e em atenção", nfe, "Captura fiscal (Produção) em atenção"],
+    ["NF-e em atenção", nfe, "Captura de NF-e (Produção) em atenção"],
     ["NFS-e em atenção", nfse, "Captura de NFS-e (Produção) em atenção"],
-    ["NF-e sem consulta há 30 dias", quiet, "Captura fiscal (Produção) sem consulta"],
+    ["NF-e sem consulta há 30 dias", quiet, "Captura de NF-e (Produção) sem consulta"],
   ])(
     "%s: o Início e o sino levam ao aviso, e só a pessoa troca de ambiente",
     async (_, pending, title) => {
@@ -160,7 +160,7 @@ describe("pendência de captura em Produção com o painel no Sandbox (#1210)", 
         convex: server([nfe, nfse]),
         path: tab,
       });
-      await expect.element(screen.getByText("Captura fiscal (Produção) em atenção")).toBeVisible();
+      await expect.element(screen.getByText("Captura de NF-e (Produção) em atenção")).toBeVisible();
       await expect
         .element(screen.getByText("Captura de NFS-e (Produção) em atenção"))
         .toBeVisible();

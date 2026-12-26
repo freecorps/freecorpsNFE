@@ -124,6 +124,27 @@ it("owner activates free only after confirmation and reflects the subscription",
   expect(screen.queryByText(/já está ativo/)).toBeNull();
 });
 
+it("tells who activates the Sandbox apart from who cannot have it (#1444)", () => {
+  const unavailable = /Sandbox indisponível para esta organização/;
+  const ownerActivates = /^O Proprietário ativa o plano Sandbox, se disponível\.$/;
+  const button = () => screen.getByRole<HTMLButtonElement>("button", { name: "Ativar Sandbox" });
+  state.data = { ...overview(), availability: { canClaimFree: false, reason: "OWNER_ONLY" } };
+  show("admin");
+  expect(screen.getByText(ownerActivates)).toBeTruthy();
+  expect(screen.queryByText(unavailable)).toBeNull();
+  expect(button().disabled).toBe(true);
+  cleanup();
+  // The owner who cannot have it, and the admin of an organization nobody can activate.
+  state.data = { ...overview(), availability: { canClaimFree: false, reason: "Outro motivo" } };
+  for (const role of ["owner", "admin"] as const) {
+    show(role);
+    expect(screen.getByText(unavailable), role).toBeTruthy();
+    expect(screen.queryByText(ownerActivates), role).toBeNull();
+    expect(button().disabled).toBe(true);
+    cleanup();
+  }
+});
+
 it("refusal leaves the dialog open and makes retry possible without claiming success", async () => {
   state.claim.mockRejectedValueOnce(new ConvexError({ code: "ACCESS_DENIED" }));
   show();

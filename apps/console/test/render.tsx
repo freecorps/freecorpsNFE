@@ -35,7 +35,7 @@ import "../src/companies/companies.css";
  *
  * ```tsx
  * await using screen = await render(<Captures org={org} companyId={id} />);
- * await screen.getByRole("button", { name: "Iniciar captura fiscal" }).click();
+ * await screen.getByRole("button", { name: "Iniciar captura de NF-e" }).click();
  * ```
  */
 

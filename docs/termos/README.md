@@ -2,7 +2,7 @@
 
 Este diretório guarda os textos legais do serviço hospedado, cada versão num
 arquivo imutável: os termos que a empresa aceita no console para ligar a
-[captura fiscal no site](../plataforma/CAPTURE.md#liberação-fiscal-no-site)
+[captura de NF-e no site](../plataforma/CAPTURE.md#liberação-fiscal-no-site)
 (ADR 0007, emenda de 22/10/2026), os [termos de uso](#termos-de-uso), com a
 cláusula de operadora, que a organização aceita (#586), e a
 [política de privacidade](#política-de-privacidade). As fontes de cada
@@ -117,7 +117,7 @@ guarda, também de quem já saiu. Com a captura desligada, retirada pela
 Freecorps ou cortada no deployment, o valor é `null`.
 
 Para as pessoas, cada versão se chama pela data em que passou a ser pedida
-(`since` em `CAPTURE_TERMS_ARCHIVE`): a linha "Captura fiscal ativa" diz
+(`since` em `CAPTURE_TERMS_ARCHIVE`): a linha "Captura de NF-e ativa" diz
 "Termos de 22/10/2026 aceitos por <nome> em <data e hora>" e o link "Ler os
 termos". O identificador da versão fica na página dos termos, com a situação
 ("Em vigor para novas ativações", ou "Substituída em <data>; vale para as
@@ -148,7 +148,7 @@ o novo aceite e, 30 dias depois da data da versão nova (`since`), as
 consultas à Receita esperam o aceite, sem retirar a liberação nem apagar
 nada. Um Proprietário ou Administrador aceita na aba Captura, e as consultas
 voltam em até uma hora. O servidor grava esse aceite como o da ativação, com
-pessoa, versão e SHA-256 (evento `console_terms`), e a linha "Captura fiscal
+pessoa, versão e SHA-256 (evento `console_terms`), e a linha "Captura de NF-e
 ativa" passa a citá-lo
 ([CAPTURE.md](../plataforma/CAPTURE.md#liberação-fiscal-no-site)). Por isso
 a data em `since` precisa ser a do dia em que a versão entra no console: ela

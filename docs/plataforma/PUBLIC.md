@@ -249,7 +249,7 @@ script inline, atributo `style` e travessão, links locais existentes e nenhum
 chunk das telas de `apps/console/src/dev/`, que só existem no servidor de
 desenvolvimento.
 
-### Captura fiscal no site (#427)
+### Captura de NF-e no site (#427)
 
 Em 26/10/2026 o mantenedor aprovou a formulação pública da captura: "captura
 fiscal real por empresa, com ativação pelo dono e sem manifestação". Na
@@ -442,7 +442,7 @@ retiradas.
 | SDK e receptor independente                                                                                  | Contrato e SDK no npm; o contrato embutido no pacote publicado pode ser mais antigo que o que a API serve.                                                                                       |
 | Webhooks assinados com retentativas                                                                          | Entrega e negativos; envio depende da instalação, sem garantia de ordem ou efeito exatamente uma vez.                                                                                            |
 | Emissão de NFS-e na Sefin Nacional                                                                           | Com validade fiscal só para a empresa que ativa a emissão real (ADR 0013); duas notas de teste em produção, autorizadas e canceladas: 08/12/2026 pelo console (#6) e 09/12/2026 pela API (#388). |
-| Captura fiscal de NF-e por empresa, sem manifestação                                                         | Avanço real do NSU (#50) e primeira captura no site, de uma empresa piloto. Formulação aprovada em 26/10/2026.                                                                                   |
+| Captura de NF-e por empresa, sem manifestação                                                                | Avanço real do NSU (#50) e primeira captura no site, de uma empresa piloto. Formulação aprovada em 26/10/2026.                                                                                   |
 | Instalação própria                                                                                           | Ensaio Docker (#115); sem backup fora do host nem custódia (#51).                                                                                                                                |
 | Licenças distintas                                                                                           | [Matriz vigente](../../LICENSING.md); #83 conserva bloqueios de distribuição.                                                                                                                    |
 | Contas novas e mesmo endereço                                                                                | Corte concluído. Não há migração dos documentos descartados nem das sessões Clerk.                                                                                                               |
@@ -455,7 +455,7 @@ nacional ou outros leiautes municipais, MDF-e e outros modelos fora desses, XML
 garantido, histórico ilimitado, SLA, toda a stack como FOSS, backup como
 garantia ou tempo de integração medido por piloto externo. A conexão Stripe,
 sem evento real do Stripe, aparece só como em construção. A captura de NF-e
-segue a formulação da seção [Captura fiscal no site](#captura-fiscal-no-site-427),
+segue a formulação da seção [Captura de NF-e no site](#captura-de-nf-e-no-site-427),
 sem prometê-la a toda empresa. Exemplos são sintéticos e usam a importação no
 sandbox.
 
@@ -519,7 +519,7 @@ Decisões de 09/12/2026:
   sai disso.
 
 Títulos e descrições seguem [Promessas e evidências](#promessas-e-evidências)
-e a formulação da [captura](#captura-fiscal-no-site-427): nada de emissão de
+e a formulação da [captura](#captura-de-nf-e-no-site-427): nada de emissão de
 NF-e ou NFC-e, cálculo tributário, SLA ou disponibilidade geral da captura. No
 grupo de NFS-e, a descrição diz que a emissão real vale para a empresa que a
 ativa, pela Sefin Nacional. Títulos de partida, até 30 caracteres:

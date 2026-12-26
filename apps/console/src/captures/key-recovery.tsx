@@ -242,7 +242,7 @@ function stopped(op: Operation, production: boolean): RecoveryStatus {
       ...base,
       tone: "info",
       label: "Sem consulta no Sandbox",
-      text: "O Sandbox não consulta a Receita: a recuperação pela chave consulta a Receita só em Produção, na empresa com a captura fiscal ativada. Para testar com uma nota, use Importar XML.",
+      text: "O Sandbox não consulta a Receita: a recuperação pela chave consulta a Receita só em Produção, na empresa com a captura de NF-e ativada. Para testar com uma nota, use Importar XML.",
     };
   if (code === "SOURCE_KEY_MISMATCH")
     return {

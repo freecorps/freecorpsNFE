@@ -237,7 +237,7 @@ describe("shell do console", () => {
     renderShell(<h1>Documentos</h1>);
     fireEvent.click(screen.getByRole("button", { name: "Alertas: 1 pendência" }));
     expect(
-      await screen.findByText("Captura fiscal (Produção) aguardando novos termos"),
+      await screen.findByText("Captura de NF-e (Produção) aguardando novos termos"),
     ).toBeTruthy();
     expect(screen.getByText("20/11/2026")).toBeTruthy();
   });

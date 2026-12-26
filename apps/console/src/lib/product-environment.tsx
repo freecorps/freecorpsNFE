@@ -14,7 +14,7 @@ import { NoticeDialog } from "../ui/dialog";
  * - Um deployment de produção só serve Produção, sem seletor.
  * - No deployment do site, Produção aparece para uma organização com alguma empresa que já teve a
  *   emissão real ativada, ou a um proprietário ou administrador quando o site oferece a emissão
- *   real ou a captura fiscal (`deployment.environments`, ADR 0013). Sem isso, o Sandbox, sem
+ *   real ou uma captura (`deployment.environments`, ADR 0013). Sem isso, o Sandbox, sem
  *   seletor.
  * - A escolha vale por organização nesta aba do navegador (`sessionStorage`): outra aba, ou o
  *   console reaberto, começa no Sandbox. Ninguém abre o console já em Produção sem ter escolhido.

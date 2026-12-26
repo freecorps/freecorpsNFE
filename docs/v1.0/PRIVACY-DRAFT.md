@@ -70,9 +70,9 @@ seção 9, uma correção assim fica só no histórico, sem o aviso de 30 dias. 
 repete; por isso ela não vale antes da 1.3: vale a partir de 12/01/2027, 30
 dias depois da publicação, e a 1.3 vale em 10 e 11/01/2027.
 
-## Captura fiscal e dados de terceiros
+## Captura de NF-e e dados de terceiros
 
-Em 25/10/2026 (#428), o rascunho passou a cobrir a captura fiscal no site, os
+Em 25/10/2026 (#428), o rascunho passou a cobrir a captura de NF-e no site, os
 dados de terceiros nas notas e uma proposta de base legal por classe, com a
 [cláusula de operadora](OPERADORA-DRAFT.md) como anexo. O site guardou notas
 reais de clientes de 22/10/2026 até a publicação sem a política nem o contrato

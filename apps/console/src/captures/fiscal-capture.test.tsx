@@ -91,17 +91,17 @@ function show(overrides: Record<string, unknown> = {}, extra: Partial<Props> = {
   return { ...view, title, onEnabled, props };
 }
 
-describe("Captura fiscal (Produção): a liberação", () => {
+describe("Captura de NF-e (Produção): a liberação", () => {
   it("ativa só depois do aceite dos termos, com o intervalo escolhido, e só ativa", async () => {
     state.mutate.mockResolvedValue({ version: 1, revokedKeys: 0 });
     const { onEnabled } = show();
-    const button = screen.getByRole("button", { name: "Ativar captura fiscal" });
+    const button = screen.getByRole("button", { name: "Ativar captura de NF-e" });
     // Without the acceptance, the submit points at the box and asks nothing of the server (#1028).
     fireEvent.click(button);
     expect(state.mutate).not.toHaveBeenCalled();
     expect(document.activeElement).toBe(
       screen.getByRole("checkbox", {
-        description: "Marque o aceite dos termos para ativar a captura fiscal.",
+        description: "Marque o aceite dos termos para ativar a captura de NF-e.",
       }),
     );
     fireEvent.change(screen.getByLabelText("Intervalo mínimo entre consultas"), {
@@ -137,7 +137,7 @@ describe("Captura fiscal (Produção): a liberação", () => {
     rerender(<FiscalCapture {...props} status={status() as never} />);
     expect(box().checked).toBe(false);
     await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "Ativar captura fiscal" }));
+      fireEvent.click(screen.getByRole("button", { name: "Ativar captura de NF-e" }));
     });
     expect(state.mutate).not.toHaveBeenCalled();
     expect(document.activeElement).toBe(box());
@@ -149,7 +149,7 @@ describe("Captura fiscal (Produção): a liberação", () => {
     );
     const { onEnabled } = show();
     fireEvent.click(screen.getByLabelText("Li e aceito os termos da captura fiscal"));
-    fireEvent.click(screen.getByRole("button", { name: "Ativar captura fiscal" }));
+    fireEvent.click(screen.getByRole("button", { name: "Ativar captura de NF-e" }));
     expect((await screen.findByText(/certificado A1 da própria empresa/)).textContent).toBeTruthy();
     expect(onEnabled).not.toHaveBeenCalled();
   });
@@ -157,7 +157,7 @@ describe("Captura fiscal (Produção): a liberação", () => {
     state.mutate.mockRejectedValue(new ConvexError({ code: "RECENT_LOGIN_REQUIRED" }));
     show();
     fireEvent.click(screen.getByLabelText("Li e aceito os termos da captura fiscal"));
-    fireEvent.click(screen.getByRole("button", { name: "Ativar captura fiscal" }));
+    fireEvent.click(screen.getByRole("button", { name: "Ativar captura de NF-e" }));
     expect(await screen.findByLabelText("Senha da conta")).toBeTruthy();
   });
   it("termos que o servidor não aceita mais: a recusa aparece na caixa do aceite", async () => {
@@ -175,7 +175,7 @@ describe("Captura fiscal (Produção): a liberação", () => {
       expect(screen.getAllByText(/Leia e aceite os termos atuais/)).toHaveLength(1);
       expect(document.activeElement).toBe(box);
     };
-    await refused("Li e aceito os termos da captura fiscal", "Ativar captura fiscal");
+    await refused("Li e aceito os termos da captura fiscal", "Ativar captura de NF-e");
     const termsUpdate = { version: "captura-fiscal-2026-10-22", deadline: Date.UTC(2026, 10, 21) };
     const released = status({ state: "released", termsUpdate }) as never;
     rerender(<FiscalCapture {...props} status={released} />);
@@ -188,7 +188,7 @@ describe("Captura fiscal (Produção): a liberação", () => {
     expect((accept as HTMLInputElement).disabled).toBe(true);
     fireEvent.click(accept);
     const button = screen.getByRole("button", {
-      name: "Ativar captura fiscal",
+      name: "Ativar captura de NF-e",
       description: /Recarregue a página para ler os termos/,
     }) as HTMLButtonElement;
     expect(button.disabled).toBe(true);
@@ -197,7 +197,7 @@ describe("Captura fiscal (Produção): a liberação", () => {
   });
   it("Esc e Cancelar fecham sem desativar; uma recusa fica no diálogo", async () => {
     show({ state: "released" });
-    const open = screen.getByRole("button", { name: "Desativar captura fiscal" });
+    const open = screen.getByRole("button", { name: "Desativar captura de NF-e" });
     open.focus();
     fireEvent.click(open);
     fireEvent.keyDown(screen.getByRole("alertdialog"), { key: "Escape" });
@@ -210,7 +210,7 @@ describe("Captura fiscal (Produção): a liberação", () => {
     await act(async () => {
       fireEvent.click(
         within(screen.getByRole("alertdialog")).getByRole("button", {
-          name: "Desativar captura fiscal",
+          name: "Desativar captura de NF-e",
         }),
       );
     });
@@ -219,14 +219,14 @@ describe("Captura fiscal (Produção): a liberação", () => {
     );
   });
   it("suspensa pela Freecorps ou sem papel de gestão, não há botão de ativar, desativar ou mudar", () => {
-    const anyButton = () => screen.queryByRole("button", { name: /captura fiscal|intervalo/ });
+    const anyButton = () => screen.queryByRole("button", { name: /captura de NF-e|intervalo/ });
     const { container } = show({ blocked: true, state: "withdrawn" });
     // One notice in one tone: what happened, what stays and what to do (#424).
     const notices = container.querySelectorAll(".ui-callout");
     expect(notices).toHaveLength(1);
     expect(notices[0]!.classList.contains("ui-callout--warning")).toBe(true);
     expect(notices[0]!.textContent).toBe(
-      "Captura fiscal suspensa pela FreecorpsNenhuma consulta nova é feita à Receita. Os documentos já recebidos continuam em Documentos › Produção. Para reativar, fale com o suporte.",
+      "Captura de NF-e suspensa pela FreecorpsNenhuma consulta nova é feita à Receita. Os documentos já recebidos continuam em Documentos › Produção. Para reativar, fale com o suporte.",
     );
     expect(anyButton()).toBeNull();
     cleanup();
@@ -235,12 +235,12 @@ describe("Captura fiscal (Produção): a liberação", () => {
     expect(screen.getByText(/Somente Proprietário ou Administrador ativa/)).toBeTruthy();
     cleanup();
     show({ canManage: false, state: "released", minIntervalHours: 2 });
-    expect(screen.getByText("Captura fiscal ativa")).toBeTruthy();
+    expect(screen.getByText("Captura de NF-e ativa")).toBeTruthy();
     expect(anyButton()).toBeNull();
     expect(screen.queryByRole("button", { name: "Alterar intervalo" })).toBeNull();
     expect(
       screen.getByText(
-        "Somente Proprietário ou Administrador muda o intervalo ou desativa a captura fiscal.",
+        "Somente Proprietário ou Administrador muda o intervalo ou desativa a captura de NF-e.",
       ),
     ).toBeTruthy();
   });
@@ -251,33 +251,33 @@ describe("corte geral (#1132)", () => {
   it("com a liberação gravada, o gestor desativa, e só isso", async () => {
     state.mutate.mockResolvedValue({ version: 2 });
     const { rerender, props } = show({ ...cut, releaseRecorded: true });
-    expect(screen.getByText("Captura fiscal interrompida neste site")).toBeTruthy();
+    expect(screen.getByText("Captura de NF-e interrompida neste site")).toBeTruthy();
     expect(screen.getByText(/volta a valer quando a interrupção terminar/)).toBeTruthy();
     expect(screen.getAllByRole("button")).toHaveLength(1);
-    fireEvent.click(screen.getByRole("button", { name: "Desativar captura fiscal" }));
+    fireEvent.click(screen.getByRole("button", { name: "Desativar captura de NF-e" }));
     settle();
     await act(async () => {
       fireEvent.click(
         within(screen.getByRole("alertdialog")).getByRole("button", {
-          name: "Desativar captura fiscal",
+          name: "Desativar captura de NF-e",
         }),
       );
     });
     expect(state.mutate.mock.calls).toEqual([["captureRelease:disable", ids]]);
     // Withdrawn, the cut goes on and there is nothing left to do here.
     rerender(<FiscalCapture {...props} status={status(cut) as never} />);
-    expect(screen.getByText("Captura fiscal interrompida neste site")).toBeTruthy();
+    expect(screen.getByText("Captura de NF-e interrompida neste site")).toBeTruthy();
     expect(screen.getByText(/está desativada e não volta sozinha/)).toBeTruthy();
     expect(screen.queryByRole("button")).toBeNull();
   });
   it("retirada por outra pessoa com a confirmação aberta: ela não volta na próxima ativação", () => {
     const { rerender, props } = show({ ...cut, releaseRecorded: true });
-    fireEvent.click(screen.getByRole("button", { name: "Desativar captura fiscal" }));
+    fireEvent.click(screen.getByRole("button", { name: "Desativar captura de NF-e" }));
     expect(screen.getByRole("alertdialog")).toBeTruthy();
     rerender(<FiscalCapture {...props} status={status(cut) as never} />);
     expect(screen.queryByRole("alertdialog")).toBeNull();
     rerender(<FiscalCapture {...props} status={status({ state: "released" }) as never} />);
-    expect(screen.getByRole("button", { name: "Desativar captura fiscal" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Desativar captura de NF-e" })).toBeTruthy();
     expect(screen.queryByRole("alertdialog")).toBeNull();
     expect(state.mutate).not.toHaveBeenCalled();
   });
@@ -285,17 +285,17 @@ describe("corte geral (#1132)", () => {
     show({ ...cut, releaseRecorded: true, canManage: false });
     expect(screen.getByText(/volta a valer quando a interrupção terminar/)).toBeTruthy();
     expect(
-      screen.getByText("Somente Proprietário ou Administrador desativa a captura fiscal."),
+      screen.getByText("Somente Proprietário ou Administrador desativa a captura de NF-e."),
     ).toBeTruthy();
     expect(screen.queryByRole("button")).toBeNull();
   });
   it("bloqueada pela Freecorps ou nunca liberada, não fala em interrupção geral", () => {
     show({ ...cut, blocked: true });
-    expect(screen.getByText("Captura fiscal suspensa pela Freecorps")).toBeTruthy();
+    expect(screen.getByText("Captura de NF-e suspensa pela Freecorps")).toBeTruthy();
     expect(screen.queryByText(/interrompida/)).toBeNull();
     cleanup();
     const { container } = show({ available: false });
-    expect(container.textContent).toBe("Captura fiscal indisponível neste ambiente");
+    expect(container.textContent).toBe("Captura de NF-e indisponível neste ambiente");
   });
 });
 
@@ -359,10 +359,10 @@ describe("novos termos para quem já liberou (#428)", () => {
 });
 
 describe("empresa arquivada (#1040)", () => {
-  it("não oferece ativar a captura fiscal nem aceitar termos novos", () => {
+  it("não oferece ativar a captura de NF-e nem aceitar termos novos", () => {
     show({}, { archived: true });
-    expect(screen.getByText("Uma empresa arquivada não ativa a captura fiscal.")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Ativar captura fiscal" })).toBeNull();
+    expect(screen.getByText("Uma empresa arquivada não ativa a captura de NF-e.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Ativar captura de NF-e" })).toBeNull();
     expect(screen.queryByRole("checkbox")).toBeNull();
   });
 

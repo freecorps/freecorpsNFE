@@ -162,7 +162,7 @@ export async function assertRestoreDestination(config, destination) {
   const safety = JSON.parse(await destination.query("coldArchive:restoreSafety", {}));
   assert.ok(
     safety.cronsOff && safety.fiscalDisabled && safety.captureDisabled,
-    "Destino deve ter crons, emissão e captura fiscal desativados",
+    "Destino deve ter crons, emissão e captura de NF-e desativados",
   );
 }
 /**

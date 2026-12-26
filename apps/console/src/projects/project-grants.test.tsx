@@ -138,7 +138,7 @@ it("confirma a remoção de acesso em diálogo antes de chamar o servidor", () =
   );
 });
 
-it("libera Produção na concessão da empresa com a captura fiscal ativada", () => {
+it("libera Produção na concessão da empresa com a captura de NF-e ativada", () => {
   state.existing = null;
   render(
     <CompanyGrants org={org} contextKey="k" project={project} grants={[]} selection={selection} />,

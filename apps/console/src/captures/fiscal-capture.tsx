@@ -44,7 +44,7 @@ export const intervalMeaning = (hours: number) =>
   `Consulta automática no máximo a cada ${hours} h quando não há documentos pendentes.`;
 
 /**
- * Termos que o Proprietário ou Administrador aceita para ligar a captura fiscal (ADR 0007, emenda
+ * Termos que o Proprietário ou Administrador aceita para ligar a captura de NF-e (ADR 0007, emenda
  * de 22/10/2026), na versão que o servidor pede. O texto vem do arquivo da versão
  * (`capture-terms.tsx`); um console sem o texto dessa versão, como uma aba aberta antes de uma
  * versão nova, não deixa aceitar o que não mostra.
@@ -75,7 +75,7 @@ export const TermsMissing = ({ id }: { id: string }) => (
 
 /**
  * The company's release of the fiscal capture, at the top of the Produção card (#432). Off, the
- * form that turns it on; on, one summary line ("Captura fiscal ativa · intervalo mínimo 1 h"),
+ * form that turns it on; on, one summary line ("Captura de NF-e ativa · intervalo mínimo 1 h"),
  * with the interval editable in place and "Desativar". Turning it on does not start the capture:
  * the panel below asks for that last step (`onEnabled`).
  */
@@ -96,7 +96,7 @@ export function FiscalCapture({
   hasStream?: boolean;
   /** Archived company (#1040): the capture is turned off here, never on. */
   archived?: boolean;
-  /** The release went through: the panel below takes the focus to "Iniciar captura fiscal". */
+  /** The release went through: the panel below takes the focus to "Iniciar captura de NF-e". */
   onEnabled: () => void;
   /** The card's title, where the focus goes once "Desativar" left with the release. */
   title: RefObject<HTMLHeadingElement | null>;
@@ -157,23 +157,23 @@ export function FiscalCapture({
   // does not repeat it.
   if (status.blocked)
     return (
-      <Callout tone="warning" title="Captura fiscal suspensa pela Freecorps">
+      <Callout tone="warning" title="Captura de NF-e suspensa pela Freecorps">
         Nenhuma consulta nova é feita à Receita. {KEPT} Para reativar, fale com o suporte.
       </Callout>
     );
   if (!status.available && status.state === "none")
-    return <ReleaseLine label="Captura fiscal indisponível neste ambiente" />;
+    return <ReleaseLine label="Captura de NF-e indisponível neste ambiente" />;
   const confirmation = (
     <ConfirmDialog
       open={disabling}
       onOpenChange={setDisabling}
-      title="Desativar a captura fiscal?"
+      title="Desativar a captura de NF-e?"
       description={
         status.available
           ? `As consultas à Receita param. ${KEPT}`
           : `A captura não volta quando a interrupção terminar. ${KEPT}`
       }
-      confirmLabel="Desativar captura fiscal"
+      confirmLabel="Desativar captura de NF-e"
       busyLabel="Desativando…"
       settleMs={350}
       onConfirm={deactivate}
@@ -184,8 +184,8 @@ export function FiscalCapture({
   if (!status.available)
     return (
       <ReleaseCut
-        subject="captura fiscal"
-        effect={`A Freecorps interrompeu a captura fiscal de todas as empresas: nenhuma consulta nova é feita à Receita. ${KEPT}`}
+        subject="captura de NF-e"
+        effect={`A Freecorps interrompeu a captura de NF-e de todas as empresas: nenhuma consulta nova é feita à Receita. ${KEPT}`}
         recorded={status.releaseRecorded}
         canManage={status.canManage}
         onDisable={() => setDisabling(true)}
@@ -217,14 +217,14 @@ export function FiscalCapture({
     );
   const off =
     status.state === "withdrawn" ? (
-      <ReleaseLine label="Captura fiscal desativada" note={KEPT} />
+      <ReleaseLine label="Captura de NF-e desativada" note={KEPT} />
     ) : null;
   if (archived)
     return (
       off ?? (
         <ReleaseLine
-          label="Captura fiscal não ativada"
-          note="Uma empresa arquivada não ativa a captura fiscal."
+          label="Captura de NF-e não ativada"
+          note="Uma empresa arquivada não ativa a captura de NF-e."
         />
       )
     );
@@ -233,7 +233,7 @@ export function FiscalCapture({
       <div className="ui-stack">
         {off}
         <p className="ui-help">
-          Somente Proprietário ou Administrador ativa ou desativa a captura fiscal.
+          Somente Proprietário ou Administrador ativa ou desativa a captura de NF-e.
         </p>
       </div>
     );
@@ -243,8 +243,8 @@ export function FiscalCapture({
         {off}
         <Callout tone="info">
           {status.requirements.declared
-            ? "Envie e ative o certificado A1 da própria empresa, com o mesmo CNPJ, para ativar a captura fiscal."
-            : "Empresas de demonstração não usam a captura fiscal."}
+            ? "Envie e ative o certificado A1 da própria empresa, com o mesmo CNPJ, para ativar a captura de NF-e."
+            : "Empresas de demonstração não usam a captura de NF-e."}
         </Callout>
       </div>
     );
@@ -257,7 +257,7 @@ export function FiscalCapture({
           e.preventDefault();
           // Nothing is asked of the server without the terms on screen and their acceptance.
           if (!termsShown) return;
-          const missing = "Marque o aceite dos termos para ativar a captura fiscal.";
+          const missing = "Marque o aceite dos termos para ativar a captura de NF-e.";
           if (fields.refuse(accepted ? {} : { "fiscal-capture-terms": missing })) return;
           void activate();
         }}
@@ -305,7 +305,7 @@ export function FiscalCapture({
             loading={busy}
             loadingLabel="Ativando…"
           >
-            Ativar captura fiscal
+            Ativar captura de NF-e
           </Button>
           {termsShown ? null : <TermsMissing id="fiscal-capture-blocker" />}
         </div>
@@ -319,7 +319,11 @@ export function FiscalCapture({
   return off ? (
     <div className="ui-stack">
       {off}
-      {hasStream ? <Disclosure summary="Ativar de novo a captura fiscal">{form}</Disclosure> : form}
+      {hasStream ? (
+        <Disclosure summary="Ativar de novo a captura de NF-e">{form}</Disclosure>
+      ) : (
+        form
+      )}
     </div>
   ) : (
     form
@@ -478,7 +482,7 @@ export function ReleaseLine({ label, note }: { label: string; note?: string }) {
 }
 
 /**
- * "Captura fiscal ativa · intervalo mínimo 1 h · Alterar intervalo · Desativar" (#432). The
+ * "Captura de NF-e ativa · intervalo mínimo 1 h · Alterar intervalo · Desativar" (#432). The
  * interval changes in place, without turning the capture off: the select takes the line's place
  * and the focus; saving or cancelling brings the line back, saving with the focus on the line,
  * which then reads the new interval, and cancelling on "Alterar intervalo".
@@ -547,7 +551,7 @@ function ReleasedLine({
     <div className="capture-release">
       <div className="capture-release__row">
         <p ref={line} tabIndex={-1} className="capture-release__line">
-          <strong>Captura fiscal ativa</strong>
+          <strong>Captura de NF-e ativa</strong>
           <span aria-hidden="true">·</span>
           <span>intervalo mínimo {hours} h</span>
         </p>
@@ -568,7 +572,7 @@ function ReleasedLine({
             <Button
               size="sm"
               variant="ghost"
-              aria-label="Desativar captura fiscal"
+              aria-label="Desativar captura de NF-e"
               onClick={onDisable}
             >
               Desativar
@@ -628,7 +632,7 @@ function ReleasedLine({
       {acceptedTerms ? <AcceptedTerms {...acceptedTerms} /> : null}
       {!canManage ? (
         <p className="ui-help">
-          Somente Proprietário ou Administrador muda o intervalo ou desativa a captura fiscal.
+          Somente Proprietário ou Administrador muda o intervalo ou desativa a captura de NF-e.
         </p>
       ) : null}
       {children}
@@ -637,7 +641,7 @@ function ReleasedLine({
 }
 
 /**
- * As referências que a Freecorps usa para suspender ou reativar a captura fiscal de uma empresa
+ * As referências que a Freecorps usa para suspender ou reativar a captura de NF-e de uma empresa
  * (`capture-release-*.yml`, #424). O CNPJ basta; a organização só desfaz um CNPJ presente em mais
  * de uma organização. Usadas raramente, ficam recolhidas, como os outros detalhes técnicos.
  */
@@ -657,7 +661,7 @@ export function SupportReferences({
   return (
     <Disclosure summary="Referências para o suporte">
       <p className="ui-help">
-        Ao falar com o suporte da Freecorps sobre a captura fiscal, informe o CNPJ da empresa. Se o
+        Ao falar com o suporte da Freecorps sobre a captura de NF-e, informe o CNPJ da empresa. Se o
         suporte pedir, informe também estas referências.
       </p>
       <DescriptionList

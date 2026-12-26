@@ -219,7 +219,7 @@ function nextQuery(stream: Stream, now: number, production: boolean) {
       ? "Nenhuma: a captura volta sozinha quando a causa for resolvida"
       : "Nenhuma: consultas automáticas paradas até alguém agir";
   if (haltedStream(stream))
-    return `Quando a Freecorps liberar de novo a captura ${isNfse(stream.service) ? "de NFS-e" : "fiscal"}`;
+    return `Quando a Freecorps liberar de novo a captura de ${isNfse(stream.service) ? "NFS-e" : "NF-e"}`;
   if (termsStream(stream)) return "Depois do aceite dos novos termos";
   if (queryInFlight(stream)) return "Consulta em andamento";
   if (stream.nextAllowedAt <= now)
@@ -285,23 +285,11 @@ const technical = (value: string | null, absent: string) =>
 const firstEnabledButton = (area: HTMLElement | null) =>
   area?.querySelector<HTMLButtonElement>("button:not([disabled])") ?? null;
 
-/** How the screen names each capture: the test one, the fiscal one and the button that starts it. */
-const captureLabels: Record<Service, { test: string; fiscal: string; start: string }> = {
-  "nfe-distribution": {
-    test: "captura",
-    fiscal: "captura fiscal",
-    start: "Iniciar captura fiscal",
-  },
-  "cte-distribution": {
-    test: "captura de CT-e",
-    fiscal: "captura de CT-e",
-    start: "Iniciar captura de CT-e",
-  },
-  "nfse-distribution": {
-    test: "captura de NFS-e",
-    fiscal: "captura de NFS-e",
-    start: "Iniciar captura de NFS-e",
-  },
+/** How the screen names each capture, in the Sandbox and in Produção (#1246). */
+const captureNames: Record<Service, string> = {
+  "nfe-distribution": "captura de NF-e",
+  "cte-distribution": "captura de CT-e",
+  "nfse-distribution": "captura de NFS-e",
 };
 
 /** One group of the panel (#432): Agenda, Volume, Certificado and the last queries (#433). */
@@ -375,7 +363,7 @@ function Capture({
    * capture to another organization stay.
    */
   archived?: boolean;
-  /** Right after the release (#432): "Iniciar captura fiscal" takes the focus. */
+  /** Right after the release (#432): "Iniciar captura de NF-e" takes the focus. */
   focusStart?: boolean;
   onStartFocused?: () => void;
   /**
@@ -393,7 +381,7 @@ function Capture({
   const named = service ? { service } : {};
   const nfe = !service,
     nfse = isNfse(service);
-  const label = captureLabels[service ?? "nfe-distribution"];
+  const name = captureNames[service ?? "nfe-distribution"];
   const main = quiet ? "secondary" : "primary";
   // Sandbox and production share the page: ids per instance.
   const id = useId();
@@ -512,9 +500,9 @@ function Capture({
           title={
             production
               ? writable && !archived
-                ? `Falta um passo: ${label.start}`
-                : `A ${label.fiscal} está ativada, mas ainda não começou`
-              : `A ${label.test} ainda não foi ativada para esta empresa`
+                ? `Falta um passo: Iniciar ${name}`
+                : `A ${name} está ativada, mas ainda não começou`
+              : `A ${name} ainda não foi ativada para esta empresa`
           }
           description={
             archived
@@ -541,7 +529,7 @@ function Capture({
                 loadingLabel={production ? "Iniciando…" : "Ativando…"}
                 onClick={() => void act("activate")}
               >
-                {production ? label.start : `Ativar ${label.test} no sandbox`}
+                {production ? `Iniciar ${name}` : `Ativar ${name} no sandbox`}
               </Button>
             ) : null
           }
@@ -1590,10 +1578,10 @@ export function Captures({
   const termsOverdue = termsDeadline !== null && termsNow >= termsDeadline;
   const message = useSituationAnnouncement([
     inProduction && production && (!used || productionStream !== undefined)
-      ? { label: "Captura fiscal (Produção)", stream: productionStream ?? null, production: true }
+      ? { label: "Captura de NF-e (Produção)", stream: productionStream ?? null, production: true }
       : null,
     sandboxStream !== undefined && !inProduction
-      ? { label: "Captura de teste (Sandbox)", stream: sandboxStream, production: false }
+      ? { label: "Captura de NF-e de teste (Sandbox)", stream: sandboxStream, production: false }
       : null,
   ]);
   if (!canRead)
@@ -1662,10 +1650,10 @@ export function Captures({
         {production ? (
           productionCard
         ) : (
-          <Card title="Captura fiscal (Produção)">
+          <Card title="Captura de NF-e (Produção)">
             <Callout tone="info">
-              A captura fiscal não está disponível para esta empresa. Troque para o Sandbox na
-              lateral para usar a captura de teste.
+              A captura de NF-e não está disponível em Produção para esta empresa. Troque para o
+              Sandbox na lateral para usar a captura de teste.
             </Callout>
           </Card>
         )}
@@ -1685,18 +1673,18 @@ export function Captures({
       {production && !used && !archived && offered?.includes("production") ? (
         <Callout
           tone="info"
-          title="Captura fiscal em Produção"
+          title="Captura de NF-e em Produção"
           headingLevel={3}
           actions={<Button onClick={() => choose("production")}>Trocar para Produção</Button>}
         >
-          A captura fiscal lê na Receita as NF-e reais da empresa e é ativada em Produção. Esta
-          página mostra só o Sandbox.
+          Em Produção, a captura de NF-e lê na Receita as notas reais da empresa, e é lá que ela é
+          ativada. Esta página mostra só o Sandbox.
         </Callout>
       ) : null}
       {termsOverdue && !archived && offered?.includes("production") ? (
         <Callout
           tone="warning"
-          title="A captura fiscal em Produção espera o aceite dos novos termos"
+          title="A captura de NF-e em Produção espera o aceite dos novos termos"
           headingLevel={3}
           actions={<Button onClick={() => choose("production")}>Trocar para Produção</Button>}
         >
@@ -1705,7 +1693,7 @@ export function Captures({
         </Callout>
       ) : null}
       <Card
-        title="Captura de teste (Sandbox)"
+        title="Captura de NF-e de teste (Sandbox)"
         description="Consulta de teste das NF-e destinadas à empresa, sem validade fiscal. A fonte pode entregar só o resumo de uma nota, sem os itens. A captura não manifesta; enviar um certificado não ativa a captura."
       >
         <Capture
@@ -1938,7 +1926,7 @@ function ProductionCard({
   const released = release.state === "released";
   return (
     <Card
-      title="Captura fiscal (Produção)"
+      title="Captura de NF-e (Produção)"
       titleRef={title}
       description="Lê na Receita as NF-e em que a empresa é destinatária, com o certificado A1 dela. Os documentos ficam em Documentos › Produção, separados do Sandbox. A Receita pode entregar só o resumo de uma nota, sem os itens; a captura não manifesta."
     >

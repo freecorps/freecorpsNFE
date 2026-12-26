@@ -196,7 +196,7 @@ As fontes vêm de uma lista só, `OPERATION_SOURCES` em
 da fonte, teto por hora, parada geral) não são falhas da fonte
 ([CAPTURE.md](CAPTURE.md#coordenação-e-recuperação)).
 
-Em `production` de empresa com captura fiscal liberada, o cursor é avaliado
+Em `production` de empresa com captura de NF-e liberada, o cursor é avaliado
 com pelo menos o intervalo mínimo da liberação mais uma hora: no fim da fila a
 captura espera esse intervalo entre dois sucessos, e a hora a mais é a mesma
 folga do limiar padrão sobre o intervalo padrão, o bastante para o agendamento

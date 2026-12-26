@@ -121,7 +121,7 @@ O preflight também recusa `FNFE_ISSUANCE_ENV` e
 `FNFE_NFSE_PRODUCTION_COMPANIES`, marcas do deployment de produção fiscal que
 saiu (ADR 0013), e `FNFE_FISCAL_PROOF`, com qualquer valor, e aceita
 `FNFE_CAPTURE_TRANSPORT` só ausente, `disabled` ou `sefaz`, o adaptador da
-[captura fiscal no site](../plataforma/CAPTURE.md#liberação-fiscal-no-site).
+[captura de NF-e no site](../plataforma/CAPTURE.md#liberação-fiscal-no-site).
 Publicar preserva `FNFE_CAPTURE_FISCAL`, `FNFE_CAPTURE_NFSE_FISCAL` (o corte
 da [captura NFS-e](captura-fiscal.md#captura-nfs-e), ainda não gravado),
 `FNFE_CAPTURE_NFSE_TRANSPORT` (só ausente, `disabled` ou `adn`, também não gravado), `FNFE_CAPTURE_TRANSPORT`,

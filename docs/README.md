@@ -129,7 +129,7 @@ Jornadas no navegador seguem [navegador.md](desenvolvimento/navegador.md).
 | Ambiente de validação                              | [validacao.md](operacao/validacao.md)                                             |
 | Emissão NFS-e: restrita e fiscal                   | [emissao-nfse.md](operacao/emissao-nfse.md)                                       |
 | Emissão NF-e: homologação da SEFAZ                 | [emissao-nfe-homologacao.md](operacao/emissao-nfe-homologacao.md)                 |
-| Captura fiscal no site: ligar e desligar           | [captura-fiscal.md](operacao/captura-fiscal.md)                                   |
+| Capturas NF-e e NFS-e no site: ligar e desligar    | [captura-fiscal.md](operacao/captura-fiscal.md)                                   |
 | Backup e restauração                               | [backup.md](operacao/backup.md) e [restauracao.md](operacao/restauracao.md)       |
 | Erro inesperado, site fora do ar e deploy vermelho | [monitoramento.md](operacao/monitoramento.md)                                     |
 | Provas periódicas: dono, prazo e recibo            | [recibos.md](operacao/recibos.md)                                                 |

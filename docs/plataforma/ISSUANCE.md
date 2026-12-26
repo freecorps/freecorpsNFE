@@ -166,7 +166,7 @@ captura, emitir não consome o orçamento da prova de captura
 
 A empresa libera e retira a própria emissão real no console
 ([ADR 0013](../adr/0013-emissao-fiscal-no-site.md)), como a
-[captura fiscal](CAPTURE.md#liberação-fiscal-no-site). As funções ficam em
+[captura de NF-e](CAPTURE.md#liberação-fiscal-no-site). As funções ficam em
 `issuanceFiscal.ts`; o estado, em `issuanceGates`, e o histórico, em
 `issuanceGateEvents`.
 

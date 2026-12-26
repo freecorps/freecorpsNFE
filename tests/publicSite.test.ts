@@ -374,7 +374,7 @@ describe("distribuição pública estática", () => {
     });
   });
 
-  it("descreve nos guias a captura fiscal real, por empresa e sem disponibilidade geral", () => {
+  it("descreve nos guias a captura real de NF-e, por empresa e sem disponibilidade geral", () => {
     for (const [name, source] of Object.entries(guides)) {
       for (const claim of [
         /ainda não capturou|transporte fiscal desligado|captura de um documento real ainda/i,

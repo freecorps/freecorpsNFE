@@ -154,7 +154,7 @@ await withLocalBrowser(root, "captures", async () => {
     });
     await page.getByRole("tab", { name: "Captura", exact: true }).waitFor();
     await page
-      .getByText("A captura ainda não foi ativada para esta empresa", { exact: true })
+      .getByText("A captura de NF-e ainda não foi ativada para esta empresa", { exact: true })
       .waitFor();
     await capture("before-activation");
     const material = syntheticCertificate({ cnpj });
@@ -170,7 +170,9 @@ await withLocalBrowser(root, "captures", async () => {
     await page.getByRole("button", { name: "Enviar para validação", exact: true }).click();
     await page.getByText("Validado para uso no serviço", { exact: true }).waitFor();
     await page.getByRole("tab", { name: "Captura", exact: true }).click();
-    await page.getByRole("button", { name: "Ativar captura no sandbox", exact: true }).click();
+    await page
+      .getByRole("button", { name: "Ativar captura de NF-e no sandbox", exact: true })
+      .click();
     // The reason and what to do, in plain words (#432); the same reason in the query's row of
     // the last queries (#433).
     const sandboxReason =
