@@ -61,6 +61,12 @@ const AGAIN =
   "Se acontecer de novo, fale com o suporte da Freecorps com os detalhes técnicos abaixo.";
 /** Resume, and support if it stops again: the integration's capture keeps the second part. */
 const AGAIN_OR_SUPPORT = { todo: `Retome a captura. ${AGAIN}`, afterResume: AGAIN };
+/**
+ * Only the owner activates the Sandbox plan, which has limits and is one per person
+ * (`plans.claimFree`); managers buy a paid one.
+ */
+const SANDBOX_PLAN =
+  "O Proprietário ativa o plano Sandbox em Uso e plano, se disponível; um plano pago também serve.";
 const MANAGERS = "Somente Proprietário ou Administrador pode fazer isso.";
 
 const isNfse = (service: string | undefined) => service === "nfse-distribution";
@@ -330,14 +336,24 @@ function messages(
         : "Retome a captura quando houver um plano em vigência.",
       ...(production ? {} : { beforeResume: "Espere até haver um plano em vigência." }),
     },
-    PLAN_REQUIRED: {
-      action: "usage",
-      reason:
-        "Esta captura exige um plano pago atribuído à organização, com cotas de notas ou de consultas e de bytes. O plano Sandbox não inclui Produção.",
-      todo: "Um proprietário ou administrador contrata o plano em Uso e plano; a captura volta sozinha quando ele estiver em vigência.",
-      actionTodo:
-        "Um proprietário ou administrador contrata o plano em Uso e plano; os documentos já recebidos continuam disponíveis.",
-    },
+    PLAN_REQUIRED: production
+      ? {
+          action: "usage",
+          reason:
+            "Esta captura exige um plano pago atribuído à organização, com cotas de notas ou de consultas e de bytes. O plano Sandbox não inclui Produção.",
+          todo: "Um proprietário ou administrador contrata o plano em Uso e plano; a captura volta sozinha quando ele estiver em vigência.",
+          actionTodo:
+            "Um proprietário ou administrador contrata o plano em Uso e plano; os documentos já recebidos continuam disponíveis.",
+        }
+      : {
+          // Any plan admits the Sandbox, and only Produção resumes by itself (#1416).
+          action: "usage",
+          reason:
+            "A organização não tem um plano atribuído com cotas. O plano Sandbox, sem custo, serve.",
+          todo: `${SANDBOX_PLAN} Depois, retome a captura.`,
+          beforeResume: SANDBOX_PLAN,
+          actionTodo: `${SANDBOX_PLAN} Depois, tente novamente.`,
+        },
     CAPACITY_INVENTORY_REQUIRED: {
       action: "usage",
       reason: "O inventário de capacidade da organização está pendente.",

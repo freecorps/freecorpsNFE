@@ -495,8 +495,9 @@ No REST, cota usa HTTP 429/`RATE_LIMITED`; vigência usa HTTP 403/`SCOPE_DENIED`
 A mensagem identifica o plano e `retryable` é `false`. Não tratar todo 429 como
 retry automático. Limites técnicos mantêm o comportamento anterior. O console
 usa os códigos internos `QUOTA_EXCEEDED`, `PLAN_INACTIVE` e `PLAN_REQUIRED`
-para a orientação. `PLAN_REQUIRED` indica falta de plano com cotas de captura
-e bytes para Produção; a ação é contratar o plano em Uso e plano.
+para a orientação. `PLAN_REQUIRED` indica falta de plano com cotas: em Produção,
+a ação é contratar um plano pago em Uso e plano; no Sandbox, o plano Sandbox
+serve, e só o proprietário o ativa.
 
 A tela Uso e plano é só de proprietários e administradores, então a
 orientação de um erro de uso depende do papel

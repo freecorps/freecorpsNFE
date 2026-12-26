@@ -945,7 +945,8 @@ requisição, a resposta é descartada como incerta e a operação para com
 `ACCESS_REVOKED`.
 
 **Retomada automática** (`captureProcessing.resumeEligible`). O servidor
-retoma sozinho, sem cron, um stream em atenção por causa que passou:
+retoma sozinho, sem cron, um stream de Produção em atenção por causa que
+passou (no Sandbox, alguém retoma):
 
 | Código                    | Quando é conferido de novo                                                |
 | ------------------------- | ------------------------------------------------------------------------- |

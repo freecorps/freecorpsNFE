@@ -1,0 +1,1 @@
+- Captura de NF-e ou de NFS-e parada no Sandbox por falta de plano não pede mais um plano pago nem promete voltar sozinha: o painel diz que o plano Sandbox, sem custo, serve, que o Proprietário o ativa e que a captura precisa ser retomada depois. O aviso de falta de plano nas outras telas e na API também diz qual plano serve em cada ambiente (#1416).

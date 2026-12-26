@@ -115,6 +115,16 @@ describe("quem resolve a cota e a vigência", () => {
     expect(usageMessages[code]).toMatch(/administradores cuidam do plano em Uso e plano/);
     expect(usageMessages[code]).toMatch(/se você não é gestor, fale com um deles/);
   });
+  // #1416: the code stops both environments, and only Production needs a paid plan.
+  it.each(roles)("PLAN_REQUIRED diz que o plano Sandbox serve no Sandbox (%s)", (_, manager) => {
+    const { container } = render(<UsageGuidance code="PLAN_REQUIRED" org={orgAs(manager)} />);
+    expectNotice(container, manager);
+    for (const text of [container.textContent, usageMessages.PLAN_REQUIRED]) {
+      expect(text).toMatch(/No Sandbox, o plano Sandbox, sem custo, serve/);
+      expect(text).toMatch(/a Produção exige um plano pago/);
+      expect(text).toMatch(/proprietário (ativa|para ativar) o Sandbox/);
+    }
+  });
 });
 describe("importação", () => {
   const scope = {
