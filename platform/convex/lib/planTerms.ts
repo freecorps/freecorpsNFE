@@ -95,7 +95,8 @@ export async function termsEnd(ctx: QueryCtx, organizationId: Id<"organizations"
  * Why a paid year from `start` to `end` cannot become a term: another one overlaps it, or is
  * scheduled and not yet ended at `now`. A refused renewal paid late starts before the annual that
  * replaced it, so its start alone says nothing (#1437). A renewal charged in an active term's last
- * month starts at its `endsAt`, so it leaves no gap; a scheduled term that ended blocked (`TERM_ENDED`) no longer stops new sales.
+ * month starts at its `endsAt`, so it leaves no gap; a scheduled term that ended blocked
+ * (`TERM_ENDED`) no longer stops new sales.
  */
 export async function annualTermBlocks(
   ctx: QueryCtx,

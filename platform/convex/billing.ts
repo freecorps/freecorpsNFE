@@ -356,7 +356,15 @@ export const overview = query({
         ? {
             renewalTier: account.renewalTier ?? null,
             subscription: account.subscription ?? null,
-            openInvoice: account.openInvoice ?? null,
+            // A row no conference rewrote since `replaced` was added says it by the annual alone.
+            openInvoice: account.openInvoice
+              ? {
+                  ...account.openInvoice,
+                  ...(account.openInvoice.monthly && annualBlocked
+                    ? { replaced: true as const }
+                    : {}),
+                }
+              : null,
             voidedRenewalCents:
               account.voidedRenewalUntil === undefined
                 ? annualBlocked
@@ -1858,11 +1866,12 @@ async function syncStopped(
   }
 }
 /**
- * Voids an unpaid renewal another subscription replaced (`replacedRenewals`), so Stripe never charges
- * it (#1414). It voids no draft, so one is finalized first without `auto_advance`: open, it is not
- * charged by itself, whatever happens to the void (#1415). Without an idempotency key: Stripe voids only an open invoice, so a repeat does nothing,
- * and a key would replay a refusal after its cause is gone. Refused because it was paid or voided
- * meanwhile, it is settled: the caller reads it again, and money received waits for a person.
+ * Voids an unpaid renewal another subscription replaced (`replacedRenewals`), so Stripe never
+ * charges it (#1414). It voids no draft, so one is finalized first without `auto_advance`: open, it
+ * is not charged by itself, whatever happens to the void (#1415). Without an idempotency key: Stripe
+ * voids only an open invoice, so a repeat does nothing, and a key would replay a refusal after its
+ * cause is gone. Refused because it was paid or voided meanwhile, it is settled: the caller reads it
+ * again, and money received waits for a person.
  */
 async function voidInvoice(cfg: BillingConfig, { id, status }: InvoiceFacts) {
   const path = `/v1/invoices/${encodeURIComponent(id)}`;
@@ -2014,7 +2023,8 @@ async function syncOnce(
         sub.status !== "incomplete",
     );
     // A renewal not paid yet that another subscription replaced, refused or still to be charged, is
-    // voided for the same reason (#1414, #1415, #1437), and only once that one was granted: not paid, expired or held for a person, it brings nothing.
+    // voided for the same reason (#1414, #1415, #1437), and only once that one was granted: not
+    // paid, expired or held for a person, it brings nothing.
     const unpaid = [...facts, ...olderFacts].filter(
       (invoice) =>
         chargeableRenewal(
@@ -2126,6 +2136,20 @@ function failureCode(error: unknown) {
   return "SYNC_FAILED";
 }
 
+/** The mode of the account whose conference is failing (`syncRetry`), or null. */
+export const syncPending = internalQuery({
+  args: scope,
+  returns: v.union(v.boolean(), v.null()),
+  handler: async (ctx, args) =>
+    (
+      await ctx.db
+        .query("billingAccounts")
+        .withIndex("by_organizationId_and_livemode", (q) =>
+          q.eq("organizationId", args.organizationId),
+        )
+        .take(2)
+    ).find((account) => account.syncRetry)?.livemode ?? null,
+});
 /**
  * Scheduled after each paid period, by the retries and by the events; quietly does nothing
  * without billing. A failure schedules the next try (`retrySync`) instead of being lost.
@@ -2137,7 +2161,14 @@ export const sync = internalAction({
     let livemode: boolean | undefined;
     try {
       const cfg = config();
-      if (!cfg) return null;
+      if (!cfg) {
+        // Billing off asks nothing of Stripe, but a conference already failing is not dropped by the
+        // keys missing for a while, as when they are being replaced.
+        const pending = await ctx.runQuery(internal.billing.syncPending, args);
+        if (pending === null) return null;
+        livemode = pending;
+        throw new StripeApiError(0, "BILLING_DISABLED");
+      }
       livemode = cfg.livemode;
       await syncOrganization(ctx, args.organizationId, cfg);
     } catch (error) {
@@ -2763,8 +2794,8 @@ export const accountModes = internalQuery({
 /**
  * The configuration a stop asks Stripe with, or null when the organization has no Customer: billing
  * was never on for it, or its rows were purged. With a Customer, a configuration that is broken,
- * absent or of test mode over a live Customer fails the stop as a Stripe failure does: it is retried
- * and then flagged, never dropped (#1437).
+ * absent or of test mode over a live Customer fails the stop as a Stripe failure does: it is
+ * retried and then flagged, never dropped (#1437).
  */
 async function stopConfig(
   ctx: Pick<ActionCtx, "runQuery">,

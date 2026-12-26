@@ -344,6 +344,28 @@ describe("falha que persiste chega à equipe", () => {
     expect(box.sent).toHaveLength(1);
   });
 
+  it("a conferência pendente sobrevive à falta das duas variáveis, e sem pendência nada se repete", async () => {
+    const f = await fixture();
+    await startCard(f);
+    const retry = () =>
+      f.t.run(
+        async (ctx) => (await ctx.db.query("billingAccounts").first())!.syncRetry?.code ?? null,
+      );
+    keys.absent();
+    await f.t.action(internal.billing.sync, { organizationId: f.organizationId });
+    expect([await retry(), await jobs(f, "sync")]).toEqual([null, 0]);
+    keys.valid();
+    f.fake.state.failPaths = ["/v1/invoices"];
+    await f.t.action(internal.billing.sync, { organizationId: f.organizationId });
+    f.fake.state.failPaths = [];
+    keys.absent();
+    await pass(f, 2 * MINUTE);
+    expect([await retry(), await jobs(f, "sync")]).toEqual(["STRIPE_0_BILLING_DISABLED", 1]);
+    keys.valid();
+    await hours(f, 1);
+    expect([await retry(), await jobs(f, "sync")]).toEqual([null, 0]);
+  });
+
   it("as assinaturas que não foi possível parar aparecem para o operador, que o aviso não nomeia", async () => {
     for (const name of ["stopTermRenewal", "stopBlockedAnnual"]) {
       vi.unstubAllGlobals();

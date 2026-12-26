@@ -136,6 +136,22 @@ describe("fatura mensal recusada depois de pago o anual (#1414)", () => {
     expect((await f.billing()).account).toMatchObject(after);
   });
 
+  it("a linha gravada antes de a conta dizer que a fatura foi substituída também não oferece pagá-la", async () => {
+    const { f, customer, refused } = await refusedMonthly();
+    payAnnual(f, customer);
+    f.fake.state.failPaths = [`/v1/invoices/${String(refused.id)}/void`];
+    await sync(f);
+    await f.t.run(async (ctx) => {
+      const { _id, openInvoice } = (await ctx.db.query("billingAccounts").first())!;
+      const { replaced: _, ...before } = openInvoice!;
+      await ctx.db.patch("billingAccounts", _id, { openInvoice: before });
+    });
+    expect((await f.billing()).account?.openInvoice).toMatchObject({
+      monthly: true,
+      replaced: true,
+    });
+  });
+
   it("a anulação sem resposta não desfaz o anual e se repete sozinha até o Stripe confirmar", async () => {
     const { f, customer, refused } = await refusedMonthly();
     payAnnual(f, customer);
