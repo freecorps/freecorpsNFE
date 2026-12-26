@@ -172,7 +172,8 @@ fontes são Helvetica e Helvetica Bold do PDF; um caractere fora do WinAnsi vira
 "?". Campos de quadro, nome e endereço do emitente e o canhoto têm espaço fixo
 e podem diminuir de corpo e terminar em "…"; com os tamanhos máximos do XSD, o
 emitente cabe sem corte. Descrição, `infAdProd`, fatura, duplicatas, volumes e
-dados adicionais não são cortados: a linha de duplicatas ou de volumes cresce
+dados adicionais não são cortados, até os 60 caracteres que o leiaute admite nos
+campos de fatura, duplicata e volume: a linha de duplicatas ou de volumes cresce
 para o texto longo e, se tirar o espaço dos itens na folha 1, vai para a
 continuação.
 
@@ -307,7 +308,7 @@ Da NT Conjunta 2025.001 v1.00 (CNPJ alfanumérico), a seção 6 foi conferida em
 | `infAdFisco` nas informações complementares               | Obrigatório, com o `infCpl` (3.1.8, p. 11)                                                                   | Atende; o prefixo "Inf. ao fisco:" e as frases "Nota do DANFE:" são nossos                                                                                                                                                               |
 | "Reservado ao fisco" em branco                            | O contribuinte não preenche (3.1.9, p. 12)                                                                   | Atende                                                                                                                                                                                                                                   |
 | Dados adicionais continuam depois do último item          | Na folha seguinte, no mesmo quadro ou no de produtos (3.1.8, p. 12)                                          | Atende                                                                                                                                                                                                                                   |
-| Duplicatas e volumes continuam em outra folha             | A folha adicional recebe só itens e informações complementares (3.5, p. 14)                                  | Não atende. A nota com mais de seis duplicatas ou dois volumes não cabe na folha 1, e cortar perderia dado do XML                                                                                                                        |
+| Duplicatas e volumes continuam em outra folha             | A folha adicional recebe só itens e informações complementares (3.5, p. 14)                                  | Não atende. A nota com mais de seis duplicatas ou dois volumes, ou com textos longos neles, pode não caber na folha 1, e cortar perderia dado do XML                                                                                     |
 | Fonte Helvetica                                           | Times New Roman ou Courier New (3.7, p. 15)                                                                  | Não atende. O modelo da NT 2026.010, mais novo, também usa fonte sem serifa                                                                                                                                                              |
 | Corpos de 4,5 a 14 pt                                     | Mínimos de 6 pt nos rótulos, 10 pt no conteúdo, 12 pt no nome do emitente e 8 pt no endereço (3.7.3 a 3.7.9) | Não atende nesses campos, nem em número, série e folha (10 pt), nem em "DOCUMENTO AUXILIAR…", "ENTRADA" e "SAÍDA" (8 pt). O endereço do emitente sai sem o negrito do 3.7.6. Os quadros da reforma não cabem na folha com esses tamanhos |
 

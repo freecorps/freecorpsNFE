@@ -103,12 +103,13 @@ const TP_EMIS: Record<string, string> = {
   "9": "contingência off-line da NFC-e",
 };
 
-/** Colunas do quadro de produtos no modelo retrato da NT 2026.010 (larguras em pontos). */
 interface Column {
   title: string;
   width: number;
   align: "left" | "right";
 }
+
+/** Colunas do quadro de produtos no modelo retrato da NT 2026.010 (larguras em pontos). */
 const COLUMNS: Column[] = [
   { title: "DESCRIÇÃO DO PRODUTO / SERVIÇO", width: 165, align: "left" },
   { title: "CST / CFOP", width: 43, align: "left" },
