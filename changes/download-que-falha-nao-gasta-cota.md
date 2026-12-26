@@ -1,1 +1,1 @@
-- Um download que falha ao ler o arquivo guardado não gasta mais a cota mensal de downloads do plano, pela API e pelo painel. A cota esgotada continua recusando antes de ler o arquivo, inclusive antes de gerar um DANFE novo (#1410).
+- Um download que falha ao ler o arquivo guardado não gasta mais a cota mensal de downloads do plano, pela API e pelo painel. A cota esgotada continua recusando antes de ler o arquivo, e agora recusa também antes de gerar um DANFE novo (#1410).
