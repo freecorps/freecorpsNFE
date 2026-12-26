@@ -1,6 +1,9 @@
 // @vitest-environment jsdom
-import { expect, it } from "vite-plus/test";
+import { expect, it, vi } from "vite-plus/test";
 import { router } from "../routes";
+
+// The real client would open a connection to the deployment of this checkout.
+vi.mock("../lib/convex-client", () => ({ convex: {} }));
 
 /** What the documents route keeps of an address, as the router read it. */
 const kept = (address: string) => {
