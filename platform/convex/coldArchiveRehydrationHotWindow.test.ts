@@ -26,6 +26,7 @@ import {
   COLD_BUCKET,
 } from "../../tests/helpers/coldArchiveRehydration";
 import { capacityTotal } from "./lib/capacityCore";
+import { COLD_ATTEMPTS } from "../../scripts/lib/cold-archive.mjs";
 
 /**
  * Only the plan's hot window comes back hot; older notes come back cold (ADR 0010, decision 5,
@@ -792,32 +793,169 @@ describe("only the plan's hot window comes back (ADR 0010, decision 5, phase C2)
     expect(await filesStock(t, org)).toBe(stock + archived.manifest.fileBytes);
   });
 
-  it("stops on a bucket that keeps failing and resumes the same batch later", async () => {
+  /**
+   * A run stopped by a bucket that refuses every write, with the passage it scheduled last still to
+   * run (#1397). `settled` proves the run ended with the one note cold and nothing lost, duplicated
+   * or sent again.
+   */
+  async function stalled() {
     const t = platformTest();
     const org = await openOrganization(t);
     const bucket = coldBucket();
     enableColdTier();
     const old = await addNote(t, org, { createdAt: Date.now() - 100 * ARCHIVE_DAY });
+    const before = count(await snapshot(t, org));
     const archived = await archive(t, org);
     bucket.control.failPuts = 1_000;
     await expect(rehydrateWith(t, org, archived)).rejects.toThrow("ARCHIVE_REHYDRATE_COLD_STALLED");
-    // The note stayed whole: claimed by the batch, its files hot and recorded, nothing cold.
-    const halfway = (await run(t, org))!;
-    expect(halfway.rehydration).toMatchObject({ stage: "cold", files: halfway.files });
-    expect(halfway.rehydration!.cold!.batch!.attempt).toBeGreaterThan(3);
-    const stuck = await rehydratedNote(t, org, old);
-    expect(stuck.doc.coldState).not.toBe("cold");
-    expect(await stored(t, stuck.version.contentStorageId!)).not.toBeNull();
+    /** Passages of the batch so far, over every run. */
+    const passages = async () => (await run(t, org))!.rehydration!.cold!.batch!.attempt;
+    const lastPassage = async () => {
+      vi.advanceTimersByTime(0);
+      await t.finishInProgressScheduledFunctions();
+    };
+    /** The note stayed whole: its files hot and recorded, nothing cold. */
+    const whole = async () => {
+      const halfway = (await run(t, org))!;
+      expect(halfway.rehydration).toMatchObject({ stage: "cold", files: halfway.files });
+      const { doc, version, artifact } = await rehydratedNote(t, org, old);
+      expect(doc.coldState).not.toBe("cold");
+      expect(await stored(t, version.contentStorageId!)).not.toBeNull();
+      expect(await stored(t, artifact.storageId!)).not.toBeNull();
+      expect(bucket.objects.size).toBe(0);
+    };
+    const settled = async () => {
+      expect((await run(t, org))?.state).toBe("hot");
+      expect((await run(t, org))?.rehydration?.cold).toMatchObject({ moved: 1 });
+      expect(count(await snapshot(t, org))).toEqual(before);
+      const back = await rehydratedNote(t, org, old);
+      expect(back.doc.coldState).toBe("cold");
+      expect(await readBack(t, bucket, back)).toEqual({ result: old.result, original: old.xml });
+      expect(bucket.objects.size).toBe(2);
+      const intents = await t.run((ctx) =>
+        ctx.db
+          .query("coldArchiveUploads")
+          .withIndex("by_runId_and_collectedAt", (q) => q.eq("runId", org.runId))
+          .collect(),
+      );
+      expect(intents).toHaveLength(archived.manifest.files);
+      expect(intents.every((intent) => intent.attempt === 1 && intent.storageId)).toBe(true);
+    };
+    return { t, org, bucket, archived, passages, lastPassage, whole, settled };
+  }
+
+  it("stops on a bucket that keeps failing, in every run, and the first run after it recovers ends the batch", async () => {
+    const f = await stalled();
+    expect(await f.passages()).toBe(1 + COLD_ATTEMPTS);
+    await f.lastPassage();
+    await f.whole();
+    // Resumed with the bucket still failing, the run stops again after its own attempts.
+    await expect(rehydrateWith(f.t, f.org, f.archived)).rejects.toThrow(
+      "ARCHIVE_REHYDRATE_COLD_STALLED",
+    );
+    expect(await f.passages()).toBe(2 + 2 * COLD_ATTEMPTS);
+    // The last passage fails too, and only then the bucket recovers.
+    await f.lastPassage();
+    await f.whole();
+    f.bucket.control.failPuts = 0;
+    await rehydrateWith(f.t, f.org, f.archived);
+    await f.settled();
+  });
+
+  it.each([
+    { outcome: "succeeds", failPuts: 0 },
+    { outcome: "fails", failPuts: 1 },
+  ])(
+    "resumes with the last passage of the stopped run still to end, which then $outcome",
+    async ({ failPuts }) => {
+      const f = await stalled();
+      f.bucket.control.failPuts = failPuts;
+      await rehydrateWith(f.t, f.org, f.archived);
+      await f.settled();
+    },
+  );
+
+  it("two runs resuming the same batch at once both stop on a failing bucket, and end it once after it recovers", async () => {
+    const f = await stalled();
+    await f.lastPassage();
+    const both = () =>
+      Promise.allSettled([
+        rehydrateWith(f.t, f.org, f.archived),
+        rehydrateWith(f.t, f.org, f.archived),
+      ]);
+    for (const ended of await both())
+      expect(ended).toMatchObject({
+        status: "rejected",
+        reason: { message: "ARCHIVE_REHYDRATE_COLD_STALLED" },
+      });
+    await f.lastPassage();
+    await f.whole();
+    f.bucket.control.failPuts = 1;
+    // One may lose the fence to the other at the end; the batch still ends once.
+    const ended = await both();
+    expect(ended.map((result) => result.status)).toContain("fulfilled");
+    await f.settled();
+  });
+
+  it("counts a batch another run started meanwhile from that batch's own first attempt", async () => {
+    const t = platformTest();
+    const org = await openOrganization(t);
+    const bucket = coldBucket();
+    enableColdTier();
+    const notes = [
+      await addNote(t, org, { createdAt: Date.now() - 100 * ARCHIVE_DAY }),
+      await addNote(t, org, { createdAt: Date.now() - 150 * ARCHIVE_DAY }),
+    ];
+    const archived = await archive(t, org);
+    const passages = async () => {
+      vi.advanceTimersByTime(0);
+      await t.finishInProgressScheduledFunctions();
+    };
+    bucket.control.failPuts = 1_000;
+    await expect(rehydrateWith(t, org, archived, { coldBatchBytes: 1 })).rejects.toThrow(
+      "ARCHIVE_REHYDRATE_COLD_STALLED",
+    );
+    await passages();
+    const source = adapter(t);
+    let steps = 0;
+    const other: unknown[] = [];
+    // The bucket recovers for the passage this run waits for; meanwhile the other run ends the
+    // batch and starts the next, and then the bucket fails again.
+    const overtaken: Source = {
+      query: source.query,
+      mutation: async (path, args) => {
+        if (path === "coldArchiveRehydration:coldStep") {
+          steps++;
+          if (steps === 1) bucket.control.failPuts = 0;
+          if (steps === 2) {
+            other.push(await source.mutation(path, args));
+            bucket.control.failPuts = 1_000;
+            const documentIds = notes.map((note) => String(note.documentId));
+            other.push(
+              await source.mutation("coldArchiveRehydration:coldBatch", { ...args, documentIds }),
+            );
+          }
+        }
+        return source.mutation(path, args);
+      },
+    };
+    await expect(
+      rehydrateWith(t, org, archived, { source: overtaken, coldBatchBytes: 1 }),
+    ).rejects.toThrow("ARCHIVE_REHYDRATE_COLD_STALLED");
+    expect(other).toEqual([{ state: "idle" }, { state: "started" }]);
+    expect((await run(t, org))!.rehydration!.cold).toMatchObject({
+      moved: 1,
+      batch: { attempt: 1 + COLD_ATTEMPTS },
+    });
     bucket.control.failPuts = 0;
-    // The last passage, still scheduled when the executor gave up, runs on the recovered bucket.
-    // Had it failed before the recovery, the first resumed run would stall again (#1397).
-    vi.advanceTimersByTime(0);
-    await t.finishInProgressScheduledFunctions();
-    const result = await rehydrateWith(t, org, archived);
-    expect(result.cold).toMatchObject({ moved: 1 });
-    const back = await rehydratedNote(t, org, old);
-    expect(back.doc.coldState).toBe("cold");
-    expect(await readBack(t, bucket, back)).toEqual({ result: old.result, original: old.xml });
+    await rehydrateWith(t, org, archived, { coldBatchBytes: 1 });
+    expect((await run(t, org))?.state).toBe("hot");
+    for (const note of notes)
+      expect(await readBack(t, bucket, await rehydratedNote(t, org, note))).toEqual({
+        result: note.result,
+        original: note.xml,
+      });
+    expect(bucket.objects.size).toBe(4);
   });
 
   it("stops the check when a moved row differs from what the passage recorded", async () => {
