@@ -116,15 +116,20 @@ function completeJpeg(bytes: Uint8Array): boolean {
     at += 2 + length;
     if (marker !== 0xda) continue;
     // Dados do scan: 0xFF só é marcador quando não o seguem 0x00 (byte escapado) ou RST0 a RST7.
-    const start = at;
+    let data = false;
     while (at < bytes.length) {
       const next = bytes[at + 1]!;
-      // O 0xFF repetido é preenchimento, permitido também antes de um RST.
-      if (bytes[at] !== 0xff || next === 0xff) at += 1;
-      else if (next === 0x00 || (next >= 0xd0 && next <= 0xd7)) at += 2;
-      else break;
+      if (bytes[at] !== 0xff || next === 0x00) {
+        data = true;
+        at += bytes[at] === 0xff ? 2 : 1;
+      } else if (next === 0xff) {
+        // O 0xFF repetido é preenchimento, permitido também antes de um RST.
+        at += 1;
+      } else if (next >= 0xd0 && next <= 0xd7) {
+        at += 2;
+      } else break;
     }
-    if (at === start) return false;
+    if (!data) return false;
     scans += 1;
   }
   return false;
@@ -192,7 +197,7 @@ function completePng(bytes: Uint8Array, { width, height }: DanfeLogoInfo): boole
     at = end + 4;
   }
   try {
-    // Alguns codificadores deixam sobra depois das linhas; muito além disso, é outra coisa.
+    // Sobra pequena depois das linhas não é corte: quem decide se a aceita é o decodificador.
     const maxOutputLength = expected + 64 * 1024;
     return inflateSync(Buffer.concat(data), { maxOutputLength }).length >= expected;
   } catch {

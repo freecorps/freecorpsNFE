@@ -16,7 +16,11 @@ import {
 } from "./src/danfe";
 import { code128Bars, code128Widths } from "./src/danfe/code128";
 import { breakLines } from "./src/danfe/draw";
-import { MAX_DANFE_LOGO_BYTES, MAX_DANFE_LOGO_SIDE } from "./src/danfe/logo";
+import {
+  assertCompleteDanfeLogo,
+  MAX_DANFE_LOGO_BYTES,
+  MAX_DANFE_LOGO_SIDE,
+} from "./src/danfe/logo";
 import { BASELINE_JPEG, PROGRESSIVE_JPEG, RESTART_JPEG } from "./tests/jpegFixtures";
 import { accessKey, eventXml, nfeXml, type FixtureOptions } from "./tests/danfeFixtures";
 
@@ -724,6 +728,36 @@ describe("logomarca do emitente (#1129)", () => {
   });
 });
 
+/** Arquivo PNG com o cabeçalho dado e `raw` como linhas, já com o byte do filtro. */
+function pngFile(
+  header: { width: number; height: number; depth: number; color: number; interlace: number },
+  raw: Buffer,
+  { keep = 1, extra = [] }: { keep?: number; extra?: Array<[string, Uint8Array]> } = {},
+) {
+  const chunk = (type: string, content: Uint8Array) => {
+    const body = Buffer.concat([Buffer.from(type, "latin1"), content]);
+    const out = Buffer.alloc(body.length + 8);
+    out.writeUInt32BE(content.length, 0);
+    body.copy(out, 4);
+    out.writeUInt32BE(crc32(body), body.length + 4);
+    return out;
+  };
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(header.width, 0);
+  ihdr.writeUInt32BE(header.height, 4);
+  ihdr.set([header.depth, header.color, 0, 0, header.interlace], 8);
+  const packed = deflateSync(raw);
+  return new Uint8Array(
+    Buffer.concat([
+      Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+      chunk("IHDR", ihdr),
+      ...extra.map(([type, content]) => chunk(type, content)),
+      chunk("IDAT", packed.subarray(0, Math.ceil(packed.length * keep))),
+      chunk("IEND", Buffer.alloc(0)),
+    ]),
+  );
+}
+
 /**
  * PNG RGB de 40 × 20 com ruído determinístico: numa imagem de cor única, o corte dos dados quase
  * não deixa o que ler. `keep` guarda só o começo dos dados comprimidos, num bloco íntegro;
@@ -742,18 +776,6 @@ function noisyPng(
 ) {
   const width = 40,
     height = 20;
-  const chunk = (type: string, content: Uint8Array) => {
-    const body = Buffer.concat([Buffer.from(type, "latin1"), content]);
-    const out = Buffer.alloc(body.length + 8);
-    out.writeUInt32BE(content.length, 0);
-    body.copy(out, 4);
-    out.writeUInt32BE(crc32(body), body.length + 4);
-    return out;
-  };
-  const header = Buffer.alloc(13);
-  header.writeUInt32BE(width, 0);
-  header.writeUInt32BE(options.declaredHeight ?? height, 4);
-  header.set([options.depth ?? 8, 2, 0, 0, options.interlace ?? 0], 8);
   // Larguras e alturas das sete passadas do Adam7; sem entrelaçado, uma passada só.
   const passes = options.interlace
     ? [
@@ -778,15 +800,16 @@ function noisyPng(
       ]),
     ),
   );
-  const packed = deflateSync(Buffer.concat([...rows, Buffer.alloc(options.trailing ?? 0)]));
-  return new Uint8Array(
-    Buffer.concat([
-      Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
-      chunk("IHDR", header),
-      ...(options.extra ?? []).map(([type, content]) => chunk(type, content)),
-      chunk("IDAT", packed.subarray(0, Math.ceil(packed.length * (options.keep ?? 1)))),
-      chunk("IEND", Buffer.alloc(0)),
-    ]),
+  return pngFile(
+    {
+      width,
+      height: options.declaredHeight ?? height,
+      depth: options.depth ?? 8,
+      color: 2,
+      interlace: options.interlace ?? 0,
+    },
+    Buffer.concat([...rows, Buffer.alloc(options.trailing ?? 0)]),
+    options,
   );
 }
 
@@ -839,6 +862,8 @@ describe("logomarca incompleta (#1257)", () => {
     const sos = markerAt(BASELINE_JPEG, 0xda);
     const empty = join(BASELINE_JPEG.slice(0, sos + 14), [0xff, 0xd9]);
     expect(await check(empty)).toBe("DANFE_LOGO_INCOMPLETE");
+    const padded = join(BASELINE_JPEG.slice(0, sos + 14), [0xff, 0xff, 0xd9]);
+    expect(await check(padded)).toBe("DANFE_LOGO_INCOMPLETE");
     // Um arquivo cortado seguido de outro inteiro.
     expect(await check(join(BASELINE_JPEG.slice(0, -40), BASELINE_JPEG))).toBe(
       "DANFE_LOGO_INCOMPLETE",
@@ -867,7 +892,14 @@ describe("logomarca incompleta (#1257)", () => {
     // Um quadro só, sem dados próprios, mas com 20.000 de lado: o decodificador reservaria 1,6 GB.
     const frame = new Uint8Array(26);
     frame.set([0, 0, 0x4e, 0x20, 0, 0, 0x4e, 0x20], 4);
-    expect(await check(noisyPng({ extra: [["fcTL", frame]] }))).toBe("DANFE_LOGO_INVALID");
+    const animation = new Uint8Array([0, 0, 0, 1, 0, 0, 0, 0]);
+    const single = noisyPng({
+      extra: [
+        ["acTL", animation],
+        ["fcTL", frame],
+      ],
+    });
+    expect(await check(single)).toBe("DANFE_LOGO_INVALID");
     // Profundidade que não existe, e menos linhas do que o cabeçalho declara.
     expect(await check(noisyPng({ depth: 255 }))).toBe("DANFE_LOGO_INVALID");
     expect(await check(noisyPng({ declaredHeight: 900 }))).toBe("DANFE_LOGO_INCOMPLETE");
@@ -888,6 +920,52 @@ describe("logomarca incompleta (#1257)", () => {
         }),
       ),
     ).toBe("OK");
+  });
+
+  it("PNG de toda cor, profundidade e entrelaçado precisa de todas as linhas que declara", () => {
+    // Bytes das linhas contados pixel a pixel, sem a fórmula do código.
+    const pass = (x: number, y: number) =>
+      y % 2 ? 6 : x % 2 ? 5 : y % 4 ? 4 : x % 4 ? 3 : y % 8 ? 2 : x % 8 ? 1 : 0;
+    const colors: Array<[number, number, number[]]> = [
+      [0, 1, [1, 2, 4, 8, 16]],
+      [2, 3, [8, 16]],
+      [3, 1, [1, 2, 4, 8]],
+      [4, 2, [8, 16]],
+      [6, 4, [8, 16]],
+    ];
+    const wrong: string[] = [];
+    for (const [color, channels, depths] of colors)
+      for (const depth of depths)
+        for (const interlace of [0, 1])
+          for (const [width, height] of [
+            [1, 1],
+            [3, 5],
+            [9, 2],
+            [17, 11],
+          ] as const) {
+            const bits = new Map<string, number>();
+            for (let y = 0; y < height; y++)
+              for (let x = 0; x < width; x++) {
+                const row = `${interlace ? pass(x, y) : 0}:${y}`;
+                bits.set(row, (bits.get(row) ?? 0) + channels * depth);
+              }
+            const size = [...bits.values()].reduce((sum, b) => sum + 1 + Math.ceil(b / 8), 0);
+            const accepts = (length: number) => {
+              const logo = pngFile(
+                { width, height, depth, color, interlace },
+                Buffer.alloc(length),
+              );
+              try {
+                assertCompleteDanfeLogo(logo, { format: "png", width, height });
+                return true;
+              } catch {
+                return false;
+              }
+            };
+            if (!accepts(size) || accepts(size - 1))
+              wrong.push(`${width}x${height} cor ${color} de ${depth} bits, ${interlace}`);
+          }
+    expect(wrong).toEqual([]);
   });
 
   it("a logo gravada antes, mesmo cortada, não impede o DANFE", async () => {
