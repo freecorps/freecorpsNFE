@@ -843,9 +843,7 @@ function DocumentList({
                           </span>
                         )}
                         {doc.storageTier === "cold" ? (
-                          <span className="fiscal-note">
-                            Em guarda de longo prazo; abre e baixa normalmente
-                          </span>
+                          <span className="fiscal-note">Em guarda de longo prazo</span>
                         ) : null}
                       </>
                     ),
@@ -1812,6 +1810,40 @@ function DocumentData({ detail }: { detail: Detail }) {
                     value: <span className="fiscal-num">{formatBRL(data.total)}</span>,
                   },
                 ]),
+            ...(data.kind === "service-invoice"
+              ? [
+                  // Both layouts declare a day, which the month alone would drop.
+                  { key: "competence", term: "Competência", value: formatIsoDate(data.competence) },
+                  { key: "municipality", term: "Município emissor", value: data.municipality },
+                  // The national NFS-e has no verification code: its access key plays that role.
+                  ...(data.verificationCode === null
+                    ? []
+                    : [
+                        {
+                          key: "verification",
+                          term: "Código de verificação",
+                          value: <span className="ui-mono">{data.verificationCode}</span>,
+                        },
+                      ]),
+                  {
+                    key: "recipient",
+                    term: "Tomador",
+                    // Null also for a taker abroad, known by a NIF the contract does not carry.
+                    value: data.recipient ? (
+                      partyText(data.recipient)
+                    ) : (
+                      <span className="fiscal-absent">
+                        Sem CNPJ ou CPF no XML. Se for do exterior, os dados estão no original.
+                      </span>
+                    ),
+                  },
+                  {
+                    key: "service",
+                    term: "Serviço",
+                    value: `${data.serviceCode} · ${data.description}`,
+                  },
+                ]
+              : []),
           ]
         : [
             { key: "event", term: "Evento", value: eventText(data) },
@@ -1821,6 +1853,33 @@ function DocumentData({ detail }: { detail: Detail }) {
               term: "Autor",
               value: <span className="ui-mono">{partyDocument(data.author)}</span>,
             },
+            ...(data.kind === "service-invoice-event"
+              ? [
+                  {
+                    key: "registered",
+                    term: "Registro no fisco",
+                    value: formatIsoDateTime(data.registeredAt),
+                  },
+                  ...(data.reason
+                    ? [
+                        {
+                          key: "reason",
+                          term: "Motivo declarado",
+                          value: [data.reason.code, data.reason.text].filter(Boolean).join(" · "),
+                        },
+                      ]
+                    : []),
+                  ...(data.replacementKey
+                    ? [
+                        {
+                          key: "replacement",
+                          term: "NFS-e substituta",
+                          value: <span className="ui-mono">{groupKey(data.replacementKey)}</span>,
+                        },
+                      ]
+                    : []),
+                ]
+              : []),
           ];
   const paymentLinks = data.kind === "invoice" ? data.nt2026006?.gPgtoVinc : null;
   const card = (
@@ -1848,71 +1907,6 @@ function DocumentData({ detail }: { detail: Detail }) {
               ))}
             </ul>
           </Callout>
-        ) : null}
-        {data.kind === "service-invoice" ? (
-          <DescriptionList
-            items={[
-              // Both layouts declare a day, which the month alone would drop.
-              { key: "competence", term: "Competência", value: formatIsoDate(data.competence) },
-              { key: "municipality", term: "Município emissor", value: data.municipality },
-              // The national NFS-e has no verification code: its access key plays that role.
-              ...(data.verificationCode === null
-                ? []
-                : [
-                    {
-                      key: "verification",
-                      term: "Código de verificação",
-                      value: <span className="ui-mono">{data.verificationCode}</span>,
-                    },
-                  ]),
-              {
-                key: "recipient",
-                term: "Tomador",
-                // Null also for a taker abroad, known by a NIF the contract does not carry.
-                value: data.recipient ? (
-                  partyText(data.recipient)
-                ) : (
-                  <span className="fiscal-absent">
-                    Sem CNPJ ou CPF no XML. Se for do exterior, os dados estão no original.
-                  </span>
-                ),
-              },
-              {
-                key: "service",
-                term: "Serviço",
-                value: `${data.serviceCode} · ${data.description}`,
-              },
-            ]}
-          />
-        ) : null}
-        {data.kind === "service-invoice-event" ? (
-          <DescriptionList
-            items={[
-              {
-                key: "registered",
-                term: "Registro no fisco",
-                value: formatIsoDateTime(data.registeredAt),
-              },
-              ...(data.reason
-                ? [
-                    {
-                      key: "reason",
-                      term: "Motivo declarado",
-                      value: [data.reason.code, data.reason.text].filter(Boolean).join(" · "),
-                    },
-                  ]
-                : []),
-              ...(data.replacementKey
-                ? [
-                    {
-                      key: "replacement",
-                      term: "NFS-e substituta",
-                      value: <span className="ui-mono">{groupKey(data.replacementKey)}</span>,
-                    },
-                  ]
-                : []),
-            ]}
-          />
         ) : null}
         {/* Null: not consulted, or the projection is not ready; the header already says which. */}
         {detail.fiscalSituation ? (
