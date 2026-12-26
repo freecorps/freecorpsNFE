@@ -85,6 +85,17 @@ const abandonOutcomes: Record<
  */
 export const leftCheckout =
   "Você voltou da página de pagamento do Stripe. Isso não confirma se houve cobrança.";
+const billingPurpose = "Como a organização paga pelo plano.";
+/**
+ * The return from Stripe leaves the address once it was answered (#1403), and the rest stays: the
+ * router follows `replaceState`, and the state keeps its entry.
+ */
+function consumeReturn() {
+  const url = new URL(window.location.href);
+  if (!url.searchParams.has("cobranca")) return;
+  url.searchParams.delete("cobranca");
+  window.history.replaceState(window.history.state, "", url);
+}
 const ended = ["canceled", "incomplete_expired"];
 /** Kept as the message; what follows from it is read from the billing on screen (#1251). */
 const renewalCancelled = "Renovação cancelada.";
@@ -421,7 +432,10 @@ export function Billing({
       async (current) => {
         try {
           await refresh({ organizationId });
-          if (current()) setMessage("");
+          if (current()) {
+            consumeReturn();
+            setMessage("");
+          }
         } catch {
           if (current())
             setMessage(
@@ -433,16 +447,19 @@ export function Billing({
     );
   });
   const returned = useRef(false);
-  // The return from Stripe proves nothing: it only asks the server to read Stripe again.
+  // The return from Stripe proves nothing: it only asks the server to read Stripe again. It stays in
+  // the address until Stripe answers, so a reload or a new connection meanwhile asks again.
   useEffect(() => {
     const back = new URLSearchParams(window.location.search).get("cobranca");
     // Only the two addresses the server gives Stripe; anything else is not a return.
     if ((back !== "retorno" && back !== "cancelado") || returned.current || !data.card) return;
     returned.current = true;
-    if (back === "cancelado")
+    if (back === "cancelado") {
+      consumeReturn();
       return setMessage(
         `${leftCheckout} A situação registrada está abaixo; use “Conferir pagamento” para consultar o Stripe.`,
       );
+    }
     if (canManage) void refreshCard(org.id);
   }, [data.card, canManage, org.id]);
 
@@ -522,6 +539,16 @@ export function Billing({
           : live?.cancelAtPeriodEnd && live.periodEnd && paidPeriod
             ? `Nenhuma. O plano termina em ${formatBrasiliaInstant(live.periodEnd)}`
             : "Nenhuma";
+  /** What the subscription does, as the badge and "Próxima cobrança" say it (#1403). */
+  const description = !live
+    ? billingPurpose
+    : termless && !owed && renewing
+      ? "Cartão com a cobrança anual em confirmação ou em análise pela equipe."
+      : `Cartão com ${
+          renewing
+            ? `renovação automática todo ${live.annual ? "ano" : "mês"}, no dia e horário da contratação`
+            : "a renovação automática cancelada"
+        }.${live.status === "active" ? "" : " Há um pagamento pendente."}`;
   const shown =
     message !== renewalCancelled
       ? message
@@ -595,7 +622,7 @@ export function Billing({
 
   if (!data.card)
     return (
-      <Card title="Cobrança" description="Como a organização paga pelo plano.">
+      <Card title="Cobrança" description={billingPurpose}>
         {/* Without the card configured, nothing tells whether a subscription still charges. */}
         <DescriptionList
           items={[
@@ -612,7 +639,7 @@ export function Billing({
   return (
     <Card
       title="Cobrança"
-      description={`Cartão com renovação automática todo ${live?.annual ? "ano" : "mês"}, no dia e horário da contratação.`}
+      description={description}
       actions={
         live ? (
           <StatusBadge tone={live.status === "active" ? "success" : "warning"}>
@@ -850,7 +877,10 @@ export function Billing({
                   start(
                     "refresh",
                     () => refresh({ organizationId: org.id }),
-                    () => setMessage("Situação conferida com o Stripe."),
+                    () => {
+                      consumeReturn();
+                      setMessage("Situação conferida com o Stripe.");
+                    },
                   )
                 }
               >

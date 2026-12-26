@@ -41,6 +41,14 @@ sessão pode estar paga em outra aba ou ainda aberta (#1300; prova:
 `apps/console/src/billing/hire.test.tsx` › "a volta pelo link de cancelar não
 afirma nada sobre a cobrança nem consulta o Stripe (#1300)").
 
+Em Uso e plano, `?cobranca=` sai do endereço depois de lido (#1403). O `retorno`
+só sai quando a conferência responde: se ela falha ou a conexão cai no meio, ele
+fica, e a recarga ou a reconexão confere de novo (prova:
+`apps/console/src/billing/plans-billing.test.tsx` › "a conferência do retorno que
+falha ou cai com a conexão fica no endereço até o Stripe responder (#1403)"). Na
+etapa de contratação ele fica até o plano ser confirmado: sem ele, uma recarga
+durante a espera ofereceria pagar de novo, ou diria que nada foi cobrado.
+
 - **Papéis.** `owner` e `admin` contratam, mudam, cancelam e abrem o portal
   (`requireManager`). Os demais papéis não veem a cobrança; login sem
   membership e outra organização são recusados.
