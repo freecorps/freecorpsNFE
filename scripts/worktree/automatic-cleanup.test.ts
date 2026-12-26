@@ -11,7 +11,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, expect, it, onTestFinished, vi } from "vite-plus/test";
+import { afterAll, beforeAll, expect, it, onTestFinished, vi } from "vite-plus/test";
 import {
   directoryIdentity,
   prune,
@@ -32,7 +32,38 @@ vi.mock("../lib/worktree/paths.mjs", async (original) => ({
   },
 }));
 vi.mock("../lib/worktree/orphans.mjs", () => ({ reapDeletedWorktrees: vi.fn() }));
+// No Windows, cada busca por backends abre um PowerShell que lista os processos da máquina. Os
+// checkouts daqui não têm backend; quem prova a busca é tests/worktreeProcesses.test.ts.
+vi.mock("../lib/worktree/convex-local.mjs", async (original) => ({
+  ...(await original<typeof import("../lib/worktree/convex-local.mjs")>()),
+  stopWorktreeBackends: vi.fn(async () => []),
+}));
 
+const git = (...args: string[]) =>
+  execFileSync("git", args, { cwd: repo, encoding: "utf8" }).trim();
+const collect = () => prune({ settledOnly: true, fetch: false });
+let head: string;
+
+beforeAll(() => {
+  mkdirSync(repo);
+  git("init", "-q", "-b", "main");
+  git("config", "status.showUntrackedFiles", "no");
+  writeFileSync(join(repo, ".gitignore"), ".convex/\nnode_modules/\n");
+  git("add", ".gitignore");
+  git(
+    "-c",
+    "user.email=teste@example.com",
+    "-c",
+    "user.name=Teste",
+    "-c",
+    "commit.gpgsign=false",
+    "commit",
+    "-qm",
+    "base",
+  );
+  head = git("rev-parse", "HEAD");
+  git("update-ref", "refs/remotes/origin/main", head);
+}, 30000);
 afterAll(() => rmSync(root, { recursive: true, force: true }));
 
 it("remove o resíduo original sem seguir junções, respeitando outro checkout no caminho", () => {
@@ -52,33 +83,12 @@ it("remove o resíduo original sem seguir junções, respeitando outro checkout 
 });
 
 it("coleta só a sessão encerrada e integrada, mantém a branch e respeita reutilização e arquivos locais", async () => {
-  mkdirSync(repo);
-  const git = (...args: string[]) =>
-    execFileSync("git", args, { cwd: repo, encoding: "utf8" }).trim();
-  git("init", "-q", "-b", "main");
-  git("config", "status.showUntrackedFiles", "no");
-  writeFileSync(join(repo, ".gitignore"), ".convex/\nnode_modules/\n");
-  git("add", ".gitignore");
-  git(
-    "-c",
-    "user.email=teste@example.com",
-    "-c",
-    "user.name=Teste",
-    "-c",
-    "commit.gpgsign=false",
-    "commit",
-    "-qm",
-    "base",
-  );
-  const head = git("rev-parse", "HEAD");
-  git("update-ref", "refs/remotes/origin/main", head);
   const path = join(root, "tarefa");
   git("worktree", "add", "-q", "-b", "tarefa", path);
   const paths = worktreePaths(path);
   // Sem `.convex`: o checkout instalado por fora do `worktree install` também é coletado.
   expect(existsSync(paths.convexDir)).toBe(false);
   const entry = { path, branch: "tarefa", head };
-  const collect = () => prune({ settledOnly: true, fetch: false });
   expect((await collect()).pruned).toEqual([]);
   await cleanup({ root: path, settle: true });
   expect(settledCandidate(entry, repo)).toBe(true);
@@ -95,9 +105,12 @@ it("coleta só a sessão encerrada e integrada, mantém a branch e respeita reut
   expect(existsSync(path)).toBe(false);
   expect(git("rev-parse", "refs/heads/tarefa")).toBe(head);
   expect((await collect()).pruned).toEqual([]);
+}, 30000);
 
-  // Marca do finish: só vale para a branch concluída e depois do prazo.
-  git("worktree", "add", "-q", path, "tarefa");
+it("a marca do finish só vale para a branch concluída e depois do prazo", async () => {
+  const path = join(root, "concluida");
+  git("worktree", "add", "-q", "-b", "concluida", path);
+  const paths = worktreePaths(path);
   const marker = join(
     execFileSync("git", ["rev-parse", "--absolute-git-dir"], {
       cwd: path,
@@ -113,17 +126,17 @@ it("coleta só a sessão encerrada e integrada, mantém a branch e respeita reut
     writeFileSync(marker, finishedMarkerContent(branch, date));
     utimesSync(marker, date, date);
   };
-  finishedAt("tarefa", 1);
+  finishedAt("concluida", 1);
   expect((await collect()).pruned).toEqual([]);
   finishedAt("outra", 25);
   expect((await collect()).pruned).toEqual([]);
-  finishedAt("tarefa", 25);
+  finishedAt("concluida", 25);
   await withOperation(paths, "dev", async () => {});
   expect((await collect()).pruned).toEqual([]);
-  finishedAt("tarefa", 25);
+  finishedAt("concluida", 25);
   writeFileSync(join(path, "local"), "guardar");
   expect((await collect()).pruned).toEqual([]);
   rmSync(join(path, "local"));
-  expect((await collect()).pruned).toEqual(["tarefa"]);
-  expect(git("rev-parse", "refs/heads/tarefa")).toBe(head);
+  expect((await collect()).pruned).toEqual(["concluida"]);
+  expect(git("rev-parse", "refs/heads/concluida")).toBe(head);
 }, 30000);
