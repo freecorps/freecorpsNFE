@@ -1,5 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { resolve } from "node:path";
+import { stripVTControlCharacters } from "node:util";
 import { expect, it } from "vite-plus/test";
 import { subprocessEnvironment } from "../scripts/lib/subprocess-environment.mjs";
 
@@ -10,7 +11,7 @@ import { subprocessEnvironment } from "../scripts/lib/subprocess-environment.mjs
  * primeiro deixa timers falsos, um timer real pendente, env, global e spy; o
  * segundo confere que nada disso chegou até ele.
  */
-const run = (setup: boolean) =>
+const run = (setup: boolean, cases?: string) =>
   spawnSync(
     process.execPath,
     [
@@ -25,6 +26,7 @@ const run = (setup: boolean) =>
       env: {
         ...subprocessEnvironment(process.env),
         ...(setup ? { FILE_ISOLATION_SETUP: "1" } : {}),
+        ...(cases ? { FILE_ISOLATION_CASES: cases } : {}),
       },
       encoding: "utf8",
       windowsHide: true,
@@ -42,4 +44,18 @@ it("fails the same files without the setup, so the fixture really leaks", () => 
   expect(result.status).toBe(1);
   expect(result.stdout).toMatch(/starts as a fresh worker would/);
   expect(result.stdout).toContain("2 passed");
+});
+
+/**
+ * Um agendamento de 30 dias do convex-test num timer real dispararia em 1 ms (#1271). Vale em
+ * qualquer ordem de `vi.useFakeTimers` e `platformTest()`, que `platform/test-setup.ts` não vê.
+ */
+it("fails the test that gives a real timer a delay past 32 bits", () => {
+  const result = run(true, "overflow.case.ts");
+  const output = stripVTControlCharacters(result.stdout + result.stderr);
+  expect(result.status, output).toBe(1);
+  expect(output).toContain("Timer real de 2592000000 ms");
+  expect(output).toContain("Timer real de 2592000001 ms");
+  expect(output).not.toContain("TimeoutOverflowWarning");
+  expect(output).toMatch(/Tests +2 failed \| 1 passed/);
 });

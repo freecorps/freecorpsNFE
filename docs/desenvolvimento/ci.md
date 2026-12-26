@@ -413,7 +413,9 @@ spies, `buildSha`, DOM e storage); uma atribuição direta em `globalThis` fica,
 porque apagá-la quebraria um módulo que a fez ao ser importado.
 `tests/setup/pending-timers.ts` cancela os timers que o arquivo deixou, também
 nos projetos isolados: a limpeza adiada da sessão do Better Auth disparava com o
-jsdom já desmontado (#1086). `tests/ci.fileIsolation.test.ts` prova isso. `vi.mock` não substitui um módulo
+jsdom já desmontado (#1086). O mesmo setup reprova o teste que dá a um timer real
+um prazo acima de 32 bits, que o Node dispararia em 1 ms (#1271).
+`tests/ci.fileIsolation.test.ts` prova os dois. `vi.mock` não substitui um módulo
 que outro arquivo do worker já carregou, então os arquivos que mocam, direto ou
 por um helper de `tests/`, vão para `<área>-isolated`, com worker novo por
 arquivo; a lista vem da leitura dos arquivos. Em `platform` e `benchmark`, use

@@ -39,11 +39,12 @@ import {
  * Rehydration of an archived open organization under new IDs (ADR 0009, §5 and §6), end to end:
  * the administrative executor of `scripts/lib/cold-archive.mjs` against the real Convex functions
  * in convex-test, with R2 in memory and age replaced by a copy (encryption has its own tests in
- * `scripts/cold-tier/cold-archive.test.ts`). Only `Date` is faked, so the clock can jump past the orphan
- * grace while the executor's streams run on real timers.
+ * `scripts/cold-tier/cold-archive.test.ts`). `Date` and `setTimeout` are faked, so the clock can jump past
+ * the orphan grace and no scheduled function runs before the test lets it; the executor's streams
+ * run on the real event loop.
  */
 beforeEach(() => {
-  vi.useFakeTimers({ toFake: ["Date"], shouldAdvanceTime: true });
+  vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
   vi.setSystemTime(Date.UTC(2026, 9, 30, 12));
   for (const [key, value] of Object.entries({
     APP_ENV: "development",

@@ -231,7 +231,12 @@ Num teste jsdom, `findBy*` espera a tela com o prazo padrão; a carga da rota
 se aguarda antes, sem aumentar o prazo (prova: `freecorps/no-find-by-timeout`).
 
 `platform/test-setup.ts` liga timers falsos para o `setTimeout` que o
-`convex-test` usa nos agendamentos. Com eles:
+`convex-test` usa nos agendamentos, também no teste que fixou só a data antes
+de `platformTest()`; a data fixa continua, parada. Depois de `platformTest()`,
+`vi.useFakeTimers({ toFake: ["Date"] })` devolve o `setTimeout` real, e o teste
+que agendar nele um prazo acima de 2^31 ms reprova
+(`tests/setup/pending-timers.ts`): inclua `"setTimeout"` e `"clearTimeout"` no
+`toFake`. Com os timers falsos:
 
 - `vi.setSystemTime` muda o que `Date.now()` devolve, mas desloca junto os
   timers pendentes, e nenhum agendamento vence por isso; quem faz um prazo

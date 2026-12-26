@@ -30,11 +30,11 @@ import { capacityTotal } from "./lib/capacityCore";
 /**
  * Only the plan's hot window comes back hot; older notes come back cold (ADR 0010, decision 5,
  * phase C2).
- * Setup as in coldArchiveRehydration.test.ts: only `Date` is faked, and the executor's streams
- * run on real timers.
+ * Setup as in coldArchiveRehydration.test.ts: `Date` and `setTimeout` are faked, and the
+ * executor's streams run on the real event loop.
  */
 beforeEach(() => {
-  vi.useFakeTimers({ toFake: ["Date"], shouldAdvanceTime: true });
+  vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
   vi.setSystemTime(Date.UTC(2026, 9, 30, 12));
   for (const [key, value] of Object.entries({
     APP_ENV: "development",
@@ -809,6 +809,10 @@ describe("only the plan's hot window comes back (ADR 0010, decision 5, phase C2)
     expect(stuck.doc.coldState).not.toBe("cold");
     expect(await stored(t, stuck.version.contentStorageId!)).not.toBeNull();
     bucket.control.failPuts = 0;
+    // The last passage, still scheduled when the executor gave up, runs on the recovered bucket.
+    // Had it failed before the recovery, the first resumed run would stall again (#1397).
+    vi.advanceTimersByTime(0);
+    await t.finishInProgressScheduledFunctions();
     const result = await rehydrateWith(t, org, archived);
     expect(result.cold).toMatchObject({ moved: 1 });
     const back = await rehydratedNote(t, org, old);

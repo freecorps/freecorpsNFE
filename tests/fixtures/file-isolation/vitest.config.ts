@@ -11,7 +11,7 @@ class ByName extends BaseSequencer {
 
 export default defineConfig({
   test: {
-    include: ["*.case.ts"],
+    include: [process.env.FILE_ISOLATION_CASES ?? "[ab].case.ts"],
     pool: "threads",
     isolate: false,
     maxWorkers: 1,
