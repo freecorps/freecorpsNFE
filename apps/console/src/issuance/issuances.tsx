@@ -12,6 +12,7 @@ import { api } from "../../../../platform/convex/_generated/api";
 import type { Id } from "../../../../platform/convex/_generated/dataModel";
 import type { Organization } from "../organizations/organizations";
 import { issuanceStatus } from "./issuance-status";
+import { nfseCodeText } from "./nfse-codes";
 import {
   CopyButton,
   DownloadFeedback,
@@ -106,32 +107,7 @@ function StatusLabel({ view }: { view: Parameters<typeof issuanceStatus>[0] }) {
   return <StatusBadge tone={status.tone}>{status.label}</StatusBadge>;
 }
 
-const codeLabels: Record<string, string> = {
-  ADN_REJECTED: "Rejeitada pelo fisco",
-  ADN_UNAVAILABLE: "Fisco indisponível",
-  ADN_RATE_LIMITED: "Fisco limitou a frequência de envios",
-  ADN_ACCESS_DENIED: "Fisco recusou o acesso do certificado",
-  TRANSPORT_UNCERTAIN: "Resposta do fisco perdida",
-  RESPONSE_UNREADABLE: "Resposta do fisco ilegível",
-  HTTP_UNEXPECTED: "Resposta inesperada do fisco",
-  DPS_ALREADY_EXISTS: "DPS já existente no fisco",
-  CONSULT_INCONCLUSIVE: "Consulta ao fisco inconclusiva",
-  TRANSPORT_FAILED: "Falha de comunicação",
-  NFSE_DOWNLOAD_PENDING: "Download da NFS-e pendente",
-  PTAX_UNAVAILABLE: "Cotação PTAX indisponível",
-  ISSUANCE_TRANSPORT_DISABLED: "Transporte fiscal desligado",
-  ISSUANCE_CHANGED: "Emissão alterada durante o envio",
-  CERTIFICATE_UNAVAILABLE: "Certificado indisponível",
-  DPS_FIELD_INVALID: "Campo da DPS inválido",
-  DPS_SCHEMA_INVALID: "DPS fora do XSD oficial, não enviada",
-  EVENT_FIELD_INVALID: "Campo do pedido de cancelamento inválido",
-  EVENT_SCHEMA_INVALID: "Pedido de cancelamento fora do XSD oficial, não enviado",
-  DPS_ID_MISMATCH: "Identificador da DPS divergente",
-  ENVIRONMENT_MISMATCH: "Ambiente divergente",
-  NFSE_EVENT_NONE: "O fisco respondeu que a NFS-e não tem eventos",
-  NFSE_EVENT_NOT_FOUND: "O fisco não listou o evento de cancelamento",
-};
-const codeLabel = (code: string) => codeLabels[code] ?? code;
+const codeLabel = (code: string) => nfseCodeText(code) ?? code;
 const eventLabels: Record<Detail["events"][number]["kind"], string> = {
   accepted: "Pedido aceito e número da DPS reservado",
   exchange_frozen: "Cotação PTAX congelada",

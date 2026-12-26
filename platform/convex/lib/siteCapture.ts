@@ -108,10 +108,13 @@ export const HALT_RECHECK_MS = HOUR;
 
 export type SiteCaptureDecision =
   | { allowed: true }
-  | { allowed: false; code: string }
+  | { allowed: false; code: "FISCAL_TRANSPORT_DISABLED" | "CAPTURE_FISCAL_DENIED" }
   | {
       allowed: false;
-      code: string;
+      code:
+        | typeof CAPTURE_FISCAL_HALTED
+        | typeof CAPTURE_TERMS_PENDING
+        | "SITE_CAPTURE_HOURLY_LIMIT";
       deferUntil: number;
       /** `captureAudit` action of the deferral. */
       audit: "budget_deferred" | "fiscal_halt_deferred" | "terms_deferred";

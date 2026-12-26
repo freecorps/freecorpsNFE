@@ -1,4 +1,4 @@
-import { v, type Infer } from "convex/values";
+import { v, type Infer, type VString } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, internalQuery, type MutationCtx } from "./_generated/server";
 import { buildSha } from "./buildInfo";
@@ -24,7 +24,12 @@ import {
   isNfseCapture,
   isStreamQuery,
 } from "./lib/captureValues";
-import { requireActivePlan, requireCapturePlan, usageError } from "./lib/usageCore";
+import {
+  requireActivePlan,
+  requireCapturePlan,
+  usageError,
+  type UsageError,
+} from "./lib/usageCore";
 import { cancelEventTask, cancelTask, issueTask } from "./lib/issuanceValues";
 import { issuanceCertificateAllowed, restrictedTransportAllowed } from "./lib/issuanceCore";
 import { FREECORPS_OPERATOR, operatorAndReason } from "./lib/issuanceGate";
@@ -39,6 +44,7 @@ import {
   isSiteCaptureQuery,
   siteCaptureDecision,
   siteCapturePin,
+  type SiteCaptureDecision,
 } from "./lib/siteCapture";
 
 /**
@@ -99,8 +105,19 @@ const actorOf = (op: Doc<"operations">) =>
  * decided the code: `refusedBeforeSend` runs in another transaction, when the variables may be
  * back (#601).
  */
+type RefusalCode =
+  | "OPERATION_CHANGED"
+  | "CERTIFICATE_UNAVAILABLE"
+  | "ACCESS_REVOKED"
+  | "CERTIFICATE_CHANGED"
+  | "SOURCE_COOLDOWN"
+  | "FISCAL_PROOF_DENIED"
+  | Exclude<SiteCaptureDecision, { allowed: true } | { deferUntil: number }>["code"]
+  | NonNullable<Awaited<ReturnType<typeof manifestRefusal>>>
+  | UsageError;
 const refusal = v.object({
-  refused: v.string(),
+  // Only the type is narrower, for the panel to know every code it may show (#1436).
+  refused: v.string() as VString<RefusalCode>,
   defer: v.optional(v.object({ until: v.number(), audit: deferralAudit })),
   cut: v.optional(v.boolean()),
 });

@@ -23,10 +23,22 @@ export async function captureAudit(
   stream: Doc<"captureStreams">,
   action: string,
   actor = "system",
-  batchId?: Id<"captureBatches">,
-  lost?: Doc<"captureAudit">["lost"],
-  /** When the fact happened, if before this transaction: a 656 counts from its answer. */
-  at?: number,
+  {
+    code,
+    batchId,
+    lost,
+    at,
+  }: {
+    /**
+     * The step's own reason, never `stream.code`: callers hold the stream as it was before the
+     * step, and that reason has its own line (#1449). A step without one records none.
+     */
+    code?: string | undefined;
+    batchId?: Id<"captureBatches">;
+    lost?: Doc<"captureAudit">["lost"];
+    /** When the fact happened, if before this transaction: a 656 counts from its answer. */
+    at?: number;
+  } = {},
 ) {
   await recordAudit(ctx, {
     organizationId: stream.organizationId,
@@ -37,7 +49,7 @@ export async function captureAudit(
     action: `capture.${action}`,
     target: stream._id,
     operationId: stream.operationId,
-    code: stream.code,
+    code,
   });
   await ctx.db.insert("captureAudit", {
     streamId: stream._id,
@@ -138,7 +150,7 @@ export async function captureAttention(
   });
   // The audit and the signal record the stream as it is now: in attention, with the new code.
   const updated = (await ctx.db.get("captureStreams", stream._id))!;
-  await captureAudit(ctx, updated, code);
+  await captureAudit(ctx, updated, code, "system", { code });
   await emitEvent(ctx, {
     organizationId: stream.organizationId,
     companyId: stream.companyId,

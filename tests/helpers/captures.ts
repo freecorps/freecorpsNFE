@@ -192,6 +192,14 @@ export async function expireAndRerun(f: Awaited<ReturnType<typeof fixture>>, tok
   });
 }
 
+/** The capture's lines of the audit trail, in order: the step after `capture.` and its code. */
+export async function captureTrail(t: ReturnType<typeof setup>) {
+  const rows = await t.run((ctx) => ctx.db.query("operationalAudit").collect());
+  return rows
+    .filter((row) => row.action.startsWith("capture."))
+    .map((row) => [row.action.slice("capture.".length), row.code]);
+}
+
 /** Hands the company's stream (and its current operation) to another project, as a fixture. */
 export async function moveStream(
   f: Awaited<ReturnType<typeof fixture>>,

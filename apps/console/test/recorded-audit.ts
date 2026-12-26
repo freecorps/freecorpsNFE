@@ -1,5 +1,5 @@
 import { readdirSync } from "node:fs";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import ts from "typescript";
 
 /** Uma ação ou um código que o backend grava na trilha; `*` marca a parte que só a execução sabe. */
@@ -26,14 +26,27 @@ export function convexSources(dir: string): string[] {
 }
 
 /**
- * O que cada chamada a `recordAudit`, a única função que grava em `operationalAudit`, passa em
- * `action` e em `code`. O valor sai do tipo que o TypeScript dá à expressão, então vale também a
- * constante importada, a função que escolhe entre literais e a união de um validator. O parâmetro
- * de uma função intermediária (`certificateAudit`, `pauseStream`) se resolve em quem a chama, e a
+ * Os desfechos que levam um código (`outcome`, em `lib/operationValues.ts`) e os dois da Ciência
+ * que não passam por eles: o `stop`, que encerra a operação (`Step`, em `lib/manifestation.ts`), e
+ * o `unreadable` da resposta guardada (`manifestationWorker.ts`).
+ */
+const OUTCOMES = ["absent", "transient", "definitive", "wait", "uncertain", "stop", "unreadable"];
+/** As linhas cujo `code` a tela mostra na "Situação" ou a trilha copia depois. */
+const STATES = ["operations", "captureStreams"];
+
+/**
+ * O que o backend grava, lido das fontes: em `audit`, o que cada chamada a `recordAudit`, a única
+ * função que grava em `operationalAudit`, passa em `action` e em `code`; em `codes`, o código de
+ * cada desfecho que um worker devolve e de cada estado salvo em `STATES`.
+ *
+ * O valor sai do tipo que o TypeScript dá à expressão, então vale também a constante importada, a
+ * função que escolhe entre literais e a união de um validator. O parâmetro de uma função
+ * intermediária (`certificateAudit`, `pauseStream`) se resolve em quem a chama, o argumento de uma
+ * função do Convex, em cada `internal.<arquivo>.<função>`, o campo de um erro, em cada `new`, e a
  * variável reatribuída, em cada atribuição. O que a leitura não segue fica em `dynamic`, também a
  * função que grava usada sem ser numa chamada direta.
  */
-export function recordedAudit(files: string[], options: ts.CompilerOptions = {}) {
+export function readBackend(files: string[], options: ts.CompilerOptions = {}) {
   const program = ts.createProgram(files, {
     target: ts.ScriptTarget.ES2023,
     module: ts.ModuleKind.ESNext,
@@ -56,11 +69,14 @@ export function recordedAudit(files: string[], options: ts.CompilerOptions = {})
       ? checker.getAliasedSymbol(symbol)
       : symbol;
   }
-  const calls = new Map<ts.Symbol, ts.CallExpression[]>();
+  const calls = new Map<ts.Symbol, (ts.CallExpression | ts.NewExpression)[]>();
+  /** O argumento de cada chamada a uma função do Convex, por `arquivo.função`. */
+  const remotes = new Map<string, ts.Expression[]>();
+  const literals: ts.ObjectLiteralExpression[] = [];
   /** O que se atribui a cada variável ou parâmetro e, em `fields`, a `variável.campo`. */
   const assigned = new Map<ts.Symbol, ts.Expression[]>();
   /** De onde a desestruturação tira a variável: `({ code } = passo)`. */
-  const taken = new Map<ts.Symbol, ts.Expression[]>();
+  const taken = new Map<ts.Symbol, { name: string; source: ts.Expression }[]>();
   const fields = new Map<ts.Symbol, { name: string; value: ts.Expression }[]>();
   /** Identificadores fora de uma chamada direta, por nome: alias, callback, `modulo.funcao(...)`. */
   const loose = new Map<string, ts.Identifier[]>();
@@ -78,7 +94,14 @@ export function recordedAudit(files: string[], options: ts.CompilerOptions = {})
   ];
   const index = (node: ts.Node) => {
     if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) return;
-    if (ts.isCallExpression(node) && ts.isIdentifier(node.expression))
+    if (ts.isObjectLiteralExpression(node)) literals.push(node);
+    if (ts.isCallExpression(node))
+      node.arguments.forEach((argument, at) => {
+        const remote = /^internal\.([\w.]+)$/.exec(argument.getText())?.[1];
+        const input = node.arguments[at + 1];
+        if (remote && input) add(remotes, remote, input);
+      });
+    if ((ts.isCallExpression(node) || ts.isNewExpression(node)) && ts.isIdentifier(node.expression))
       add(calls, symbolOf(node.expression), node);
     else if (ts.isBinaryExpression(node) && assignments.includes(node.operatorToken.kind)) {
       if (ts.isIdentifier(node.left)) add(assigned, symbolOf(node.left), node.right);
@@ -90,11 +113,15 @@ export function recordedAudit(files: string[], options: ts.CompilerOptions = {})
       else if (ts.isObjectLiteralExpression(node.left))
         for (const property of node.left.properties) {
           const target = ts.isPropertyAssignment(property) ? property.initializer : property.name;
-          if (target && ts.isIdentifier(target)) add(taken, symbolOf(target), node.right);
+          if (target && property.name && ts.isIdentifier(target))
+            add(taken, symbolOf(target), { name: property.name.getText(), source: node.right });
         }
     } else if (
       ts.isIdentifier(node) &&
-      !(ts.isCallExpression(node.parent) && node.parent.expression === node) &&
+      !(
+        (ts.isCallExpression(node.parent) || ts.isNewExpression(node.parent)) &&
+        node.parent.expression === node
+      ) &&
       !(
         (ts.isFunctionDeclaration(node.parent) || ts.isVariableDeclaration(node.parent)) &&
         node.parent.name === node
@@ -122,10 +149,119 @@ export function recordedAudit(files: string[], options: ts.CompilerOptions = {})
       (node) => symbolOf(node) === symbol,
     );
     const passed: (ts.Expression | undefined)[] = [];
-    for (const call of calls.get(symbol) ?? [])
-      if (call.arguments.slice(0, at + 1).some(ts.isSpreadElement)) lost.push(call);
-      else passed.push(call.arguments[at]);
+    for (const call of calls.get(symbol) ?? []) {
+      const given = call.arguments ?? [];
+      if (given.slice(0, at + 1).some(ts.isSpreadElement)) lost.push(call);
+      else passed.push(given[at]);
+    }
     return { passed, lost };
+  }
+  /** O que chega num parâmetro: de quem chama a função pelo nome ou, no `handler`, pelo Convex. */
+  function received(parameter: ts.ParameterDeclaration) {
+    const owner = parameter.parent;
+    const at = owner.parameters.indexOf(parameter);
+    if (ts.isPropertyAssignment(owner.parent) && owner.parent.name.getText() === "handler") {
+      const exported = owner.parent.parent.parent.parent;
+      const file = basename(owner.getSourceFile().fileName, ".ts");
+      return {
+        passed:
+          at === 1 && ts.isVariableDeclaration(exported)
+            ? (remotes.get(`${file}.${exported.name.getText()}`) ?? [])
+            : [],
+        lost: [],
+      };
+    }
+    const name =
+      owner.name ?? (ts.isVariableDeclaration(owner.parent) ? owner.parent.name : undefined);
+    return argumentsOf(name && symbolOf(name), at);
+  }
+
+  const awaited = (node: ts.Expression): ts.Expression =>
+    ts.isAwaitExpression(node) || ts.isParenthesizedExpression(node)
+      ? awaited(node.expression)
+      : node;
+  function returnsOf(body: ts.ConciseBody): ts.Expression[] {
+    if (!ts.isBlock(body)) return [body];
+    const found: ts.Expression[] = [];
+    const visit = (node: ts.Node) => {
+      if (ts.isFunctionLike(node)) return;
+      if (ts.isReturnStatement(node) && node.expression) found.push(node.expression);
+      ts.forEachChild(node, visit);
+    };
+    visit(body);
+    return found;
+  }
+
+  /** Evita a volta infinita de uma função que se chama com o próprio campo. */
+  const open = new Set<string>();
+  /**
+   * O campo `name` de um valor que não é um objeto escrito ali: seguido até quem o montou ou, sem
+   * isso, lido do tipo. `undefined` quando o tipo não tem o campo, `null` quando não há como ler.
+   */
+  function traced(node: ts.Expression, name: string): Recorded[] | null | undefined {
+    const found = checker.getTypeAtLocation(node);
+    const type = checker.getAwaitedType(found) ?? found;
+    const members = (type.isUnion() ? type.types : [type]).filter(
+      (member) => !(member.flags & (ts.TypeFlags.Undefined | ts.TypeFlags.Null)),
+    );
+    const known = !members.some(
+      (member) => member.flags & (ts.TypeFlags.Any | ts.TypeFlags.Unknown),
+    );
+    const properties = members.flatMap((member) => checker.getPropertyOfType(member, name) ?? []);
+    if (known && !properties.length) return undefined;
+    const values = properties.flatMap((property) => {
+      const value = checker.getTypeOfSymbolAtLocation(property, node);
+      return value.isUnion() ? value.types : [value];
+    });
+    const written = values.filter(
+      (value) => !(value.flags & (ts.TypeFlags.Undefined | ts.TypeFlags.Null)),
+    );
+    if (known && written.every((value) => value.isStringLiteral()))
+      return written.map((value) => ({ value: value.value, at: place(node) }));
+    const owner = properties[0]?.valueDeclaration?.parent;
+    const declaration = ts.isIdentifier(node) ? symbolOf(node)?.valueDeclaration : undefined;
+    const key = `${place(declaration ?? node)}:${(declaration ?? node).pos}:${name}`;
+    if (open.has(key)) return [];
+    open.add(key);
+    try {
+      if (owner && ts.isClassDeclaration(owner) && owner.name) {
+        const made = owner.members.find(ts.isConstructorDeclaration);
+        const at = made?.parameters.findIndex((item) => item.name.getText() === name) ?? -1;
+        if (at < 0) return null;
+        const { passed, lost } = argumentsOf(symbolOf(owner.name), at);
+        // `instanceof`, `Classe["campo"]` e o tipo não constroem: só o que cria importa.
+        const other = lost.filter((use) => ts.isCallExpression(use) || ts.isNewExpression(use));
+        return [
+          ...passed.flatMap((argument) => (argument ? resolve(argument) : [])),
+          ...other.map((use) => unread(use, false, true)),
+        ];
+      }
+      if (ts.isCallExpression(node) && ts.isIdentifier(node.expression)) {
+        // `const { code } = localFailure(error)`: o que cada `return` da função monta.
+        const made = symbolOf(node.expression)?.valueDeclaration;
+        const callee = made && ts.isVariableDeclaration(made) ? made.initializer : made;
+        if (!callee || !(ts.isFunctionDeclaration(callee) || ts.isArrowFunction(callee)))
+          return null;
+        if (!callee.body) return null;
+        return returnsOf(callee.body).flatMap((value) => field(value, name) ?? []);
+      }
+      if (declaration && ts.isParameter(declaration)) {
+        const { passed, lost } = received(declaration);
+        if (!passed.length && !lost.length) return null;
+        return [
+          ...passed.flatMap((argument) => (argument && field(argument, name)) ?? []),
+          ...lost.map((use) => unread(use, false, true)),
+        ];
+      }
+      if (declaration && ts.isVariableDeclaration(declaration) && declaration.initializer) {
+        const from = awaited(declaration.initializer);
+        if (ts.isObjectLiteralExpression(from)) return field(node, name);
+        if (ts.isCallExpression(from)) return traced(from, name);
+      }
+      return null;
+    } finally {
+      open.delete(key);
+    }
   }
 
   function resolve(
@@ -176,18 +312,14 @@ export function recordedAudit(files: string[], options: ts.CompilerOptions = {})
         const before = new Map(seen).set(declaration, found);
         return [
           ...writes.flatMap((value) => resolve(value, before)),
-          ...(taken.get(symbolOf(node)!) ?? []).map((source) => unread(source)),
+          ...(taken.get(symbolOf(node)!) ?? []).flatMap(
+            ({ name, source }) => traced(source, name) ?? [unread(source)],
+          ),
         ];
       };
       const writes = assigned.get(symbolOf(node)!) ?? [];
       if (ts.isParameter(declaration)) {
-        const owner = declaration.parent;
-        const name =
-          owner.name ?? (ts.isVariableDeclaration(owner.parent) ? owner.parent.name : undefined);
-        const { passed, lost } = argumentsOf(
-          name && symbolOf(name),
-          owner.parameters.indexOf(declaration),
-        );
+        const { passed, lost } = received(declaration);
         found = [
           ...passed.flatMap((argument) => {
             const value = argument ?? declaration.initializer;
@@ -200,8 +332,20 @@ export function recordedAudit(files: string[], options: ts.CompilerOptions = {})
       } else if (ts.isVariableDeclaration(declaration)) {
         found = declaration.initializer ? resolve(declaration.initializer, next) : [];
         found = [...found, ...written()];
+      } else if (ts.isBindingElement(declaration)) {
+        // `handler: async (ctx, { code })` e `const { code } = passo`.
+        const whole = declaration.parent.parent;
+        const name = (declaration.propertyName ?? declaration.name).getText();
+        if (ts.isParameter(whole))
+          found = received(whole).passed.flatMap(
+            (argument) => (argument && field(argument, name)) ?? [],
+          );
+        else if (ts.isVariableDeclaration(whole) && whole.initializer)
+          found = traced(whole.initializer, name) ?? [];
+        if (found.length) found = [...found, ...written()];
       }
-    }
+    } else if (ts.isPropertyAccessExpression(node))
+      found = traced(node.expression, node.name.text) ?? [];
     const isCode =
       (ts.isIdentifier(node) && node.text === "code") ||
       (ts.isPropertyAccessExpression(node) && node.name.text === "code");
@@ -231,7 +375,10 @@ export function recordedAudit(files: string[], options: ts.CompilerOptions = {})
           : first;
       }
     }
-    if (!ts.isObjectLiteralExpression(node)) return [unread(node)];
+    if (!ts.isObjectLiteralExpression(node)) {
+      const found = traced(node, name);
+      return found === null ? [unread(node)] : found;
+    }
     let found: Recorded[] | undefined;
     for (const property of node.properties) {
       // O espalhamento pode não trazer o campo (`...(x ? { action } : {})`): soma, não troca.
@@ -249,13 +396,31 @@ export function recordedAudit(files: string[], options: ts.CompilerOptions = {})
   }
 
   const recorder = [...calls.keys()].find((symbol) => symbol.name === "recordAudit");
-  if (!recorder) throw new Error("recordedAudit: nenhuma chamada a recordAudit");
+  if (!recorder) throw new Error("readBackend: nenhuma chamada a recordAudit");
   const { passed, lost } = argumentsOf(recorder, 1);
-  return [
+  const audit = [
     ...passed.map((entry) => ({
       actions: field(entry!, "action") ?? [unread(entry!)],
       codes: field(entry!, "code") ?? [],
     })),
     ...lost.map((use) => ({ actions: [unread(use)], codes: [] })),
   ];
+
+  const property = (node: ts.ObjectLiteralExpression, name: string) =>
+    node.properties.find((item) => item.name?.getText() === name);
+  const isOutcome = (node: ts.ObjectLiteralExpression) => {
+    const kind = property(node, "kind");
+    if (!kind || !ts.isPropertyAssignment(kind)) return false;
+    return resolve(kind.initializer).some(({ value }) => OUTCOMES.includes(value));
+  };
+  const isState = ({ parent }: ts.ObjectLiteralExpression) =>
+    ts.isCallExpression(parent) &&
+    /\.(insert|patch|replace)$/.test(parent.expression.getText()) &&
+    parent.arguments[0] !== undefined &&
+    ts.isStringLiteral(parent.arguments[0]) &&
+    STATES.includes(parent.arguments[0].text);
+  const codes = literals
+    .filter((node) => isOutcome(node) || isState(node))
+    .flatMap((node) => field(node, "code") ?? []);
+  return { audit, codes };
 }

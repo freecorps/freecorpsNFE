@@ -25,7 +25,7 @@ export const codes: Record<string, string> = {
   ISSUANCE_TRANSPORT_DISABLED: "Transporte de emissão desligado neste ambiente",
   CERTIFICATE_UNAVAILABLE: "Certificado indisponível",
   CERTIFICATE_CHANGED: "Certificado renovado; nova tentativa em instantes",
-  CERTIFICATE_TIMEOUT: "Certificado sem resposta a tempo",
+  CERTIFICATE_TIMEOUT: "Serviço do fisco sem resposta a tempo",
   SOURCE_HTTP_ERROR: "A fonte respondeu com erro",
   SOURCE_RESPONSE_INVALID: "A fonte respondeu em formato inválido",
   SOURCE_COOLDOWN: "Aguardando a janela da fonte",
@@ -59,6 +59,9 @@ export const codes: Record<string, string> = {
   CORRELATION_INCOMPLETE: "Evento sem operação vinculada",
   SWEEP_CONTINUES: "Aguardando o início dos reprocessamentos da página para ler a próxima",
 };
+/** A resposta que o fisco deu por número (`cStat`), para o número que nenhum texto explica. */
+export const authorityStatusText = (code: string) =>
+  /^\d{3}$/.test(code) ? `O fisco respondeu com o código ${code}` : undefined;
 /** Rótulo de um código de erro/estado, ou o próprio código quando não há tradução. */
 export function codeLabel(code: string) {
   return codes[code] ?? code;

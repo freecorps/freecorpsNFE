@@ -234,7 +234,7 @@ export type RecoveryStep = {
   received: number;
   sourceCursor: string | undefined;
   mode: "distNSU" | "consNSU";
-  code: string | undefined;
+  code: typeof GAP_UNAVAILABLE | "RECONCILING_GAP" | "SOURCE_CURSOR_UNKNOWN" | undefined;
   recovery: Recovery | undefined;
   /** When the next query may go; undefined keeps the default window of an hour. */
   window: number | undefined;

@@ -840,15 +840,10 @@ export const checkpoint = internalMutation({
       // Someone spends the CNPJ's quota: a day of halved recovery budget (#419). Dated by the
       // answer, like the hour below: a 656 kept and committed only on a later resume (an
       // unreadable answer, adopted by the resume's operation) must not block from that resume.
-      await captureAudit(
-        ctx,
-        stream,
-        RECOVERY_BACKOFF,
-        "system",
-        batch._id,
-        undefined,
-        batch.createdAt,
-      );
+      await captureAudit(ctx, stream, RECOVERY_BACKOFF, "system", {
+        batchId: batch._id,
+        at: batch.createdAt,
+      });
       // Mode and cursor stay as they were (#421). In a 656, NT 2014.002 v1.40 (§3.11.4.1,
       // "Observação") returns in `ultNSU` the NSU of the last query made for the CNPJ, by any
       // application of the actor, not a bound of what this stream received nor of a gap in it.
@@ -925,9 +920,10 @@ export const checkpoint = internalMutation({
       sourceErrors: retrying ? sourceErrors : undefined,
     });
     const updated = (await ctx.db.get("captureStreams", stream._id))!;
-    await captureAudit(ctx, updated, "checkpoint_committed", "system", batch._id);
+    const own = { code, batchId: batch._id };
+    await captureAudit(ctx, updated, "checkpoint_committed", "system", own);
     if (retrying) {
-      await captureAudit(ctx, updated, SOURCE_RETRY, "system", batch._id);
+      await captureAudit(ctx, updated, SOURCE_RETRY, "system", own);
       return null;
     }
     if (
@@ -972,7 +968,9 @@ export const published = internalMutation({
         version: stream.version + 1,
         code: "FISCAL_PROOF_STEP_COMPLETE",
       });
-      await captureAudit(ctx, stream, "proof_step_complete", "system");
+      await captureAudit(ctx, stream, "proof_step_complete", "system", {
+        code: "FISCAL_PROOF_STEP_COMPLETE",
+      });
       return null;
     }
     const operationId = await continueOperation(

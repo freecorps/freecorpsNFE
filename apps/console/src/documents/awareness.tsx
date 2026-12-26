@@ -10,6 +10,7 @@ import { usageFailure, type UsageOrg } from "../billing/usage-errors";
 import { useQuery } from "../lib/convex-query";
 import { errorCode, messageForError } from "../lib/errors";
 import { formatDateTime, formatIsoDate, formatShortDateTime } from "../lib/format";
+import { authorityStatusText } from "../operations/operation-codes";
 import { ActionFailure, useNow } from "../lib/product-components";
 import { focusLost } from "../lib/screen";
 import { ErrorBoundary } from "../lib/route-errors";
@@ -90,8 +91,8 @@ const awarenessMessages: Readonly<Record<string, string>> = {
 const messageOf = (code: string | null) =>
   code && Object.hasOwn(awarenessMessages, code)
     ? awarenessMessages[code]!
-    : /^\d{3}$/.test(code ?? "")
-      ? `O fisco respondeu com o código ${code}.`
+    : code && authorityStatusText(code)
+      ? `${authorityStatusText(code)}.`
       : `O pedido parou antes de um registro${code ? ` (código ${code})` : ""}.`;
 
 /** Why the event was refused, for the codes a person can act on; the number always shows. */

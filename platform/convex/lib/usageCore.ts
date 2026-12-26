@@ -293,17 +293,17 @@ export async function requireQuota(
       throw new ConvexError({ code: "QUOTA_EXCEEDED", metric, environment, period });
   }
 }
-export function usageError(error: unknown) {
+const USAGE_ERRORS = [
+  "PLAN_INACTIVE",
+  "PLAN_REQUIRED",
+  "QUOTA_EXCEEDED",
+  "CAPACITY_INVENTORY_REQUIRED",
+] as const;
+export type UsageError = (typeof USAGE_ERRORS)[number];
+export function usageError(error: unknown): UsageError | null {
   const data = error instanceof ConvexError ? error.data : null;
-  return data &&
-    typeof data === "object" &&
-    "code" in data &&
-    typeof data.code === "string" &&
-    ["PLAN_INACTIVE", "PLAN_REQUIRED", "QUOTA_EXCEEDED", "CAPACITY_INVENTORY_REQUIRED"].includes(
-      data.code,
-    )
-    ? data.code
-    : null;
+  const code = data && typeof data === "object" && "code" in data ? data.code : null;
+  return USAGE_ERRORS.find((known) => known === code) ?? null;
 }
 type LaneFields = { committed: number; reserved: number; allowance?: number; grant?: string };
 /** Writes one lane's new balance, creating the row; never a negative or fractional unit. */

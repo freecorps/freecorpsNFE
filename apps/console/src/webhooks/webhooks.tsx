@@ -18,6 +18,7 @@ import type { Organization } from "../organizations/organizations";
 import { More } from "../lib/load-more";
 import { MAX_RESENDS } from "../../../../platform/convex/lib/webhookValues";
 import { formatDateTimeSeconds, plural } from "../lib/format";
+import { attemptText, deliveryCodes, httpStatusOf } from "./delivery-codes";
 import { Feedback, SectionLink } from "../projects/project-sections";
 import { OneTimeSecret, scopeLabels } from "../projects/integration-controls";
 import { useAsyncAction, useSecretOnce } from "../lib/async-action";
@@ -94,44 +95,6 @@ const states: Record<Delivery["state"], [Tone, string]> = {
   failed: ["danger", "Falha"],
   paused: ["neutral", "Pausada"],
 };
-/**
- * O servidor grava `HTTP_<status>` em toda resposta, inclusive 2xx; numa entrega aceita o código
- * é só um dado. Os demais códigos viram, aqui, a causa e o que fazer (#1013).
- */
-const deliveryCodes: Record<string, [attempt: string, cause: string]> = {
-  NETWORK_ERROR: [
-    "Sem resposta do destino",
-    "O destino não respondeu: falha de conexão, DNS, TLS ou tempo esgotado. Confira se o seu sistema está no ar.",
-  ],
-  DESTINATION_DENIED: [
-    "Destino não permitido",
-    "A URL aponta para um endereço que não aceitamos, como rede privada, porta diferente de 443 ou parâmetros na URL. Altere o destino.",
-  ],
-  SIGNING_UNAVAILABLE: [
-    "Assinatura indisponível",
-    "A entrega não foi assinada e não saiu. Reenvie; se repetir, fale com o suporte citando a referência.",
-  ],
-  DELIVERY_UNCERTAIN: [
-    "Resultado incerto",
-    "Não há confirmação de que o destino recebeu a entrega. Seu sistema deve ignorar o evento repetido pelo id do evento.",
-  ],
-  NOT_SENT: [
-    "Não saiu",
-    "O envio foi interrompido antes de sair, então o destino não recebeu esta tentativa.",
-  ],
-  ATTEMPTS_EXHAUSTED: [
-    "Tentativas esgotadas",
-    "As tentativas automáticas acabaram. Confira o destino e reenvie a entrega.",
-  ],
-  ACCESS_REVOKED: [
-    "Acesso retirado",
-    "Destino ou concessão desativados. Confira o acesso antes de reenviar.",
-  ],
-};
-function httpStatusOf(code: string | null) {
-  const match = /^HTTP_(\d{3})$/.exec(code ?? "");
-  return match ? Number(match[1]) : null;
-}
 function httpCause(status: number) {
   if (status === 429) return "O destino pediu para esperar (HTTP 429).";
   if (status >= 500) return `O destino respondeu HTTP ${status}, um erro no seu sistema.`;
@@ -149,12 +112,8 @@ function deliveryCause(code: string, state: Delivery["state"]) {
     return `${cause} As tentativas automáticas acabaram; reenvie a entrega.`;
   return cause;
 }
-function attemptLabel(code: string | null) {
-  if (code === null) return "Em andamento";
-  const status = httpStatusOf(code);
-  if (status === null) return deliveryCodes[code]?.[0] ?? code;
-  return status >= 200 && status < 300 ? `Aceita (HTTP ${status})` : `Falhou (HTTP ${status})`;
-}
+const attemptLabel = (code: string | null) =>
+  code === null ? "Em andamento" : (attemptText(code) ?? code);
 /** Com segundos: tentativas do mesmo minuto ficam em ordem legível. */
 function date(value: number | null) {
   return value === null ? "—" : formatDateTimeSeconds(value);

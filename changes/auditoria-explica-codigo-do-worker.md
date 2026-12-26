@@ -1,0 +1,2 @@
+- Em Operação e suporte, a auditoria e a "Situação" da operação explicam em português os códigos de captura, emissão NFS-e, webhook, consulta cadastral, certificado e importação que antes apareciam crus. Um código ainda sem descrição é apontado como tal, com o código ao lado (#1436).
+- Na auditoria, pausar, retomar, sincronizar, transferir ou retirar a liberação de uma captura não mostra mais o motivo do passo anterior, também nos registros antigos (#1449).

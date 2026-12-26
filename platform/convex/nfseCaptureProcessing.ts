@@ -61,14 +61,17 @@ export const checkpoint = internalMutation({
     if (batch.committed) return null;
     if (batch.status !== ADN_DOCUMENTS && batch.status !== ADN_EMPTY)
       return deny("OPERATION_CONFLICT");
-    const { full, stop } = JSON.parse(args.response) as { full: boolean; stop?: string };
+    const { full, stop } = JSON.parse(args.response) as {
+      full: boolean;
+      stop?: "ADN_XML_UNREADABLE";
+    };
     const entries = await ctx.db
       .query("captureBatchEntries")
       .withIndex("by_batchId_position", (q) => q.eq("batchId", batch._id))
       .take(50);
     let { checkpoint, received } = stream;
     let code: string | undefined = batch.status === ADN_EMPTY ? "NO_DOCUMENTS" : undefined;
-    let attention = stop;
+    let attention: typeof stop | "NSU_GAP" | "REPEATED_NSU" = stop;
     for (const entry of entries) {
       const envelope = (await ctx.db.get("captureEnvelopes", entry.envelopeId))!;
       if (envelope.nsu <= checkpoint) continue;
@@ -100,7 +103,10 @@ export const checkpoint = internalMutation({
       sourceErrors: undefined,
     });
     const updated = (await ctx.db.get("captureStreams", stream._id))!;
-    await captureAudit(ctx, updated, "checkpoint_committed", "system", batch._id);
+    await captureAudit(ctx, updated, "checkpoint_committed", "system", {
+      code,
+      batchId: batch._id,
+    });
     if (attention) await captureAttention(ctx, updated, attention);
     return null;
   },
@@ -141,7 +147,7 @@ export const postponed = internalMutation({
     });
     const updated = (await ctx.db.get("captureStreams", stream._id))!;
     if (denied === undefined || denied < ACCESS_DENIED_ATTENTION) {
-      await captureAudit(ctx, updated, "source_postponed");
+      await captureAudit(ctx, updated, "source_postponed", "system", { code: args.code });
       return until;
     }
     // No answer will come under this usage: what it reserved goes back.

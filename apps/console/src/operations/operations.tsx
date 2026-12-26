@@ -21,6 +21,7 @@ import {
   metricLabels,
   operationCodeLabel,
   stepCode,
+  UNDESCRIBED,
   UNTITLED_ACTION,
 } from "./operation-labels";
 import { More } from "../lib/load-more";
@@ -652,7 +653,7 @@ function OperationControl({
                     term: "Situação",
                     value: (
                       <>
-                        {operationCodeLabel(op.code)}{" "}
+                        {operationCodeLabel(op.code) ?? UNDESCRIBED}{" "}
                         <span className="gestao-meta">
                           (código <code>{op.code}</code>)
                         </span>
@@ -785,7 +786,9 @@ function AuditItem({
             <> · Ambiente: {environmentNames.production}</>
           ) : null}
           {codeText && title !== codeText ? <> · {codeText}</> : null}
-          {last.status ? <> · HTTP {last.status}</> : null}
+          {last.status && !codeText?.includes(`HTTP ${last.status}`) ? (
+            <> · HTTP {last.status}</>
+          ) : null}
         </p>
         <div className="ops-audit__actions">
           {reference !== current ? (

@@ -4,7 +4,14 @@ import { distributionXml, nsu } from "../../tests/helpers/distribution";
 import { consoleProjectFor } from "../../tests/helpers/console";
 import { fixture as corpus } from "../../tests/helpers/nfe-corpus";
 import type { Id } from "./_generated/dataModel";
-import { human, fixture, claim, persist, moveStream } from "../../tests/helpers/captures";
+import {
+  human,
+  fixture,
+  claim,
+  persist,
+  moveStream,
+  captureTrail,
+} from "../../tests/helpers/captures";
 import { archiveCompany, stubBuildSha } from "../../tests/helpers/platform";
 import { laneSums } from "../../tests/helpers/capacityLanes";
 
@@ -177,6 +184,11 @@ it("transfers only with both managers, once, preserving checkpoint/window and is
   const before = await f.command();
   // Transfers are a console write: only a stream of the console project is released.
   await moveStream(f, await consoleProjectFor(f.t, f.scope.organizationId));
+  // What the capture had before, which the lines of the transfer must not repeat (#1449).
+  await f.t.run(async (ctx) => {
+    const stream = (await ctx.db.query("captureStreams").first())!;
+    await ctx.db.patch("captureStreams", stream._id, { code: "NO_DOCUMENTS" });
+  });
   const owner = await human(f.t, f.scope.organizationId, "owner");
   const recipient = await human(f.t, other.scope.organizationId, "owner");
   const viewer = await human(f.t, f.scope.organizationId, "viewer");
@@ -218,6 +230,11 @@ it("transfers only with both managers, once, preserving checkpoint/window and is
     received: 0,
     operationId: null,
   });
+  expect((await captureTrail(f.t)).slice(-3)).toEqual([
+    ["transfer_authorized", undefined],
+    ["transfer_released", undefined],
+    ["transfer_received", "TRANSFERRED"],
+  ]);
   // The same CNPJ's source: its end of queue goes with the checkpoint (#494). Guards against
   // a transfer resetting `sourceMaxNsu`, which would hide the queue from the receiver.
   expect(await recipient.client.query(api.captures.get, target)).toMatchObject({

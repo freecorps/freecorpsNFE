@@ -6,8 +6,12 @@
  * lacuna ficar visível. `operation-labels.test.ts` confere que toda ação gravada pelo backend
  * tem título.
  */
-import { nfeCodeLabel } from "../issuance/nfe-codes";
-import { codeLabel, codes } from "./operation-codes";
+import { captureCause } from "../../../../platform/convex/lib/captureMessages";
+import { importCodeMessages } from "../imports/import-messages";
+import { nfeCodes } from "../issuance/nfe-codes";
+import { nfseCodeText } from "../issuance/nfse-codes";
+import { attemptText } from "../webhooks/delivery-codes";
+import { authorityStatusText, codeLabel, codes } from "./operation-codes";
 
 export { codeLabel };
 const actions: Record<string, string> = {
@@ -113,6 +117,7 @@ const actions: Record<string, string> = {
   "http.importUpload": "Arquivo de importação enviado pelo seu sistema",
   "http.documentDownload": "Download de documento pelo seu sistema",
   "http.danfeDownload": "Download de DANFE pelo seu sistema",
+  "http.exportDownload": "Download da exportação pelo seu sistema",
   "certificate.validation": "Validação do certificado",
   "certificate.rotation": "Certificado substituído",
   "certificate.expiration": "Certificado expirado",
@@ -194,6 +199,37 @@ const auditCodes: Record<string, string> = {
   MANIFESTATION_TERMS_REQUIRED: "Pedido feito sem os termos em vigor da Ciência da Operação",
   RATE_LIMITED: "Limite por minuto atingido",
   EXPORT_FAILED: "Exportação falhou",
+  // Os textos do painel da captura contam o que ela faz depois ou só valem num serviço.
+  CAPTURE_COMPANY_UNSUPPORTED: "A fonte não aceita consulta com o cadastro desta empresa",
+  SOURCE_KEY_MISMATCH: "A fonte devolveu documento de outra chave de acesso",
+  OPERATION_CHANGED: "A operação mudou durante a tentativa",
+  LEASE_LOST: "A execução perdeu a vez antes de terminar",
+  NOT_FOUND: "Nota não encontrada nesta empresa",
+  UNAVAILABLE: "O original guardado não pôde ser lido nesta tentativa",
+  DOCUMENT_PENDING: "Evento aguardando a importação de outro documento da mesma consulta",
+  REGISTRY_BUSY: "Aguardando outra consulta cadastral do mesmo CNPJ",
+  REGISTRY_RESTRICTED: "A consulta cadastral deste CNPJ está bloqueada",
+  CERTIFICATE_NETWORK_ERROR: "Falha de comunicação com o serviço do fisco",
+  CERTIFICATE_HOST_DENIED: "Endereço do serviço do fisco não permitido",
+  CERTIFICATE_REDIRECT_DENIED: "O serviço do fisco redirecionou a chamada, o que não é seguido",
+  CERTIFICATE_RESPONSE_LIMIT: "Resposta do serviço do fisco acima do tamanho aceito",
+  CERTIFICATE_KEY_UNAVAILABLE: "Cofre de certificados indisponível",
+  CERTIFICATE_ENVELOPE_INVALID: "Certificado guardado não pôde ser aberto",
+  // A ciência grava só o código; se algo saiu antes, a tela da nota diz (`uncertain`).
+  MANIFESTATION_CLOSED: "A tentativa terminou sem novo envio da ciência",
+  MANIFESTATION_NOT_MARKED: "A ciência não saiu nesta tentativa",
+  MANIFESTATION_CALL_FAILED: "A chamada ao fisco falhou sem resposta sobre a ciência",
+  MANIFESTATION_ACCESS_KEY_INVALID: "Chave de acesso da nota inválida para a ciência",
+  MANIFESTATION_BATCH_INVALID: "Lote da ciência inválido",
+  MANIFESTATION_CNPJ_INVALID: "CNPJ da ciência inválido",
+  MANIFESTATION_ENVIRONMENT_INVALID: "Ambiente da ciência inválido",
+  MANIFESTATION_ENVIRONMENT_MISMATCH: "Ambiente da ciência divergente",
+  MANIFESTATION_EVENT_INVALID: "Evento da ciência inválido",
+  MANIFESTATION_PROC_INVALID: "Registro da ciência ilegível",
+  MANIFESTATION_SCHEMA_INVALID: "Evento da ciência fora do XSD oficial",
+  MANIFESTATION_SIGNATURE_FAILED: "Assinatura da ciência não pôde ser feita",
+  MANIFESTATION_SIGNATURE_NOT_VERIFIED: "Assinatura da ciência não conferiu",
+  MANIFESTATION_TIME_INVALID: "Data da ciência inválida",
 };
 /** Etapas e desfechos de uma operação; o mesmo código aparece em `row.code`. */
 const operationSteps: Record<string, string> = {
@@ -290,7 +326,7 @@ export function actionTitle(action: string): string | undefined {
     rest = action.slice(dot + 1);
   if (family === "http") return restRoutes[rest];
   // O motivo aparece ao lado na linha: o da operação sai da própria ação (`stepCode`), e o
-  // da atenção da captura, do campo `code`. Um código ainda sem tradução aparece como está.
+  // da atenção da captura, do campo `code`.
   if (family === "operation")
     return (
       operationSteps[rest] ??
@@ -355,24 +391,63 @@ const certificateResults: Record<string, string> = {
   CERTIFICATE_SUPERSEDED: "Substituído por um envio mais recente",
   CERTIFICATE_UPLOAD_FAILED: "Envio não concluído",
   CERTIFICATE_UPLOAD_TIMEOUT: "Envio não terminou a tempo",
-  CERTIFICATE_KEY_UNAVAILABLE: "Cofre de certificados indisponível",
+  CERTIFICATE_SIZE: "Arquivo do certificado vazio ou acima do tamanho aceito",
 };
 /** Os códigos em minúsculas só têm sentido dentro da família da ação. */
 const familyCodes: Record<string, Record<string, string>> = {
   certificate: certificateResults,
   alert: metricLabels,
 };
-/** O texto do código ao lado do título da ação, ou o próprio código quando não há tradução. */
+/** O que a tela diz de um código que nenhuma tabela conhece; o código aparece ao lado. */
+export const UNDESCRIBED = "Motivo ainda sem descrição no painel";
+/** O texto do código ao lado do título da ação. */
 export function auditCodeLabel(action: string, code: string) {
-  return familyCodes[action.slice(0, action.indexOf("."))]?.[code] ?? operationCodeLabel(code);
+  const family = action.slice(0, action.indexOf("."));
+  return (
+    (family === "webhook" ? attemptText(code) : familyCodes[family]?.[code]) ??
+    operationCodeLabel(code) ??
+    `${UNDESCRIBED} (código ${code})`
+  );
 }
 const STEP = "operation.";
+/**
+ * Os códigos que cada passo da captura pode ter. As linhas gravadas antes da #1449 trazem em
+ * `code` o motivo anterior da captura, que aqui não aparece; o que elas não provam fica sem código.
+ */
+const captureStepCodes: Readonly<Record<string, readonly string[]>> = {
+  "capture.pause": ["PAUSED_BY_USER", "COMPANY_ARCHIVED"],
+  "capture.release_withdrawn": ["CAPTURE_RELEASE_WITHDRAWN"],
+  "capture.proof_step_complete": ["FISCAL_PROOF_STEP_COMPLETE"],
+  "capture.transfer_received": ["TRANSFERRED"],
+  ...Object.fromEntries(
+    [
+      "resume",
+      "sync",
+      "transfer_released",
+      "transfer_authorized",
+      "blocked_cursor_cleared",
+      "query_started",
+      "reconciliation_started",
+      "query_refused",
+      "query_deferred",
+      "recovery_deferred",
+      "recovery_backoff",
+      "budget_deferred",
+      "fiscal_halt_deferred",
+      "terms_deferred",
+      "interval_postponed",
+      "history_limited",
+    ].map((step) => [`capture.${step}`, []]),
+  ),
+};
 /**
  * O código do próprio passo da operação, que está no nome dele. As linhas gravadas antes da #1335
  * trazem em `code` o do passo anterior, então o campo só vale na conclusão da Ciência, que guarda
  * ali a resposta do fisco (`cStat`). As outras ações usam o campo como está.
  */
 export function stepCode(action: string, code: string | undefined) {
+  if (Object.hasOwn(captureStepCodes, action))
+    return code && captureStepCodes[action]!.includes(code) ? code : undefined;
   if (!action.startsWith(STEP)) return code;
   const step = action.slice(STEP.length);
   if (isCode(step)) return step;
@@ -387,5 +462,18 @@ export function auditedCode(action: string, code: string | undefined) {
     ? undefined
     : stepCode(action, code);
 }
-/** O texto do código em que a operação está. */
-export const operationCodeLabel = (code: string) => auditCodes[code] ?? nfeCodeLabel(code);
+const own = (table: Readonly<Record<string, string>>, code: string) =>
+  Object.hasOwn(table, code) ? table[code] : undefined;
+/**
+ * O texto do código em que a operação está, da tabela da tela que já o explica; `undefined` no
+ * código que nenhuma conhece.
+ */
+export const operationCodeLabel = (code: string): string | undefined =>
+  own(auditCodes, code) ??
+  own(codes, code) ??
+  own(nfeCodes, code) ??
+  nfseCodeText(code) ??
+  own(importCodeMessages, code) ??
+  attemptText(code) ??
+  captureCause(code) ??
+  authorityStatusText(code);

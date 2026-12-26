@@ -78,14 +78,17 @@ const MANAGERS = "Somente Proprietário ou Administrador pode fazer isso.";
 const isNfse = (service: string | undefined) => service === "nfse-distribution";
 /**
  * The source the capture reads: in Produção, the Receita or, for the NFS-e (ADR 0018), the ADN;
- * the synthetic one in the Sandbox.
+ * the synthetic one in the Sandbox. `null`, where only the code is known, names none.
  */
-export function captureSource(production: boolean, service?: string) {
-  const of = !production
-    ? "a fonte de teste"
-    : isNfse(service)
-      ? "o Ambiente Nacional da NFS-e"
-      : "a Receita";
+export function captureSource(production: boolean | null, service?: string) {
+  const of =
+    production === null
+      ? "a fonte"
+      : !production
+        ? "a fonte de teste"
+        : isNfse(service)
+          ? "o Ambiente Nacional da NFS-e"
+          : "a Receita";
   const [article, name] = [of[0]!, of.slice(2)];
   return {
     of,
@@ -113,7 +116,7 @@ const quotaReasons: Record<CaptureQuota, string> = {
   plan: "A organização chegou a um limite do plano neste período.",
 };
 function messages(
-  production: boolean,
+  production: boolean | null,
   quota: CaptureQuota = "queries",
   service?: string,
 ): Record<string, CaptureMessage> {
@@ -449,10 +452,16 @@ function messages(
   return isNfse(service) ? { ...all, ...nfseMessages(production) } : all;
 }
 
+const UNKNOWN: CaptureMessage = {
+  action: "support",
+  reason: "A captura parou por um motivo que este painel ainda não descreve.",
+  todo: SUPPORT,
+};
+
 /** The panel's words for a code, or `null` without one. An unknown code still says something. */
 export function captureMessage(
   code: string | null | undefined,
-  production: boolean,
+  production: boolean | null,
   /** Which quota a `QUOTA_EXCEEDED` is (`captureQuota`). */
   quota: CaptureQuota = "queries",
   service?: string,
@@ -492,11 +501,20 @@ export function captureMessage(
       reason: `${s.Of} recusou a consulta (código ${status}).`,
       todo: SUPPORT,
     };
-  return {
-    action: "support",
-    reason: "A captura parou por um motivo que este painel ainda não descreve.",
-    todo: SUPPORT,
-  };
+  return UNKNOWN;
+}
+
+/**
+ * What a code says by itself, for the operation and its audit (#1436), which know neither the
+ * source nor whether the capture stopped: the first sentence of the reason, without its period.
+ * The rest (what the capture does next, what was kept) belongs to the panel, which reads the
+ * state. `undefined` when the capture does not know the code.
+ */
+export function captureCause(code: string): string | undefined {
+  const found = [undefined, "nfse-distribution"]
+    .map((service) => captureMessage(code, null, undefined, service)!)
+    .find((message) => message !== UNKNOWN);
+  return found?.reason.split(/\.(?:\s|$)/, 1)[0];
 }
 
 /**
@@ -548,7 +566,7 @@ const NFSE_FREECORPS_CUT: CaptureMessage = {
  * ADN, whose queue has no known deadline, no query limit known and no recovery one by one, and
  * the release and the general stop are its own.
  */
-const nfseMessages = (production: boolean): Record<string, CaptureMessage> => ({
+const nfseMessages = (production: boolean | null): Record<string, CaptureMessage> => ({
   CAPTURE_FISCAL_HALTED: {
     action: "wait",
     reason: "A Freecorps parou por um tempo a captura de NFS-e de todas as empresas.",

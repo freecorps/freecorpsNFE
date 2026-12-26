@@ -25,6 +25,7 @@ import {
   usePlatformEnvironment,
   type Role,
 } from "../../tests/helpers/platform";
+import { captureTrail } from "../../tests/helpers/captures";
 
 /**
  * ADR 0007, amendment of 22/10/2026: the company's owner or admin releases the fiscal capture in
@@ -594,6 +595,7 @@ describe("desbloquear nunca retira (#424)", () => {
       const s = await scope();
       await s.enable();
       const id = await s.productionStream();
+      await s.t.run((ctx) => ctx.db.patch("captureStreams", id, { code: "NO_DOCUMENTS" }));
       if (path === "console") await s.disable();
       else await s.freecorps("emergency_withdraw");
       expect(await s.stream(id)).toMatchObject({
@@ -603,6 +605,11 @@ describe("desbloquear nunca retira (#424)", () => {
       });
       const audit = await s.t.run((ctx) => ctx.db.query("captureAudit").collect());
       expect(audit.map((a) => a.action)).toContain("release_withdrawn");
+      // Its own reason, not the one the capture had before (#1449).
+      expect(await captureTrail(s.t)).toContainEqual([
+        "release_withdrawn",
+        "CAPTURE_RELEASE_WITHDRAWN",
+      ]);
     },
   );
   it("emergência, desbloqueio e parada geral não são funções públicas", () => {
