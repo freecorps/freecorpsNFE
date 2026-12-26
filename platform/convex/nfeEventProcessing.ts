@@ -42,7 +42,8 @@ type Webhook =
  * Webhook of a persisted transition, to the project that requested the issuance. The logical key
  * names the request, so a second rejected cancellation is a new event and a replayed checkpoint
  * reuses the first. `current` is the row after its `bump`, not read again: a range carries up to
- * 20 snapshots, and a third read of each would pass the 16 MiB of the transaction (#1412).
+ * 20 snapshots of 256 KiB, the patch already reads each one a second time, and the transaction
+ * reads at most 16 MiB (#1412).
  */
 async function webhook(
   ctx: MutationCtx,
@@ -560,7 +561,7 @@ export const markVoidSubmitted = internalMutation({
     const first = covered[0];
     if (!first || !transportAllowed(voiding, first.transport)) {
       if (voiding.submissions > 0) return "blocked";
-      await rejectVoiding(ctx, found, "NFE_TRANSPORT_DISABLED", []);
+      await rejectVoiding(ctx, found, "NFE_TRANSPORT_DISABLED", [], undefined, covered);
       return "rejected";
     }
     await ctx.db.patch("nfeVoidings", voiding._id, {
@@ -628,7 +629,8 @@ export const rejectVoid = internalMutation({
 });
 /**
  * Nothing was voided here: the numbers are freed for another request and stay `rejected`. With
- * `release`, a person ended a hold (#919), as in `rejectCancellation`.
+ * `release`, a person ended a hold (#919), as in `rejectCancellation`. `held` are the covered
+ * issuances, when the caller already read them.
  */
 export async function rejectVoiding(
   ctx: MutationCtx,
@@ -636,9 +638,10 @@ export async function rejectVoiding(
   code: string,
   rejections: Array<{ code: string | null; message: string }>,
   release?: Release,
+  held?: Array<Doc<"nfeIssuances">>,
 ) {
   const { voiding, op } = found;
-  const covered = await coveredIssuances(ctx, voiding);
+  const covered = held ?? (await coveredIssuances(ctx, voiding));
   await ctx.db.patch("nfeVoidings", voiding._id, {
     state: "rejected",
     code,

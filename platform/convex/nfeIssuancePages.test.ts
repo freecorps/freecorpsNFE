@@ -123,7 +123,7 @@ async function walk(f: NfeFixture, origin: "api" | "painel", limit: number) {
 }
 
 it("vinte notas no tamanho máximo são inutilizadas e listadas dentro dos limites da transação", async () => {
-  // Convex's own limits, 16 MiB read per transaction: with each invoice read three times the
+  // Convex's own limits, 16 MiB read per transaction: with each invoice read four times the
   // checkpoint of the range passed it, and the page, with the range read once per row, too.
   const f = await nfeFixture(platformTest({}, true));
   const ids = await rejectedIssuances(f, Array<number>(20).fill(256));
@@ -267,4 +267,39 @@ it("a faixa lida uma vez não leva o XML dela a outro projeto da página", async
     [2, "registered", 2],
     [1, "registered", 2],
   ]);
+});
+
+it("a lista dos cancelamentos retidos traz no máximo dez notas por página, até a última", async () => {
+  const f = await nfeFixture();
+  const ids = await rejectedIssuances(f, Array<number>(23).fill(1));
+  await f.t.run(async (ctx) => {
+    const { operationId } = (await ctx.db.get("nfeIssuances", ids[0]!))!;
+    for (const [index, nfeIssuanceId] of ids.entries())
+      await ctx.db.insert("nfeCancellations", {
+        ...f.keyWhere,
+        nfeIssuanceId,
+        operationId,
+        sequence: 1,
+        justification: "Pedido cancelado pelo comprador",
+        requestedAt: "2026-12-10T09:00:00-03:00",
+        state: "processing",
+        submissions: 1,
+        hold: { code: "NFE_EVENT_MISMATCH", rejections: [], at: 1000 + index },
+        createdAt: 1000,
+        updatedAt: 1000,
+      });
+  });
+  const { organizationId, companyId } = f.where;
+  const pages: string[][] = [];
+  let cursor: string | null = null;
+  do {
+    const page: { page: { id: string }[]; nextCursor: string | null } = await f.owner.query(
+      api.nfeIssuanceConsole.list,
+      { organizationId, companyId, cursor, limit: 20, state: "cancellation_held" },
+    );
+    pages.push(page.page.map((row) => row.id));
+    cursor = page.nextCursor;
+  } while (cursor);
+  expect(pages.map((page) => page.length)).toEqual([10, 10, 3]);
+  expect(pages.flat()).toEqual([...ids].reverse());
 });

@@ -172,7 +172,8 @@ Decisões que o código não mostra:
 - **A linha pesa o que a nota pesa (#1412).** O snapshot (até 256 KiB) fica na
   linha da emissão, então ler a linha é ler a nota, mesmo quando só o resumo
   aparece. Por isso a página da lista tem teto de bytes, e sai menor que o
-  `limit` quando as notas são grandes. Uma faixa de 20 notas no tamanho máximo
+  `limit` quando as notas são grandes; a dos cancelamentos retidos, que parte
+  do pedido e não da nota, traz no máximo 10. Uma faixa de 20 notas no tamanho máximo
   são 5 MiB: a página lê cada faixa uma vez, e o worker usa a linha já lida em
   vez de buscá-la de novo, senão a transação passa dos 16 MiB do Convex e a
   inutilização homologada não conclui.

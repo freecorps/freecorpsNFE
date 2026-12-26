@@ -333,6 +333,9 @@ export async function listConsoleNfeIssuances(
   return { page: await Promise.all(rows.map((row) => nfeIssuanceListRow(ctx, row))), nextCursor };
 }
 
+/** Each row reads its whole issuance (up to 256 KiB), and more than this held at once is rare. */
+const HELD_CANCELLATIONS_PAGE = 10;
+
 /**
  * The issuances with a held cancellation, the latest hold first, by the index of the held ones: the
  * console warns of them however old (#1307). An issuance has at most one request in progress, so
@@ -371,7 +374,8 @@ async function heldCancellationRows(
       .order("desc"),
     binding,
     cursor,
-    { numItems: limit },
+    // A byte ceiling would count the cancellations, not the issuances read below: fewer rows do.
+    { numItems: Math.min(limit, HELD_CANCELLATIONS_PAGE) },
   );
   const rows = await Promise.all(
     batch.page.map((row) => ctx.db.get("nfeIssuances", row.nfeIssuanceId)),
