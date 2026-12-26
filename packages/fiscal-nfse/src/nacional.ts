@@ -358,10 +358,11 @@ function isJson(text: string): boolean {
  * Um 404 só prova que a DPS (ou a NFS-e) não existe quando o corpo é o JSON do
  * fisco: o envelope do padrão nacional (`tipoAmbiente`, `versaoAplicativo`,
  * `dataHoraProcessamento`, que a IMA devolve até no 404) ou erro/alerta
- * legível. `errors` é também o nome que gateways usam e fica de fora. 404 vazio, HTML ou outro JSON (como o erro de rota do servidor
- * de aplicação, `timestamp`/`status`/`error`/`path`) pode vir de uma rota que
- * não existe ou de um proxy, e não autoriza reenvio: em 09/10/2026 a IMA
- * respondeu 404 a uma rota errada e a DPS foi reenviada (#197).
+ * legível. `errors` é também o nome que gateways usam e fica de fora. 404
+ * vazio, HTML ou outro JSON (como o erro de rota do servidor de aplicação,
+ * `timestamp`/`status`/`error`/`path`) pode vir de uma rota que não existe ou
+ * de um proxy, e não autoriza reenvio: em 09/10/2026 a IMA respondeu 404 a uma
+ * rota errada e a DPS foi reenviada (#197).
  */
 const ABSENCE_ENVELOPE = ["tipoAmbiente", "versaoAplicativo", "dataHoraProcessamento"];
 const ABSENCE_FIELDS = [...ERROR_FIELDS.filter((f) => f !== "errors"), "alertas", "Alertas"];
