@@ -1,10 +1,11 @@
-import { expect, onTestFinished } from "vite-plus/test";
+import { expect, onTestFinished, vi } from "vite-plus/test";
 import { copyFile, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { FunctionReference } from "convex/server";
 import { internal } from "../../platform/convex/_generated/api";
 import type { Id, TableNames } from "../../platform/convex/_generated/dataModel";
+import { tick } from "./closure";
 import { platformTest, issuerScope } from "./platform";
 import {
   ARCHIVE_DAY,
@@ -61,7 +62,11 @@ export function adapter(t: T): Source {
       path === "_system/frontend/getTableMapping"
         ? JSON.stringify({ 1: "documentArtifacts" })
         : t.query(ref<"query">(path), args),
-    mutation: (path, args) => t.mutation(ref<"mutation">(path), args),
+    mutation: (path, args) => {
+      // A passage it schedules for now must be due at the frozen clock, not 1 ms ahead: see `tick`.
+      tick();
+      return t.mutation(ref<"mutation">(path), args);
+    },
   };
 }
 /** R2 with conditional writes, in memory. */
@@ -432,9 +437,10 @@ export async function rehydrateWith(
     decrypt: copy,
     upload: options.upload ?? uploader(t),
     coldBatchBytes: options.coldBatchBytes,
-    // A batch's passage runs in scheduled actions: waiting is letting them finish.
+    // A batch's passage runs in scheduled actions: waiting is letting those due now finish.
     sleep: async () => {
-      await new Promise((resolve) => setTimeout(resolve, 5));
+      tick();
+      vi.advanceTimersByTime(0);
       await t.finishInProgressScheduledFunctions();
     },
   });

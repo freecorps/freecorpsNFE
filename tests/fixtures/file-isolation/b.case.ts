@@ -15,3 +15,14 @@ it("starts as a fresh worker would", async () => {
   await new Promise((resolve) => setTimeout(resolve, 400));
   expect(leftover.fired).toBeUndefined();
 });
+
+it("keeps a real timer past 32 bits pending", async () => {
+  // Without the setup, the fake timers of the previous file are still on.
+  vi.useRealTimers();
+  const month = 30 * 86_400_000;
+  const fired: string[] = [];
+  setTimeout(() => fired.push("timeout"), month);
+  setInterval(() => fired.push("interval"), month);
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  expect(fired).toEqual([]);
+});

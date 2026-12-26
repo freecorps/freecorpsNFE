@@ -2061,9 +2061,10 @@ it("SDK: resposta perdida do cadastro com chave é repetida sem outro destino; s
     ...body,
     events: ["document.received" as const],
   };
-  // The clock stays fixed; only the zero-delay timer of the retry runs.
-  vi.useFakeTimers({ toFake: ["Date"], now: Date.now() });
-  const { data } = await sdk().webhooks.createEndpoint(input, { idempotencyKey: "sdk-key-0001" });
+  const creating = sdk().webhooks.createEndpoint(input, { idempotencyKey: "sdk-key-0001" });
+  // The clock stays fixed (`interval: 0` advances 0 ms): only the zero-delay timer of the retry runs.
+  await vi.waitFor(() => expect(requests).toBe(2), { interval: 0, timeout: 5_000 });
+  const { data } = await creating;
   expect(requests).toBe(2);
   expect((await rows()).map((row) => row._id)).toEqual([data.endpoint.id]);
   await expect(sdk().webhooks.createEndpoint(input)).rejects.toMatchObject({

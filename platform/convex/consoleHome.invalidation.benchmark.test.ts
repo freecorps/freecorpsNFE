@@ -5,6 +5,7 @@ import schema from "./schema";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { CAPTURE_TERMS_VERSION } from "./lib/fiscalCaptureRelease";
+import { settle } from "../../tests/helpers/closure";
 import { fixture } from "../../tests/helpers/imports";
 import { fixture as xmlFixture } from "../../tests/helpers/nfe-corpus";
 import { person } from "../../tests/helpers/platform";
@@ -30,7 +31,9 @@ import { benchmarkLimits } from "../../scripts/lib/budget.mjs";
  *
  * Measured in #569, before → after: `summary` 42 → 10 runs (only the documents it counts),
  * `alerts` 41 → 41; the release read 3 → 1 times. In #1015, `alerts` 41 → 6: the batch and each
- * file's confirmation, never the steps of its operation. The ceilings in `budget.json` are the runs after plus 10%, and one release read.
+ * file's confirmation, never the steps of its operation. The ceilings in `budget.json` are
+ * those runs plus 10%, and one release read. Since #1271 the jobs of the last file run before the
+ * count ends, one more run of each query: `summary` 11, `alerts` 7.
  */
 const NOW = Date.UTC(2026, 9, 15, 15);
 const MONTH_START = Date.UTC(2026, 9, 1, 3);
@@ -174,7 +177,9 @@ it("counts the runs of the Início's queries during an import of five files", as
   const f = await fixture();
   await withRelease(f, "released");
   const owner = await person(f.t, f.scope.organizationId, "owner");
+  // First the jobs each step scheduled (projection, end of the batch): their writes count too.
   const look = async () => {
+    await settle(f);
     await owner.query(api.consoleHome.summary, homeArgs(f.scope.organizationId));
     await owner.query(api.consoleHome.alerts, homeArgs(f.scope.organizationId));
   };

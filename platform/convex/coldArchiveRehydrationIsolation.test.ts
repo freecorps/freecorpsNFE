@@ -25,11 +25,11 @@ import {
 /**
  * Isolated restore of an archived open organization (ADR 0009, §7): read-only, in `archived`,
  * in `restoring` and in a second cycle.
- * Setup as in coldArchiveRehydration.test.ts: only `Date` is faked, and the executor's streams
- * run on real timers.
+ * Setup as in coldArchiveRehydration.test.ts: `Date` and `setTimeout` are faked, and the
+ * executor's streams run on the real event loop.
  */
 beforeEach(() => {
-  vi.useFakeTimers({ toFake: ["Date"], shouldAdvanceTime: true });
+  vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
   vi.setSystemTime(Date.UTC(2026, 9, 30, 12));
   for (const [key, value] of Object.entries({
     APP_ENV: "development",

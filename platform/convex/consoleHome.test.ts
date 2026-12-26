@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test"
 import { api } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { CAPTURE_TERMS_VERSION, termsStanding } from "./lib/fiscalCaptureRelease";
+import { settle } from "../../tests/helpers/closure";
 import { actor, documentsFixture } from "../../tests/helpers/documents";
 import { platformTest, signedIn, type PlatformTest } from "../../tests/helpers/platform";
 import { site, stub } from "../../tests/helpers/siteCapture";
@@ -451,6 +452,7 @@ describe("documentos do mês depois de uma reprojeção (#572)", () => {
     vi.setSystemTime(NOW);
     const owner = await actor(f.t, f.scope.organizationId, "owner");
     await owner.client.mutation(api.documents.rebuild, { ...f.queryScope, documentId });
+    await settle(f);
     await f.rebuild(documentId);
     expect(await listedAt()).toBe(arrived);
 

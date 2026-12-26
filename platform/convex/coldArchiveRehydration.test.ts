@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
 import { internal } from "./_generated/api";
 import type { Doc, Id, TableNames } from "./_generated/dataModel";
+import { settle } from "../../tests/helpers/closure";
 import { platformTest } from "../../tests/helpers/platform";
 import { drive } from "../../tests/helpers/issuance";
 import { nfeFixture, nfeRequest, nfeView } from "../../tests/helpers/nfeIssuance";
@@ -39,11 +40,12 @@ import {
  * Rehydration of an archived open organization under new IDs (ADR 0009, §5 and §6), end to end:
  * the administrative executor of `scripts/lib/cold-archive.mjs` against the real Convex functions
  * in convex-test, with R2 in memory and age replaced by a copy (encryption has its own tests in
- * `scripts/cold-tier/cold-archive.test.ts`). Only `Date` is faked, so the clock can jump past the orphan
- * grace while the executor's streams run on real timers.
+ * `scripts/cold-tier/cold-archive.test.ts`). `Date` and `setTimeout` are faked, so the clock can jump past
+ * the orphan grace and no scheduled function runs before the test lets it; the executor's streams
+ * run on the real event loop.
  */
 beforeEach(() => {
-  vi.useFakeTimers({ toFake: ["Date"], shouldAdvanceTime: true });
+  vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
   vi.setSystemTime(Date.UTC(2026, 9, 30, 12));
   for (const [key, value] of Object.entries({
     APP_ENV: "development",
@@ -504,7 +506,8 @@ it("downloads an NF-e issuance's preserved XML by the IDs from before the reacti
     [before.proc, before.cancelProc].map(async (id) => (await download(id)).text()),
   );
 
-  await t.finishInProgressScheduledFunctions();
+  // The projections of both notes, scheduled by the import, end before the archive.
+  await settle({ t });
   const org = { ...f.scope, runId: await noticedRun(t, f.scope.organizationId) } as Org;
   await rehydrateWith(t, org, await archive(t, org));
   const after = await nfeView(f, before.id);

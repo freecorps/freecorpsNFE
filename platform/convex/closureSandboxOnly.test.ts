@@ -243,6 +243,9 @@ it("com qualquer sinal de Produção, a guarda conserva tudo até o prazo, como 
       generation: closure.generation,
     });
     expect(await counts(f, conserved), name).toEqual(kept);
+    // Each signal has its own database: the next one's clock would start the jobs left in this one,
+    // which nobody waits for.
+    vi.clearAllTimers();
   }
 });
 

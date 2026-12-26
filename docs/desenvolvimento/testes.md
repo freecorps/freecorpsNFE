@@ -231,7 +231,12 @@ Num teste jsdom, `findBy*` espera a tela com o prazo padrão; a carga da rota
 se aguarda antes, sem aumentar o prazo (prova: `freecorps/no-find-by-timeout`).
 
 `platform/test-setup.ts` liga timers falsos para o `setTimeout` que o
-`convex-test` usa nos agendamentos. Com eles:
+`convex-test` usa nos agendamentos, também no teste que fixou só a data antes
+de `platformTest()`; a data fixa continua, parada. Depois de `platformTest()`,
+`vi.useFakeTimers({ toFake: ["Date"] })` devolve o `setTimeout` real, e os
+agendamentos vencidos rodam sem o teste mandar: inclua `"setTimeout"` e
+`"clearTimeout"` no `toFake`. Num timer real, um prazo acima de 2^31 ms nunca
+dispara no teste (`tests/setup/pending-timers.ts`). Com os timers falsos:
 
 - `vi.setSystemTime` muda o que `Date.now()` devolve, mas desloca junto os
   timers pendentes, e nenhum agendamento vence por isso; quem faz um prazo
@@ -239,7 +244,8 @@ se aguarda antes, sem aumentar o prazo (prova: `freecorps/no-find-by-timeout`).
 - os timers falsos encurtam para 1 ms todo atraso acima de 2^31 ms (cerca de
   24 dias). Um avanço de 1 ms dispara um prazo de 30 dias, e o handler roda
   em "agora + 1 ms", não no instante do prazo. Para manter um prazo longo
-  pendente, avance 0 ms, como `settleNow`;
+  pendente, avance 0 ms, como `settleNow`. Um relógio com `shouldAdvanceTime`
+  avança sozinho e o dispara: não o use com `setTimeout` falso;
 - como no Convex real, o `convex-test` fixa `Date.now()` no início de cada
   transação e não o deixa atrás do último commit. Com o relógio falso parado,
   o segundo commit no mesmo milissegundo faz as transações seguintes lerem

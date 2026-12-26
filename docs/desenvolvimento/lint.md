@@ -225,7 +225,8 @@ Em qualquer arquivo de teste, reprova o loop de polling: `while`, `do`, `for`,
 | Valor único                            | `randomUUID()`                                                             |
 
 Sem timers falsos ligados, `vi.setSystemTime` fixa só o `Date` e mantém os
-timers reais de React e do convex-test. Escolha um instante longe de virada de
+timers reais de React; `platformTest()` liga os do convex-test
+([testes.md](testes.md#esperar-trabalho-assíncrono)). Escolha um instante longe de virada de
 dia e de mês, como `2026-06-15T15:00:00Z` (meio-dia em São Paulo).
 
 A detecção de timers falsos é por arquivo. `*.benchmark.test.ts` mede tempo de

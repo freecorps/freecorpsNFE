@@ -7,6 +7,7 @@ import { api } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import * as home from "./consoleHome";
 import { buildSnapshot, normalizeIssuanceInput } from "./lib/issuanceCore";
+import { settle } from "../../tests/helpers/closure";
 import { fixture, actor } from "../../tests/helpers/export-fixture";
 import { CAPTURE_TERMS_VERSION } from "./lib/fiscalCaptureRelease";
 import { benchmarkLimits } from "../../scripts/lib/budget.mjs";
@@ -143,6 +144,8 @@ async function scenario(shape: Shape) {
       alerts: measured("alerts"),
     }),
   });
+  // The projection of the imported note, which the import schedules.
+  await settle(f);
   const owner = await actor(f);
   await f.t.run(async (ctx) => {
     const company = (await ctx.db.get("companies", f.scope.companyId))!;
