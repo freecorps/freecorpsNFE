@@ -14,6 +14,9 @@ import {
 import { capacityTotal } from "./lib/capacityCore";
 import { hashApiKey } from "./lib/apiKeyCrypto";
 import { code, drive } from "../../tests/helpers/issuance";
+import { enableColdTier, useBucket } from "../../tests/helpers/coldTier";
+import { downloadPlan, downloadQuota } from "../../tests/helpers/downloads";
+import { encodeOriginal } from "./lib/documentOriginalRead";
 import { redPixels, solidLogo } from "../../tests/helpers/logo";
 import { FreecorpsClient } from "../../packages/sdk/src/index";
 import { nfeIssuanceStatus } from "../../apps/console/src/issuance/nfe-issuance-status";
@@ -40,6 +43,8 @@ usePlatformEnvironment({
   secret: "synthetic-nfe-issuance",
   now: NOW,
 });
+
+const bucket = useBucket();
 
 /** Runs the issuance and, after an authorization, the processing of its `nfeProc`. */
 async function settle(f: NfeFixture, issuanceId: string, steps = 6) {
@@ -966,6 +971,65 @@ describe("REST /v1/nfe-issuances", () => {
     const bytes = new TextEncoder().encode(xml);
     const imported = await reimport(f, bytes);
     expect(imported).toBe(done.documentId);
+  });
+
+  it("o nfeProc no bucket frio só conta na cota quando é entregue, uma vez (#1410)", async () => {
+    const f = await nfeFixture();
+    const done = await settle(f, (await nfeRequest(f, "nfe-fria")).issuance.id);
+    const proc = done.artifacts.find((a) => a.kind === "nfe-proc")!;
+    const path = `/v1/nfe-issuances/${done.id}/artifacts/${proc.id}?companyId=${f.scope.companyId}`;
+    // The authorized original as the cold tier leaves it.
+    const key = `documents/sandbox/${f.scope.organizationId}/${proc.id}/original-${proc.sha256}.gz`;
+    const object = new Uint8Array(
+      await f.t.run(async (ctx) => {
+        const id = proc.id as Id<"documentArtifacts">;
+        const row = (await ctx.db.get("documentArtifacts", id))!;
+        const file = (await ctx.storage.get(row.storageId!))!;
+        const { bytes, objectSha256, objectSize } = await encodeOriginal(
+          new Uint8Array(await file.arrayBuffer()),
+        );
+        await ctx.db.patch("documentArtifacts", id, {
+          storageId: undefined,
+          objectKey: key,
+          objectSha256,
+          objectSize,
+        });
+        return new Uint8Array(bytes).buffer;
+      }),
+    );
+    enableColdTier(bucket);
+    await downloadPlan(f.t, f.scope.organizationId, proc.size);
+    const quota = () => downloadQuota(f.t, f.scope.organizationId);
+    const untouched = { charges: [], committed: 0, reserved: 0 };
+    const fails = async () => {
+      expect((await call(f, path)).status).toBe(503);
+      expect(await quota()).toEqual(untouched);
+    };
+    await fails();
+    bucket.objects.set(key, new Uint8Array(object.slice(0, -1)));
+    await fails();
+    bucket.objects.set(key, object);
+    bucket.stepInto(() => new Response(null, { status: 503 }));
+    await fails();
+    // The plan holds one copy: of two downloads reading together, only one is served.
+    let inner: Response | undefined;
+    let during: unknown;
+    bucket.stepInto(async () => {
+      bucket.stepInto(null);
+      during = await quota();
+      inner = await call(f, path);
+    });
+    expect((await call(f, path)).status).toBe(429);
+    expect(during).toEqual(untouched);
+    expect(inner!.status).toBe(200);
+    expect((await inner!.arrayBuffer()).byteLength).toBe(proc.size);
+    const once = { charges: [[proc.size, "committed"]], committed: proc.size, reserved: 0 };
+    expect(await quota()).toEqual(once);
+    // Exhausted: refused before the bucket is read.
+    const reads = bucket.calls.length;
+    expect((await call(f, path)).status).toBe(429);
+    expect(bucket.calls).toHaveLength(reads);
+    expect(await quota()).toEqual(once);
   });
 
   it("aceita pela REST o pedido do Simples Nacional sem o grupo IBSCBS", async () => {

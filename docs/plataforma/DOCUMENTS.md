@@ -45,8 +45,10 @@ autorização do ticket é mutation para reavaliar o relógio a cada requisiçã
 inclusive com query cache aquecido. Respostas usam `no-store`, `nosniff` e
 attachment. Antes de servir um original quente, a REST e o ticket conferem o
 SHA-256 e o tamanho do arquivo em `_storage` contra os gravados no artefato;
-divergência responde `ORIGINAL_UNAVAILABLE` (404) sem cobrar o download. Fora
-da reidratação (ADR 0009) e da exclusão por retenção, só
+divergência responde `ORIGINAL_UNAVAILABLE` (404). O objeto frio ausente,
+divergente ou fora de alcance responde `UNAVAILABLE` (503, repetível). Nenhuma
+das duas falhas conta na cota de downloads
+([USAGE.md](USAGE.md#estoque-e-tráfego)). Fora da reidratação (ADR 0009) e da exclusão por retenção, só
 `lib/originalStore.ts` escreve `documentArtifacts`; `insertFiscal` e
 `patchFiscal` recusam a tabela (#110).
 

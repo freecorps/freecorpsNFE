@@ -266,6 +266,14 @@ quantidade e volume exportados e leituras REST têm cotas mensais próprias.
 Os PDFs do DANFE guardados como cache (`documentDanfes`, #402) não entram
 em `filesBytes` nem em outro estoque da organização: são refeitos do original,
 que já conta, e só o download conta em `downloadsBytes`.
+
+Todo download confere a cota antes de ler o arquivo e só a debita depois da
+leitura, na mesma transação que confere o acesso de novo (#1410). Falha de
+leitura não consome nada, e não há reserva que uma execução interrompida deixe
+presa. Downloads simultâneos podem ler o mesmo saldo livre, mas só saem os que
+cabem no limite; os outros recebem a recusa de cota depois da leitura. Conexão
+que cai depois do débito conta, porque a plataforma não sabe o que chegou.
+
 `databaseBytes` mede os registros fiscais com `getDocumentSize`, incluindo os
 campos de sistema. Não mede índices, réplicas, dados operacionais, auth ou o
 banco físico faturado pelo Convex. Não vender essa medida como tamanho total

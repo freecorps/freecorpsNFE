@@ -2,6 +2,8 @@ import { createHash } from "node:crypto";
 import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
 import { internal, api } from "./_generated/api";
 import { hashApiKey } from "./lib/apiKeyCrypto";
+import { danfe as authorizeDanfe } from "./documentRest";
+import { authorize as authorizeTicket } from "./documentDownloads";
 import { DANFE_RENDERS_PER_MINUTE, DANFE_VERSION } from "./lib/danfeValues";
 import { processNfe } from "../../packages/fiscal-nfe/src/index";
 import { errorResponse } from "../../packages/contracts/src/external";
@@ -15,6 +17,11 @@ import {
 } from "../../tests/helpers/platform";
 import { redPixels, solidLogo } from "../../tests/helpers/logo";
 import { nfeProfile } from "../../tests/helpers/nfeIssuance";
+import {
+  downloadPlan,
+  downloadQuota,
+  losesFileOnceAuthorized,
+} from "../../tests/helpers/downloads";
 import { readPdfText } from "../../tests/helpers/pdf";
 import { modules } from "../../tests/helpers/convex-modules";
 
@@ -371,6 +378,45 @@ it("never prints the keeper's logo on an imported NF-e (#1129)", async () => {
   expect(sha256(after)).toBe(sha256(before));
   expect((await redPixels(after)).every((count) => count === 0)).toBe(true);
   expect(await f.rows()).toHaveLength(1);
+});
+
+it("charges the DANFE once when served, and nothing when the PDF is replaced before the read (#1410)", async () => {
+  const f = await setup();
+  const { documentId } = await f.importXml(xmlFixture("invoice-authorized"));
+  const quota = () => downloadQuota(f.t, f.scope.organizationId);
+  const owner = await person(f.t, f.scope.organizationId, "owner");
+  const byTicket = async () => {
+    const { token } = await owner.mutation(api.documentDownloads.danfeTicket, {
+      organizationId: f.scope.organizationId,
+      companyId: f.scope.companyId,
+      environment: "sandbox",
+      documentId,
+    });
+    return f.t.fetch("/v1/document-download", {
+      headers: { "X-Download-Token": token, Origin: SITE_URL },
+    });
+  };
+  for (const [authorize, download] of [
+    [authorizeDanfe, () => f.danfe(documentId)],
+    [authorizeTicket, byTicket],
+  ] as const) {
+    const restore = losesFileOnceAuthorized(authorize);
+    expect(await errorOf(await download())).toEqual({ status: 503, code: "UNAVAILABLE" });
+    restore();
+    expect(await quota()).toEqual({ charges: [], committed: 0, reserved: 0 });
+  }
+  const pdf = await pdfOf(await f.danfe(documentId));
+  expect(await quota()).toEqual({
+    charges: [[pdf.length, "committed"]],
+    committed: pdf.length,
+    reserved: 0,
+  });
+  // The plan has room for exactly one more: the console takes it, and then both are refused.
+  await downloadPlan(f.t, f.scope.organizationId, pdf.length * 2);
+  await pdfOf(await byTicket());
+  expect((await f.danfe(documentId)).status).toBe(429);
+  expect((await byTicket()).status).toBe(429);
+  expect(await quota()).toMatchObject({ committed: pdf.length * 2, reserved: 0 });
 });
 
 it("audits each DANFE download with its own action and the document as target", async () => {

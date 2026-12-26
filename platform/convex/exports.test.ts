@@ -7,6 +7,8 @@ import { hashApiKey } from "./lib/apiKeyCrypto";
 import { encodeBoundCursor } from "./lib/boundCursor";
 import { fixture, actor } from "../../tests/helpers/export-fixture";
 import { runExport } from "./exportWorker";
+import { authorize } from "./exportDownloads";
+import { downloadQuota, losesFileOnceAuthorized } from "../../tests/helpers/downloads";
 import { readBatch } from "./exportSource";
 import { fixture as xmlFixture } from "../../tests/helpers/nfe-corpus";
 import { keepInline, writeContent } from "../../tests/helpers/document-footprint";
@@ -523,6 +525,21 @@ it("revoking a ready export immediately invalidates tickets", async () => {
   expect((await again.json()).data.state).toBe("revoked");
   const audit = await f.t.run((ctx) => ctx.db.query("operationalAudit").collect());
   expect(audit.filter((row) => row.action === "export.revoked")).toHaveLength(1);
+});
+it("parte que some entre a autorização e a leitura não conta na cota de download (#1410)", async () => {
+  const f = await fixture(),
+    job = await f.create();
+  await f.finish(job.id);
+  const token = await f.ticket((await f.part(job.id)).id);
+  const restore = losesFileOnceAuthorized(authorize);
+  const lost = await f.download(token);
+  restore();
+  expect(lost.status).toBe(404);
+  expect(await downloadQuota(f.t, f.scope.organizationId)).toEqual({
+    charges: [],
+    committed: 0,
+    reserved: 0,
+  });
 });
 it("ticket de exportação desconhecido, de navegador fora do console ou de outra parte responde 404 sem auditar nem cobrar (#134)", async () => {
   const f = await fixture(),

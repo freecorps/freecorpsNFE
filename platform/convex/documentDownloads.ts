@@ -1,4 +1,4 @@
-import { chargeDownload, chargeDownloadBytes } from "./lib/capacityCore";
+import { meterDownload } from "./lib/capacityCore";
 import { v, type Infer } from "convex/values";
 import { internalMutation, mutation, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { observedAction } from "./lib/externalHttp";
@@ -213,8 +213,8 @@ async function voidingArtifact(ctx: QueryCtx, ticket: Ticket, voidingId: Id<"nfe
 }
 /**
  * The ticket's file, checked before and after it is read. A DANFE ticket answers with the DANFE
- * resolution (`documentDanfe.resolveDanfe`) instead: `transferKey` charges a ready PDF and the
- * call with `requestId` is the recheck after reading, which also records the audit.
+ * resolution (`documentDanfe.resolveDanfe`) instead. The call with `requestId` is the recheck
+ * after reading: it carries the `transferKey` that charges the file, and records the audit.
  */
 export const authorize = internalMutation({
   args: {
@@ -281,14 +281,13 @@ export const authorize = internalMutation({
       result = await resolveDanfe(ctx, ticket, doc, version, {
         transferKey: args.transferKey,
         rendered: args.rendered,
-        recheck: !!args.requestId,
+        recheck: args.served,
       });
       if (args.requestId && result.state === "ready" && result.storageId === args.served)
         await auditDanfe(ctx, { ...ticket, actor: membership._id, requestId: args.requestId }, doc);
       return result;
     } else {
-      if (args.transferKey)
-        await chargeOriginal(ctx, ticket.organizationId, found.file, args.transferKey);
+      await meterDownload(ctx, ticket.organizationId, found.file, args.transferKey);
       result =
         "storageId" in found.file
           ? { state: "file", storageId: found.file.storageId }
@@ -307,19 +306,6 @@ export const authorize = internalMutation({
     return result;
   },
 });
-/**
- * Charges a download of an XML original: by its stored file when hot, by the raw size when cold
- * (ADR 0010, decision 8), which is the same number of bytes either way.
- */
-export async function chargeOriginal(
-  ctx: MutationCtx,
-  organizationId: Id<"organizations">,
-  file: { storageId: Id<"_storage"> } | ColdOriginalSource,
-  transferKey: string,
-) {
-  if ("storageId" in file) await chargeDownload(ctx, organizationId, file.storageId, transferKey);
-  else await chargeDownloadBytes(ctx, organizationId, file.size, transferKey);
-}
 export const responseHeaders = {
   "Cache-Control": "no-store",
   "X-Content-Type-Options": "nosniff",
@@ -348,11 +334,7 @@ export const route = observedAction(async (ctx, request) => {
     const token = request.headers.get("X-Download-Token") ?? "";
     if (token.length !== 72) return deny("NOT_FOUND");
     const tokenHash = await hashApiKey(token);
-    const transferKey = crypto.randomUUID();
-    const first = await ctx.runMutation(internal.documentDownloads.authorize, {
-      tokenHash,
-      transferKey,
-    });
+    const first = await ctx.runMutation(internal.documentDownloads.authorize, { tokenHash });
     if (first.state !== "file" && first.state !== "cold") {
       // The first download renders the PDF inside this request (a few seconds at most).
       const { blob, name } = await serveDanfe(
@@ -361,12 +343,12 @@ export const route = observedAction(async (ctx, request) => {
           const step = await ctx.runMutation(internal.documentDownloads.authorize, {
             tokenHash,
             ...(options.recheck
-              ? { requestId, served: options.recheck }
-              : { transferKey: options.transferKey, rendered: options.rendered }),
+              ? { requestId, served: options.recheck, transferKey: options.transferKey }
+              : { rendered: options.rendered }),
           });
           return step.state === "file" || step.state === "cold" ? deny("NOT_FOUND") : step;
         },
-        { found: first, transferKey },
+        first,
       );
       return new Response(blob, { headers: { ...danfeHeaders(name), ...cors } });
     }
@@ -375,7 +357,11 @@ export const route = observedAction(async (ctx, request) => {
         ? await ctx.storage.get(first.storageId)
         : await originalBody(ctx.storage, first.source);
     if (!blob) return deny("ORIGINAL_UNAVAILABLE");
-    await ctx.runMutation(internal.documentDownloads.authorize, { tokenHash, requestId });
+    await ctx.runMutation(internal.documentDownloads.authorize, {
+      tokenHash,
+      requestId,
+      transferKey: crypto.randomUUID(),
+    });
     return new Response(blob, { headers: { ...responseHeaders, ...cors } });
   } catch (error) {
     const result = publicError(error, "Documento não encontrado.");

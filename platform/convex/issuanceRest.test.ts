@@ -19,6 +19,8 @@ import { campinasProfile } from "../../tests/helpers/issuance";
 import { hashApiKey } from "./lib/apiKeyCrypto";
 import { capacityTotal } from "./lib/capacityCore";
 import { PLATFORM_PLANS } from "./lib/planCatalog";
+import { artifact as authorizeArtifact } from "./issuanceRest";
+import { downloadQuota, losesFileOnceAuthorized } from "../../tests/helpers/downloads";
 import { encryptCertificate } from "./lib/certificateCrypto";
 import { syntheticCertificate } from "../../tests/helpers/certificates";
 import { signApiRequest } from "../auth-transport";
@@ -600,6 +602,25 @@ describe("leitura, lista e artefatos", () => {
       `/v1/issuances/${view.id}/artifacts/${view.artifacts[0]!.id}?companyId=${f.scope.companyId}&x=1`,
     );
     expect(await errorCode(extra)).toBe("400:INVALID_REQUEST");
+  });
+
+  it("arquivo que some entre a autorização e a leitura não conta na cota (#1410)", async () => {
+    const f = await fixture();
+    const a = await issue(f, "xml-sumiu");
+    await drive(f.t, a.issuance.operationId);
+    const view = routes.getIssuance.output.parse(await (await get(f, a.issuance.id)).json()).data;
+    const nfse = view.artifacts.find((artifact) => artifact.kind === "nfse")!;
+    const restore = losesFileOnceAuthorized(authorizeArtifact);
+    const lost = await f.call(
+      `/v1/issuances/${view.id}/artifacts/${nfse.id}?companyId=${f.scope.companyId}`,
+    );
+    restore();
+    expect(await errorCode(lost)).toBe("404:ORIGINAL_UNAVAILABLE");
+    expect(await downloadQuota(f.t, f.scope.organizationId)).toEqual({
+      charges: [],
+      committed: 0,
+      reserved: 0,
+    });
   });
 
   it("debita cada download na cota de bytes e recusa quando ela se esgota, sem entregar bytes", async () => {

@@ -1,4 +1,4 @@
-import { chargeDownload } from "./lib/capacityCore";
+import { meterDownload } from "./lib/capacityCore";
 import { v } from "convex/values";
 import { internalMutation, mutation, type MutationCtx } from "./_generated/server";
 import { internal } from "./_generated/api";
@@ -76,8 +76,8 @@ export const authorize = internalMutation({
     await exportAllowed(ctx, job);
     // The Freecorps pays for an assisted export, download included (ADR 0009, decision 3 of
     // 30/10/2026); the archived organization's quota is not charged.
-    if (args.transferKey && !job.assistedRequestId)
-      await chargeDownload(ctx, job.organizationId, part.storageId, args.transferKey);
+    if (!job.assistedRequestId)
+      await meterDownload(ctx, job.organizationId, { storageId: part.storageId }, args.transferKey);
     if (args.requestId)
       await recordAudit(ctx, {
         organizationId: job.organizationId,
@@ -125,13 +125,13 @@ export const route = observedAction(async (ctx, request) => {
     const tokenHash = await hashApiKey(token);
     const part = await ctx.runMutation(internal.exportDownloads.authorize, {
       tokenHash,
-      transferKey: crypto.randomUUID(),
     });
     const blob = await ctx.storage.get(part.storageId);
     if (!blob || blob.size !== part.size) return deny("NOT_FOUND");
     await ctx.runMutation(internal.exportDownloads.authorize, {
       tokenHash,
       requestId: request.headers.get("X-Request-Id")!,
+      transferKey: crypto.randomUUID(),
     });
     return new Response(blob, {
       headers: {

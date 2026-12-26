@@ -13,7 +13,8 @@ import {
   documentFiles,
   reprocessDocument,
 } from "./documents";
-import { artifactAccess, chargeOriginal, responseHeaders } from "./documentDownloads";
+import { artifactAccess, responseHeaders } from "./documentDownloads";
+import { meterDownload } from "./lib/capacityCore";
 import { originalBody } from "./lib/documentOriginalRead";
 import { originalSource } from "./lib/documentValues";
 import { servedOriginal } from "./lib/originalStore";
@@ -183,7 +184,7 @@ export const download = internalMutation({
     const scope = await parse(ctx, args);
     const artifact = await artifactAccess(ctx, scope, args.artifactId, args.keyHash);
     const source = await servedOriginal(ctx, artifact);
-    if (args.transferKey) await chargeOriginal(ctx, scope.organizationId, source, args.transferKey);
+    await meterDownload(ctx, scope.organizationId, source, args.transferKey);
     return source;
   },
 });
@@ -207,7 +208,7 @@ export const danfe = internalMutation({
     const result = await resolveDanfe(ctx, scope, doc, version, {
       transferKey,
       rendered,
-      recheck: recheck !== undefined,
+      recheck,
     });
     if (recheck && requestId && result.state === "ready" && result.storageId === recheck) {
       const key = await authenticateKey(ctx, args.keyHash);
@@ -249,12 +250,15 @@ export const route = jsonRoute(
       const source = await ctx.runMutation(internal.documentRest.download, {
         ...args,
         artifactId: artifact[1]!,
-        transferKey: crypto.randomUUID(),
       });
       // Hot or cold (ADR 0010, decision 8): the same raw XML, checked against the recorded hash.
       const blob = await originalBody(ctx.storage, source);
       if (!blob) return deny("ORIGINAL_UNAVAILABLE");
-      await ctx.runMutation(internal.documentRest.download, { ...args, artifactId: artifact[1]! });
+      await ctx.runMutation(internal.documentRest.download, {
+        ...args,
+        artifactId: artifact[1]!,
+        transferKey: crypto.randomUUID(),
+      });
       return new Response(blob, { headers: { ...responseHeaders, "X-Request-Id": requestId } });
     }
     const danfe = /^\/v1\/documents\/([^/]+)\/danfe$/.exec(url.pathname);
