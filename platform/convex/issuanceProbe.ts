@@ -771,7 +771,7 @@ const MAX_OPENAPI_PATHS = 200;
 
 const distributedDocument = v.object({
   nsu: v.number(),
-  /** 50 digits; in the sealed receipt only, the public one keeps the last 6. */
+  /** 50 positions; in the sealed receipt only, the public one keeps the last 6. */
   accessKey: v.union(v.string(), v.null()),
   documentType: v.union(v.string(), v.null()),
   eventType: v.union(v.string(), v.null()),

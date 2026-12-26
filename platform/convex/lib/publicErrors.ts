@@ -231,6 +231,21 @@ const aliases: Record<
     message:
       "Esta exportação já exige o grupo IBS/CBS, e a plataforma ainda não emite a classificação de exportação.",
   },
+  // #1374: the layout of the route refuses a CNPJ with letters. As above, the documented route
+  // refusal with a message of its own.
+  ISSUANCE_ISSUER_CNPJ_UNSUPPORTED: {
+    code: "NFSE_ROUTE_UNSUPPORTED",
+    status: 409,
+    message:
+      "O leiaute da NFS-e deste ambiente ainda só aceita CNPJ numérico, e o do prestador tem letras. Nenhum número de DPS foi reservado.",
+  },
+  ISSUANCE_TAKER_CNPJ_UNSUPPORTED: {
+    code: "NFSE_ROUTE_UNSUPPORTED",
+    status: 409,
+    field: "taker.document",
+    message:
+      "O leiaute da NFS-e deste ambiente ainda só aceita CNPJ numérico, e o do tomador tem letras. Nenhum número de DPS foi reservado.",
+  },
   // #815, after the contract's 9.0.0: refusals by the municipal parameters the probe read, with
   // the codes the REST already documents for the rate and the profile (ISSUANCE.md).
   ISSUANCE_ISS_RATE_MUNICIPAL_MISMATCH: {

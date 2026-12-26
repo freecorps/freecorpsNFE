@@ -41,7 +41,7 @@ import { readOriginal } from "./lib/documentOriginalRead";
 import type { CapturedNote } from "./lib/issuanceOriginal";
 import { dpsInputOf, type FrozenSnapshot } from "./lib/issuanceDps";
 import { exchangeRuleOf, ptaxReferenceDate } from "./lib/issuanceExchange";
-import { VER_APLIC } from "./lib/issuanceValues";
+import { VER_APLIC, dpsLayoutOf } from "./lib/issuanceValues";
 import { readLimitedBody } from "./lib/limitedBody";
 import type { Claim } from "./lib/operationCore";
 import { claimFields, outcome } from "./lib/operationValues";
@@ -684,6 +684,7 @@ async function runCancel(ctx: ActionCtx, claim: Claim): Promise<Outcome> {
     } else {
       try {
         const built = buildCancelEvent({
+          layout: dpsLayoutOf(snapshot.target, snapshot.tpAmb),
           tpAmb: snapshot.tpAmb,
           verAplic: VER_APLIC,
           dhEvento: prep.requestedAt,

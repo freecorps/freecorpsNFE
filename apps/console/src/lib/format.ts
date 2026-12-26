@@ -247,9 +247,9 @@ export const formatIsoDate = (value: string | null | undefined) =>
 export const formatIsoDateTime = (value: string | null | undefined) =>
   formatIsoDateTimeText(value, { absent: "—" });
 
-/** Chave de 44 posições (NF-e) ou 50 dígitos (NFS-e) em grupos de quatro; outras voltam como vieram. */
+/** Chave de 44 (NF-e) ou 50 posições (NFS-e) em grupos de quatro; outras voltam como vieram. */
 export function groupKey(key: string): string {
-  return /^(?:[0-9A-Z]{44}|\d{50})$/.test(key) ? key.replace(/(.{4})(?=.)/g, "$1 ") : key;
+  return /^(?:[0-9A-Z]{44}|[0-9A-Z]{50})$/.test(key) ? key.replace(/(.{4})(?=.)/g, "$1 ") : key;
 }
 
 /** Final da chave para listas: "…1234 59". */

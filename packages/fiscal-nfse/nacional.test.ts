@@ -745,7 +745,7 @@ describe("consultEvents", () => {
   it("recusa chave fora do formato antes de qualquer pedido", async () => {
     const { requests, transport } = recorder();
     await expect(nacional.consultEvents("123", { transport, target: SEFIN })).rejects.toThrow(
-      "50 dígitos",
+      "50 posições",
     );
     expect(requests).toHaveLength(0);
   });

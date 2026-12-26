@@ -176,14 +176,17 @@ itens nem eventos, com situação fiscal desconhecida; o download preserva o XML
 completo do lote.
 
 A NFS-e nacional emitida pelo site ([ISSUANCE.md](ISSUANCE.md#documento-emitido-artefatos-uso-e-auditoria))
-tem o mesmo `payload.kind: "service-invoice"`, com a chave de 50 dígitos em
+tem o mesmo `payload.kind: "service-invoice"`, com a chave de 50 posições em
 `key` e `verificationCode: null`, porque o leiaute nacional não tem código de
 verificação. O emitente é o grupo `emit` da NFS-e, o município é o `cLocEmi` da
 DPS e o total é o `vServ` declarado. Tomador no exterior, identificado por NIF,
 sai como `recipient: null` e fica no XML original. O resumo e o envelope ganham
 `companyRole` (`issuer`, `taker` ou `intermediary`), lido do XML e ausente nos
-demais documentos para que a forma deles não mude. A chave com CNPJ
-alfanumérico da NT 009 ainda não é aceita.
+demais documentos para que a forma deles não mude. O leitor aceita o CNPJ
+alfanumérico nas posições que o `TSIdNFSe` da produção restrita (NT 009) define,
+em qualquer ambiente: a leitura não depende do leiaute que a emissão usa
+([ISSUANCE.md](ISSUANCE.md#cnpj-alfanumérico)). O dígito verificador do CNPJ
+com letras é conferido; o da chave não, como na numérica.
 
 Os eventos registrados da NFS-e nacional são versões
 `payload.kind: "service-invoice-event"` do mesmo documento, e a situação fiscal

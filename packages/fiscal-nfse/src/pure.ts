@@ -10,8 +10,10 @@ export { isCalendarDate } from "./dates.js";
 export {
   BACEN_CURRENCY,
   COM_EXT_DEFAULTS,
+  DPS_LAYOUT_DEFAULT,
   VER_APLIC_MAX,
   buildDpsId,
+  cnpjFitsLayout,
   competencia,
   dhBrasilia,
   hojeBrasilia,

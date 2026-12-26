@@ -93,8 +93,10 @@ it("cuts a filter day at Brasília's midnight, not UTC's", () => {
   expect(brasiliaDayEnd("2026-02-30")).toBeNaN();
 });
 
-it("groups the 50-digit NFS-e access key", () => {
-  const key = "35503082211222333000181000000000000126100000000001";
+it.each([
+  "35503082211222333000181000000000000126100000000001",
+  "35503082212ABC345000188000000000004226080000000012",
+])("groups the 50-position NFS-e access key %s", (key) => {
   expect(groupKey(key)).toBe(key.replace(/(.{4})(?=.)/g, "$1 "));
 });
 

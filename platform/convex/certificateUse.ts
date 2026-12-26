@@ -560,7 +560,7 @@ export const probeIssuedHere = internalQuery({
     if (args.notes.length > 300) throw new Error("PROBE_NOTES_LIMIT");
     const found: boolean[] = [];
     for (const { dpsId, accessKey } of args.notes) {
-      const match = /^DPS\d{22}(\d{5})(\d{15})$/.exec(dpsId);
+      const match = /^DPS\d{8}[0-9A-Z]{14}(\d{5})(\d{15})$/.exec(dpsId);
       const issuance = match
         ? await ctx.db
             .query("issuances")

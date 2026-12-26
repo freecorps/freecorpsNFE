@@ -492,6 +492,8 @@ export const knownCnpjs = new Set([
   // Alfanuméricos: o exemplo oficial da Receita (12.ABC.345/01DE-35) e o CNPJ
   // público que a prova do provedor consulta (scripts/fiscal/prove-registry-provider.mjs).
   "12ABC34501DE35",
+  // Sintético, a raiz do exemplo da Receita com a ordem 0001 (packages/fiscal-nfse/tests/inputs.ts).
+  "12ABC345000188",
   // O CPF de exemplo 001.234.567-97 depois de três zeros, que também é CNPJ válido:
   // o caso "CNPJ ou CPF" dos testes da chave de acesso.
   "00000123456797",

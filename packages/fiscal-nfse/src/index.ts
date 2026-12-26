@@ -16,6 +16,7 @@ export {
   NFSE_NS,
   VER_APLIC_MAX,
   buildDpsId,
+  cnpjFitsLayout,
   competencia,
   dhBrasilia,
   hojeBrasilia,

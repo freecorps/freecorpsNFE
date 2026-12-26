@@ -350,7 +350,9 @@ export const nfseKey = z.string().regex(nfseKeyPattern).max(128);
 export const nfseNationalKey = z
   .string()
   .regex(nfseNationalKeyPattern)
-  .describe("Chave de acesso da NFS-e nacional, com 50 dígitos (ADR 0018).");
+  .describe(
+    "Chave de acesso da NFS-e nacional, 50 posições, com letras maiúsculas só no CNPJ alfanumérico do emitente (ADR 0018).",
+  );
 export const nfseCompanyRole = z
   .enum(nfseCompanyRoles)
   .describe(
@@ -995,10 +997,7 @@ export const issuance = object({
     source: z.enum(["ptax-bcb", "simulated"]),
     frozenAt: integer,
   }).nullable(),
-  accessKey: z
-    .string()
-    .regex(/^\d{50}$/)
-    .nullable(),
+  accessKey: nfseNationalKey.nullable(),
   nfseNumber: nullableText,
   documentId: id
     .optional()
@@ -1049,7 +1048,7 @@ export const issuanceReadiness = object({
           "Código de erro que o POST /v1/issuances responderia por este motivo: COMPANY_ARCHIVED, ISSUANCE_PRODUCTION_DISABLED, SCOPE_DENIED (plano, vigência, inventário de capacidade ou termos de uso), ISSUANCE_DEMONSTRATION_DENIED, NFSE_PROFILE_REQUIRED, NFSE_ROUTE_UNSUPPORTED ou CERTIFICATE_UNAVAILABLE.",
         ),
         cause: text.describe(
-          "Causa estável: COMPANY_ARCHIVED, PRODUCTION_NOT_RELEASED, PRODUCTION_BLOCKED, FISCAL_ISSUANCE_DISABLED, PLAN_REQUIRED, PLAN_INACTIVE, CAPACITY_INVENTORY_REQUIRED, PLAN_WITHOUT_PRODUCTION, DEMONSTRATION_COMPANY, PROFILE_MISSING, MUNICIPALITY_NOT_ADHERENT, CERTIFICATE_MISSING, CERTIFICATE_EXPIRED, CERTIFICATE_UNUSABLE ou TERMS_OF_USE_REQUIRED.",
+          "Causa estável: COMPANY_ARCHIVED, PRODUCTION_NOT_RELEASED, PRODUCTION_BLOCKED, FISCAL_ISSUANCE_DISABLED, PLAN_REQUIRED, PLAN_INACTIVE, CAPACITY_INVENTORY_REQUIRED, PLAN_WITHOUT_PRODUCTION, DEMONSTRATION_COMPANY, PROFILE_MISSING, ISSUER_CNPJ_UNSUPPORTED, MUNICIPALITY_NOT_ADHERENT, CERTIFICATE_MISSING, CERTIFICATE_EXPIRED, CERTIFICATE_UNUSABLE ou TERMS_OF_USE_REQUIRED.",
         ),
         message: text,
       }),

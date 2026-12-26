@@ -19,6 +19,7 @@ import {
 import {
   NOW,
   NAMED,
+  nationalTaker,
   production,
   fixture as productionFixture,
   stub,
@@ -690,6 +691,40 @@ describe("produção no site", () => {
       blockers: [],
     });
     expect(await f.both()).toEqual(["OK", "OK"]);
+  });
+
+  it("CNPJ com letras é recusado no prestador e no tomador, sem operação nem número (#1374)", async () => {
+    const f = await released();
+    await f.gate(true);
+    const refusal = (key: string, overrides = {}) =>
+      f.request(key, overrides).then(
+        () => null,
+        (error: unknown) => publicError(error),
+      );
+    // The company's CNPJ is numeric: the reading does not see the taker, the request does.
+    expect((await f.readiness()).ready).toBe(true);
+    expect(
+      await refusal("tomador", { taker: { ...nationalTaker, document: "12.ABC.345/0001-88" } }),
+    ).toMatchObject({
+      status: 409,
+      error: {
+        code: "NFSE_ROUTE_UNSUPPORTED",
+        field: "taker.document",
+        message: expect.stringMatching(/só aceita CNPJ numérico.*tomador/),
+      },
+    });
+    await f.t.run((ctx) =>
+      ctx.db.patch("companies", f.scope.companyId, { cnpj: "12ABC345000188" }),
+    );
+    expect(await f.both()).toEqual([
+      "NFSE_ROUTE_UNSUPPORTED/ISSUER_CNPJ_UNSUPPORTED",
+      "NFSE_ROUTE_UNSUPPORTED",
+    ]);
+    expect(await refusal("prestador")).toMatchObject({
+      status: 409,
+      error: { message: expect.stringMatching(/só aceita CNPJ numérico.*prestador/) },
+    });
+    expect(await f.rows()).toMatchObject({ issuances: [], operations: [], numbers: [] });
   });
 
   it("cada motivo de produção é o mesmo que o pedido recusa, antes de reservar número", async () => {

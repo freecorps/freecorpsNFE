@@ -216,7 +216,10 @@ destinatário é o tomador); `xDescServ` vem depois de `cNBS`; no `comExt`, o
 valor na moeda estrangeira (`vServMoeda` da entrada) vai em `vFatura`; e `CST` e
 `cClassTrib` ficam direto em `IBSCBS/valores/trib`, sem `gIBSCBS`. `buildDps`
 confere a DPS no XSD do mesmo pacote, e cada leiaute é recusado pelo XSD do
-outro. Sem `layout`, a saída é a mesma de antes, byte a byte. Em 02/11/2026 a
+outro. Sem `layout`, a saída é a mesma de antes, byte a byte.
+`CancelEventInput.layout` segue a mesma regra no pedido de evento, e
+`cnpjFitsLayout(cnpj, layout)` diz, antes de montar, se o leiaute admite o CNPJ
+com letras. Em 02/11/2026 a
 Sefin restrita recusou uma DPS do leiaute de produção com E1235 (#197).
 
 O que o XSD mudou em relação ao legado:
@@ -397,17 +400,17 @@ duas fórmulas em casos de borda.
 
 Os desfechos seguem `platform/convex/lib/operationValues.ts`:
 
-| Situação                                                       | `kind`       | `code`                                        |
-| -------------------------------------------------------------- | ------------ | --------------------------------------------- |
-| 2xx com chave de 50 dígitos (ou `NFS` + chave) e NFS-e legível | `success`    | —                                             |
-| 5xx, 429                                                       | `transient`  | `ADN_UNAVAILABLE`, `ADN_RATE_LIMITED`         |
-| 401, 403 (gateway ou credencial, como no legado)               | `transient`  | `ADN_ACCESS_DENIED`                           |
-| 4xx com `erros` ou `erro` estruturado, ou mensagem de topo     | `definitive` | `ADN_REJECTED`, com todos os códigos e textos |
-| Erro local antes do envio                                      | `definitive` | código do `NfseError`, `sent: false`          |
-| Exceção do transporte                                          | `uncertain`  | `TRANSPORT_UNCERTAIN`                         |
-| 2xx sem NFS-e, corpo não-JSON, 4xx sem erros ou só com códigos | `uncertain`  | `RESPONSE_UNREADABLE`                         |
-| 408, 1xx, 3xx                                                  | `uncertain`  | `HTTP_UNEXPECTED`                             |
-| Duplicidade no código, mensagem ou complemento                 | `uncertain`  | `DPS_ALREADY_EXISTS`                          |
+| Situação                                                        | `kind`       | `code`                                        |
+| --------------------------------------------------------------- | ------------ | --------------------------------------------- |
+| 2xx com chave de 50 posições (ou `NFS` + chave) e NFS-e legível | `success`    | —                                             |
+| 5xx, 429                                                        | `transient`  | `ADN_UNAVAILABLE`, `ADN_RATE_LIMITED`         |
+| 401, 403 (gateway ou credencial, como no legado)                | `transient`  | `ADN_ACCESS_DENIED`                           |
+| 4xx com `erros` ou `erro` estruturado, ou mensagem de topo      | `definitive` | `ADN_REJECTED`, com todos os códigos e textos |
+| Erro local antes do envio                                       | `definitive` | código do `NfseError`, `sent: false`          |
+| Exceção do transporte                                           | `uncertain`  | `TRANSPORT_UNCERTAIN`                         |
+| 2xx sem NFS-e, corpo não-JSON, 4xx sem erros ou só com códigos  | `uncertain`  | `RESPONSE_UNREADABLE`                         |
+| 408, 1xx, 3xx                                                   | `uncertain`  | `HTTP_UNEXPECTED`                             |
+| Duplicidade no código, mensagem ou complemento                  | `uncertain`  | `DPS_ALREADY_EXISTS`                          |
 
 Todo desfecho de emissão enviado traz `dpsId` e `signedDpsXml`. O Id da DPS é
 determinístico (município, CNPJ, série e número): diante de `uncertain` ou

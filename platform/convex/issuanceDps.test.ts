@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vite-plus/test";
-import { api } from "./_generated/api";
+import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import {
   platformTest,
@@ -16,6 +16,7 @@ import {
   PRODREST,
   fixture,
   type Fixture,
+  nationalTaker,
   domestic,
   exported,
   code,
@@ -400,6 +401,64 @@ describe("tributos aproximados pelo percentual da atividade", () => {
     const frozen = await snapshotOf(f, accepted.issuance.id);
     const zeroIss = { ...frozen, iss: { ...frozen.iss, rate: "0.0100", amount: "0.00" } };
     expect(dpsInputOf(zeroIss, null).valores.vTotTribMun).toBe("0.00");
+  });
+});
+
+/**
+ * CNPJ with letters (#1374): the layout of the route decides at acceptance. `producao` is in
+ * `issuanceReadiness.test.ts`, the issuer's whole cycle in `issuanceDocument.test.ts`.
+ */
+describe("CNPJ com letras pelo leiaute da rota", () => {
+  const LETTERED = "12ABC345000188";
+  const lettered = { ...nationalTaker, document: LETTERED };
+
+  it("a Sefin da restrita aceita o tomador, e a DPS cabe no XSD dela", async () => {
+    const f = await fixture();
+    const { issuance } = await request(f, "a", domestic({ taker: lettered }));
+    expect((await drive(f.t, issuance.operationId)).state).toBe("succeeded");
+    const [dps] = await xmlOf(f.t, issuance.id as Id<"issuances">, "dps");
+    expect(dps).toContain(`<toma><CNPJ>${LETTERED}</CNPJ>`);
+    expect(validateDpsXml(dps!, PRODREST)).toEqual({ valid: true });
+  });
+
+  it("Campinas usa o leiaute de produção também na homologação: recusa sem reservar", async () => {
+    const f = await fixture(platformTest(), { profile: campinasProfile() });
+    const taker = { ...campinasTaker, document: LETTERED };
+    await expect(request(f, "tomador", domestic({ taker, issRate: "2" }))).rejects.toMatchObject({
+      data: { code: "ISSUANCE_TAKER_CNPJ_UNSUPPORTED", field: "taker.document" },
+    });
+    await f.t.run((ctx) => ctx.db.patch("companies", f.scope.companyId, { cnpj: LETTERED }));
+    await expect(
+      request(f, "prestador", domestic({ taker: campinasTaker, issRate: "2" })),
+    ).rejects.toMatchObject({ data: { code: "ISSUANCE_ISSUER_CNPJ_UNSUPPORTED" } });
+    const rows = await f.t.run(async (ctx) => [
+      ...(await ctx.db.query("dpsSequences").collect()),
+      ...(await ctx.db.query("operations").collect()),
+      ...(await ctx.db.query("issuances").collect()),
+    ]);
+    expect(rows).toEqual([]);
+  });
+
+  it("a prova da distribuição reconhece a nota do site pelo Id da DPS com letras", async () => {
+    const f = await fixture();
+    await f.t.run((ctx) => ctx.db.patch("companies", f.scope.companyId, { cnpj: LETTERED }));
+    const { issuance } = await request(f, "a", domestic());
+    const accessKey = `354780922${LETTERED}${"0".repeat(27)}`;
+    await f.t.run((ctx) =>
+      ctx.db.patch("issuances", issuance.id as Id<"issuances">, {
+        environment: "production",
+        accessKey,
+      }),
+    );
+    expect(
+      await f.t.query(internal.certificateUse.probeIssuedHere, {
+        companyId: f.scope.companyId,
+        notes: [
+          { dpsId: issuance.dpsId, accessKey },
+          { dpsId: issuance.dpsId.toLowerCase(), accessKey },
+        ],
+      }),
+    ).toEqual([true, false]);
   });
 });
 

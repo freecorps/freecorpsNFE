@@ -11,7 +11,8 @@
  */
 import { normalizeCnpj } from "@freecorps/fiscal-core";
 import { fail } from "./errors.js";
-import { NFSE_NS, VER_APLIC_MAX, xsdLength, type BuiltXml } from "./dps.js";
+import { NFSE_NS, VER_APLIC_MAX, xsdLength, type BuiltXml, type DpsLayout } from "./dps.js";
+import { NFSE_KEY } from "./key.js";
 import { assertSchema } from "./schema.js";
 import { el } from "./xml.js";
 
@@ -30,11 +31,13 @@ export const EVENTOS_QUE_CANCELAM: readonly string[] = Object.freeze([
 export const PED_REG_EVENTO_VERSAO = "1.00";
 
 export interface CancelEventInput {
+  /** Leiaute (pacote de XSD) da rota da nota; ausente, o de produção. */
+  layout?: DpsLayout;
   tpAmb: 1 | 2;
   verAplic: string;
   dhEvento: string; // ISO 8601 com offset
   cnpjAutor: string; // o emitente
-  chNFSe: string; // chave de acesso (50 dígitos)
+  chNFSe: string; // chave de acesso (50 posições)
   cMotivo: "1" | "2" | "9"; // 1 erro na emissão | 2 serviço não prestado | 9 outros
   xMotivo: string; // 15 a 255 caracteres
 }
@@ -45,7 +48,8 @@ export function buildCancelEvent(input: CancelEventInput): BuiltXml {
     fail("EVENT_FIELD_INVALID", "verAplic deve ser informada.");
   if (xsdLength(input.verAplic) > VER_APLIC_MAX)
     fail("EVENT_FIELD_INVALID", `verAplic aceita até ${VER_APLIC_MAX} caracteres.`);
-  if (!/^\d{50}$/.test(input.chNFSe)) fail("EVENT_FIELD_INVALID", "chNFSe deve ter 50 dígitos.");
+  if (!NFSE_KEY.test(input.chNFSe))
+    fail("EVENT_FIELD_INVALID", "chNFSe deve ser uma chave de 50 posições.");
   if (normalizeCnpj(input.cnpjAutor) !== input.cnpjAutor)
     fail("EVENT_FIELD_INVALID", "cnpjAutor não é CNPJ válido.");
   if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$/.test(input.dhEvento))
@@ -74,6 +78,6 @@ export function buildCancelEvent(input: CancelEventInput): BuiltXml {
     { Id: id },
   );
   const xml = el("pedRegEvento", [infPedReg], { xmlns: NFSE_NS, versao: PED_REG_EVENTO_VERSAO });
-  assertSchema(xml, "pedRegEvento");
+  assertSchema(xml, "pedRegEvento", input.layout);
   return { xml, id };
 }

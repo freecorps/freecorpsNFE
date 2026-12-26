@@ -22,6 +22,7 @@ import { NfseError } from "./errors.js";
 import { buildDps } from "./build.js";
 import { NFSE_NS, type DpsInput } from "./dps.js";
 import { EVENTO_CANCELAMENTO, buildCancelEvent, type CancelEventInput } from "./events.js";
+import { DPS_ID, NFSE_KEY } from "./key.js";
 import { signDps, signEvent, type SignerKeys } from "./signer.js";
 import {
   dpsUrl,
@@ -231,7 +232,6 @@ export interface NfseProvider {
   submitCancelEvent(input: SignedCancelEvent, ctx: NfseQueryContext): Promise<CancelOutcome>;
 }
 
-const DPS_ID = /^DPS\d{7}\d[0-9A-Z]{14}\d{20}$/;
 const JSON_HEADERS = { "Content-Type": "application/json", Accept: "application/json" };
 
 function parseJson(body: string): Record<string, unknown> | null {
@@ -253,13 +253,13 @@ const str = (value: unknown): string | null =>
       : null;
 
 /**
- * Chave de acesso de 50 dígitos. Aceita também o Id da NFS-e do leiaute
- * nacional (`NFS` + chave, o `infNFSe/@Id`), que a biblioteca
- * `4success/nfse-campinas` admite na resposta da IMA; devolve só os dígitos.
+ * Chave de acesso. Aceita também o Id da NFS-e do leiaute nacional (`NFS` +
+ * chave, o `infNFSe/@Id`), que a biblioteca `4success/nfse-campinas` admite na
+ * resposta da IMA; devolve só a chave.
  */
 function accessKeyOf(value: unknown): string | null {
-  const match = /^(?:NFS)?(\d{50})$/.exec(str(value) ?? "");
-  return match ? match[1]! : null;
+  const key = (str(value) ?? "").replace(/^NFS/, "");
+  return NFSE_KEY.test(key) ? key : null;
 }
 
 const DIAGNOSTIC_KEYS = 20;
@@ -708,8 +708,8 @@ async function consultByAccessKey(
   ctx: NfseQueryContext,
 ): Promise<NfseConsultOutcome> {
   const endpoint = resolveEndpoint(ctx.target);
-  if (!/^\d{50}$/.test(chaveAcesso))
-    throw new NfseError("ACCESS_KEY_INVALID", "Chave de acesso deve ter 50 dígitos.");
+  if (!NFSE_KEY.test(chaveAcesso))
+    throw new NfseError("ACCESS_KEY_INVALID", "Chave de acesso da NFS-e deve ter 50 posições.");
   const response = await send(ctx.transport, {
     method: "GET",
     url: nfseUrl(endpoint, chaveAcesso),
@@ -859,8 +859,8 @@ async function consultEvents(
   ctx: NfseQueryContext,
 ): Promise<NfseEventsOutcome> {
   const endpoint = resolveEndpoint(ctx.target);
-  if (!/^\d{50}$/.test(chaveAcesso))
-    throw new NfseError("ACCESS_KEY_INVALID", "Chave de acesso deve ter 50 dígitos.");
+  if (!NFSE_KEY.test(chaveAcesso))
+    throw new NfseError("ACCESS_KEY_INVALID", "Chave de acesso da NFS-e deve ter 50 posições.");
   const response = await send(ctx.transport, {
     method: "GET",
     url: eventsUrl(endpoint, chaveAcesso),
@@ -946,8 +946,8 @@ async function submitCancelEvent(
   let endpoint: NfseEndpoint;
   try {
     endpoint = resolveEndpoint(ctx.target);
-    if (!/^\d{50}$/.test(input.chNFSe))
-      throw new NfseError("EVENT_FIELD_INVALID", "chNFSe deve ter 50 dígitos.");
+    if (!NFSE_KEY.test(input.chNFSe))
+      throw new NfseError("EVENT_FIELD_INVALID", "chNFSe deve ser uma chave de 50 posições.");
     if (input.eventId !== `PRE${input.chNFSe}${EVENTO_CANCELAMENTO}`)
       throw new NfseError(EVENT_TARGET.code, EVENT_TARGET.message);
     checkEnvironment(

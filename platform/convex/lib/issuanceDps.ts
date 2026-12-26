@@ -2,7 +2,7 @@ import { decimal, multiply, quantize } from "@freecorps/fiscal-core";
 import type { DpsInput, DpsToma } from "@freecorps/fiscal-nfse";
 import { BACEN_CURRENCY, COM_EXT_DEFAULTS } from "@freecorps/fiscal-nfse/pure";
 import type { IssuanceSnapshot } from "./issuanceCore";
-import { VER_APLIC } from "./issuanceValues";
+import { VER_APLIC, dpsLayoutOf } from "./issuanceValues";
 
 /** Snapshots frozen before #338 have no `ibsCbsGroup`; the DPS of those keeps the old rule. */
 export type FrozenSnapshot = Omit<IssuanceSnapshot, "ibsCbsGroup"> &
@@ -95,13 +95,6 @@ export function dpsInputOf(snapshot: FrozenSnapshot, brlAmount: string | null): 
   // needs the IM to find the municipal tax rule (a hypothesis until a homologation proves it).
   // Snapshots frozen without the field keep omitting it.
   const im = campinas ? snapshot.profile.municipalRegistration : undefined;
-  // The Sefin's produção restrita runs the NT 009 layout since 2026-10-20 and refused the
-  // production one with E1235 on 2026-11-02 (#197); its package was republished on
-  // 2026-11-24 (indDest out of IBSCBS, vFatura in comExt). Production and the IMA keep the
-  // v1.01-20260209 layout until the Portal NFS-e publishes otherwise for them (it still did
-  // on 2026-12-06).
-  const layout =
-    !campinas && snapshot.tpAmb === 2 ? ("nfse-1.01-prodrest-20261124" as const) : undefined;
   // Approximate taxes come from the frozen activity's percentages, over the `vServ` in reals
   // (after the exchange, on an export); a snapshot frozen before #476, or an activity without
   // them, keeps 0.00. The municipal one stands in only for an ISS the note does not compute (the
@@ -109,7 +102,7 @@ export function dpsInputOf(snapshot: FrozenSnapshot, brlAmount: string | null): 
   const approx = snapshot.activity.approxTaxRates;
   const approxMunicipal = exported ? undefined : approx?.municipal;
   return {
-    ...(layout ? { layout } : {}),
+    layout: dpsLayoutOf(snapshot.target, snapshot.tpAmb),
     tpAmb: snapshot.tpAmb,
     dhEmi: snapshot.dhEmi,
     verAplic: VER_APLIC,

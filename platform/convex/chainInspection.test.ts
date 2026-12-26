@@ -4,7 +4,7 @@ import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { internalMutation } from "./_generated/server";
 import { hashApiKey } from "./lib/apiKeyCrypto";
-import { CHAIN_STALL_GRACE } from "./lib/chainGuard";
+import { CHAIN_STALL_GRACE, redactedError } from "./lib/chainGuard";
 import { requestCleanup } from "./lib/importCore";
 import { UPLOAD_TTL } from "./lib/importValues";
 import { defaultThresholds } from "./lib/operationalMetrics";
@@ -317,5 +317,22 @@ it("run de monitor desligado por patch é apagado pela inspeção e não prende 
   await f.t.mutation(internal.operations.sweep, { generation: after.generation });
   expect((await f.t.run((ctx) => ctx.db.query("operationRecovery").unique()))!.scheduledId).toBe(
     undefined,
+  );
+});
+
+it("o erro no log não leva CNPJ nem chave de acesso, com letras ou sem (#1374)", () => {
+  for (const secret of [
+    "11222333000181",
+    "12.ABC.345/0001-88",
+    "12ABC345000188",
+    "35503082211222333000181000000000000126100000000001",
+    "35503082212ABC345000188000000000004226080000000012",
+  ]) {
+    const line = redactedError(new Error(`Falha em ${secret} ao gravar`));
+    expect(line).toMatch(/^Error: Falha em \S*\[cnpj\]\S* ao gravar$/);
+    expect(line).not.toMatch(/ABC|\d{11}/);
+  }
+  expect(redactedError(new Error("ISSUANCE_TRANSPORT_DISABLED"))).toBe(
+    "Error: ISSUANCE_TRANSPORT_DISABLED",
   );
 });

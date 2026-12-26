@@ -1,3 +1,4 @@
+import { nfseNationalKeyPattern } from "@freecorps/contracts/labels";
 import { convertToBrl } from "@freecorps/fiscal-nfse/pure";
 import { v, type Infer } from "convex/values";
 import { internal } from "./_generated/api";
@@ -416,7 +417,7 @@ export const recordAuthorization = internalMutation({
     },
   ) => {
     const found = await claimed(ctx, claim);
-    if (!found || !/^\d{50}$/.test(accessKey)) return false;
+    if (!found || !nfseNationalKeyPattern.test(accessKey)) return false;
     const { issuance } = found;
     if (issuance.accessKey && issuance.accessKey !== accessKey) return false;
     // Idempotent: a repeated call keeps the first XML (and drops the new copy) but still makes

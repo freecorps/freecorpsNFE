@@ -159,7 +159,8 @@ describe("produção restrita (fase 3)", () => {
    */
   describe("exportação de Simples de Campinas na Sefin restrita (C6)", () => {
     const SEFIN = "https://sefin.producaorestrita.nfse.gov.br/SefinNacional";
-    const KEY = `3509502${"4".repeat(43)}`;
+    // Registration type 2 (CNPJ), which the restricted layout checks in the event's Id.
+    const KEY = `350950222${"4".repeat(41)}`;
     const json = (status: number, body: unknown) => ({
       status,
       body: Buffer.from(JSON.stringify(body)),
@@ -1103,7 +1104,7 @@ describe("produção restrita (fase 3)", () => {
     await f.t.run(async (ctx) => {
       await ctx.db.patch("issuances", issuanceId, {
         state: "authorized",
-        accessKey: "3".repeat(50),
+        accessKey: `350950222${"3".repeat(41)}`,
       });
       await ctx.db.patch("operations", accepted.issuance.operationId as Id<"operations">, {
         state: "succeeded",

@@ -141,7 +141,7 @@ const errorMeaning: { [K in Code]: [(typeof External.publicErrorStatus)[K], stri
   NFSE_ACTIVITY_NOT_FOUND: [400, "A atividade não está no perfil NFS-e vigente."],
   NFSE_ROUTE_UNSUPPORTED: [
     409,
-    "Sem canal de emissão suportado para município, regime e data, ou exportação que já exige o grupo IBS/CBS.",
+    "Sem canal de emissão suportado para município, regime e data, exportação que já exige o grupo IBS/CBS, ou CNPJ com letras num ambiente cujo leiaute só aceita o numérico.",
   ],
   NFSE_ROUTE_PROFILE_INCOMPLETE: [
     409,
