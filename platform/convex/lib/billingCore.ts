@@ -219,9 +219,9 @@ export async function overdueCheckouts(
 }
 
 /**
- * Whether a session closed here had its URL handed out and Stripe has not confirmed its expiry
- * (`billing:expireCheckout`): it may still be paid beside another one (#1333). It lasts at most the
- * session's own day. One refused while it was created has no URL and holds nothing.
+ * Until when a session closed here may still be paid beside another one (#1333), or null: its URL
+ * was handed out and Stripe has not confirmed its expiry (`billing:expireCheckout`). It lasts at
+ * most the session's own day. One refused while it was created has no URL and holds nothing.
  */
 export async function unexpiredLink(
   ctx: QueryCtx,
@@ -229,14 +229,16 @@ export async function unexpiredLink(
   now: number,
   kind?: Doc<"billingCheckouts">["kind"],
 ) {
+  let until: number | null = null;
   for (const expiry of ["pending", "failed"] as const)
     for await (const row of ctx.db
       .query("billingCheckouts")
       .withIndex("by_expiry_and_organizationId", (q) =>
         q.eq("expiry", expiry).eq("organizationId", organizationId),
       ))
-      if (row.url !== undefined && row.expiresAt > now && (!kind || row.kind === kind)) return true;
-  return false;
+      if (row.url !== undefined && row.expiresAt > now && (!kind || row.kind === kind))
+        until = Math.max(until ?? 0, row.expiresAt);
+  return until;
 }
 
 /** The longest month of a card period, in ms: a monthly period starts at most this before its end. */

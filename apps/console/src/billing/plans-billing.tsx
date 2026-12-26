@@ -218,17 +218,19 @@ export function cardState(data: BillingOverview) {
   // nothing is left to resume. An unpaid one stays: its open invoice still brings the plan back.
   // So does one while a payment received waits for the team: a monthly whose grant is held also
   // has no plan. A refund, a dispute or a link to cancel says nothing of it (#1203, #1333).
-  // An annual only once the team settled its payment without a plan: before, it may be confirming.
+  // Once the team settled its payment without a plan, nothing is left either: an annual too, and
+  // with the Sandbox in force.
   const replaced =
     !!sub &&
-    (!sub.annual || data.settledWithoutPlan) &&
     sub.status === "active" &&
     sub.cancelAtPeriodEnd &&
-    !data.account?.openInvoice &&
-    !data.paymentHeld &&
-    (!data.plan || !!data.plan.annual) &&
-    // A plan granted after `asOf` is not in force yet, only until the card asks at its start.
-    data.planStartsAt === null;
+    (data.settledWithoutPlan ||
+      (!sub.annual &&
+        !data.account?.openInvoice &&
+        !data.paymentHeld &&
+        (!data.plan || !!data.plan.annual) &&
+        // A plan granted after `asOf` is not in force yet, only until the card asks at its start.
+        data.planStartsAt === null));
   const live = sub && !ended.includes(sub.status) && !replaced ? sub : null;
   const renewing = !!live && !live.cancelAtPeriodEnd;
   // The refused renewal of this subscription, which Stripe keeps trying even after "Cancelar

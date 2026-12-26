@@ -17,6 +17,7 @@ import {
   fixture,
   holdNextAnswer,
   processEvents,
+  refusal,
   s,
   serverNow,
   startCard,
@@ -277,7 +278,19 @@ describe("a análise que chega durante a contratação (#1333)", () => {
     await f.t.action(internal.billing.sync, { organizationId: f.organizationId });
     await f.t.finishInProgressScheduledFunctions();
     await resolve(f, id);
-    expect(await buy(f)).toBe("CHECKOUT_UNCONFIRMED");
+    // Refused with the end of the link, the latest the wait lasts.
+    expect(
+      await refusal(
+        f.owner.action(api.billing.checkout, {
+          organizationId: f.organizationId,
+          tier: "intermediate",
+          key: "waits-for-link",
+        }),
+      ),
+    ).toMatchObject({
+      code: "CHECKOUT_UNCONFIRMED",
+      availableAt: (open!.expires_at as number) * 1000,
+    });
     f.fake.state.failPaths = [];
     await f.t.action(internal.billing.expireCheckout, {
       organizationId: f.organizationId,

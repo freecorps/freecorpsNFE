@@ -544,7 +544,8 @@ export const prepareCheckout = internalMutation({
       if (busyUntil !== null) deny("ANNUAL_TERM_ACTIVE", { availableAt: busyUntil });
     }
     if (await openCheckout(ctx, args.organizationId, now)) deny("CHECKOUT_PENDING");
-    if (await unexpiredLink(ctx, args.organizationId, now)) deny("CHECKOUT_UNCONFIRMED");
+    const link = await unexpiredLink(ctx, args.organizationId, now);
+    if (link !== null) deny("CHECKOUT_UNCONFIRMED", { availableAt: link });
     // The clock does not say whether an expired session was paid: only Stripe does (#1231).
     const overdue = await overdueCheckouts(ctx, args.organizationId, args.livemode, now);
     if (overdue.length) return { overdue: overdue.map((row) => row._id) };
@@ -1012,7 +1013,8 @@ export const prepareRenewal = internalMutation({
       const now = Date.now();
       if ((await openCheckout(ctx, args.organizationId, now))?.kind === "start")
         deny("CHECKOUT_PENDING");
-      if (await unexpiredLink(ctx, args.organizationId, now, "start")) deny("CHECKOUT_UNCONFIRMED");
+      const link = await unexpiredLink(ctx, args.organizationId, now, "start");
+      if (link !== null) deny("CHECKOUT_UNCONFIRMED", { availableAt: link });
       const overdue = (await overdueCheckouts(ctx, args.organizationId, args.livemode, now)).filter(
         (row) => row.kind === "start",
       );
