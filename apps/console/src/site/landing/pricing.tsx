@@ -10,16 +10,18 @@ import { Arrow } from "./shell.tsx";
 // signup. Support is no row: it does not vary by plan (docs/plataforma/BILLING.md).
 
 const integer = new Intl.NumberFormat("pt-BR");
+/** Integer cents as an exact decimal text ("149.00"), never floating point (AGENTS.md, §3). */
+export const decimalReais = (cents: number) =>
+  String(cents)
+    .padStart(3, "0")
+    .replace(/(\d{2})$/, ".$1");
 /**
- * Integer cents as BRL through their decimal digits, never floating point (AGENTS.md, §3).
- * Centavos are kept; only a whole price drops its ",00". Not `formatBRL`: format.ts
+ * The same cents as the table shows them. Centavos are kept; only a whole price drops its ",00". Not `formatBRL`: format.ts
  * re-exports @freecorps/contracts, which vite.config.ts cannot load when it renders the page.
  */
 const reais = (cents: number) => {
-  const digits = String(cents).padStart(3, "0");
-  const whole = integer.format(Number(digits.slice(0, -2)));
-  const centavos = digits.slice(-2);
-  return `R$ ${whole}${centavos === "00" ? "" : `,${centavos}`}`;
+  const [reais, centavos] = decimalReais(cents).split(".");
+  return `R$ ${integer.format(Number(reais))}${centavos === "00" ? "" : `,${centavos}`}`;
 };
 
 // The Sandbox plan (`free`) is no column: it is the free test every account starts in, said in
@@ -29,9 +31,8 @@ const { essential, intermediate, large } = PLATFORM_PLANS;
 type Column = {
   id: string;
   name: string;
-  price: string;
-  cadence: string;
-  annual: string;
+  monthlyCents: number;
+  annualCents: number;
   volume: string;
   companies: number;
   members: number;
@@ -39,13 +40,14 @@ type Column = {
   concurrency: number;
 };
 
-const columns: Column[] = [
+// Also the offers of the landing's schema.org data (structuredData in site-plugin.ts): a plan
+// announced there is always a column here, at the same price.
+export const planColumns: Column[] = [
   {
     id: "essencial",
     name: essential.name,
-    price: reais(essential.monthlyCents),
-    cadence: "por mês",
-    annual: `ou ${reais(essential.annualCents)} por ano`,
+    monthlyCents: essential.monthlyCents,
+    annualCents: essential.annualCents,
     // The hosted import runs only in the sandbox (docs/ajuda), so the row names it; in Production
     // the Essencial caps the new notes instead (ADR 0010, decision 10), said below.
     volume: integer.format(essential.limits.imports),
@@ -57,9 +59,8 @@ const columns: Column[] = [
   {
     id: "intermediario",
     name: intermediate.name,
-    price: reais(intermediate.monthlyCents),
-    cadence: "por mês",
-    annual: `ou ${reais(intermediate.annualCents)} por ano`,
+    monthlyCents: intermediate.monthlyCents,
+    annualCents: intermediate.annualCents,
     volume: integer.format(intermediate.limits.imports),
     companies: intermediate.capacity.companies,
     members: intermediate.capacity.members,
@@ -69,9 +70,8 @@ const columns: Column[] = [
   {
     id: "grande",
     name: large.name,
-    price: reais(large.monthlyCents),
-    cadence: "por mês",
-    annual: `ou ${reais(large.annualCents)} por ano`,
+    monthlyCents: large.monthlyCents,
+    annualCents: large.annualCents,
     volume: integer.format(large.limits.imports),
     companies: large.capacity.companies,
     members: large.capacity.members,
@@ -105,7 +105,7 @@ export function Pricing() {
         </a>
       </div>
       <div className="price-board">
-        {columns.map((column) => (
+        {planColumns.map((column) => (
           <article
             key={column.id}
             className={`price-plan price-${column.id}`}
@@ -114,10 +114,10 @@ export function Pricing() {
             <header className="price-top">
               <h3 id={`plano-${column.id}`}>{column.name}</h3>
               <p className="price-amount">
-                <span className="price-value">{column.price}</span>
-                <span className="price-cadence">{column.cadence}</span>
+                <span className="price-value">{reais(column.monthlyCents)}</span>
+                <span className="price-cadence">por mês</span>
               </p>
-              <p className="price-annual">{column.annual}</p>
+              <p className="price-annual">{`ou ${reais(column.annualCents)} por ano`}</p>
             </header>
             <dl className="price-specs">
               {rows.map((row) => (

@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import type { Plugin, ViteDevServer } from "vite";
 import { acceptsHtml, isDocsPath, isPagePath } from "./page-request.mjs";
 import { hashedCopies, hashedFileName, hashedPublicPath, withHashedUrls } from "./site-assets.ts";
+import { decimalReais, planColumns } from "./src/site/landing/pricing.tsx";
 import { repository } from "./src/site/landing/shell.tsx";
 import { landing } from "./src/site/render.tsx";
 import { legalPages, type LegalPage } from "./src/terms/legal-pages.ts";
@@ -82,9 +83,35 @@ function pageMetadata(html: string, origin: string | null, path: string) {
     .replace("</head>", `${tags.join("")}</head>`);
 }
 
-// schema.org data for the landing only: who publishes the site and what the product
-// is. No Offer: it was left out while the plan catalog was off (#429). The catalog is
-// on now (pricing.tsx); #1264 left announcing its prices here for a later decision.
+// One Offer per plan and cycle of the landing's table (#1304). `price` is the whole charge, as
+// Google reads it; `referenceQuantity` says what it covers, one month or one year (UN/CEFACT
+// codes MON and ANN), so the yearly total never reads as a monthly price. The Sandbox is left
+// out: schema.org writes a free offer as price 0, which would announce the product, Production
+// included, as free. Personalizado has no price to announce.
+function planOffers(origin: string) {
+  return planColumns.flatMap(({ name, monthlyCents, annualCents }) =>
+    [
+      { cycle: "mensal", cents: monthlyCents, unitCode: "MON" },
+      { cycle: "anual", cents: annualCents, unitCode: "ANN" },
+    ].map(({ cycle, cents, unitCode }) => {
+      const price = { price: decimalReais(cents), priceCurrency: "BRL" };
+      return {
+        "@type": "Offer",
+        name: `${name} (${cycle})`,
+        url: `${origin}/#planos`,
+        ...price,
+        priceSpecification: {
+          "@type": "UnitPriceSpecification",
+          ...price,
+          referenceQuantity: { "@type": "QuantitativeValue", value: 1, unitCode },
+        },
+      };
+    }),
+  );
+}
+
+// schema.org data for the landing only: who publishes the site, what the product is and
+// what its plans cost.
 // A data block, not a script: the CSP's script-src does not apply to it.
 export function structuredData(origin: string) {
   const organization = `${origin}/#organizacao`;
@@ -114,6 +141,7 @@ export function structuredData(origin: string) {
       description:
         "Emissão de NFS-e no padrão nacional e importação de XML de NF-e modelo 55 pelo painel, pela API REST e pelo SDK TypeScript, com o original preservado, itens e valores normalizados e webhooks assinados.",
       publisher: { "@id": organization },
+      offers: planOffers(origin),
     },
   ];
   return jsonLd(graph);

@@ -33,6 +33,11 @@ import {
   VIEWER_MAX_BYTES,
   ViewerError,
 } from "../apps/docs/app/lib/nfe-viewer.ts";
+import { PLATFORM_PLANS } from "../platform/convex/lib/planCatalog.ts";
+import {
+  ANNUAL_PRICE_LOOKUP_KEYS,
+  PRICE_LOOKUP_KEYS,
+} from "../platform/convex/lib/billingStripe.ts";
 import { legalPages } from "../apps/console/src/terms/legal-pages.ts";
 import { documentTitle } from "../apps/console/src/lib/screen.tsx";
 // The project already uses jsdom at runtime; this test needs only its document surface.
@@ -256,6 +261,100 @@ describe("distribuição pública estática", () => {
     expect(guides.ajuda).toContain(
       "O canal é o mesmo para todas as organizações, em qualquer plano. Respondemos assim que possível, sem prazo garantido.",
     );
+  });
+
+  // #1304: the offers for search engines and the table for people never tell different prices.
+  describe("ofertas dos planos no schema.org da landing", () => {
+    type Offer = {
+      name: string;
+      price: string;
+      priceCurrency: string;
+      priceSpecification: {
+        price: string;
+        priceCurrency: string;
+        referenceQuantity: { value: number; unitCode: string };
+      };
+    };
+    const brl = (price: string) => {
+      const [whole, cents] = price.split(".");
+      const grouped = whole!.replace(/\B(?=(\d{3})+$)/g, ".");
+      return `R$ ${grouped}${cents === "00" ? "" : `,${cents}`}`;
+    };
+    const published = async () => {
+      const { publicSitePlugin: plugin } = await import("../apps/console/site-plugin.ts");
+      const page = parse(
+        plugin("https://fiscal.example").transformIndexHtml(
+          readFileSync("apps/console/index.html", "utf8"),
+          home,
+        ),
+      );
+      const graph = JSON.parse(
+        page.querySelector('script[type="application/ld+json"]')!.textContent!,
+      )["@graph"] as { "@type": string; offers?: Offer[] }[];
+      const offers = graph.find((node) => node["@type"] === "SoftwareApplication")!.offers!;
+      const table = [...page.querySelectorAll(".price-plan")].flatMap((plan) => {
+        const text = (selector: string) => plan.querySelector(selector)!.textContent!;
+        return [
+          `${text("h3")} (mensal): ${text(".price-value")} ${text(".price-cadence")}`,
+          `${text("h3")} (anual): ${text(".price-annual").replace(/^ou /, "")}`,
+        ];
+      });
+      const period: Record<string, string> = { MON: "por mês", ANN: "por ano" };
+      const announced = offers.map((offer) => {
+        const { referenceQuantity, ...specification } = offer.priceSpecification;
+        expect(specification).toMatchObject({ price: offer.price, priceCurrency: "BRL" });
+        expect(offer.priceCurrency).toBe("BRL");
+        expect(offer.price).toMatch(/^\d+\.\d{2}$/);
+        expect(referenceQuantity.value).toBe(1);
+        return `${offer.name}: ${brl(offer.price)} ${period[referenceQuantity.unitCode]}`;
+      });
+      return { announced, table };
+    };
+
+    it("anuncia os planos e ciclos da tabela, com o mesmo preço, e só os que o Checkout vende", async () => {
+      const { announced, table } = await published();
+      expect(announced).toEqual(table);
+      const sold = [
+        [PRICE_LOOKUP_KEYS, "mensal"],
+        [ANNUAL_PRICE_LOOKUP_KEYS, "anual"],
+      ] as const;
+      expect(new Set(announced.map((offer) => offer.split(":")[0]))).toEqual(
+        new Set(
+          sold.flatMap(([keys, cycle]) =>
+            (Object.keys(keys) as (keyof typeof keys)[]).map(
+              (tier) => `${PLATFORM_PLANS[tier].name} (${cycle})`,
+            ),
+          ),
+        ),
+      );
+    });
+
+    it("acompanha a tabela quando o catálogo muda", async () => {
+      vi.resetModules();
+      vi.doMock("../platform/convex/lib/planCatalog", async (importOriginal) => {
+        const original =
+          await importOriginal<typeof import("../platform/convex/lib/planCatalog")>();
+        const { essential } = original.PLATFORM_PLANS;
+        return {
+          ...original,
+          PLATFORM_PLANS: {
+            ...original.PLATFORM_PLANS,
+            essential: { ...essential, name: "Novo", monthlyCents: 5, annualCents: 123456789 },
+          },
+        };
+      });
+      try {
+        const { announced, table } = await published();
+        expect(announced).toEqual(table);
+        expect(announced.slice(0, 2)).toEqual([
+          "Novo (mensal): R$ 0,05 por mês",
+          "Novo (anual): R$ 1.234.567,89 por ano",
+        ]);
+      } finally {
+        vi.doUnmock("../platform/convex/lib/planCatalog");
+        vi.resetModules();
+      }
+    });
   });
 
   it("descreve nos guias a captura fiscal real, por empresa e sem disponibilidade geral", () => {
