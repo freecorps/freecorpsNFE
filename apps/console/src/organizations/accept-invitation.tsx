@@ -56,9 +56,9 @@ function organizationRefusal(code: string) {
 }
 
 /** `unanswered`: an earlier acceptance of this same invitation went without an answer. */
-function refusal(error: unknown, unanswered: boolean) {
+function refusal(error: unknown, unanswered: boolean | undefined) {
   return unanswered && errorCode(error) === "INVITATION_UNAVAILABLE"
-    ? "Não recebemos a resposta do aceite, e este convite não está mais disponível. Sua entrada pode ter valido: confira se a organização aparece na sua lista."
+    ? "Não recebemos a resposta do aceite. Sua entrada pode ter valido: confira se a organização aparece na sua lista."
     : failure(error);
 }
 
@@ -95,12 +95,6 @@ function InvitationAcceptance({ owner }: { owner: string }) {
     [fieldError, setFieldError] = useState("");
   // The acceptance answer, with the companies granted and dropped, shown before leaving (#32).
   const [accepted, setAccepted] = useState(() => keptFor(owner)?.joined ?? null);
-  useEffect(() => {
-    show = setAccepted;
-    // The answer may have arrived between the first render and this effect.
-    const joined = keptFor(owner)?.joined;
-    if (joined) setAccepted(joined);
-  }, [owner]);
   const step = accepted
     ? "accepted"
     : details
@@ -134,7 +128,7 @@ function InvitationAcceptance({ owner }: { owner: string }) {
       setToken(normalized);
       setDetails(await preview({ token: normalized }));
     } catch (error) {
-      setError(refusal(error, keptFor(owner)?.unanswered ?? false));
+      setError(refusal(error, keptFor(owner)?.unanswered));
     } finally {
       setBusy(false);
     }
@@ -142,7 +136,11 @@ function InvitationAcceptance({ owner }: { owner: string }) {
   // Opened from the link: show the organization and the role right away, still asking to confirm.
   const previewLink = useEffectEvent(check);
   useEffect(() => {
-    if (opened && !keptFor(owner)?.joined) void previewLink(opened);
+    show = setAccepted;
+    // An acceptance may have been answered between the first render and this effect.
+    const joined = keptFor(owner)?.joined;
+    if (joined) setAccepted(joined);
+    else if (opened) void previewLink(opened);
   }, [opened, owner]);
   async function inspect(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -151,7 +149,7 @@ function InvitationAcceptance({ owner }: { owner: string }) {
   async function confirm(organizationName: string) {
     setBusy(true);
     setError("");
-    const unanswered = keptFor(owner)?.unanswered ?? false;
+    const unanswered = keptFor(owner)?.unanswered;
     const attempt = (kept = { owner, token, unanswered: true, joined: null });
     try {
       const joined = { organizationName, result: await accept({ token }) };
@@ -167,7 +165,7 @@ function InvitationAcceptance({ owner }: { owner: string }) {
       const reason = organizationRefusal(code);
       // A coded refusal answers this attempt, not an earlier one: only the organization's own prove
       // that the invitation is still pending. Without a code, the answer may be lost on the way.
-      if (code && kept === attempt) kept = { ...attempt, unanswered: !reason && unanswered };
+      if (code && kept === attempt) kept = { ...attempt, unanswered: !reason && !!unanswered };
       // The invitation is still valid: the organization stays, and the person may try again.
       if (!reason) setDetails(null);
       setError(reason ?? refusal(error, unanswered));
