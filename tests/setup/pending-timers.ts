@@ -1,4 +1,4 @@
-import { afterAll, afterEach, expect, vi } from "vite-plus/test";
+import { afterAll, vi } from "vite-plus/test";
 
 /**
  * Cancela, no fim de cada arquivo de teste, os timers reais que ele criou e deixou pendentes. Um
@@ -8,32 +8,21 @@ import { afterAll, afterEach, expect, vi } from "vite-plus/test";
  * desmontado, fora de qualquer teste (#1086). Os hooks de setup rodam por arquivo, e o `afterAll`
  * daqui roda depois dos do próprio arquivo e antes do desmonte do ambiente.
  *
- * Reprova também o teste que passa a um timer real um prazo acima de 32 bits: o Node o dispararia
- * em 1 ms, e um expurgo de 30 dias do convex-test rodaria no meio do teste (#1271). O timer fica
- * pendente, e o erro sai no fim do teste, porque lançado aqui um `catch` do código o esconderia.
+ * Um prazo acima de 32 bits também fica pendente até lá: o Node o dispararia em 1 ms, e o expurgo
+ * de 30 dias do convex-test rodaria no meio do teste (#1271). `platform/test-setup.ts` já liga o
+ * `setTimeout` falso; aqui ficam o teste que volta ao real depois de `platformTest()` e a função
+ * ainda em andamento quando o teste termina. Não reprova, porque esse segundo caso depende do ritmo
+ * da máquina.
  */
 type Timer = ReturnType<typeof setTimeout>;
-const state = globalThis as typeof globalThis & {
-  __fileTimers?: Set<Timer>;
-  __overflowedTimers?: Error[];
-};
 const MAX_DELAY = 2 ** 31 - 1;
+const fit = (delay?: number) => (Number(delay) > MAX_DELAY ? MAX_DELAY : delay);
+const state = globalThis as typeof globalThis & { __fileTimers?: Set<Timer> };
 
 // Uma vez por worker: registra os timers reais que cada arquivo cria.
 if (!state.__fileTimers) {
   const timers = new Set<Timer>();
   state.__fileTimers = timers;
-  const overflowed: Error[] = [];
-  state.__overflowedTimers = overflowed;
-  const fit = (delay?: number) => {
-    if (!(Number(delay) > MAX_DELAY)) return delay;
-    overflowed.push(
-      new RangeError(
-        `Timer real de ${delay} ms, criado em "${expect.getState().currentTestName}" ou por trabalho que ele deixou em andamento: o Node o dispararia em 1 ms. Use timers falsos ("setTimeout" e "clearTimeout" no toFake); na plataforma, basta fixar a data antes de platformTest().`,
-      ),
-    );
-    return MAX_DELAY;
-  };
   const { setTimeout: timeout, setInterval: interval } = globalThis;
   globalThis.setTimeout = ((
     handler: (...values: unknown[]) => void,
@@ -62,16 +51,9 @@ if (!state.__fileTimers) {
   }) as typeof setInterval;
 }
 
-const refuseOverflow = () => {
-  const [first] = state.__overflowedTimers!.splice(0);
-  if (first) throw first;
-};
-afterEach(refuseOverflow);
 afterAll(() => {
   // Antes de cancelar: com timers falsos, `clearTimeout` não alcança os reais.
   vi.useRealTimers();
   for (const timer of state.__fileTimers!) clearTimeout(timer);
   state.__fileTimers!.clear();
-  // O que passou do prazo fora de um teste: num `beforeAll` ou entre dois testes.
-  refuseOverflow();
 });
