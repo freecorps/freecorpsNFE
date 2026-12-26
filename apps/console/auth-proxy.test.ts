@@ -131,7 +131,13 @@ it("accepts same-origin GETs without Origin and fails closed on upstream errors"
 it("normalizes IPv6 and rejects chains, ports and malformed IPv4", () => {
   expect(clientIp("2001:0DB8:1:2::1234")).toBe("2001:db8:1:2::1234");
   expect(ipBucket(clientIp("2001:db8:1:2::1234")!)).toBe(ipBucket(clientIp("2001:db8:1:2::beef")!));
-  for (const value of ["203.0.113.1, 192.0.2.1", "256.0.0.1"]) expect(clientIp(value)).toBeNull();
+  for (const value of [
+    "203.0.113.1, 192.0.2.1",
+    "203.0.113.1:8080",
+    "[2001:db8::1]:443",
+    "256.0.0.1",
+  ])
+    expect(clientIp(value), value).toBeNull();
 });
 it("forwards REST calls with the edge IP signed, streaming body and response unchanged", async () => {
   const api = "https://api.example.invalid";
