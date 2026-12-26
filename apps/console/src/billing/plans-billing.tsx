@@ -544,10 +544,10 @@ export function Billing({
     ? billingPurpose
     : termless && !owed && renewing
       ? "Cartão com a cobrança anual em confirmação ou em análise pela equipe."
-      : `Cartão ${
+      : `Cartão com ${
           renewing
-            ? `com renovação automática todo ${live.annual ? "ano" : "mês"}, no dia e horário da contratação`
-            : "sem renovação automática: a renovação está cancelada"
+            ? `renovação automática todo ${live.annual ? "ano" : "mês"}, no dia e horário da contratação`
+            : "a renovação automática cancelada"
         }.${live.status === "active" ? "" : " Há um pagamento pendente."}`;
   const shown =
     message !== renewalCancelled

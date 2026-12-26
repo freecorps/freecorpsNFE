@@ -279,7 +279,7 @@ it("a descrição do cartão segue a assinatura: renova, cancelada, recusada ou 
   expect(description(card({ annual: true }, annualTerm))).toBe(yearly);
   // The role changes the buttons, not what the subscription does.
   expect(description(card({}), { ...owner, role: "viewer" })).toBe(monthly);
-  const cancelled = "Cartão sem renovação automática: a renovação está cancelada.";
+  const cancelled = "Cartão com a renovação automática cancelada.";
   expect(description(card({ cancelAtPeriodEnd: true }))).toBe(cancelled);
   expect(description(card({ annual: true, cancelAtPeriodEnd: true }, annualTerm))).toBe(cancelled);
   // Refused: Stripe may still charge it, whether or not it renews after that.
