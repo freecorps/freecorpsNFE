@@ -714,9 +714,14 @@ O que cada tela mostra está no JSX e no documento do domínio (por exemplo,
 [OBSERVABILITY.md](../plataforma/OBSERVABILITY.md#investigação-por-link-e-leitura-da-trilha-no-console)).
 Ficam aqui as regras que a tela não deixa ver:
 
-- **Abas na URL.** As abas de uma página (`?aba=` na empresa) mostram só as
-  que o papel enxerga, e uma aba desconhecida ou oculta abre a primeira. Só o
-  painel ativo é montado.
+- **Abas na URL.** As abas de uma página (`?aba=` na empresa e no documento)
+  mostram só as que o papel enxerga, e uma aba desconhecida ou oculta abre a
+  primeira. Só o painel ativo é montado. Trocar de aba substitui a entrada do
+  histórico; trocar a versão do documento mantém a aba.
+- **Página da lista na URL.** Documentos guarda o número da página (`?page=`),
+  nunca o cursor, que envelhece e pertence a um filtro. Onde o servidor não
+  conta a lista, a tela refaz o caminho a partir da primeira página. A página
+  que não existe volta à primeira.
 - **Botões com janela do servidor.** Ações que o servidor libera num horário
   (sincronizar a captura, atualizar a consulta CNPJ) ficam desabilitadas até
   `nextAllowedAt` ou `refreshAfter`, com motivo e horário; o botão não

@@ -184,3 +184,91 @@ describe.each(Object.entries(pagers))("foco ao trocar de página, paginador %s",
     expect(document.activeElement).toBe(document.body);
   });
 });
+
+describe("página da lista no endereço (#1360)", () => {
+  const { numérico: numbered } = pagers;
+  const summary = `${path}&completeness=summary`;
+  /** The server as it is: a page past the last is the last one; the summaries take only cursors. */
+  function answered() {
+    const convex = server();
+    for (const page of [1, 2, 3]) {
+      convex.answer(api.documents.list, numbered.answer(page), { page });
+      convex.answer(
+        api.documents.list,
+        pagers["por cursor"].answer(page),
+        page === 1
+          ? { cursor: null, page: 1, completeness: "summary" }
+          : { cursor: `cursor-${page}`, completeness: "summary" },
+      );
+    }
+    convex.answer(api.documents.list, numbered.answer(PAGES), { page: 9 });
+    convex.answer(
+      api.documents.list,
+      { page: [], nextCursor: null, position: { page: 1, total: 0 } },
+      { page: 1, status: "authorized" },
+    );
+    return convex;
+  }
+  const issuer = (screen: Rendered, page: number) =>
+    screen.getByText(`Fornecedor da página ${page}`);
+  const search = (screen: Rendered) => screen.router.state.location.search as { page?: number };
+  const button = (screen: Rendered, name: string) => screen.getByRole("button", { name });
+
+  it.each([
+    ["por posição", path],
+    ["por cursor", summary],
+  ])("%s: o endereço abre a página, e voltar e avançar a percorrem", async (_name, address) => {
+    await using screen = await render(documents, {
+      convex: answered(),
+      path: `${address}&page=2`,
+    });
+    await expect.element(issuer(screen, 2)).toBeVisible();
+    await button(screen, "Próxima página").click();
+    await expect.element(issuer(screen, 3)).toBeVisible();
+    expect(search(screen).page).toBe(3);
+    screen.router.history.back();
+    await expect.element(issuer(screen, 2)).toBeVisible();
+    screen.router.history.forward();
+    await expect.element(issuer(screen, 3)).toBeVisible();
+    await button(screen, "Ir para a página 1").click();
+    await expect.element(issuer(screen, 1)).toBeVisible();
+    expect(search(screen).page).toBeUndefined();
+  });
+
+  it.each([
+    ["por posição", path],
+    ["por cursor", summary],
+  ])(
+    "%s: a página que não existe abre a primeira, sem ficar no histórico",
+    async (_name, address) => {
+      await using screen = await render(documents, {
+        convex: answered(),
+        path: `${address}&page=9`,
+      });
+      await expect.element(issuer(screen, 1)).toBeVisible();
+      expect(search(screen).page).toBeUndefined();
+      expect(screen.router.history.length).toBe(1);
+    },
+  );
+
+  it("outro filtro começa na primeira", async () => {
+    await using screen = await render(documents, { convex: answered(), path: `${path}&page=3` });
+    await expect.element(issuer(screen, 3)).toBeVisible();
+    await screen.getByLabelText("Situação fiscal").selectOptions("authorized");
+    await expect.element(screen.getByText("Nenhum documento encontrado")).toBeVisible();
+    expect(search(screen).page).toBeUndefined();
+  });
+
+  it("a nota aberta guarda a página, e a volta devolve a lista nela", async () => {
+    await using screen = await render(documents, { convex: answered(), path: `${path}&page=2` });
+    await button(screen, "NF-e 2").click();
+    // Still mounted under the document, only hidden.
+    const row = () => screen.container.querySelector("[data-document-row]");
+    await expect.poll(() => row()?.checkVisibility()).toBe(false);
+    expect(search(screen)).toMatchObject({ document: "document-2", page: 2 });
+    // The list's title left with it, and `screen` finds the page by that text.
+    screen.container.querySelector<HTMLElement>('nav[aria-label="Voltar"] button')!.click();
+    await expect.element(issuer(screen, 2)).toBeVisible();
+    expect(search(screen)).toMatchObject({ page: 2 });
+  });
+});

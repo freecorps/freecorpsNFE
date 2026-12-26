@@ -9,7 +9,7 @@ import { ErrorBoundary } from "../lib/route-errors";
 const state = vi.hoisted(() => ({
   navigate: vi.fn(),
   mutate: vi.fn().mockResolvedValue(null),
-  search: {} as Record<string, string>,
+  search: {} as Record<string, string | number | undefined>,
   loading: false,
   company: true,
   /** Whether the member's role reads the company's fiscal data. */
@@ -37,7 +37,7 @@ vi.mock("@tanstack/react-router", async () => {
     return () => screens.delete(screen);
   };
   return {
-    useNavigate: () => (options: { search: Record<string, string> }) => {
+    useNavigate: () => (options: { search: typeof state.search }) => {
       state.navigate(options);
       state.search = options.search;
       for (const screen of screens) screen();
@@ -212,6 +212,64 @@ it("a choice of situation applies at once; the typed key waits for the button or
       search: expect.objectContaining({ status: "authorized", source: "imported-xml" }),
     }),
   );
+});
+
+describe("identidade no filtro (#1360)", () => {
+  const apply = (typed: string) => {
+    fireEvent.change(screen.getByLabelText("Identidade do documento"), {
+      target: { value: typed },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Aplicar filtros" }));
+  };
+  const nfe = "35261011222333000181550010000000071000000079";
+  const alphanumeric = "352610AB222333000181550010000000071000000079";
+  const national = "35503082211222333000181000000000000726100000000712";
+  const abrasf = "nfse:3550308:11222333000181:nf-e.a%2Fb:7";
+  it.each([
+    ["NF-e em grupos de quatro", nfe.replace(/(.{4})(?=.)/g, "$1 "), nfe],
+    ["NF-e com pontuação", `${nfe.slice(0, 20)}-${nfe.slice(20, 30)}.${nfe.slice(30)}`, nfe],
+    ["NF-e alfanumérica em minúsculas", alphanumeric.toLowerCase(), alphanumeric],
+    ["NFS-e nacional em grupos", national.replace(/(.{5})(?=.)/g, "$1 "), national],
+    ["NFS-e ABRASF, intacta", ` ${abrasf} `, abrasf],
+  ])("%s", (_name, typed, key) => {
+    render(<Documents org={org} contextKey="test" />);
+    apply(typed);
+    expect(state.search.key).toBe(key);
+    expect(state.args["documents:list"]).toMatchObject({ key });
+    expect(
+      screen.getByLabelText("Identidade do documento").getAttribute("aria-invalid"),
+    ).toBeNull();
+  });
+  it("a recusada fica no campo, com o formato esperado, e não consulta", () => {
+    render(<Documents org={org} contextKey="test" />);
+    apply("3526 1011");
+    const field = screen.getByRole("textbox", {
+      name: "Identidade do documento",
+      description: /chave de 44 caracteres da NF-e.*50 dígitos.*nfse:/,
+    });
+    expect(field.getAttribute("aria-invalid")).toBe("true");
+    expect(document.activeElement).toBe(field);
+    expect(state.navigate).not.toHaveBeenCalled();
+    apply(nfe);
+    expect(state.search.key).toBe(nfe);
+  });
+  it("a recusada que veio no endereço também marca o campo", () => {
+    state.search = { company: "company", key: "3526" };
+    render(<Documents org={org} contextKey="test" />);
+    expect(screen.getByRole("textbox", { description: /44 caracteres/ })).toBeTruthy();
+    expect(state.args).not.toHaveProperty("documents:list");
+  });
+  it("o período invertido marca a data final e abre o painel dela", () => {
+    render(<Documents org={org} contextKey="test" />);
+    fireEvent.change(screen.getByLabelText("Recebido desde"), { target: { value: "2026-10-10" } });
+    const to = screen.getByLabelText("Recebido até");
+    fireEvent.change(to, { target: { value: "2026-10-09" } });
+    fireEvent.click(screen.getByRole("button", { name: "Aplicar filtros" }));
+    expect(document.activeElement).toBe(to);
+    expect(to.closest("details")!.open).toBe(true);
+    expect(screen.getByText("A data final não pode ser anterior à inicial.")).toBeTruthy();
+    expect(state.navigate).not.toHaveBeenCalled();
+  });
 });
 
 const captured = {
@@ -743,6 +801,63 @@ describe("cancelamento confirmado sem o evento (#1056)", () => {
     };
     render(<Documents org={org} contextKey="test" />);
     expect(screen.getAllByText("Cancelamento confirmado").length).toBeGreaterThan(0);
+  });
+});
+
+it("outra quantidade por página volta à primeira (#1360)", () => {
+  state.search = { company: "company", page: 2 };
+  state.queries["documents:list"] = {
+    page: [captured],
+    nextCursor: null,
+    position: { page: 2, total: 60 },
+  };
+  render(<Documents org={org} contextKey="test" />);
+  fireEvent.change(screen.getByLabelText("Por página"), { target: { value: "50" } });
+  expect(state.search).toMatchObject({ perPage: "50", page: undefined });
+});
+
+describe("aba do detalhe no endereço (#1360)", () => {
+  const current = () => screen.getByRole("tab", { selected: true }).textContent;
+  beforeEach(() => {
+    state.queries["documents:detail"] = detailFixture;
+    state.queries["documents:canProcess"] = false;
+    state.queries["documents:canReprocess"] = false;
+    state.queries["documents:versions"] = {
+      page: [
+        { version: { ...detailFixture.version, id: "antiga" }, payload: detailFixture.payload },
+      ],
+      nextCursor: null,
+    };
+    state.search = { company: "company", document: "document" };
+  });
+  it("troca sem empilhar no histórico, volta aberta e some em Dados", () => {
+    render(<Documents org={org} contextKey="test" />);
+    expect(current()).toBe("Dados");
+    fireEvent.click(screen.getByRole("tab", { name: "JSON" }));
+    expect(state.search.aba).toBe("json");
+    expect(state.navigate).toHaveBeenLastCalledWith(
+      expect.objectContaining({ replace: true, resetScroll: false }),
+    );
+    cleanup();
+    render(<Documents org={org} contextKey="test" />);
+    expect(current()).toBe("JSON");
+    fireEvent.click(screen.getByRole("tab", { name: "Dados" }));
+    expect(state.search.aba).toBeUndefined();
+  });
+  it("fica ao trocar de versão e ao voltar à atual", () => {
+    state.search = { ...state.search, aba: "arquivos" };
+    render(<Documents org={org} contextKey="test" />);
+    fireEvent.click(screen.getByRole("button", { name: /^Consultar esta versão/ }));
+    expect(state.search.version).toBe("antiga");
+    expect(current()).toBe("Arquivos e histórico");
+    fireEvent.click(screen.getByRole("button", { name: "Abrir versão atual" }));
+    expect(state.search.version).toBeUndefined();
+    expect(current()).toBe("Arquivos e histórico");
+  });
+  it("desconhecida abre Dados", () => {
+    state.search = { ...state.search, aba: "inexistente" };
+    render(<Documents org={org} contextKey="test" />);
+    expect(current()).toBe("Dados");
   });
 });
 

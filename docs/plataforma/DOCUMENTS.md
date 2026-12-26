@@ -478,7 +478,10 @@ construção e então o código leitor.
 
 ## Painel e evidências
 
-`/app/{organizationSlug}/documents` conserva seletores e filtros na URL. O
+`/app/{organizationSlug}/documents` conserva seletores, filtros, página e aba do
+documento na URL. A chave de acesso pode ser colada em grupos ou com pontuação;
+a identidade da NFS-e ABRASF vai como foi digitada, porque pontuação e minúsculas
+fazem parte dela. O
 período "Recebido" conta dias inteiros de Brasília, em qualquer fuso do
 navegador. A aba JSON mostra o mesmo corpo de `GET /v1/documents/{id}/json`.
 Concessões e vínculo são dependências reativas; revogação remove o conteúdo
