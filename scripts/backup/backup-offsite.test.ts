@@ -3,7 +3,8 @@ import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSy
 import { copyFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
+import { pathToFileURL } from "node:url";
+import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from "vite-plus/test";
 import { repoRoot } from "../lib/repo-root.mjs";
 import { extractZip, writeZip } from "../lib/offsite-backup-zip.mjs";
 import { restoreIncremental } from "../lib/incremental-backup.mjs";
@@ -28,12 +29,54 @@ vi.mock("node:child_process", async (importOriginal) => ({
 }));
 
 const maxBytes = 10 * 1024 ** 2;
-const [first, second, third, fourth] = ["1", "2", "3", "4"].map((digit) => digit.repeat(40)) as [
-  string,
-  string,
-  string,
-  string,
-];
+/** Published history, oldest first; `reshaped` changes what the backup inventories. */
+let history: { first: string; second: string; third: string; fourth: string; reshaped: string };
+let gitDirectory: string;
+/** The job's checkout, shallow as `actions/checkout` leaves it: later revisions need a fetch. */
+let checkout: "first" | "reshaped";
+let git: (cwd: string, args: string[]) => string;
+beforeAll(async () => {
+  const { execFileSync } =
+    await vi.importActual<typeof import("node:child_process")>("node:child_process");
+  // A hook's own GIT_* variables would point these commands at the project.
+  const env = Object.fromEntries(
+    Object.entries(process.env).filter(([name]) => !name.startsWith("GIT_")),
+  );
+  git = (cwd, args) =>
+    execFileSync(
+      "git",
+      ["-c", "user.name=teste", "-c", "user.email=teste@example.com", "-C", cwd, ...args],
+      { encoding: "utf8", stdio: "pipe", env },
+    ).trim();
+  gitDirectory = mkdtempSync(join(tmpdir(), "fnfe-offsite-git-"));
+  const origin = join(gitDirectory, "origin");
+  mkdirSync(join(origin, "scripts/lib"), { recursive: true });
+  git(origin, ["init", "--quiet"]);
+  const commit = (path: string, text: string) => {
+    writeFileSync(join(origin, path), text);
+    git(origin, ["add", "."]);
+    git(origin, ["commit", "--quiet", "--no-verify", "-m", text]);
+    return git(origin, ["rev-parse", "HEAD"]);
+  };
+  writeFileSync(join(origin, "scripts/lib/offsite-backup.mjs"), "envelopes");
+  history = {
+    first: commit("scripts/lib/incremental-backup.mjs", "campos"),
+    second: commit("tela", "segunda"),
+    third: commit("tela", "terceira"),
+    fourth: commit("tela", "quarta"),
+    reshaped: commit("scripts/lib/incremental-backup.mjs", "campos e um novo"),
+  };
+  for (const name of ["first", "reshaped"] as const) {
+    const path = join(gitDirectory, name);
+    mkdirSync(path);
+    git(path, ["init", "--quiet"]);
+    git(path, ["remote", "add", "origin", pathToFileURL(origin).href]);
+    git(path, ["fetch", "--quiet", "--depth=1", "origin", history[name]]);
+    git(path, ["checkout", "--quiet", "FETCH_HEAD"]);
+  }
+}, 60_000);
+afterAll(() => rmSync(gitDirectory, { recursive: true, force: true }));
+
 type Stored = { metadata: Record<string, unknown> & { _id: string }; bytes: Buffer };
 const stored = (id: string, text: string): Stored => {
   const bytes = Buffer.from(text);
@@ -57,8 +100,6 @@ let bucket: Map<string, Buffer>;
 let onDownload: () => void;
 let onExport: (attempt: number) => void;
 let exports: number;
-/** The published revision against the checkout: its inventory code, and which one is newer. */
-let inventory: { differs: boolean; newer: boolean };
 
 /** The database export of a revision: one artifact row per stored file. */
 async function exportZip(files: Stored[]) {
@@ -158,12 +199,12 @@ async function simulatedFetch(input: string | URL, init: RequestInit = {}) {
 
 beforeEach(async () => {
   dir = mkdtempSync(join(tmpdir(), "fnfe-offsite-test-"));
-  production = { sha: first, files: [old] };
+  production = { sha: history.first, files: [old] };
   bucket = new Map();
   exports = 0;
   onDownload = () => {};
   onExport = () => {};
-  inventory = { differs: false, newer: true };
+  checkout = "first";
   zips = new Map([
     ["old", await exportZip([old])],
     ["fresh", await exportZip([fresh])],
@@ -179,12 +220,7 @@ beforeEach(async () => {
     else copyFileSync(args.at(-1)!, after("-o"));
     return { status: 0, stdout: "" };
   };
-  world.git = (args) => {
-    if (args[0] === "rev-parse") return first;
-    if (args[0] === "diff" && inventory.differs) throw new Error("exit 1");
-    if (args[0] === "merge-base" && !inventory.newer) throw new Error("exit 1");
-    return "";
-  };
+  world.git = (args) => git(join(gitDirectory, checkout), args);
   vi.stubGlobal("fetch", simulatedFetch);
   vi.stubEnv("CONVEX_DEPLOY_KEY", "prod:elated-possum-295|sintetica");
   vi.stubEnv("R2_ACCESS_KEY_ID", "sintetica");
@@ -251,13 +287,13 @@ async function recovered(manifest: any) {
 it("aceita a publicação feita durante a cópia dos arquivos e registra a revisão do export", async () => {
   // The new revision also replaces the file: the copied one is gone, the export names another.
   onDownload = () => {
-    if (production.sha === first) publish(second, [fresh]);
+    if (production.sha === history.first) publish(history.second, [fresh]);
   };
   const receipt = await runSnapshot();
-  expect(receipt).toMatchObject({ result: "passed", codeSha: second });
+  expect(receipt).toMatchObject({ result: "passed", codeSha: history.second });
   expect(exports).toBe(1);
   const [manifest] = manifests();
-  expect(manifest.codeSha).toBe(second);
+  expect(manifest.codeSha).toBe(history.second);
   const restored = await recovered(manifest);
   expect(restored.text("documentArtifacts/documents.jsonl")).toContain(fresh.metadata._id);
   expect(restored.text(`_storage/${fresh.metadata._id}`)).toBe(fresh.bytes.toString());
@@ -268,20 +304,20 @@ it("repete só o export quando a publicação acontece durante ele", async () =>
   let downloads = 0;
   onDownload = () => void downloads++;
   onExport = (attempt) => {
-    if (attempt === 1) publish(second, [fresh]);
+    if (attempt === 1) publish(history.second, [fresh]);
   };
   const receipt = await runSnapshot();
-  expect(receipt).toMatchObject({ result: "passed", codeSha: second, exportAttempts: 2 });
+  expect(receipt).toMatchObject({ result: "passed", codeSha: history.second, exportAttempts: 2 });
   // One download per file: the retry copies nothing again.
   expect(downloads).toBe(2);
   const [manifest] = manifests();
-  expect(manifest.codeSha).toBe(second);
+  expect(manifest.codeSha).toBe(history.second);
   const restored = await recovered(manifest);
   expect(restored.text("documentArtifacts/documents.jsonl")).not.toContain(old.metadata._id);
 });
 
 it("falha sem manifesto quando toda tentativa de export coincide com uma publicação", async () => {
-  onExport = (attempt) => publish([second, third, fourth][attempt - 1] ?? first);
+  onExport = (attempt) => publish([history.second, history.third, history.fourth][attempt - 1]!);
   const receipt = await runSnapshot();
   expect(receipt).toMatchObject({
     result: "failed",
@@ -296,7 +332,7 @@ it("falha sem manifesto quando toda tentativa de export coincide com uma publica
 it("não repete o export quando a execução já não tem folga no tempo do job", async () => {
   vi.useFakeTimers({ toFake: ["Date"] });
   onExport = () => {
-    publish(second);
+    publish(history.second);
     vi.setSystemTime(Date.now() + 31 * 60_000);
   };
   expect(await runSnapshot()).toMatchObject({
@@ -308,25 +344,20 @@ it("não repete o export quando a execução já não tem folga no tempo do job"
 });
 
 it.each([
-  ["durante a cópia", () => (onDownload = () => publish(second))],
-  ["entre o checkout e o início do backup", () => publish(second)],
-])(
-  "não exporta quando uma publicação %s mudou o que o backup inventaria",
-  async (_when, happen) => {
-    inventory = { differs: true, newer: true };
-    happen();
-    expect(await runSnapshot()).toMatchObject({
-      result: "failed",
-      error:
-        "A produção tem uma publicação que este checkout não conhece; o próximo disparo repete",
-    });
-    expect(exports).toBe(0);
-    expect(manifests()).toEqual([]);
-  },
-);
+  ["feita durante a cópia", () => (onDownload = () => publish(history.reshaped))],
+  ["feita entre o checkout e o início do backup", () => publish(history.reshaped)],
+  ["que o git não encontra", () => publish("f".repeat(40))],
+])("não exporta a revisão que o checkout não conhece: publicação %s", async (_when, happen) => {
+  happen();
+  expect(await runSnapshot()).toMatchObject({
+    result: "failed",
+    error: "A produção tem uma publicação que este checkout não conhece; o próximo disparo repete",
+  });
+  expect(exports).toBe(0);
+  expect(manifests()).toEqual([]);
+});
 
 it("copia a produção anterior ao checkout, como depois de um deploy que falhou", async () => {
-  inventory = { differs: true, newer: false };
-  publish(second);
-  expect(await runSnapshot()).toMatchObject({ result: "passed", codeSha: second });
+  checkout = "reshaped";
+  expect(await runSnapshot()).toMatchObject({ result: "passed", codeSha: history.first });
 });

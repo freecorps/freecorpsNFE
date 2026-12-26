@@ -136,8 +136,8 @@ const inventoryCode = ["scripts/lib/incremental-backup.mjs", "scripts/lib/offsit
 /**
  * Whether this checkout knows everything the published revision stores. The job keeps the code it
  * started with, so a later publication that adds a storage field would leave its new files out of
- * a copy that looks complete. An older production is fine: this code already covers it, and a
- * failed deploy must not stop the backup.
+ * a copy that looks complete. An older production is accepted even with other inventory code: a
+ * failed deploy must not stop the backup, and storage fields are rarely removed.
  */
 function knowsRevision(revision) {
   if (revision === git("rev-parse", "HEAD")) return true;
@@ -148,15 +148,19 @@ function knowsRevision(revision) {
     !gitSucceeds("fetch", "--quiet", "--no-tags", "origin", revision)
   )
     return false;
-  return (
-    gitSucceeds("diff", "--quiet", "HEAD", revision, "--", ...inventoryCode) ||
-    !gitSucceeds("merge-base", "--is-ancestor", "HEAD", revision)
-  );
+  if (gitSucceeds("diff", "--quiet", "HEAD", revision, "--", ...inventoryCode)) return true;
+  try {
+    git("merge-base", "--is-ancestor", "HEAD", revision);
+    return false;
+  } catch (error) {
+    // Exit code 1 is git's "no"; any other failure proves nothing.
+    return error.status === 1;
+  }
 }
-// The job has 60 minutes. The last retry starts by the 30th and the export ends within 25, so a
-// stuck one fails here and releases the R2 lease, which a job killed by its timeout would keep.
+// The job has 60 minutes and an export takes seconds. Both limits leave a retry time to publish,
+// and a stuck export fails here instead of dying with the job, which would keep the R2 lease.
 const exportRetryUntilMs = 30 * 60_000,
-  exportTimeoutMs = 25 * 60_000;
+  exportTimeoutMs = 10 * 60_000;
 const exportDatabase = (receipt, runExport) =>
   exportRevision({
     readRevision: async () => (await productionHealth()).sha,
