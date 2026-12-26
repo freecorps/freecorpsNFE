@@ -371,7 +371,7 @@ function nobodyAnswers(port, host) {
  * sockets próprios, nunca encerra o processo dono da porta. O erro é para o
  * lado conservador: pular vaga livre é barato, entregar vaga ocupada não é.
  */
-export async function portIsAvailable(port) {
+async function portIsAvailable(port) {
   for (const host of PROBE_BIND_HOSTS) {
     if (!(await bindSucceeds(port, host))) return false;
   }
