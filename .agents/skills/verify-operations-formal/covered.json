@@ -1,5 +1,5 @@
 {
-  "reviewedCommit": "f97371c7fb525463494488b6d85986d2673c635c",
+  "reviewedCommit": "3d67d8ad79bcc9e7de8341892b8072166b3157b9",
   "functions": [
     {
       "file": "platform/convex/operations.ts",
@@ -113,7 +113,7 @@
       "file": "platform/convex/operationWorker.ts",
       "name": "run",
       "actions": ["Claim", "BeginEffect", "Act", "Respond", "Checkpoint", "Publish", "Crash"],
-      "sha256": "f993695bffc4ac9b04db617900f1911d1628e4f30205e633a6b4afca37c03720"
+      "sha256": "2c415fedca513f0a8e7d4f40c433ab25117889a61bb12ea7d6fe897ef4dadb27"
     },
     {
       "file": "platform/convex/issuanceWorker.ts",
@@ -150,6 +150,12 @@
       "name": "markSubmitted",
       "actions": ["MarkSubmitted"],
       "sha256": "5b2ba88b750ba5c05d32441e2b9d4a2a75a722bc266140f504cbf7a4eef8ddb3"
+    },
+    {
+      "file": "platform/convex/issuanceProcessing.ts",
+      "name": "adoptCaptured",
+      "actions": ["Checkpoint"],
+      "sha256": "84b2ca515b68b867e21b1c15ac70a0c0729909b96367a16151a308ca12e63b9a"
     },
     {
       "file": "platform/convex/issuanceProcessing.ts",
