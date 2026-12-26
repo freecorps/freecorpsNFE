@@ -5,7 +5,6 @@ import { requirePlatformEnvironment } from "./environment";
 import { freecorpsTarget } from "./issuanceFiscal";
 import { certificateHead } from "./lib/certificateAccess";
 import { allHeldPayments } from "./lib/billingCore";
-import { billingPendingRenewal } from "./lib/billingSchema";
 import { closureState } from "./lib/closureSchema";
 import { closureOf } from "./lib/organizationClosure";
 import { planFor } from "./lib/usageCore";
@@ -586,7 +585,10 @@ export const billingOrganization = internalQuery({
         /** Voided at Stripe because another subscription replaced its own (#1414, #1437). */
         voidedRenewalCents: v.union(v.number(), v.null()),
         /** Still to be charged for the first time, even with the renewal cancelled (#1415). */
-        pendingRenewal: v.union(billingPendingRenewal, v.null()),
+        pendingRenewal: v.union(
+          v.null(),
+          v.object({ amountDueCents: v.number(), current: v.boolean(), replaced: v.boolean() }),
+        ),
         syncError: v.union(v.string(), v.null()),
         syncRetry: v.union(
           v.null(),
@@ -724,7 +726,13 @@ export const billingOrganization = internalQuery({
             }
           : null,
         voidedRenewalCents: account.voidedRenewalCents ?? null,
-        pendingRenewal: account.pendingRenewal ?? null,
+        pendingRenewal: account.pendingRenewal
+          ? {
+              amountDueCents: account.pendingRenewal.amountDueCents,
+              current: account.pendingRenewal.current,
+              replaced: account.pendingRenewal.replaced === true,
+            }
+          : null,
         syncError: account.syncError ?? null,
         syncRetry: account.syncRetry
           ? {

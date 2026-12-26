@@ -112,9 +112,8 @@ renovação no intervalo, o cartão bom foi cobrado e o ruim, recusado. Encerrad
 assinatura na hora, o rascunho fica lá e nunca é cobrado, por isso só conta o de
 uma assinatura viva.
 
-O rascunho não pode ser anulado. Pago um anual nesse intervalo, a mensalidade
-ainda é cobrada: se passar, fica retida; se for recusada, a conferência
-[a anula](#renovação-não-paga-e-nova-assinatura).
+Pago um anual nesse intervalo, a conferência
+[cancela a mensalidade antes da cobrança](#mensalidade-ainda-em-rascunho).
 
 ### Troca de plano na renovação do mensal
 
@@ -472,9 +471,25 @@ anual, de mensal por mensal e de anual por mensal segue a mesma regra (#1437).
 Conferido em modo de teste em 26/12/2026, com relógio de teste: anulada, a
 fatura perde a próxima tentativa e não aceita pagamento, a mensal volta de
 `past_due` para `active` até o fim do período, e nada é cobrado depois, mesmo
-com um cartão bom. Fatura em rascunho, paga ou já anulada responde 400. O
-rascunho vira cobrança cerca de uma hora depois do aniversário; se for recusada,
-a conferência desse aviso a anula.
+com um cartão bom. Fatura em rascunho, paga ou já anulada responde 400.
+
+##### Mensalidade ainda em rascunho
+
+A nova assinatura paga antes da cobrança da renovação cancela também essa
+renovação. O mantenedor decidiu assim em 26/12/2026 para o anual pago com a
+mensalidade do mês em rascunho, e as outras trocas seguem a mesma regra (#1415).
+O Stripe não anula nem apaga o rascunho de uma assinatura, então `voidInvoice`
+o finaliza com `auto_advance=false` e depois anula. A ordem é o que evita a
+cobrança: finalizada assim, a fatura fica aberta sem que o Stripe a tente, mesmo
+que a anulação falhe, e a conferência seguinte termina (prova:
+`platform/convex/billingReplacedInvoice.test.ts` › "sem resposta ao %s, nada é
+cobrado, e a conferência seguinte termina"). Cobrada pelo Stripe antes do pedido,
+o dinheiro fica retido, como acima. Os dois pedidos usam a escrita em Invoices.
+
+Conferido em modo de teste em 26/12/2026, com relógio de teste: finalizada assim,
+nada foi cobrado em cinco dias com um cartão bom, a anulação foi aceita e a
+assinatura seguiu ativa; o rascunho deixado como estava foi cobrado em cerca de
+uma hora.
 
 #### Duas mensais que renovam
 

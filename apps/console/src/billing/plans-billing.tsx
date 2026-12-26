@@ -264,8 +264,8 @@ const refusedRenewal = (invoice: NonNullable<BillingOverview["account"]>["openIn
 
 /**
  * What happens to a renewal not paid yet when a subscription of `cycle` is signed, refused (#1414,
- * #1437) or still to be charged (#1415), or null when there is none. Stripe voids a refused one only
- * after the new one is paid, and may charge it until then, unless it gave up and ended the
+ * #1437) or still to be charged (#1415), or null when there is none. Stripe voids it only after the
+ * new one is paid, and may charge it until then, unless it gave up and ended the
  * subscription.
  */
 export function unpaidRenewalHelp(data: BillingOverview, cycle: "monthly" | "annual") {
@@ -273,7 +273,7 @@ export function unpaidRenewalHelp(data: BillingOverview, cycle: "monthly" | "ann
   const { live, owed, due } = cardState(data);
   const replaced = "um anual do mesmo plano ou de um maior o substitui sem desconto";
   if (due && !live?.annual && cycle === "annual")
-    return `O Stripe ainda vai cobrar a mensalidade de ${price(due.amountDueCents)} do mês que acabou de começar. Cobrada antes do pagamento do anual, ela paga esse mês, e ${replaced}: para aproveitar o mês pago, assine o anual perto do fim dele. Cobrada depois, o pagamento fica em análise pela equipe; recusada, pedimos ao Stripe que a anule quando o anual for pago.`;
+    return `O Stripe ainda vai cobrar a mensalidade de ${price(due.amountDueCents)} do mês que acabou de começar. Cobrada antes do pagamento do anual, ela paga esse mês, e ${replaced}: para aproveitar o mês pago, assine o anual perto do fim dele. Se o anual for pago antes, pedimos ao Stripe que cancele essa cobrança; se ele a fizer mesmo assim, o pagamento fica em análise pela equipe.`;
   const refused = data.account?.openInvoice;
   const name = refusedRenewal(refused ?? null);
   if (!refused || !name || refused.replaced) return null;
@@ -488,7 +488,7 @@ export function Billing({
           : ""
       }`
     : null;
-  /** The month Stripe is about to charge for the monthly before the one shown (#1415). */
+  /** The period Stripe is about to charge for the subscription before the one shown (#1415). */
   const pendingMonth =
     data.account?.pendingRenewal && !data.account.pendingRenewal.current
       ? data.account.pendingRenewal
@@ -505,7 +505,7 @@ export function Billing({
   const signingHelp = help("monthly") ?? help("annual");
   /** What Stripe may still charge for the subscription before the one shown. */
   const earlierCharge = pendingMonth
-    ? `${price(pendingMonth.amountDueCents)} do mês que tinha começado na assinatura mensal anterior`
+    ? `${price(pendingMonth.amountDueCents)} do período que tinha começado na assinatura anterior`
     : openInvoice && refusedName && !owed && (replacedInvoice || termless)
       ? `${price(openInvoice.amountDueCents)} da ${refusedName} da assinatura anterior`
       : null;
@@ -684,12 +684,13 @@ export function Billing({
         </Callout>
       ) : null}
       {pendingMonth ? (
-        <Callout tone="warning" title="Mensalidade ainda por cobrar">
-          O Stripe ainda pode cobrar a mensalidade de {price(pendingMonth.amountDueCents)} do mês
-          que tinha começado na assinatura mensal anterior.
-          {data.annualBlocked
-            ? " O plano anual a substituiu: se a cobrança passar, o pagamento fica em análise pela equipe; se for recusada, pedimos ao Stripe que a anule."
-            : null}
+        <Callout
+          tone="warning"
+          title={pendingMonth.replaced ? "Cobrança em cancelamento" : "Cobrança ainda por fazer"}
+        >
+          {pendingMonth.replaced
+            ? `A assinatura atual substituiu a cobrança de ${price(pendingMonth.amountDueCents)} do período que tinha começado na assinatura anterior. O Stripe ainda não confirmou o cancelamento: se ele a cobrar antes disso, o pagamento fica em análise pela equipe. Use “Conferir pagamento” para ver a situação.`
+            : `O Stripe ainda pode cobrar ${price(pendingMonth.amountDueCents)} do período que tinha começado na assinatura anterior.`}
         </Callout>
       ) : null}
       {unconfirmed && renewal && !action.busy ? (

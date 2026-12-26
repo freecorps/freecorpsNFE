@@ -211,11 +211,19 @@ export function fakeStripe() {
       const limit = Number(params.get("limit") ?? 10);
       return reply({ data: all.slice(from, from + limit), has_more: from + limit < all.length });
     }
-    const invoice = /^\/v1\/invoices\/([^/]+)(\/void)?$/.exec(path);
+    const invoice = /^\/v1\/invoices\/([^/]+)(\/void|\/finalize)?$/.exec(path);
     if (invoice) {
       const found = state.invoices.find((x) => x.id === invoice[1]);
       if (!found) return reply({ error: { code: "resource_missing" } }, 404);
-      if (invoice[2]) {
+      if (invoice[2] === "/finalize") {
+        if (found.status !== "draft")
+          return reply({ error: { type: "invalid_request_error" } }, 400);
+        found.status = "open";
+        // Left to advance by itself, Stripe charges it.
+        if (params.get("auto_advance") !== "false")
+          Object.assign(found, { status: "paid", attempted: true, amount_paid: found.amount_due });
+      }
+      if (invoice[2] === "/void") {
         // Stripe voids only an open invoice: 400 for a draft, a paid one or one already void.
         if (found.status !== "open")
           return reply({ error: { type: "invalid_request_error" } }, 400);

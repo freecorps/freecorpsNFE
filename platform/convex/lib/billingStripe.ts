@@ -453,6 +453,15 @@ export function unpaidRenewal(
     ? cycle
     : null;
 }
+/**
+ * Whether an `unpaidRenewal` can still be charged or paid, so it is worth voiding: open, tried or
+ * not, or a draft Stripe will charge, which it never does once the subscription ended (#1415).
+ */
+export const chargeableRenewal = (invoice: InvoiceFacts, live: readonly string[]) =>
+  invoice.status === "open" ||
+  (invoice.status === "draft" &&
+    invoice.subscriptionId !== null &&
+    live.includes(invoice.subscriptionId));
 /** Stripe tried to charge it and it is still owed. */
 export const refusedCharge = (invoice: InvoiceFacts) =>
   invoice.status === "open" && invoice.attempted;

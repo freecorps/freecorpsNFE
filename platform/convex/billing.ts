@@ -62,6 +62,7 @@ import {
   readInvoices,
   readPortalSession,
   readSubscriptions,
+  chargeableRenewal,
   refusedCharge,
   stripeApi,
   subscriptionFacts,
@@ -1570,7 +1571,7 @@ export const reconcile = internalMutation({
     const voided = read.find(
       (invoice) =>
         invoice.status === "void" &&
-        invoice.id === account.openInvoice?.id &&
+        [account.openInvoice?.id, account.pendingRenewal?.id].includes(invoice.id) &&
         replaced.has(invoice.id),
     );
     const inTerm = (await termsInForce(ctx, args.organizationId, now)).length > 0;
@@ -1632,8 +1633,10 @@ export const reconcile = internalMutation({
       ...(untried
         ? {
             pendingRenewal: {
+              id: untried.id,
               amountDueCents: untried.amountDue,
               current: untried.subscriptionId === sub?.id,
+              ...(replaced.has(untried.id) ? { replaced: true as const } : {}),
             },
           }
         : {}),
@@ -1855,19 +1858,25 @@ async function syncStopped(
   }
 }
 /**
- * Voids a refused renewal another subscription replaced (`replacedRenewals`), so Stripe stops trying
- * it (#1414). Without an idempotency key: Stripe voids only an open invoice, so a repeat does nothing,
+ * Voids an unpaid renewal another subscription replaced (`replacedRenewals`), so Stripe never charges
+ * it (#1414). It voids no draft, so one is finalized first without `auto_advance`: open, it is not
+ * charged by itself, whatever happens to the void (#1415). Without an idempotency key: Stripe voids only an open invoice, so a repeat does nothing,
  * and a key would replay a refusal after its cause is gone. Refused because it was paid or voided
  * meanwhile, it is settled: the caller reads it again, and money received waits for a person.
  */
-async function voidInvoice(cfg: BillingConfig, invoiceId: string) {
-  const path = `/v1/invoices/${encodeURIComponent(invoiceId)}`;
-  try {
-    await stripeApi(cfg, "POST", `${path}/void`);
-  } catch (error) {
-    if (!(error instanceof StripeApiError && error.definitive)) throw error;
-    if ((await stripeApi(cfg, "GET", path)).status === "open") throw error;
-  }
+async function voidInvoice(cfg: BillingConfig, { id, status }: InvoiceFacts) {
+  const path = `/v1/invoices/${encodeURIComponent(id)}`;
+  /** One step out of `from`: refused because the invoice already left it is no failure. */
+  const step = async (from: string, action: string, params?: Params) => {
+    try {
+      await stripeApi(cfg, "POST", `${path}/${action}`, params);
+    } catch (error) {
+      if (!(error instanceof StripeApiError && error.definitive)) throw error;
+      if ((await stripeApi(cfg, "GET", path)).status === from) throw error;
+    }
+  };
+  if (status === "draft") await step("draft", "finalize", { auto_advance: false });
+  await step("open", "void");
 }
 /**
  * Answers when the last read of the subscriptions and invoices began, or why the work is not whole:
@@ -2004,10 +2013,14 @@ async function syncOnce(
         !sub.cancelAtPeriodEnd &&
         sub.status !== "incomplete",
     );
-    // A refused renewal another subscription replaced is voided for the same reason (#1414, #1437),
-    // and only once that one was granted: not paid, expired or held for a person, it brings nothing.
+    // A renewal not paid yet that another subscription replaced, refused or still to be charged, is
+    // voided for the same reason (#1414, #1415, #1437), and only once that one was granted: not paid, expired or held for a person, it brings nothing.
     const unpaid = [...facts, ...olderFacts].filter(
-      (invoice) => refusedCharge(invoice) && unpaidRenewal(invoice, catalog),
+      (invoice) =>
+        chargeableRenewal(
+          invoice,
+          live.map((sub) => sub.id),
+        ) && unpaidRenewal(invoice, catalog),
     );
     const { annualPaid, invoices: voidable } =
       monthlies.length + unpaid.length > 0
@@ -2030,7 +2043,7 @@ async function syncOnce(
     let unvoided: StripeApiError | undefined;
     for (const invoice of unpaid.filter(({ id }) => voidable.includes(id)))
       try {
-        await voidInvoice(cfg, invoice.id);
+        await voidInvoice(cfg, invoice);
         settled++;
       } catch (error) {
         if (!(error instanceof StripeApiError)) throw error;

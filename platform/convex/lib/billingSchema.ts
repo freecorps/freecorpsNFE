@@ -32,8 +32,12 @@ export const billingOpenInvoice = v.object({
  * the renewal cancelled since (#1415). `current`: of the subscription in the account.
  */
 export const billingPendingRenewal = v.object({
+  /** Absent on a row no conference rewrote since it was added. */
+  id: v.optional(v.string()),
   amountDueCents: v.number(),
   current: v.boolean(),
+  /** As in `billingOpenInvoice`: it is being cancelled before the charge. */
+  replaced: v.optional(v.literal(true)),
 });
 /**
  * A closure by Freecorps waiting for Stripe to say whether something was paid

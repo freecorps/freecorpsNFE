@@ -84,7 +84,7 @@ describe("operatorSummary.billingOrganization", () => {
       await ctx.db.patch("billingAccounts", account._id, {
         openInvoice: { id: "in_9", amountDueCents: 14900, url: null, monthly: true },
         voidedRenewalCents: 5000,
-        pendingRenewal,
+        pendingRenewal: { ...pendingRenewal, id: "in_10" },
       });
     });
     expect(await read()).toMatchObject({
@@ -96,7 +96,7 @@ describe("operatorSummary.billingOrganization", () => {
         replaced: false,
       },
       voidedRenewalCents: 5000,
-      pendingRenewal,
+      pendingRenewal: { ...pendingRenewal, replaced: false },
     });
   });
 

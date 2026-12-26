@@ -267,14 +267,12 @@ describe("fatura mensal recusada depois de pago o anual (#1414)", () => {
     });
   });
 
-  it("só a fatura recusada da mensal: rascunho, sem tentativa, avulsa, da anual e de outro cliente ficam", async () => {
+  it("só a renovação não paga da mensal: parte paga, avulsa, da anual e de outro cliente ficam", async () => {
     const { f, customer, monthly, refused } = await refusedMonthly();
     const { sub } = payAnnual(f, customer);
     const cycle = cycleInvoice(customer, monthly.id, NOV_10);
     const open = { status: "open", amount_paid: 0 };
     const others: Json[] = [
-      { ...cycle, ...open, status: "draft", attempted: false },
-      { ...cycle, ...open, attempted: false },
       { ...cycle, ...open, amount_paid: 100 },
       { ...cycle, ...open, status: "uncollectible" },
       { ...cycle, ...open, billing_reason: "manual", parent: null },
@@ -596,5 +594,175 @@ describe("renovação recusada depois de paga outra assinatura (#1437)", () => {
     await sync(f);
     expect(voids(f)).toEqual([one.refused.id]);
     expect(theirs.status).toBe("open");
+  });
+});
+
+/** What was asked of one invoice, in order. */
+const asked = (f: Fixture, invoice: Json) =>
+  f.fake.state.calls.flatMap((call) => {
+    const [, id, step] = /^\/v1\/invoices\/([^/]+)\/(.+)$/.exec(call.path) ?? [];
+    return id === invoice.id ? [[step, call.params.get("auto_advance")]] : [];
+  });
+const cancelled = [
+  ["finalize", "false"],
+  ["void", null],
+];
+/** Five minutes past the anniversary of the monthly, cancelled, its renewal still a draft. */
+async function draftedMonthly() {
+  const { refused: draft, ...rest } = await refusedMonthly();
+  vi.setSystemTime(NOV_10 + 5 * 60_000);
+  rest.monthly.status = "active";
+  Object.assign(draft, { status: "draft", attempted: false });
+  await rest.f.t.run(async (ctx) => {
+    const row = (await ctx.db.query("billingConferences").first())!;
+    await ctx.db.patch("billingConferences", row._id, { readAt: 0 });
+  });
+  await sync(rest.f);
+  return { ...rest, draft };
+}
+
+describe("mensalidade ainda em rascunho quando a nova assinatura é paga (#1415)", () => {
+  it.each(["annual", "monthly"] as const)(
+    "pago o %s, ela é cancelada antes da cobrança, uma vez, e a conta só o diz depois do Stripe",
+    async (to) => {
+      const { f, customer, draft } = await draftedMonthly();
+      expect((await f.billing()).account).toMatchObject({
+        pendingRenewal: { id: draft.id, current: true },
+        voidedRenewalCents: null,
+      });
+      await subscribeAgain(f, customer, to);
+      await sync(f);
+      await sync(f);
+      expect(asked(f, draft)).toEqual(cancelled);
+      expect(draft).toMatchObject({ status: "void", attempted: false, amount_paid: 0 });
+      expect(await f.billing()).toMatchObject({
+        paymentHeld: false,
+        account: { openInvoice: null, pendingRenewal: null, voidedRenewalCents: 14900 },
+      });
+    },
+  );
+
+  it.each([
+    ["finalizar", "/finalize"],
+    ["anular", "/void"],
+  ])("sem resposta ao %s, nada é cobrado, e a conferência seguinte termina", async (_, path) => {
+    for (const ended of [false, true]) {
+      const { f, customer, monthly, draft } = await draftedMonthly();
+      await subscribeAgain(f, customer, "annual");
+      f.fake.state.failPaths = [`/v1/invoices/${String(draft.id)}${path}`];
+      await sync(f);
+      expect(draft).toMatchObject({
+        status: path === "/void" ? "open" : "draft",
+        attempted: false,
+      });
+      expect((await f.billing()).account).toMatchObject({
+        pendingRenewal: { current: false, replaced: true },
+        voidedRenewalCents: null,
+      });
+      expect(
+        await f.t.run(async (ctx) => (await ctx.db.query("billingAccounts").first())!.syncRetry),
+      ).toMatchObject({ attempts: 1 });
+      f.fake.state.failPaths = [];
+      // Ended meanwhile, Stripe never charges the draft; one already open can still be paid.
+      if (ended) monthly.status = "canceled";
+      vi.advanceTimersByTime(60_000);
+      await f.t.finishInProgressScheduledFunctions();
+      expect(draft.status).toBe(ended && path === "/finalize" ? "draft" : "void");
+      vi.setSystemTime(OCT);
+    }
+  });
+
+  it("a resposta perdida do pedido de finalizar não impede a anulação", async () => {
+    const { f, customer, draft } = await draftedMonthly();
+    await subscribeAgain(f, customer, "annual");
+    const stripe = globalThis.fetch;
+    let lost = false;
+    vi.stubGlobal("fetch", async (input: string | URL, init?: RequestInit) => {
+      const response = await stripe(input, init);
+      if (lost || !String(input).endsWith("/finalize")) return response;
+      lost = true;
+      throw new TypeError("synthetic lost response");
+    });
+    await sync(f);
+    await sync(f);
+    expect(asked(f, draft)).toEqual(cancelled);
+    expect(draft.status).toBe("void");
+  });
+
+  it.each([
+    ["finalizada e cobrada pelo Stripe antes do pedido", "/finalize"],
+    ["paga entre finalizar e anular", "/void"],
+  ])("%s, o dinheiro fica retido, sem reembolso", async (_, path) => {
+    const { f, customer, draft } = await draftedMonthly();
+    await subscribeAgain(f, customer, "annual");
+    const stripe = globalThis.fetch;
+    vi.stubGlobal("fetch", async (input: string | URL, init?: RequestInit) => {
+      if (String(input).endsWith(path)) pay(Object.assign(draft, { attempted: true }));
+      return stripe(input, init);
+    });
+    await sync(f);
+    expect(draft.status).toBe("paid");
+    expect(await grants(f)).toContainEqual({
+      invoiceId: draft.id,
+      state: "blocked",
+      code: "ANNUAL_TERM_ACTIVE",
+    });
+    expect(await f.billing()).toMatchObject({
+      paymentHeld: true,
+      account: { pendingRenewal: null, voidedRenewalCents: null },
+    });
+    expect(f.fake.state.calls.some((call) => call.path.includes("refund"))).toBe(false);
+  });
+
+  it("finalizada pelo Stripe e ainda não tentada, é só anulada", async () => {
+    const { f, customer, draft } = await draftedMonthly();
+    draft.status = "open";
+    await subscribeAgain(f, customer, "annual");
+    await sync(f);
+    expect(asked(f, draft)).toEqual([["void", null]]);
+  });
+
+  it("anual não pago ou retido não cancela nada", async () => {
+    for (const fields of [
+      { status: "open", amount_paid: 0, attempted: false, status_transitions: {} },
+      { amount_paid: 1 },
+    ]) {
+      vi.setSystemTime(OCT);
+      const { f, customer, draft } = await draftedMonthly();
+      await subscribeAgain(f, customer, "annual", fields);
+      await sync(f);
+      expect(asked(f, draft)).toEqual([]);
+      expect(draft.status).toBe("draft");
+      expect((await f.billing()).account?.pendingRenewal).not.toHaveProperty("replaced");
+    }
+  });
+
+  it("rascunho avulso, da assinatura nova, da encerrada e de outro cliente ficam", async () => {
+    const { f, customer, monthly, draft } = await draftedMonthly();
+    const { sub } = await subscribeAgain(f, customer, "annual");
+    const unpaid = { status: "draft", attempted: false, amount_paid: 0 };
+    const cycle = cycleInvoice(customer, monthly.id, NOV_10);
+    const others = [
+      { ...cycle, ...unpaid, billing_reason: "manual", parent: null },
+      { ...cycle, ...unpaid, amount_due: 0 },
+      { ...annualCycleInvoice(customer, sub.id, NOV_10), ...unpaid },
+      { ...cycleInvoice("cus_other", monthly.id, NOV_10), ...unpaid },
+    ].map((fields) => f.fake.invoice(fields));
+    await f.t.run(async (ctx) => {
+      const row = (await ctx.db.query("billingConferences").first())!;
+      await ctx.db.patch("billingConferences", row._id, {
+        unsettledInvoices: [draft, others.at(-1)!].map((invoice) => String((invoice as Json).id)),
+      });
+    });
+    await sync(f);
+    expect(asked(f, draft)).toEqual(cancelled);
+    for (const other of others) expect(asked(f, other)).toEqual([]);
+
+    vi.setSystemTime(OCT);
+    const gone = await draftedMonthly();
+    gone.monthly.status = "canceled";
+    await subscribeAgain(gone.f, gone.customer, "annual");
+    await sync(gone.f);
+    expect(asked(gone.f, gone.draft)).toEqual([]);
   });
 });

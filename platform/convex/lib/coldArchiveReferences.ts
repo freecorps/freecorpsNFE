@@ -258,6 +258,7 @@ export const ARCHIVE_TEXT_UNRELATED = [
   "assistedExports.key",
   "billingAccounts.customerId",
   "billingAccounts.openInvoice.id",
+  "billingAccounts.pendingRenewal.id",
   "billingAccounts.subscription.id",
   "billingCheckouts.key",
   "billingCheckouts.sessionId",
