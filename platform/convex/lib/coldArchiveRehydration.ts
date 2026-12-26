@@ -321,18 +321,10 @@ export const UPLOAD_WINDOW = 70 * 60_000;
  */
 export const UPLOAD_ORPHAN_GRACE = 60 * 60_000;
 /**
- * Slack on the end of an attempt's window when the next attempt closes it. The next attempt's
- * `startedAt` is a mutation's clock and the orphan's `_creationTime` is the storage's: a blob
- * stored just before the next attempt can carry a creation time a little after its `startedAt`.
- * Widening the window is safe: a candidate must still have the original's exact bytes, be held
- * by nothing and be older than the grace.
- */
-export const UPLOAD_WINDOW_SLACK = 60_000;
-/**
  * Upload attempts of one original that may still hide an orphan: neither completed, rejected nor
  * collected. An execution stops at its first failed upload, so an operator does not get here by
  * hand; a script repeating the command does, and waits for the orphan collection to free a place
- * (about an hour). It frees by itself, so no organization stays stuck.
+ * (about two hours). It frees by itself, so no organization stays stuck.
  */
 export const UPLOAD_PENDING_LIMIT = 30;
 /**

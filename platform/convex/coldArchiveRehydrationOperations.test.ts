@@ -156,16 +156,6 @@ it("collects the orphan of an upload interrupted before its intent was completed
     ctx.storage.store(new Blob([XML_A], { type: "application/xml" })),
   );
   const result = await rehydrateWith(t, org, archived, { upload: crashing });
-  // The storage's clock and the mutation's are not the same: a blob stored just before the next
-  // attempt may carry a creation time a little after its `startedAt` (seen in CI, with the
-  // clock in 20 ms steps). Pin that boundary: the next attempt starts 1 ms before the late orphan.
-  await t.run(async (ctx) => {
-    const late = (await ctx.db.system.get("_storage", lateOrphan))!;
-    const next = (await ctx.db.query("coldArchiveUploads").collect()).find(
-      (intent) => intent.attempt === 2,
-    )!;
-    await ctx.db.patch("coldArchiveUploads", next._id, { startedAt: late._creationTime - 1 });
-  });
   // Too recent to judge: another flow could still be about to record a blob like it.
   expect(result).toMatchObject({ orphansDeleted: 0, orphansPending: 1 });
   expect(await t.run((ctx) => ctx.db.system.get("_storage", orphan._id))).not.toBeNull();
@@ -325,11 +315,11 @@ it("stops sending an original while too many uploads may hide an orphan, and fre
   vi.setSystemTime(first + UPLOAD_PENDING_LIMIT * minute);
   const refusal = (await refused()) as { code: string; retryAt: number };
   expect(refusal.code).toBe("ARCHIVE_UPLOAD_ATTEMPTS");
-  // The second attempt closed the first one's window, a minute later plus the slack; one more hour.
+  // The first attempt's window (70 minutes) and the grace (one hour) after it.
   // The frozen clock moves a millisecond per call (`tick`), so the instant is not exact.
   const { retryAt } = refusal;
-  expect(retryAt).toBeGreaterThanOrEqual(first + 62 * minute);
-  expect(retryAt).toBeLessThan(first + 62 * minute + 1_000);
+  expect(retryAt).toBeGreaterThanOrEqual(first + 130 * minute);
+  expect(retryAt).toBeLessThan(first + 130 * minute + 1_000);
   vi.setSystemTime(retryAt - minute / 2);
   expect(await refused()).toEqual(refusal);
   expect(f.control.sent).toBe(UPLOAD_PENDING_LIMIT);
@@ -339,8 +329,8 @@ it("stops sending an original while too many uploads may hide an orphan, and fre
   await expect(f.rehydrate()).rejects.toThrow("synthetic interruption");
   expect(await refused()).toMatchObject({ code: "ARCHIVE_UPLOAD_ATTEMPTS" });
   expect(f.control.sent).toBe(UPLOAD_PENDING_LIMIT + 1);
-  // One less: the slack of the first window reaches the second orphan, just as old.
-  expect(await f.blobs()).toBe(empty + UPLOAD_PENDING_LIMIT - 1);
+  // The first window reaches the other orphans too, all older than the grace: only the new one left.
+  expect(await f.blobs()).toBe(empty + 1);
   // With the upload back, the next place freed ends the rehydration.
   vi.setSystemTime(retryAt + minute);
   f.control.cut = null;
@@ -494,6 +484,46 @@ it.each([
     await collectOrphans({ source: f.archived.source, runId: f.org.runId });
     expect(await f.blobs()).toBe(empty + f.archived.manifest.files);
     await f.settled();
+  },
+);
+
+it.each([
+  { other: "recorded it and stopped", ends: false },
+  { other: "ended the rehydration", ends: true },
+])(
+  "collects the late upload of an original after another execution $other (#1448)",
+  async ({ ends }) => {
+    const f = await interruptible();
+    const empty = await f.blobs();
+    const minute = 60_000;
+    let late: Id<"_storage"> | undefined;
+    // The first execution sends slowly: its file is stored minutes after the other one's.
+    const slow = async (args: { path: string; contentType?: string }) => {
+      const other = async (sent: { path: string; contentType?: string }) => {
+        if (!ends && f.control.sent === 1) f.control.cut = "before";
+        return f.upload(sent);
+      };
+      const running = rehydrateWith(f.t, f.org, f.archived, { upload: other });
+      if (ends) await running;
+      else await expect(running).rejects.toThrow("synthetic interruption");
+      f.control.cut = null;
+      vi.setSystemTime(Date.now() + 10 * minute);
+      return (late = await f.upload(args));
+    };
+    await expect(rehydrateWith(f.t, f.org, f.archived, { upload: slow })).rejects.toThrow(
+      ends ? "ARCHIVE_STALE_FENCE" : "ARCHIVE_UPLOAD_FENCE",
+    );
+    const collect = () => collectOrphans({ source: f.archived.source, runId: f.org.runId });
+    // Another flow could still record a blob like it: nothing is judged before the grace.
+    expect(await collect()).toMatchObject({ orphansDeleted: 0 });
+    vi.setSystemTime(Date.now() + 3 * 60 * minute);
+    // The original in use has the same bytes, and before the second pass only its intent and its
+    // inventory hold it: the collection takes the late copy alone.
+    expect(await collect()).toEqual({ orphansDeleted: 1, orphansPending: 0 });
+    expect(await f.t.run((ctx) => ctx.db.system.get("_storage", late!))).toBeNull();
+    if (!ends) await f.rehydrate();
+    await f.settled();
+    expect(await f.blobs()).toBe(empty + f.archived.manifest.files);
   },
 );
 

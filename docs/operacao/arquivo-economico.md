@@ -170,8 +170,8 @@ novo. Nenhum webhook é enfileirado e nada conta no consumo mensal.
 O executor nunca escolhe arquivo fora da intenção de upload
 (`coldArchiveUploads`) nem procura por hash. Uma queda entre o envio e
 `recordUpload` deixa um arquivo órfão; o fim de `rehydrate` faz uma coleta e
-informa `orphansPending`, o que ainda é recente demais. Depois de uma hora,
-repita:
+informa `orphansPending`, o que ainda é recente demais. Depois de duas horas e
+meia, repita:
 
 ```sh
 node scripts/cold-tier/cold-archive.mjs orphans plano.json RUN_ID

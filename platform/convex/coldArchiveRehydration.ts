@@ -31,7 +31,6 @@ import {
   UPLOAD_REJECTED_LIMIT,
   UPLOAD_REJECTED_PERIOD,
   UPLOAD_WINDOW,
-  UPLOAD_WINDOW_SLACK,
   canonicalRow,
   mapSideRows,
   orphanScanStep,
@@ -369,10 +368,13 @@ async function pendingAttempts(ctx: MutationCtx, runId: Id<"coldArchiveRuns">, p
     .order("desc")
     .take(UPLOAD_PENDING_LIMIT);
 }
-/** Until when an attempt's blob may have been created, given the next attempt of the original. */
-function attemptWindowEnd(attempt: { startedAt: number }, next?: { startedAt: number } | null) {
-  return next ? next.startedAt + UPLOAD_WINDOW_SLACK : attempt.startedAt + UPLOAD_WINDOW;
-}
+/**
+ * When the orphan collection may judge an attempt: its whole window ended a grace ago. The next
+ * attempt does not close it, since an upload under way may still end after another execution
+ * started, or even completed, one of its own (#1448).
+ */
+const judgeableAt = (attempt: { startedAt: number }) =>
+  attempt.startedAt + UPLOAD_WINDOW + UPLOAD_ORPHAN_GRACE;
 /** Whether the blob has the bytes the intent expects. */
 function sameBytes(
   blob: { sha256: string; size: number; contentType?: string } | null,
@@ -447,7 +449,7 @@ export const beginUpload = internalMutation({
     if (pending.length >= UPLOAD_PENDING_LIMIT)
       throw new ConvexError({
         code: "ARCHIVE_UPLOAD_ATTEMPTS",
-        retryAt: attemptWindowEnd(pending.at(-1)!, pending.at(-2)) + UPLOAD_ORPHAN_GRACE,
+        retryAt: judgeableAt(pending.at(-1)!),
       });
     const attempt = (prior[0]?.attempt ?? 0) + 1;
     await ctx.db.insert("coldArchiveUploads", {
@@ -1203,10 +1205,10 @@ export const finish = internalMutation({
  * between the upload and `recordUpload` leaves a blob nothing points to. One attempt and at most
  * `ORPHAN_SCAN_PAGE` blobs of its window per call (a single `paginate`, over the attempts); the
  * position in the window is kept on the attempt (`scannedThrough`), and while the window is not
- * done the same cursor is returned, so the executor calls again until `isDone`. An attempt's window runs from its start to the next attempt of the same original, or to
- * `UPLOAD_WINDOW` without one; it is judged only when the window ended `UPLOAD_ORPHAN_GRACE`
- * ago, longer than any flow takes between storing a blob and recording it. Inside the window, a
- * blob with exactly the original's hash, size and content type, that no table of
+ * done the same cursor is returned, so the executor calls again until `isDone`. An attempt's
+ * window is `UPLOAD_WINDOW` from its start, whatever other attempts of the same original did
+ * meanwhile (#1448); it is judged only when the window ended `UPLOAD_ORPHAN_GRACE` ago, longer
+ * than any flow takes between storing a blob and recording it. Inside the window, a blob with exactly the original's hash, size and content type, that no table of
  * `storageHolders` and no intent holds, is deleted. Repeating is harmless. Works in any state of
  * the run, so the operator can finish the collection after the run is back to `hot`.
  */
@@ -1231,17 +1233,7 @@ export const collectUploadOrphans = internalMutation({
     let deleted = 0;
     const intent = page.page[0];
     if (intent) {
-      const next = await ctx.db
-        .query("coldArchiveUploads")
-        .withIndex("by_runId_and_previousId_and_attempt", (q) =>
-          q
-            .eq("runId", intent.runId)
-            .eq("previousId", intent.previousId)
-            .gt("attempt", intent.attempt),
-        )
-        .first();
-      const end = attemptWindowEnd(intent, next);
-      if (end + UPLOAD_ORPHAN_GRACE > now)
+      if (judgeableAt(intent) > now)
         return { deleted, pending: 1, isDone: page.isDone, continueCursor: page.continueCursor };
       const cursor =
         intent.scannedThrough === undefined
@@ -1250,7 +1242,9 @@ export const collectUploadOrphans = internalMutation({
       const read = await ctx.db.system
         .query("_storage")
         .withIndex("by_creation_time", (q) =>
-          q.gte("_creationTime", cursor?.through ?? intent.startedAt).lte("_creationTime", end),
+          q
+            .gte("_creationTime", cursor?.through ?? intent.startedAt)
+            .lte("_creationTime", intent.startedAt + UPLOAD_WINDOW),
         )
         .take(ORPHAN_SCAN_PAGE + (cursor?.seenAtThrough.length ?? 0));
       const { judge, next: resume } = orphanScanStep(read, cursor);
