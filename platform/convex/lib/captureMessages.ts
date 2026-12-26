@@ -326,7 +326,7 @@ function messages(
       action: "usage",
       reason: "A organização não tem um plano em vigência.",
       todo: production
-        ? "Um proprietário ou administrador renova ou contrata o plano em Uso e plano; a captura volta sozinha quando ele estiver em vigência."
+        ? "Um proprietário ou administrador renova ou contrata o plano em Uso e plano ou, no Personalizado, com o suporte; a captura volta sozinha quando ele estiver em vigência."
         : "Retome a captura quando houver um plano em vigência.",
       ...(production ? {} : { beforeResume: "Espere até haver um plano em vigência." }),
     },

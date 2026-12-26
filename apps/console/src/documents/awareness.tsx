@@ -50,7 +50,7 @@ const awarenessMessages: Readonly<Record<string, string>> = {
   ACCESS_REVOKED:
     "Quem pediu perdeu o papel de Proprietário ou Administrador antes do envio. Outra pessoa com um desses papéis pode pedir.",
   PLAN_INACTIVE:
-    "O plano da organização não está vigente. Um proprietário ou administrador renova ou contrata o plano em Uso e plano.",
+    "O plano da organização não está vigente. Um proprietário ou administrador renova ou contrata o plano em Uso e plano ou, no Personalizado, com o suporte.",
   PAUSED_BY_USER: "Uma pessoa interrompeu o pedido.",
   CERTIFICATE_UNAVAILABLE:
     "A empresa não tem um certificado A1 ativo. Envie e ative o certificado na página da empresa.",

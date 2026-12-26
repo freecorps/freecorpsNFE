@@ -303,7 +303,7 @@ describe("mensagens da captura (#432)", () => {
   it("plano vencido ou ausente em Produção diz quem o contrata, para qualquer papel (#1290)", () => {
     for (const code of ["PLAN_INACTIVE", "PLAN_REQUIRED"])
       expect(captureMessage(code, true)!.todo, code).toMatch(
-        /^Um proprietário ou administrador .*contrata o plano em Uso e plano;/,
+        /^Um proprietário ou administrador .*contrata o plano em Uso e plano/,
       );
   });
   it("cada código diz o que resolve a causa, de acordo com o que fazer", () => {

@@ -11,7 +11,8 @@ import { formatInteger } from "../lib/format";
 export type UsageAudience = "manager" | "member";
 /** O que o aviso precisa da organização: o papel decide a orientação; o slug, o link. */
 export type UsageOrg = { slug: string; capabilities: { manageOrganization: boolean } };
-const quota = "Esta operação atingiu o limite do plano. Seus documentos continuam disponíveis.";
+const quota =
+  "Esta operação atingiu o limite do plano. Cotas mensais renovam no próximo período. Seus documentos continuam disponíveis.";
 const inactive =
   "O plano está fora da vigência. A leitura e a exportação autorizadas continuam disponíveis.";
 const required =
@@ -24,8 +25,8 @@ const terms =
   "A organização ainda não aceitou os termos de uso em vigor e não cria operações novas. A leitura e a exportação autorizadas continuam disponíveis. Um proprietário aceita os termos no aviso no topo da organização.";
 const messages: Record<UsageAudience | "unknown", Record<string, string>> = {
   manager: {
-    QUOTA_EXCEEDED: `${quota} Mude o plano em Organização › Uso e plano. Acima do Grande, peça lá o Personalizado.`,
-    PLAN_INACTIVE: `${inactive} Renove ou contrate o plano em Organização › Uso e plano.`,
+    QUOTA_EXCEEDED: `${quota} Mude o plano em Organização › Uso e plano. No Personalizado, fale com o suporte.`,
+    PLAN_INACTIVE: `${inactive} Renove ou contrate o plano em Organização › Uso e plano. No Personalizado, fale com o suporte.`,
     CAPACITY_INVENTORY_REQUIRED: inventory,
     TERMS_OF_USE_REQUIRED: terms,
     PLAN_REQUIRED: `${required} Contrate o plano em Organização › Uso e plano.`,
@@ -38,8 +39,8 @@ const messages: Record<UsageAudience | "unknown", Record<string, string>> = {
     PLAN_REQUIRED: `${required} Fale com um gestor da organização (proprietário ou administrador) para contratar o plano.`,
   },
   unknown: {
-    QUOTA_EXCEEDED: `${quota} Proprietários e administradores mudam o plano em Uso e plano; se você não é gestor, fale com um deles.`,
-    PLAN_INACTIVE: `${inactive} Proprietários e administradores renovam ou contratam o plano em Uso e plano; se você não é gestor, fale com um deles.`,
+    QUOTA_EXCEEDED: `${quota} Proprietários e administradores cuidam do plano em Uso e plano; se você não é gestor, fale com um deles.`,
+    PLAN_INACTIVE: `${inactive} Proprietários e administradores cuidam do plano em Uso e plano; se você não é gestor, fale com um deles.`,
     CAPACITY_INVENTORY_REQUIRED: inventory,
     TERMS_OF_USE_REQUIRED: terms,
     PLAN_REQUIRED: `${required} Proprietários e administradores contratam o plano em Uso e plano; se você não é gestor, fale com um deles.`,

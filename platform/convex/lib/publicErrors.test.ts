@@ -19,7 +19,7 @@ it.each(["QUOTA_EXCEEDED", "PLAN_INACTIVE", "PLAN_REQUIRED"])(
   "%s diz quem resolve o plano e onde",
   (code) => {
     expect(publicError(new ConvexError({ code })).error.message).toMatch(
-      /Um proprietário ou administrador .*(muda|contrata) o plano no painel, em Uso e plano\./,
+      /Um proprietário ou administrador .*(muda|contrata) o plano no painel, em Uso e plano[.,]/,
     );
   },
 );
