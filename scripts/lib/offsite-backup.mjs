@@ -585,7 +585,7 @@ export function backupFailure(error) {
     "Cifra não reproduz o original",
     "Snapshot já existe; não sobrescrever",
     "Houve publicação durante o export; repetir",
-    "A publicação durante a cópia mudou o inventário do backup; o próximo disparo repete",
+    "A produção tem uma publicação que este checkout não conhece; o próximo disparo repete",
     "Banco acima do limite global",
     "Referência criada/removida durante snapshot sem cópia comprovada; repetir",
     "Snapshot incompleto",
@@ -830,13 +830,12 @@ export async function measureBackupPhase(metrics, phase, action) {
 /**
  * Exports the database of one published revision, the one the manifest names and a restore checks
  * out. Production informs its revision from the deployed code itself, so the same revision before
- * and after the export proves no publication in between; otherwise only the export repeats. A
- * publication since `copiedAt` is accepted while the backup code is the same.
+ * and after the export proves no publication in between; otherwise only the export repeats.
+ * `knowsRevision` refuses a revision whose data this checkout could miss.
  */
 export async function exportRevision({
-  copiedAt,
   readRevision,
-  sameBackupCode,
+  knowsRevision,
   runExport,
   canRetry,
   attempts = 3,
@@ -844,8 +843,8 @@ export async function exportRevision({
   for (let attempt = 1; ; attempt++) {
     const revision = await readRevision();
     assert.ok(
-      revision === copiedAt || sameBackupCode(revision),
-      "A publicação durante a cópia mudou o inventário do backup; o próximo disparo repete",
+      knowsRevision(revision),
+      "A produção tem uma publicação que este checkout não conhece; o próximo disparo repete",
     );
     const result = await runExport();
     if ((await readRevision()) === revision) return { revision, ...result };

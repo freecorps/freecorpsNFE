@@ -123,44 +123,44 @@ const git = (...args) =>
     stdio: "pipe",
     timeout: 5 * 60_000,
   }).trim();
-/**
- * Whether the backup code of this checkout is the one of a revision published after the job
- * started. The storage fields, components and cold tables it inventories live in these files, and
- * `incremental-backup.test.ts` ties them to the schema: equal files mean the export has no
- * reference this run would miss. A revision git cannot read is not proven equal.
- */
-function sameBackupCode(revision) {
-  try {
-    if (!gitSucceeds("cat-file", "-e", `${revision}^{commit}`))
-      git("fetch", "--quiet", "--no-tags", "origin", revision);
-    return gitSucceeds(
-      "diff",
-      "--quiet",
-      "HEAD",
-      revision,
-      "--",
-      "scripts/lib/incremental-backup.mjs",
-      "scripts/lib/offsite-backup.mjs",
-    );
-  } catch {
-    return false;
-  }
-}
-function gitSucceeds(...args) {
+const gitSucceeds = (...args) => {
   try {
     git(...args);
     return true;
   } catch {
     return false;
   }
+};
+/** What the backup inventories: storage fields, components, cold tables, key envelopes. */
+const inventoryCode = ["scripts/lib/incremental-backup.mjs", "scripts/lib/offsite-backup.mjs"];
+/**
+ * Whether this checkout knows everything the published revision stores. The job keeps the code it
+ * started with, so a later publication that adds a storage field would leave its new files out of
+ * a copy that looks complete. An older production is fine: this code already covers it, and a
+ * failed deploy must not stop the backup.
+ */
+function knowsRevision(revision) {
+  if (revision === git("rev-parse", "HEAD")) return true;
+  // A moved module would make the comparison below always equal.
+  for (const path of inventoryCode) git("cat-file", "-e", `HEAD:${path}`);
+  if (
+    !gitSucceeds("cat-file", "-e", `${revision}^{commit}`) &&
+    !gitSucceeds("fetch", "--quiet", "--no-tags", "origin", revision)
+  )
+    return false;
+  return (
+    gitSucceeds("diff", "--quiet", "HEAD", revision, "--", ...inventoryCode) ||
+    !gitSucceeds("merge-base", "--is-ancestor", "HEAD", revision)
+  );
 }
-/** The job has 60 minutes; after this, one more export could leave too little to publish. */
-const exportRetryUntilMs = 30 * 60_000;
-const exportDatabase = (receipt, copiedAt, runExport) =>
+// The job has 60 minutes. The last retry starts by the 30th and the export ends within 25, so a
+// stuck one fails here and releases the R2 lease, which a job killed by its timeout would keep.
+const exportRetryUntilMs = 30 * 60_000,
+  exportTimeoutMs = 25 * 60_000;
+const exportDatabase = (receipt, runExport) =>
   exportRevision({
-    copiedAt,
     readRevision: async () => (await productionHealth()).sha,
-    sameBackupCode,
+    knowsRevision,
     canRetry: () => Date.now() - receipt.startedAtMs < exportRetryUntilMs,
     runExport: () => {
       receipt.exportAttempts = (receipt.exportAttempts ?? 0) + 1;
@@ -200,7 +200,7 @@ function convexCli(args, env, cwd) {
       env: { ...subprocessEnvironment(process.env), ...env },
       encoding: "utf8",
       windowsHide: true,
-      timeout: 60 * 60_000,
+      timeout: exportTimeoutMs,
       maxBuffer: 20 * 1024 * 1024,
     },
   );
@@ -250,7 +250,6 @@ async function snapshot(receipt) {
   const client = storage(receipt.metrics);
   const workdir = mkdtempSync(join(process.env.RUNNER_TEMP || tmpdir(), "fnfe-offsite-"));
   try {
-    const before = await productionHealth();
     const environment = await backendRequest(
       { target: { url: plan.cloud }, key: process.env.CONVEX_DEPLOY_KEY },
       "/api/query",
@@ -267,22 +266,18 @@ async function snapshot(receipt) {
       maxBytes: plan.maxSnapshotBytes,
     });
     console.log(`target: prod (${plan.deployment}); export --include-file-storage`);
-    const { revision, startedAt, exportedAt } = await exportDatabase(
-      receipt,
-      before.sha,
-      async () => {
-        const startedAt = Date.now();
-        rmSync(zip, { force: true });
-        await measureBackupPhase(receipt.metrics, "export", () =>
-          convexCli(
-            ["export", "--include-file-storage", "--path", zip],
-            { CONVEX_DEPLOY_KEY: process.env.CONVEX_DEPLOY_KEY },
-            join(root, "platform"),
-          ),
-        );
-        return { startedAt, exportedAt: Date.now() };
-      },
-    );
+    const { revision, startedAt, exportedAt } = await exportDatabase(receipt, async () => {
+      const startedAt = Date.now();
+      rmSync(zip, { force: true });
+      await measureBackupPhase(receipt.metrics, "export", () =>
+        convexCli(
+          ["export", "--include-file-storage", "--path", zip],
+          { CONVEX_DEPLOY_KEY: process.env.CONVEX_DEPLOY_KEY },
+          join(root, "platform"),
+        ),
+      );
+      return { startedAt, exportedAt: Date.now() };
+    });
     receipt.metrics.observed.exportZipBytes = statSync(zip).size;
     receipt.metrics.observed.snapshotZipBytes = statSync(zip).size;
     // Checked before reading: the limit exists to avoid loading an oversized export.
@@ -435,7 +430,6 @@ async function incrementalSnapshot(receipt) {
   const client = storage(receipt.metrics),
     workdir = mkdtempSync(join(process.env.RUNNER_TEMP || tmpdir(), "fnfe-incremental-"));
   try {
-    const before = await productionHealth();
     const inventory = await sourceInventory(true);
     const retained = inventory.storage.filter(
       (item) => !item.exportPart || inventory.database.references.has(item.metadata._id),
@@ -497,29 +491,25 @@ async function incrementalSnapshot(receipt) {
     // The copies outlive a publication: a storage file never changes under its ID, and the
     // references come from the export, which resolves below any file these copies lack.
     const raw = join(workdir, "database-export.zip");
-    const { revision, startedAt, exportedAt, id } = await exportDatabase(
-      receipt,
-      before.sha,
-      async () => {
-        const startedAt = Date.now(),
-          id = snapshotId(new Date(startedAt)),
-          keys = objectKeys(plan, id);
-        assert.ok(
-          !(await client.head(keys.snapshot)) && !(await client.head(keys.manifest)),
-          "Snapshot já existe; não sobrescrever",
-        );
-        rmSync(raw, { force: true });
-        console.log(`target: prod (${plan.deployment}); export DB-only (formato 2)`);
-        await measureBackupPhase(receipt.metrics, "export", () =>
-          convexCli(
-            ["export", "--path", raw],
-            { CONVEX_DEPLOY_KEY: process.env.CONVEX_DEPLOY_KEY },
-            join(root, "platform"),
-          ),
-        );
-        return { startedAt, exportedAt: Date.now(), id };
-      },
-    );
+    const { revision, startedAt, exportedAt, id } = await exportDatabase(receipt, async () => {
+      const startedAt = Date.now(),
+        id = snapshotId(new Date(startedAt)),
+        keys = objectKeys(plan, id);
+      assert.ok(
+        !(await client.head(keys.snapshot)) && !(await client.head(keys.manifest)),
+        "Snapshot já existe; não sobrescrever",
+      );
+      rmSync(raw, { force: true });
+      console.log(`target: prod (${plan.deployment}); export DB-only (formato 2)`);
+      await measureBackupPhase(receipt.metrics, "export", () =>
+        convexCli(
+          ["export", "--path", raw],
+          { CONVEX_DEPLOY_KEY: process.env.CONVEX_DEPLOY_KEY },
+          join(root, "platform"),
+        ),
+      );
+      return { startedAt, exportedAt: Date.now(), id };
+    });
     receipt.metrics.observed.exportZipBytes = statSync(raw).size;
     assert.ok(statSync(raw).size <= plan.maxSnapshotBytes, "Banco acima do limite global");
     const entries = await extractZip(raw, join(workdir, "entries"), plan.maxSnapshotBytes);

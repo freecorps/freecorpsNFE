@@ -57,7 +57,8 @@ let bucket: Map<string, Buffer>;
 let onDownload: () => void;
 let onExport: (attempt: number) => void;
 let exports: number;
-let changedBackupCode: boolean;
+/** The published revision against the checkout: its inventory code, and which one is newer. */
+let inventory: { differs: boolean; newer: boolean };
 
 /** The database export of a revision: one artifact row per stored file. */
 async function exportZip(files: Stored[]) {
@@ -162,7 +163,7 @@ beforeEach(async () => {
   exports = 0;
   onDownload = () => {};
   onExport = () => {};
-  changedBackupCode = false;
+  inventory = { differs: false, newer: true };
   zips = new Map([
     ["old", await exportZip([old])],
     ["fresh", await exportZip([fresh])],
@@ -180,7 +181,8 @@ beforeEach(async () => {
   };
   world.git = (args) => {
     if (args[0] === "rev-parse") return first;
-    if (args[0] === "diff" && changedBackupCode) throw new Error("exit 1");
+    if (args[0] === "diff" && inventory.differs) throw new Error("exit 1");
+    if (args[0] === "merge-base" && !inventory.newer) throw new Error("exit 1");
     return "";
   };
   vi.stubGlobal("fetch", simulatedFetch);
@@ -305,13 +307,26 @@ it("não repete o export quando a execução já não tem folga no tempo do job"
   expect(manifests()).toEqual([]);
 });
 
-it("não exporta quando a publicação durante a cópia mudou o que o backup sabe inventariar", async () => {
-  changedBackupCode = true;
-  onDownload = () => publish(second);
-  expect(await runSnapshot()).toMatchObject({
-    result: "failed",
-    error: "A publicação durante a cópia mudou o inventário do backup; o próximo disparo repete",
-  });
-  expect(exports).toBe(0);
-  expect(manifests()).toEqual([]);
+it.each([
+  ["durante a cópia", () => (onDownload = () => publish(second))],
+  ["entre o checkout e o início do backup", () => publish(second)],
+])(
+  "não exporta quando uma publicação %s mudou o que o backup inventaria",
+  async (_when, happen) => {
+    inventory = { differs: true, newer: true };
+    happen();
+    expect(await runSnapshot()).toMatchObject({
+      result: "failed",
+      error:
+        "A produção tem uma publicação que este checkout não conhece; o próximo disparo repete",
+    });
+    expect(exports).toBe(0);
+    expect(manifests()).toEqual([]);
+  },
+);
+
+it("copia a produção anterior ao checkout, como depois de um deploy que falhou", async () => {
+  inventory = { differs: true, newer: false };
+  publish(second);
+  expect(await runSnapshot()).toMatchObject({ result: "passed", codeSha: second });
 });

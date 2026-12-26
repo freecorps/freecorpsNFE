@@ -446,12 +446,12 @@ Regras que o código não deixa óbvias:
   componentes montados. Blobs sem dono identificado são conservados.
 - Os arquivos copiados continuam válidos quando há publicação antes do
   export: o conteúdo de um ID do storage nunca muda, e as referências saem do
-  export, não do inventário. A exceção é a publicação que muda o que o
-  backup sabe inventariar (campo de storage, componente ou tabela fria): o
-  job usa o código do checkout em que começou e poderia não ver uma
-  referência nova. Por isso, com publicação durante a cópia, ele só exporta
-  se os módulos de backup forem iguais nas duas revisões; senão, falha, e um
-  disparo seguinte já parte do código novo.
+  export, não do inventário. A exceção é a publicação, posterior
+  ao checkout do job, que muda o que o backup sabe inventariar (campo de
+  storage, componente ou tabela fria): o job poderia não ver uma referência
+  nova. Nesse caso ele falha antes de exportar, e um disparo seguinte já
+  parte do código novo. Produção atrás do checkout não reprova, para que um
+  deploy que falhou não pare o backup.
 - Todos os IDs, hashes, tamanhos, tipos MIME e `_creationTime` dos arquivos
   ficam em `_storage/documents.jsonl`, dentro do ZIP do banco. Nenhum
   original fiscal é transformado.
