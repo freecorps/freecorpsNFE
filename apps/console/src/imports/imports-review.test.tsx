@@ -663,7 +663,7 @@ describe("importar o XML de exemplo (#510)", () => {
       timeout = vi.spyOn(AbortSignal, "timeout");
     vi.stubGlobal("fetch", fetch);
     // WebCrypto hashes the file outside the microtask queue, for as long as the machine
-    // takes: the wait is for the request that follows them, not for a deadline.
+    // takes: the wait is for the request that follows the hash, not for a deadline.
     const asked = new Promise<void>((resolve) =>
       state.query.mockImplementation(async () => {
         resolve();

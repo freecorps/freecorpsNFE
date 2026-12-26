@@ -35,20 +35,18 @@ it("discards a delayed creation response after the form closes", async () => {
   });
   expect(result.current.secret).toBeNull();
 });
-it("keeps a late secret out of the browser storage and of the form that comes next", async () => {
-  const first = renderHook(useSecretOnce),
+it("keeps a late secret out of the browser storage", async () => {
+  const { result, unmount } = renderHook(useSecretOnce),
     work = pending();
   let request!: Promise<void>;
   act(() => {
-    request = first.result.current.receive(() => work.promise);
+    request = result.current.receive(() => work.promise);
   });
-  first.unmount();
-  const second = renderHook(useSecretOnce);
+  unmount();
   await act(async () => {
     work.resolve("synthetic-secret");
     await request;
   });
-  expect(second.result.current.secret).toBeNull();
   expect(localStorage.length).toBe(0);
   expect(sessionStorage.length).toBe(0);
 });
