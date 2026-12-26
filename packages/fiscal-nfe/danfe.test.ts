@@ -79,7 +79,7 @@ async function render(name: string, xml: string, evidence?: Parameters<typeof re
   }
   expect(pages.flatMap((p) => p.outside).filter((item) => !WATERMARKS.has(item))).toEqual([]);
   expect(overlaps(pages)).toEqual([]);
-  // A marca, girada, começa embaixo à esquerda: com os quadros até o fim da folha, o começo ficaria fora.
+  // A marca, girada, começa embaixo à esquerda: com os quadros até o fim da folha, o começo cairia no rodapé.
   const marks = pages.map((p) => p.boxes.filter((b) => WATERMARKS.has(b.str)));
   expect(marks.flat().filter((b) => b.y < FOOTER_TOP)).toEqual([]);
   // O menor corpo que o DANFE.md declara vale para todo texto, rótulo ou valor.
@@ -1830,7 +1830,7 @@ describe("extremos do leiaute (#1404)", () => {
         expect(printed, `${base + n}`).toContain(flat(longText(base + n)));
   });
 
-  it("a marca sai inteira quando os quadros ocupam quase toda a folha", async () => {
+  it("a marca não desce ao rodapé quando os quadros ocupam quase toda a folha", async () => {
     const { pages } = await render(
       "1404-marca",
       xmlWith({

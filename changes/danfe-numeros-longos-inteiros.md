@@ -4,6 +4,6 @@
 - Número de fatura e de duplicata e espécie, marca e numeração de volume saem
   inteiros no DANFE, até os 60 caracteres do leiaute (#1404). Os rótulos dos totais
   do ICMS não encolhem mais abaixo do corpo mínimo, e a marca "SEM VALOR FISCAL"
-  não perde o começo quando os quadros ocupam quase toda a folha.
+  não desce mais sobre o rodapé quando os quadros ocupam quase toda a folha.
   `DANFE_GENERATOR_VERSION` passa a `"10"`, então os PDFs em cache são refeitos no
   próximo pedido.

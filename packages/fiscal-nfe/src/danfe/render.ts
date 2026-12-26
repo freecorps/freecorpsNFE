@@ -676,7 +676,7 @@ function drawWatermark(page: PDFPage, fonts: Fonts, text: string, centerY: numbe
   const width = fonts.bold.widthOfTextAtSize(text, size);
   page.drawText(text, {
     x: PAGE.width / 2 - (width / 2) * Math.cos(angle) + (size / 3) * Math.sin(angle),
-    // Com os quadros quase até o fim da folha, o centro da área é baixo e a marca começaria fora dela.
+    // Com os quadros quase até o fim da folha, o centro da área é baixo e a marca começaria no rodapé ou fora dela.
     y: Math.max(FOOTER, centerY - (width / 2) * Math.sin(angle) - (size / 3) * Math.cos(angle)),
     size,
     font: fonts.bold,
