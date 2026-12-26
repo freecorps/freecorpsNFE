@@ -328,8 +328,8 @@ export const UPLOAD_ORPHAN_GRACE = 60 * 60_000;
  */
 export const UPLOAD_PENDING_LIMIT = 30;
 /**
- * Uploads of one original that may arrive with other bytes, over every execution and at any pace,
- * before each further one waits `UPLOAD_REJECTED_PERIOD` after the last (#1447). They leave no
+ * Uploads of one original that may arrive with other bytes, at any pace, among its latest
+ * attempts, before each further one waits `UPLOAD_REJECTED_PERIOD` after the last (#1447). They leave no
  * orphan; what this bounds is repeating the command against a cause that stays. The wait ends by
  * itself, so no organization stays stuck.
  */

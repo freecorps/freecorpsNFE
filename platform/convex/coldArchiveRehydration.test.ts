@@ -386,7 +386,9 @@ it("keeps two organizations apart: one rehydrates, the other stays archived and 
       storageId: held.id,
     }),
   ).rejects.toThrow("ARCHIVE_UPLOAD_FOREIGN");
-  // Nor is it deleted as a divergent upload (#1447), stored before the attempt or during it.
+  // Nor is it deleted as a divergent upload (#1447), held by a row or stored before the attempt.
+  const loose = await t.run((ctx) => ctx.storage.store(new Blob(["avulso"])));
+  vi.setSystemTime(Date.now() + 1_000);
   await t.mutation(internal.coldArchiveRehydration.beginUpload, {
     runId: one.runId,
     version: 1,
@@ -401,7 +403,7 @@ it("keeps two organizations apart: one rehydrates, the other stays archived and 
     await ctx.db.insert("documentArtifacts", { ...artifact, storageId: id });
     return id;
   });
-  for (const storageId of [held.id, during]) {
+  for (const storageId of [held.id, during, loose]) {
     await expect(
       t.mutation(internal.coldArchiveRehydration.recordUpload, {
         runId: one.runId,
