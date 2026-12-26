@@ -41,8 +41,8 @@ Escolha **DROP** só com evidência clara. Na dúvida, **CONTINUE**.
    deployments Convex locais. Nunca por porta, nome de processo ou padrão.
    No worktree da thread, rode `bun run worktree:finish --no-sweep` se a
    branch foi mergeada. Se a PR foi fechada sem merge, o `finish` recusa: use
-   `bun run worktree settle`, que para os processos e libera as portas sem
-   apagar a branch nem o banco. Deixe dados compartilhados e alterações do dev
+   `bun run worktree settle`, que para os processos e libera a porta do
+   frontend sem apagar a branch nem o banco. Deixe dados compartilhados e alterações do dev
    intactos e anote-os. No T3, chame `unwatch_pull_request` se houver watch.
 4. **Encerre:** se cada fechamento e comentário deu certo, chame
    `t3_thread_organize` com `settle` como última ferramenta no T3 e deixe um

@@ -59,6 +59,14 @@ function readWorktreeApp(appFile) {
   );
 }
 
+const localConfigIn = (backendRoot) =>
+  join(backendRoot, ".convex", "local", "default", "config.json");
+
+/** Onde o banco local pode estar, seja qual for o aplicativo: plataforma e legado. */
+export function localConfigFiles(root) {
+  return [localConfigIn(join(resolve(root), "platform")), localConfigIn(resolve(root))];
+}
+
 export function worktreePaths(root = currentRoot) {
   const resolvedRoot = resolve(root);
   const convexDir = join(resolvedRoot, ".convex");
@@ -90,7 +98,7 @@ export function worktreePaths(root = currentRoot) {
     nodeBinDir,
     nodeExecutable: join(nodeBinDir, isWindows ? "node.exe" : "node"),
     convexCli: join(resolvedRoot, "node_modules", "convex", "bin", "main.js"),
-    localConfig: join(backendRoot, ".convex", "local", "default", "config.json"),
+    localConfig: localConfigIn(backendRoot),
     backendEnv: join(convexDir, "worktree.env"),
     processFile: join(convexDir, "worktree-dev-process.json"),
     runtimeEnv: join(resolvedRoot, ".env.local"),

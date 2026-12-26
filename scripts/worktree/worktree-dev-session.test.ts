@@ -350,6 +350,33 @@ it("cleanup libera o lock de um dev que morreu sem soltá-lo, depois de parar os
   expect(stopWorktreeBackends).toHaveBeenCalledOnce();
 }, 30000);
 
+it("cleanup que deixou um filho vivo mantém o lock e o procura na repetição", async () => {
+  const paths = fixture();
+  const owner = await synthetic();
+  await devLock(paths, owner);
+  const leader = await synthetic();
+  const survivor = await synthetic();
+  writeProcessRecord(paths, { cwd: paths.root, pid: leader.pid, pids: [leader.pid] });
+  const ownerExited = once(owner, "exit");
+  owner.kill("SIGKILL");
+  await ownerExited;
+  vi.mocked(stopRecordedProcesses).mockImplementationOnce(async (record) => {
+    await stopSynthetic(record);
+    throw Object.assign(new Error("sobrou um filho"), {
+      survivors: { [survivor.pid!]: "identidade-do-filho" },
+    });
+  });
+
+  await expect(cleanup({ root: paths.root, quiet: true })).rejects.toThrow("sobrou um filho");
+  expect(readOperation(paths).state).toBe("interrupted");
+  expect(processIsRunning(survivor.pid)).toBe(true);
+
+  await cleanup({ root: paths.root, quiet: true });
+  expect(processIsRunning(survivor.pid)).toBe(false);
+  expect(readProcessRecord(paths)).toBeNull();
+  expect(readOperation(paths).state).toBe("idle");
+}, 30000);
+
 it.skipIf(process.platform === "win32").each(["SIGINT", "SIGTERM", "SIGHUP"] as const)(
   "`bun run dev` repassa %s à sessão e espera ela terminar",
   async (signal) => {

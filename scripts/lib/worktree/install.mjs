@@ -11,7 +11,11 @@ import { hooksProblem, repairHooksPath } from "./hooks.mjs";
 import { readOperation } from "./operation.mjs";
 import { spawnOwnedProcess } from "./owned-process.mjs";
 import { bunExecutable } from "./paths.mjs";
-import { readProcessIdentity, stopRecordedProcesses } from "./process-identity.mjs";
+import {
+  readProcessIdentity,
+  recordSurvivors,
+  stopRecordedProcesses,
+} from "./process-identity.mjs";
 
 /** O `preinstall` da raiz deixa passar só a instalação que carrega esta marca. */
 export const OWNED_INSTALL_ENV = "FNFE_WORKTREE_OWNED_INSTALL";
@@ -109,7 +113,13 @@ export async function stopInterruptedInstall(paths) {
     fail("Registro da instalação ilegível. Confira os processos deste worktree manualmente.");
   }
   // Sem identidade confirmada, falha e preserva lock e registro.
-  const stopped = await stopRecordedProcesses(record);
+  let stopped;
+  try {
+    stopped = await stopRecordedProcesses(record);
+  } catch (error) {
+    recordSurvivors(recordPath(paths), record, error.survivors);
+    throw error;
+  }
   rmSync(recordPath(paths), { force: true });
   return stopped;
 }

@@ -52,7 +52,11 @@ import {
   worktreePaths,
 } from "./paths.mjs";
 import { releasePort, resolveConvexPort, resolveFrontendPort } from "./registry.mjs";
-import { readProcessIdentity, stopRecordedProcesses } from "./process-identity.mjs";
+import {
+  readProcessIdentity,
+  recordSurvivors,
+  stopRecordedProcesses,
+} from "./process-identity.mjs";
 import { assertLegacySeedProfile, syncWorktree } from "./sync.mjs";
 import {
   assertLinkedWorktree,
@@ -191,7 +195,7 @@ async function startFrontendWithRetry(paths, config, trackFrontend, signal) {
     const result = await waitForFrontendStart(child, siteUrl, { signal });
     if (result.status === "started") return { child, port, siteUrl, processRecord: ownedFrontend };
 
-    await stopRecordedProcesses(ownedFrontend);
+    await stopRecorded(paths, ownedFrontend);
     signal?.throwIfAborted();
     const canRetry =
       result.status === "exited" &&
@@ -305,7 +309,8 @@ export async function setup(options = {}) {
       ]);
       if (created.code !== 0) fail("Falhou a criação do Convex local.");
     } catch (error) {
-      await stopWorktreeBackends(paths);
+      // A causa é a falha da criação; a da parada só se soma a ela.
+      await stopWorktreeBackends(paths).catch((stopError) => console.error(stopError.message));
       writeBlockedRuntimeEnv(paths, siteUrl);
       throw error;
     }
@@ -405,7 +410,7 @@ async function runDev(options) {
       signal: options.signal,
     });
   } catch (error) {
-    await stopRecordedProcesses(startingRecord);
+    await stopRecorded(paths, startingRecord);
     removeProcessRecordFor(paths, convexChild.pid, startingRecord.recordId);
     throw error;
   }
@@ -426,7 +431,7 @@ async function runDev(options) {
     };
     frontend = await startFrontendWithRetry(paths, config, trackFrontend, options.signal);
   } catch (error) {
-    await stopRecordedProcesses(startingRecord);
+    await stopRecorded(paths, startingRecord);
     removeProcessRecordFor(paths, convexChild.pid, startingRecord.recordId);
     throw error;
   }
@@ -448,7 +453,7 @@ async function runDev(options) {
   let stopping;
   const stop = () => {
     stopping ??= (async () => {
-      await stopRecordedProcesses(ownedRecord);
+      await stopRecorded(paths, ownedRecord);
       let timeout;
       try {
         await Promise.race([
@@ -491,6 +496,19 @@ async function runDev(options) {
     } finally {
       options.signal.removeEventListener("abort", onStop);
     }
+  }
+}
+
+/** Para o registro. O que uma parada não encerrar fica nele para a próxima. */
+async function stopRecorded(paths, record) {
+  const saved = readProcessRecord(paths);
+  // Uma parada anterior deste mesmo registro pode ter acrescentado sobreviventes.
+  const current = record.recordId && saved?.recordId === record.recordId ? saved : record;
+  try {
+    return await stopRecordedProcesses(current);
+  } catch (error) {
+    recordSurvivors(paths.processFile, current, error.survivors);
+    throw error;
   }
 }
 
@@ -543,18 +561,22 @@ export async function cleanup(options = {}) {
       console.log(
         "Liberei o lock de uma instalação interrompida. Rode `bun run worktree install` de novo.",
       );
-    return withOperation(paths, "cleanup", () => sweepLocal(paths));
+    if (options.settle) return withOperation(paths, "cleanup", () => sweepLocal(paths));
+    return { stopped: true };
   }
   if (operation.command === "dev") {
     if (operation.state === "interrupted") {
       // O dono morreu sem soltar o lock (parada forçada, terminal fechado):
       // encerra os filhos que ele registrou, apaga o registro e libera o lock,
-      // se ainda for o mesmo. Um filho que não para mantém tudo como está.
+      // se ainda for o mesmo. Um filho que não para mantém tudo como está. O
+      // backend vem antes porque pode não estar no registro: o dono morreu sem
+      // gravá-lo, ou o CLI registrado saiu e o deixou na porta.
+      await stopOrphanBackends(paths, options.quiet);
       await stopDevRecord(paths, options.quiet);
       if (releaseInterruptedOperation(paths, operation) && !options.quiet)
         console.log("Liberei o lock de um dev que terminou sem soltá-lo.");
-      // O dono pode ter morrido antes de registrar o backend que subiu.
-      return withOperation(paths, "cleanup", () => sweepLocal(paths));
+      if (options.settle) return withOperation(paths, "cleanup", () => sweepLocal(paths));
+      return { stopped: true };
     }
     // O dono continua segurando o lock enquanto encerramos somente os filhos
     // registrados. Não varremos executores ou backends neste caminho.
@@ -613,7 +635,7 @@ async function stopDevRecord(paths, quiet, expectedOperation) {
       return false;
   }
 
-  const running = await stopRecordedProcesses(record);
+  const running = await stopRecorded(paths, record);
   if (running.length > 0) {
     if (!quiet) {
       console.log(`Parei os processos de dev do worktree ${running.join(", ")}.`);

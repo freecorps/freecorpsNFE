@@ -807,7 +807,7 @@ export async function finish(options = {}) {
   console.log(
     stopped
       ? "Processos parados."
-      : "Outra operação usa este worktree e pode ter processos rodando. Consulte worktree status.",
+      : "O lock de outra operação continua neste worktree, e pode haver processo dela rodando. Consulte worktree status.",
   );
   releaseFrontendPort(paths);
   if (options.sweep !== false) {

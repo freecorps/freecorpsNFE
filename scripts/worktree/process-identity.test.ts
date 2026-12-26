@@ -1,6 +1,8 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vite-plus/test";
 import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 vi.mock("node:child_process", async (original) => ({
   ...(await original<typeof import("node:child_process")>()),
@@ -185,8 +187,9 @@ describe("parada no Windows", () => {
       return response(listings === 1 ? listing : later);
     });
     const identities = { [leader]: readProcessIdentity(leader) };
-    const result = stopRecordedProcesses({ pids: [leader], identities });
-    return { result, kills: () => kills };
+    const record = { pids: [leader], identities };
+    const result = stopRecordedProcesses(record);
+    return { result, record, kills: () => kills };
   }
   afterEach(() => vi.restoreAllMocks());
 
@@ -202,6 +205,34 @@ describe("parada no Windows", () => {
     const { result } = await stopTree({ killed: killed as number[] });
     await expect(result).rejects.toThrow(/preservando o registro/);
     await expect(result).rejects.toThrow(pids as RegExp);
+  });
+
+  it("a repetição ainda encontra o filho que sobreviveu ao líder", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "fnfe-survivors-"));
+    onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
+    const file = join(dir, "registro.json");
+    const { recordSurvivors, stopRecordedProcesses } =
+      await import("../lib/worktree/process-identity.mjs");
+    const { result, record } = await stopTree({ killed: [leader] });
+    writeFileSync(file, JSON.stringify({ ...record, recordId: "geração" }));
+    const error = await result.catch((reason) => reason);
+    recordSurvivors(file, record, error.survivors);
+    const saved = JSON.parse(readFileSync(file, "utf8"));
+    expect(saved).toMatchObject({ pids: [leader, child], recordId: "geração" });
+    // O líder já saiu; sem o filho no registro, isto daria tudo por parado.
+    await expect(stopRecordedProcesses(saved)).rejects.toThrow(`${child}`);
+
+    // Registro de outro dev, gravado nesse meio-tempo, fica como está.
+    const other = JSON.stringify({ pids: [leader], identities: { [leader]: "outro" } });
+    writeFileSync(file, other);
+    recordSurvivors(file, record, error.survivors);
+    expect(readFileSync(file, "utf8")).toBe(other);
+  });
+
+  it("não diz que não há backend quando não consegue listar os processos", async () => {
+    const { stopWorktreeBackends } = await import("../lib/worktree/convex-local.mjs");
+    vi.mocked(spawnSync).mockReturnValue({ ...response(""), status: 1 });
+    await expect(stopWorktreeBackends({ backendRoot: "C:\\w\\wt" })).rejects.toThrow(/listar/);
   });
 
   it("não confunde com o filho encerrado outro processo que herdou o PID dele", async () => {

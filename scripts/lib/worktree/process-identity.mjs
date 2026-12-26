@@ -1,8 +1,8 @@
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { performance } from "node:perf_hooks";
-import { fail, processIsRunning, sleepSync, stopProcessTree } from "./exec.mjs";
+import { fail, processIsRunning, sleepSync, stopProcessTree, WorktreeError } from "./exec.mjs";
 import { isFinishedZombie } from "./posix-process-state.mjs";
 
 // No Windows, criação/executável/linha de início do próprio processo permanecem
@@ -97,6 +97,8 @@ export async function stopRecordedProcesses(record) {
         continue;
       }
       const expected = record.identities?.[pid];
+      // Antes da identidade: entre conferi-la e encerrar, o PID poderia mudar de dono.
+      const processes = process.platform === "win32" ? windowsProcesses() : null;
       const actual = readProcessIdentity(pid);
       // Parar um filho pode fazer o orquestrador encerrar os demais enquanto
       // consultamos a identidade. Processo já encerrado não exige intervenção.
@@ -128,7 +130,7 @@ export async function stopRecordedProcesses(record) {
         continue;
       }
       if (process.platform === "win32") {
-        await stopWindowsTree(pid);
+        await stopWindowsTree(pid, processes);
       } else {
         // Só o líder vivo sinaliza o próprio grupo. A limpeza externa nunca
         // escala contra um PGID guardado depois de uma espera assíncrona.
@@ -146,7 +148,11 @@ export async function stopRecordedProcesses(record) {
       errors.push(error);
     }
   }
-  if (errors.length) fail(errors.map((error) => error.message).join("\n"));
+  if (errors.length) {
+    const failure = new WorktreeError(errors.map((error) => error.message).join("\n"));
+    failure.survivors = Object.assign({}, ...errors.map((error) => error.survivors));
+    throw failure;
+  }
   return stopped;
 }
 
@@ -175,15 +181,14 @@ function windowsProcesses() {
 /**
  * Encerra a árvore e só volta quando ela saiu. O `taskkill` pode falhar inteiro
  * ou deixar um filho, como o backend na porta, e o código de saída dele não
- * separa isso de um filho que saiu sozinho. Por isso a árvore é listada antes.
+ * separa isso de um filho que saiu sozinho. Por isso `processes` é listado antes.
  */
-async function stopWindowsTree(pid) {
-  const processes = windowsProcesses();
-  if (!processes) {
+async function stopWindowsTree(pid, processes) {
+  const tree = processes?.filter((entry) => entry.pid === pid) ?? [];
+  if (tree.length === 0) {
     if (!processIsRunning(pid)) return;
     fail(`Não consegui listar os filhos do PID ${pid}; preservando o registro. Repita o comando.`);
   }
-  const tree = processes.filter((entry) => entry.pid === pid);
   for (const parent of tree) {
     // Um pai mais novo que o filho é outro processo que herdou o PID do pai.
     tree.push(
@@ -205,12 +210,39 @@ async function stopWindowsTree(pid) {
           current.some((other) => other.pid === entry.pid && other.started === entry.started),
         );
       if (alive.length === 0) return;
-      fail(
+      const error = new WorktreeError(
         `O Windows não encerrou o PID ${alive.map((entry) => entry.pid).join(", ")}; preservando o registro. Encerre-o manualmente e repita o comando.`,
       );
+      error.survivors = Object.fromEntries(
+        alive.map((entry) => [entry.pid, readProcessIdentity(entry.pid)]),
+      );
+      throw error;
     }
     await new Promise((resolve) => setTimeout(resolve, 50));
   }
+}
+
+/**
+ * Acrescenta ao registro os filhos que uma parada não encerrou. Se o líder já
+ * saiu, só assim a próxima tentativa os encontra em vez de dar tudo por parado.
+ */
+export function recordSurvivors(file, record, survivors = {}) {
+  let saved;
+  try {
+    saved = JSON.parse(readFileSync(file, "utf8"));
+  } catch {
+    return;
+  }
+  const pidsOf = (value) => (Array.isArray(value?.pids) ? value.pids : [value?.pid]);
+  // Outro dev pode ter gravado o registro dele nesse meio-tempo.
+  if (!pidsOf(record).every((pid) => saved?.identities?.[pid] === record.identities?.[pid])) return;
+  const added = Object.keys(survivors)
+    .map(Number)
+    .filter((pid) => !pidsOf(saved).includes(pid));
+  if (added.length === 0) return;
+  saved.pids = [...pidsOf(saved), ...added];
+  saved.identities = { ...survivors, ...saved.identities };
+  writeFileSync(file, `${JSON.stringify(saved, null, 2)}\n`);
 }
 
 // `ps -g` seleciona sessão no Linux e grupo no BSD/macOS. O líder detached é

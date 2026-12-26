@@ -245,7 +245,7 @@ export async function startBackendForSetup(paths, ports) {
     // segurando o par de portas reservado e um handle dentro de `.convex/` — o
     // que no Windows depois impede o próprio `worktree remove` de apagar a pasta.
     await stopRecordedProcesses(processRecord);
-    await stopWorktreeBackends(paths);
+    await stopWorktreeBackends(paths).catch((stopError) => console.error(stopError.message));
     throw error;
   }
 }
@@ -280,6 +280,10 @@ export function backendPidsFromProcessList(lines, paths, platform = process.plat
   return pids;
 }
 
+// Sem a listagem não há como dizer que nenhum backend ficou na porta.
+const UNLISTED_BACKENDS =
+  "Não consegui listar os processos para achar o backend Convex local deste worktree. Repita o comando.";
+
 function listProcesses() {
   if (isWindows) {
     const result = spawnSync(
@@ -292,13 +296,15 @@ function listProcesses() {
       ],
       { encoding: "utf8", windowsHide: true, timeout: 10_000 },
     );
-    return result.status === 0 ? result.stdout.split(/\r?\n/) : [];
+    if (result.status !== 0) fail(UNLISTED_BACKENDS);
+    return result.stdout.split(/\r?\n/);
   }
   const result = spawnSync("ps", ["-ax", "-ww", "-o", "pid=,command="], {
     encoding: "utf8",
     timeout: 10_000,
   });
-  return result.status === 0 ? result.stdout.split("\n") : [];
+  if (result.status !== 0) fail(UNLISTED_BACKENDS);
+  return result.stdout.split("\n");
 }
 
 /**
