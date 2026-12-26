@@ -245,7 +245,9 @@ produção entra nela. Decisões que o código não mostra:
   livre para inutilizar, se a chave continua ausente passada a espera de
   `RESEND_REJECTION_CONFIRM_MS`; até lá fica em `processing`
   (`NFE_REJECTION_UNCONFIRMED`). A espera é margem da plataforma: o fisco não dá
-  prazo máximo para um lote.
+  prazo máximo para um lote. Trocar ou perder o A1 durante a espera pausa a
+  operação com `ACCESS_REVOKED`, como em qualquer envio incerto: ela só retoma
+  com o A1 fixado no aceite, e o número fica retido.
 - **Um runtime para os três.** A abertura do A1 e a chamada cortada no lease
   ficam em `platform/convex/lib/nfeSefazRuntime.ts`; a autorização, o
   cancelamento e a inutilização passam por ali, e uma correção nele vale

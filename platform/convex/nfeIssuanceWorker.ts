@@ -424,14 +424,12 @@ async function attempt(ctx: ActionCtx, claim: Claim, prep: Prep, io: Io): Promis
     if (found.kind !== "absent") return { kind: "uncertain", code: found.code };
     if (held) return unconfirmed(ctx, claim, held);
   }
-  // Not enough of the lease left for a whole submission (and, for a resend, the consultation of
-  // its rejection): nothing leaves in this attempt.
+  // Not enough of the lease left for a whole submission: nothing leaves in this attempt. The
+  // consultation after a resend's rejection is not reserved: a slow receipt and key would then
+  // block every resend, and without lease for it the next attempt consults (the rejection is held).
   if (
     io.deadline !== undefined &&
-    io.deadline - Date.now() <
-      NFE_SEFAZ_TIMEOUTS.status +
-        NFE_SEFAZ_TIMEOUTS.submit +
-        (prep.submissions > 0 ? NFE_SEFAZ_TIMEOUTS.consult : 0)
+    io.deadline - Date.now() < NFE_SEFAZ_TIMEOUTS.status + NFE_SEFAZ_TIMEOUTS.submit
   )
     return prep.submissions > 0
       ? { kind: "uncertain", code: "NFE_LEASE_SHORT" }

@@ -536,6 +536,62 @@ describe("transporte de homologação", () => {
     expect(submitsOf(network)).toBe(2);
   });
 
+  it("tentativa interrompida depois de guardar a rejeição do reenvio não envia de novo (#1405)", async () => {
+    const f = await homologationFixture();
+    const network = sefaz((sent) => {
+      if (sent.service === "nfeautorizacao4") return new Error("CERTIFICATE_TIMEOUT");
+      if (sent.service === "nfeconsultaprotocolo4") return absent(sent.key!);
+      return operating(sent)!;
+    });
+    const { issuance } = await nfeRequest(f, "rejeicao-interrompida");
+    const { op } = await step(f, issuance.id);
+    vi.setSystemTime(op.nextAttemptAt);
+    const claim = await claimOperation(f.t, op._id);
+    expect(await f.t.mutation(internal.nfeIssuanceProcessing.markSubmitted, claim)).toBe("submit");
+    const rejected = { code: "203", message: "Motivo 203" };
+    await f.t.mutation(internal.nfeIssuanceProcessing.holdResendRejection, {
+      ...claim,
+      rejection: rejected,
+    });
+    expect(await f.t.mutation(internal.nfeIssuanceProcessing.markSubmitted, claim)).toBe("blocked");
+    // The process dies here; the lease's recovery hands the operation to another attempt.
+    vi.setSystemTime(Date.now() + LEASE_MS + 1);
+    await f.t.mutation(internal.operations.recoverOne, { operationId: op._id });
+    expect(await settle(f, issuance.id)).toMatchObject({
+      state: "rejected",
+      rejections: [rejected],
+    });
+    expect(submitsOf(network)).toBe(1);
+  });
+
+  it("recibo e chave lentos ainda deixam o reenvio sair, e a rejeição sem lease para a consulta fica guardada (#1405)", async () => {
+    const f = await homologationFixture();
+    let submits = 0;
+    const slow = (ms: number) => vi.setSystemTime(Date.now() + ms);
+    const network = sefaz((sent, state) => {
+      if (sent.service === "nfeautorizacao4") {
+        if (++submits === 1) return received;
+        slow(24_000);
+        return rejection(sent.key!, state.digest!);
+      }
+      if (sent.service === "nferetautorizacao4") {
+        slow(9_000);
+        return ret("retConsReciNFe", "106", RECEIPT);
+      }
+      if (sent.service === "nfeconsultaprotocolo4") {
+        slow(9_000);
+        return absent(sent.key!);
+      }
+      return operating(sent)!;
+    });
+    const { issuance } = await nfeRequest(f, "lento");
+    expect(await settle(f, issuance.id)).toMatchObject({
+      state: "rejected",
+      rejections: [{ code: "203", message: "Motivo 203" }],
+    });
+    expect(submitsOf(network)).toBe(2);
+  });
+
   it("recibo do reenvio rejeitado: consulta a chave na hora e acha a nota do primeiro envio (#1405)", async () => {
     const f = await homologationFixture();
     let submits = 0;

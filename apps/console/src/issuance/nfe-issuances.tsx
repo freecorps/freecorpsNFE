@@ -599,7 +599,7 @@ export function NfeIssuanceDetail({
           {
             term: "Recuperada pela consulta",
             value:
-              "Sim: a resposta do envio não chegou, e a consulta ao autorizador encontrou o desfecho, sem reenviar a NF-e.",
+              "Sim: o envio não trouxe o desfecho, que a plataforma encontrou ao consultar o autorizador.",
           },
         ]
       : []),
