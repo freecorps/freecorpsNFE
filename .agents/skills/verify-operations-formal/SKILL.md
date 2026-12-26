@@ -121,7 +121,9 @@ consulta mantendo a deduplicação e confere a regra da consulta em si.
   emissão classifica 429, 5xx, 401 e 403 como `transient`
   (`packages/fiscal-nfse/src/nacional.ts`), o que não prova ausência: ali a
   requisição continua podendo chegar, e a segurança vem da consulta antes do
-  reenvio e da deduplicação do fisco. `definitive` é recusa da fonte, sem
+  reenvio e da deduplicação do fisco. Em `Act`, a consulta só dá `absent` sem
+  efeito na fonte: quais corpos de 404 provam isso é critério de
+  `fiscalAbsence` (#1401), hipótese do modelo e não resultado dele. `definitive` é recusa da fonte, sem
   efeito; `success` só com o efeito aplicado; `uncertain` em qualquer caso.
   `abandonBeforeEffect` só é chamado antes do envio (na emissão, por
   `pauseRevoked`, incerto quando já houve submissão); a recusa por `effectAt`

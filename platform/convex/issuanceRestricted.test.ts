@@ -440,6 +440,50 @@ describe("produção restrita (fase 3)", () => {
       expect((await view(f, accepted.issuance.id)).state).toBe("processing");
     });
 
+    it("rejeição no campo `erro` rejeita na primeira tentativa, com a mensagem do fisco (#1401)", async () => {
+      const { f, accepted } = await campinasIssue("ima-erro-singular");
+      const authority = fakeAuthority().mockImplementation(async () =>
+        json(400, { tipoAmbiente: 2, erro: { codigo: "E0010", descricao: "Série fora da faixa" } }),
+      );
+      expect(await drive(f.t, accepted.issuance.operationId)).toMatchObject({
+        state: "failed",
+        code: "ADN_REJECTED",
+      });
+      expect(await view(f, accepted.issuance.id)).toMatchObject({
+        state: "rejected",
+        rejections: [{ code: "E0010", message: "Série fora da faixa" }],
+      });
+      expect(authority).toHaveBeenCalledTimes(1);
+    });
+
+    it("cancelamento respondido com 'já registrado' no campo `erro` fica registrado (#1401)", async () => {
+      const { f, accepted, id } = await campinasIssue("ima-evento-erro");
+      const authority = fakeAuthority().mockImplementation(async (target) => {
+        if (target.url.endsWith("/eventos"))
+          return target.body !== undefined
+            ? json(400, { erro: { codigo: "E0840", descricao: "Evento já registrado" } })
+            : json(200, { eventos: [] });
+        const dps = (await xmlOf(f.t, id, "dps"))[0]!;
+        return json(201, { chaveAcesso: KEY, nfseXmlGZipB64: gzipB64(nfseOf(dps)) });
+      });
+      expect((await drive(f.t, accepted.issuance.operationId)).state).toBe("succeeded");
+      await f.owner.mutation(internal.issuance.cancel, {
+        ...f.where,
+        idempotencyKey: "ima-evento-erro-cancela",
+        issuanceId: id,
+        reasonCode: "2",
+        reason: "Prova sintética do evento já registrado",
+      });
+      const row = (await f.t.run((ctx) => ctx.db.query("issuanceCancellations").collect()))[0]!;
+      expect((await drive(f.t, row.operationId)).state).toBe("succeeded");
+      expect((await view(f, id)).state).toBe("cancelled");
+      expect(
+        authority.mock.calls.filter(
+          ([target]) => target.url.endsWith("/eventos") && target.body !== undefined,
+        ),
+      ).toHaveLength(1);
+    });
+
     // The 201 of the submission already brings key and XML, but of an invoice that is not this
     // DPS's, or under another key (#1398).
     const OTHER_KEY = `3509502${"3".repeat(43)}`;
@@ -519,6 +563,9 @@ describe("produção restrita (fase 3)", () => {
           code: "RESPONSE_UNREADABLE",
           uncertain: true,
         });
+        expect((await attemptsOf(f, operationId))[0]!.diagnostic).toMatchObject({
+          xmlError: "XML_DECOMPRESS_INVALID",
+        });
         expect((await view(f, accepted.issuance.id)).state).toBe("processing");
         expect(await xmlOf(f.t, id, "nfse")).toEqual([]);
 
@@ -570,7 +617,11 @@ describe("produção restrita (fase 3)", () => {
         const last = (await attemptsOf(f, operationId)).at(-1);
         expect(last).toMatchObject({
           code: "NFSE_DOWNLOAD_PENDING",
-          diagnostic: { httpStatus: 200, keys: ["nfseXmlGZipB64"] },
+          diagnostic: {
+            httpStatus: 200,
+            keys: ["nfseXmlGZipB64"],
+            xmlError: "XML_DECOMPRESS_INVALID",
+          },
         });
 
         const resume = async () => {

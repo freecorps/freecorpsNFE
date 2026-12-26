@@ -14,7 +14,7 @@
  *   desfecho incerto traz `diagnostic` (status, tipo de mídia e nomes das
  *   chaves de topo do JSON, nunca valores) para descobrir o formato do fisco.
  *
- * Rejeições de negócio chegam como 4xx com JSON { erros: [...] }; o adaptador
+ * Rejeições de negócio chegam como 4xx com JSON { erros: [...] } ou { erro: {...} }; o adaptador
  * nunca lança por status HTTP.
  */
 import { DOMParser } from "@xmldom/xmldom";
@@ -84,6 +84,8 @@ export interface ResponseDiagnostic {
   body: "empty" | "json-object" | "json-other" | "html" | "xml" | "text";
   keys: string[];
   codes?: string[];
+  /** A NFS-e veio, mas em base64, gzip ou UTF-8 inválido, ou acima do teto. */
+  xmlError?: "XML_DECOMPRESS_INVALID";
 }
 
 /** Campos comuns: o que o chamador persiste para reconciliar. */
@@ -266,18 +268,49 @@ const DIAGNOSTIC_CODES = 10;
 /** Só o formato de código do fisco (E0010, L0006, 1235): nada de texto livre. */
 const FISCAL_CODE = /^[A-Z]{0,2}\d{1,5}$/;
 
-/** Códigos de erro do envelope (`erro`/`erros`, objeto ou lista), sem mensagens. */
-function errorCodes(body: Record<string, unknown>): string[] {
-  const codes: string[] = [];
-  for (const key of ["erro", "Erro", "erros", "Erros"]) {
-    const value = body[key];
+const LIST_FIELDS = ["erros", "errors", "Erros"];
+/**
+ * Campos do envelope que trazem erros, cada um objeto ou lista. A rejeição, o diagnóstico e a
+ * prova de ausência (sem `errors`) leem daqui: um nome aceito só num deles deixava a rejeição sem
+ * leitura (#1401).
+ */
+const ERROR_FIELDS = [...LIST_FIELDS, "erro", "Erro"];
+
+/**
+ * Itens legíveis de `fields`: objetos com código ou mensagem. A Sefin varia a caixa dos campos
+ * entre endpoints (codigo/Codigo, mensagem/Descricao...). Texto solto, vazio e objeto sem nenhum
+ * dos dois ficam de fora: não dizem quem respondeu nem por quê.
+ */
+function envelopeItems(body: Record<string, unknown>, fields = ERROR_FIELDS): Rejection[] {
+  const items: Rejection[] = [];
+  for (const field of fields) {
+    const value = body[field];
     for (const item of Array.isArray(value) ? value : [value]) {
       if (!item || typeof item !== "object") continue;
       const e = item as Record<string, unknown>;
-      const code = e.codigo ?? e.Codigo ?? e.code ?? e.Code;
-      if (typeof code === "string" && FISCAL_CODE.test(code)) codes.push(code);
+      const code = str(e.codigo ?? e.Codigo ?? e.code ?? e.Code);
+      const message =
+        str(e.mensagem ?? e.Mensagem ?? e.Descricao ?? e.descricao ?? e.message ?? e.Message) ?? "";
+      const complement = str(e.complemento ?? e.Complemento ?? e.complement);
+      if (!message && !code) continue;
+      if (
+        !items.some((r) => r.code === code && r.message === message && r.complement === complement)
+      )
+        items.push({ code, message, complement });
     }
   }
+  return items;
+}
+
+/** Campo com algum conteúdo, legível ou não: nem nulo, nem texto, lista ou objeto vazio. */
+const filled = (value: unknown) =>
+  value && typeof value === "object" ? Object.keys(value).length > 0 : !!value;
+
+/** Códigos de erro do envelope, sem mensagens. */
+function errorCodes(body: Record<string, unknown>): string[] {
+  const codes = envelopeItems(body).flatMap(({ code }) =>
+    code && FISCAL_CODE.test(code) ? [code] : [],
+  );
   return [...new Set(codes)].slice(0, DIAGNOSTIC_CODES);
 }
 const MEDIA_TYPE = /^[a-z0-9][a-z0-9!#$&^_.+-]{0,63}\/[a-z0-9][a-z0-9!#$&^_.+-]{0,63}$/;
@@ -311,6 +344,8 @@ export function diagnose(response: NfseHttpResponse): ResponseDiagnostic {
   };
 }
 
+const XML_ERROR = { xmlError: "XML_DECOMPRESS_INVALID" } as const;
+
 function isJson(text: string): boolean {
   try {
     JSON.parse(text);
@@ -323,52 +358,40 @@ function isJson(text: string): boolean {
 /**
  * Um 404 só prova que a DPS (ou a NFS-e) não existe quando o corpo é o JSON do
  * fisco: o envelope do padrão nacional (`tipoAmbiente`, `versaoAplicativo`,
- * `dataHoraProcessamento`, que a IMA devolve até no 404) ou uma lista de
- * erros/alertas. 404 vazio, HTML ou outro JSON (como o erro de rota do servidor
- * de aplicação, `timestamp`/`status`/`error`/`path`) pode vir de uma rota que
- * não existe ou de um proxy, e não autoriza reenvio: em 09/10/2026 a IMA
- * respondeu 404 a uma rota errada e a DPS foi reenviada (#197).
+ * `dataHoraProcessamento`, que a IMA devolve até no 404) ou erro/alerta
+ * legível. `errors` é também o nome que gateways usam e fica de fora. 404
+ * vazio, HTML ou outro JSON (como o erro de rota do servidor de aplicação,
+ * `timestamp`/`status`/`error`/`path`) pode vir de uma rota que não existe ou
+ * de um proxy, e não autoriza reenvio: em 09/10/2026 a IMA respondeu 404 a uma
+ * rota errada e a DPS foi reenviada (#197).
  */
 const ABSENCE_ENVELOPE = ["tipoAmbiente", "versaoAplicativo", "dataHoraProcessamento"];
-const ABSENCE_LISTS = ["erros", "Erros", "erro", "Erro", "alertas", "Alertas"];
+const ABSENCE_FIELDS = [...ERROR_FIELDS.filter((f) => f !== "errors"), "alertas", "Alertas"];
 export function fiscalAbsence(response: NfseHttpResponse): boolean {
   if (response.status !== 404) return false;
   const body = parseJson(response.body);
   if (!body) return false;
   if (ABSENCE_ENVELOPE.some((key) => body[key] !== undefined && body[key] !== null)) return true;
-  return ABSENCE_LISTS.some((key) => {
-    const value = body[key];
-    return Array.isArray(value) ? value.length > 0 : !!value && typeof value === "object";
-  });
+  return envelopeItems(body, ABSENCE_FIELDS).length > 0;
 }
 
 /**
- * Lista estruturada de rejeições. A Sefin varia a caixa dos campos entre
- * endpoints (codigo/Codigo, mensagem/Descricao...). Sem lista, usa a
- * mensagem de topo. Vazio quando nada é legível.
+ * Rejeições do envelope. Sem a lista `erros`, a mensagem de topo entra junto: ela pode ser o único
+ * texto, ou o único lugar em que o fisco diz que a DPS já existe. Com a lista, a mensagem é
+ * genérica e não pode dar texto a uma rejeição só com código; nem ela, nem o texto de `erro`.
+ * Vazio quando nada é legível.
  */
 export function extractRejections(body: Record<string, unknown> | null): Rejection[] {
   if (!body) return [];
-  const list = body.erros ?? body.errors ?? body.Erros;
-  if (Array.isArray(list))
-    return list.flatMap((item): Rejection[] => {
-      if (!item || typeof item !== "object") return [];
-      const e = item as Record<string, unknown>;
-      const message = str(
-        e.mensagem ?? e.Mensagem ?? e.Descricao ?? e.descricao ?? e.message ?? e.Message,
-      );
-      const code = str(e.codigo ?? e.Codigo ?? e.code ?? e.Code);
-      if (!message && !code) return [];
-      return [
-        {
-          code,
-          message: message ?? "",
-          complement: str(e.complemento ?? e.Complemento ?? e.complement),
-        },
-      ];
-    });
+  const items = envelopeItems(body);
+  if (Array.isArray(body.erros ?? body.errors ?? body.Erros)) {
+    const listed = envelopeItems(body, LIST_FIELDS);
+    return listed.length && codeOnly(listed) ? listed : items;
+  }
   const message = str(body.mensagem ?? body.message);
-  return message ? [{ code: null, message, complement: null }] : [];
+  return message && !items.some((item) => item.message === message)
+    ? [...items, { code: null, message, complement: null }]
+    : items;
 }
 
 type Classified =
@@ -431,7 +454,8 @@ function checkEnvironment(endpoint: NfseEndpoint, tpAmb: number) {
     );
 }
 
-const DUPLICATE_DPS = /j[áa] existe|duplicad/i;
+/** E0014 é o código da Sefin para a DPS que já gerou NFS-e: vale sem o texto. */
+const DUPLICATE_DPS = /j[áa] existe|duplicad|^E0014\b/i;
 const DUPLICATE_EVENT = /j[áa].{0,20}registrad|duplicad/i;
 
 // O sinal de duplicidade pode vir no código, na mensagem ou no complemento.
@@ -573,11 +597,12 @@ async function submitDps(input: SignedDps, ctx: NfseQueryContext): Promise<Issue
   if (result.kind === "ok") {
     const chave = accessKeyOf(result.body?.chaveAcesso);
     const gz = str(result.body?.nfseXmlGZipB64);
-    let nfseXml: string | null = null;
+    let nfseXml: string | null = null,
+      unpacked = true;
     try {
       nfseXml = gz ? gunzipB64(gz) : null;
     } catch {
-      nfseXml = null;
+      unpacked = false;
     }
     if (chave && nfseXml)
       return { ...base, kind: "success", httpStatus: result.status, chaveAcesso: chave, nfseXml };
@@ -588,7 +613,7 @@ async function submitDps(input: SignedDps, ctx: NfseQueryContext): Promise<Issue
       code: "RESPONSE_UNREADABLE",
       httpStatus: result.status,
       rejections: [],
-      diagnostic: diagnose(response),
+      diagnostic: { ...diagnose(response), ...(unpacked ? {} : XML_ERROR) },
     };
   }
   if (result.kind === "transient")
@@ -705,13 +730,14 @@ async function consultByAccessKey(
   const result = classify(response);
   if (result.kind === "transient")
     return { kind: "transient", chaveAcesso, code: result.code, httpStatus: result.status };
+  let unpacked = true;
   if (result.kind === "ok") {
     const gz = str(result.body?.nfseXmlGZipB64);
     try {
       if (gz)
         return { kind: "found", chaveAcesso, nfseXml: gunzipB64(gz), httpStatus: result.status };
     } catch {
-      /* corpo ilegível abaixo */
+      unpacked = false;
     }
   }
   return {
@@ -719,7 +745,7 @@ async function consultByAccessKey(
     chaveAcesso,
     code: result.kind === "uncertain" ? result.code : "CONSULT_INCONCLUSIVE",
     httpStatus: result.status,
-    diagnostic: diagnose(response),
+    diagnostic: { ...diagnose(response), ...(unpacked ? {} : XML_ERROR) },
   };
 }
 
@@ -963,13 +989,19 @@ async function submitCancelEvent(
           rejections: [],
         };
       }
-    return {
-      ...base,
-      kind: "success",
-      httpStatus: result.status,
-      eventXml,
-      alreadyRegistered: false,
-    };
+    // Sem o evento, um erro no corpo, mesmo sem leitura, desmente o 2xx: o reenvio esclarece.
+    const body = eventXml === null ? (result.body ?? {}) : {};
+    const errors = envelopeItems(body);
+    const alreadyRegistered = mentions(errors, DUPLICATE_EVENT);
+    if (!alreadyRegistered && ERROR_FIELDS.some((field) => filled(body[field])))
+      return {
+        ...base,
+        kind: "uncertain",
+        code: "RESPONSE_UNREADABLE",
+        httpStatus: result.status,
+        rejections: errors,
+      };
+    return { ...base, kind: "success", httpStatus: result.status, eventXml, alreadyRegistered };
   }
   if (result.kind === "transient")
     return {

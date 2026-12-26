@@ -68,6 +68,7 @@ export const responseDiagnostic = v.object({
   body: v.string(),
   keys: v.array(v.string()),
   codes: v.optional(v.array(v.string())),
+  xmlError: v.optional(v.literal("XML_DECOMPRESS_INVALID")),
 });
 export const outcome = v.union(
   v.object({ kind: v.literal("absent"), code: v.string(), notBefore: v.optional(v.number()) }),

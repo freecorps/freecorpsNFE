@@ -402,7 +402,7 @@ Os desfechos seguem `platform/convex/lib/operationValues.ts`:
 | 2xx com chave de 50 dígitos (ou `NFS` + chave) e NFS-e legível | `success`    | —                                             |
 | 5xx, 429                                                       | `transient`  | `ADN_UNAVAILABLE`, `ADN_RATE_LIMITED`         |
 | 401, 403 (gateway ou credencial, como no legado)               | `transient`  | `ADN_ACCESS_DENIED`                           |
-| 4xx com `erros` estruturados                                   | `definitive` | `ADN_REJECTED`, com todos os códigos e textos |
+| 4xx com `erros` ou `erro` estruturado, ou mensagem de topo     | `definitive` | `ADN_REJECTED`, com todos os códigos e textos |
 | Erro local antes do envio                                      | `definitive` | código do `NfseError`, `sent: false`          |
 | Exceção do transporte                                          | `uncertain`  | `TRANSPORT_UNCERTAIN`                         |
 | 2xx sem NFS-e, corpo não-JSON, 4xx sem erros ou só com códigos | `uncertain`  | `RESPONSE_UNREADABLE`                         |
@@ -418,8 +418,9 @@ reconciliação; o chamador confere que ela contém o Id da DPS consultada.
 
 Só um 404 com o JSON do fisco confirma inexistência (`not-found`): um objeto
 com o envelope do padrão nacional (`tipoAmbiente`, `versaoAplicativo` ou
-`dataHoraProcessamento`, que a IMA devolve até no 404) ou com lista de
-`erros`/`erro`/`alertas`. 404 vazio, HTML, texto ou outro JSON (como o erro de
+`dataHoraProcessamento`, que a IMA devolve até no 404) ou com código ou mensagem
+em `erros`/`erro`/`alertas`. `errors` é nome comum em gateways e não prova
+ausência. 404 vazio, HTML, texto ou outro JSON (como o erro de
 rota do servidor de aplicação, com `timestamp`, `status`, `error` e `path`)
 pode vir de uma rota inexistente ou de um proxy e vira `uncertain`
 `CONSULT_INCONCLUSIVE`, sem liberar reenvio. O mesmo vale em
@@ -442,10 +443,16 @@ Todo desfecho `uncertain` que teve resposta traz `diagnostic`
 parâmetros, opcional em `NfseHttpResponse`), `body` (`empty`, `json-object`,
 `json-other`, `html`, `xml` ou `text`) e `keys`, até 20 nomes das chaves de
 topo do JSON que tenham forma de identificador. Nunca valores: o corpo pode
-trazer XML fiscal, chave de acesso ou dados do tomador. Sem resposta
+trazer XML fiscal, chave de acesso ou dados do tomador. `xmlError` diz que a
+NFS-e veio e não pôde ser descompactada nem lida. Sem resposta
 (`TRANSPORT_UNCERTAIN`), `diagnostic` é `null`.
 
-No cancelamento, 2xx é sucesso mesmo sem XML do evento, e a rejeição de evento
+A rejeição e os códigos do diagnóstico leem os mesmos campos: `erros`,
+`errors` e `erro`, objeto ou lista, com a variação de caixa. Texto
+solto, vazio ou objeto sem código nem mensagem não é rejeição.
+
+No cancelamento, 2xx é sucesso mesmo sem XML do evento, salvo quando o corpo
+traz um erro, mesmo ilegível, e nenhum evento (`uncertain`), e a rejeição de evento
 já registrado (no código, na mensagem ou no complemento) vira `success` com
 `alreadyRegistered: true`, como no legado. Rejeição só com código é
 `uncertain`: sem texto, não dá para descartar duplicidade.
