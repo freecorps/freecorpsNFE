@@ -1,0 +1,1 @@
+- No visualizador de XML, o foco do teclado fica no controle usado enquanto o arquivo ou a nota de exemplo é lido, inclusive quando a leitura falha, e a nota que chega não o puxa de quem já foi para outro ponto da página (#1297).
