@@ -12,6 +12,7 @@ import { Button, buttonClass } from "../ui/button";
 import { DataTable, type Column } from "../ui/data-table";
 import { ConfirmDialog } from "../ui/dialog";
 import { FormField, Input, Select, controlProps, invalidFields, useFieldErrors } from "../ui/form";
+import { usageAudience, usageErrorMessage } from "../billing/usage-messages";
 import { errorCode } from "../lib/errors";
 import { checkFields } from "../session/account-validation";
 import { useRecentLogin } from "../session/recent-login";
@@ -394,7 +395,9 @@ function InvitationForm({
           ].includes(errorCode(error))
             ? "invitation-email"
             : undefined,
-          failure(error),
+          errorCode(error) === "QUOTA_EXCEEDED"
+            ? "A organização chegou ao limite de membros do plano, e o convite não foi enviado. Remova um membro ou mude o plano em Organização › Uso e plano. No Personalizado, fale com o suporte."
+            : (usageErrorMessage(error, usageAudience(org)) ?? failure(error)),
         ),
       );
     } finally {

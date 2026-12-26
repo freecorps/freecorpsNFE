@@ -228,6 +228,9 @@ export const reserve = internalMutation({
         });
       }
     }
+    // Tells the manager early, without holding the slot: `consume` decides again. After the loop, so
+    // an invitation still pending answers first.
+    await requireEntitySlot(ctx, organizationId, "members");
     // Last, so an invitation this organization still has pending answers first. The code goes alone:
     // when the day was spent, and by whom, belongs to other organizations.
     if (!(await limitInvitationMail(ctx, email)).ok) deny("INVITATION_DAILY_LIMIT");

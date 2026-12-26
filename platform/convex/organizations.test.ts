@@ -554,3 +554,90 @@ it("holds the daily invitation budget under concurrent sends from several organi
   const rows = await t.run((ctx) => ctx.db.query("invitations").collect());
   expect(rows).toHaveLength(10);
 });
+
+/** The Sandbox plan on `org`: two members at most, the owner included. */
+async function sandboxPlan(t: PlatformTest, org: Awaited<ReturnType<typeof organization>>) {
+  await t.mutation(internal.plans.configure, {
+    enabled: true,
+    expectedVersion: 0,
+    filesBytes: 10 * 2 ** 30,
+    databaseBytes: 2 ** 30,
+    freeMonthlyCents: 10_000,
+    admissionsUntil: Date.now() + 86_400_000,
+    evidence: "synthetic-local-proof",
+  });
+  await org.owner.client.mutation(api.plans.claimFree, { organizationId: org.organizationId });
+}
+
+it("refuses to send an invitation without a free member slot, and nothing of it remains", async () => {
+  const t = platformTest(),
+    org = await organization(t);
+  await sandboxPlan(t, org);
+  await join(t, org, "viewer");
+  const recipient = await actor(t);
+  const send = () =>
+    org.owner.client.action(api.invitations.send, {
+      organizationId: org.organizationId,
+      email: recipient.email,
+      role: "viewer",
+    });
+  // More refusals than the minute and the day of an address allow: none of them is spent.
+  for (let i = 0; i < 12; i++) await expect(send()).rejects.toThrow("QUOTA_EXCEEDED");
+  expect(await t.query(internal.mail.inbox, { email: recipient.email })).toEqual([]);
+  const { page } = await org.owner.client.query(api.invitations.list, {
+    organizationId: org.organizationId,
+    paginationOpts,
+    contextKey,
+  });
+  expect(page.map((invitation) => invitation.email)).not.toContain(recipient.email);
+  // Without the role, the answer stays the one about the role: the limit is the managers' business.
+  await expect(
+    recipient.client.action(api.invitations.send, {
+      organizationId: org.organizationId,
+      email: "outra@example.test",
+      role: "viewer",
+    }),
+  ).rejects.toThrow("ACCESS_DENIED");
+  const member = (
+    await org.owner.client.query(api.organizations.members, {
+      organizationId: org.organizationId,
+      paginationOpts,
+      contextKey,
+    })
+  ).page.find((row) => row.role === "viewer")!;
+  await org.owner.client.mutation(api.organizations.removeMember, {
+    organizationId: org.organizationId,
+    membershipId: member.id,
+    expectedVersion: member.version,
+  });
+  expect((await send()).delivered).toBe(true);
+});
+
+it("sending holds no slot: the acceptance decides, and a pending invitation answers first", async () => {
+  const t = platformTest(),
+    org = await organization(t);
+  await sandboxPlan(t, org);
+  const first = await actor(t),
+    second = await actor(t);
+  // One slot left, two invitations.
+  const toFirst = await invite(t, org.owner, org, first, "viewer");
+  const toSecond = await invite(t, org.owner, org, second, "viewer");
+  await first.client.action(api.invitations.accept, { token: toFirst.token });
+  const refusal: unknown = await second.client
+    .action(api.invitations.accept, { token: toSecond.token })
+    .catch((error: unknown) => error);
+  // The code alone: neither the limit nor how many members the organization has.
+  expect((refusal as { data: unknown }).data).toEqual({ code: "QUOTA_EXCEEDED" });
+  // The invitation stays valid, for the preview and for sending it again.
+  expect(
+    (await second.client.action(api.invitations.preview, { token: toSecond.token }))
+      .organizationName,
+  ).toBe("Organização de teste");
+  await expect(
+    org.owner.client.action(api.invitations.send, {
+      organizationId: org.organizationId,
+      email: second.email,
+      role: "viewer",
+    }),
+  ).rejects.toThrow("INVITATION_PENDING");
+});

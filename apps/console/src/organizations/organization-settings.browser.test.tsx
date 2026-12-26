@@ -188,3 +188,20 @@ it("sem mais páginas, o rodapé das listas não ocupa espaço nem desenha borda
   const footers = [...screen.container.querySelectorAll<HTMLElement>(".gestao-footer")];
   expect(footers.map((footer) => footer.offsetHeight)).toEqual([0, 0]);
 });
+
+it("convite sem vaga: o gestor lê que nada foi enviado e onde resolver, com o e-mail no campo", async () => {
+  const convex = server();
+  convex.handle(api.invitations.send, () => {
+    throw new ConvexError({ code: "QUOTA_EXCEEDED" });
+  });
+  await using screen = await render(membersPage, { convex });
+  const email = screen.getByLabelText("E-mail da pessoa");
+  await email.fill("nova@exemplo.invalid");
+  await screen.getByRole("button", { name: "Enviar convite" }).click();
+  const alert = screen.getByRole("alert");
+  await expect.element(alert.getByText(/limite de membros do plano/)).toBeVisible();
+  await expect.element(alert.getByText(/o convite não foi enviado/)).toBeVisible();
+  await expect.element(alert.getByText(/Uso e plano/)).toBeVisible();
+  expect(alert.element().textContent).not.toContain("documentos");
+  await expect.element(email).toHaveValue("nova@exemplo.invalid");
+});
