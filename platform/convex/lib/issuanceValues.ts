@@ -65,6 +65,13 @@ export const cancelEventTask = {
   checkpoint: "issuanceProcessing:checkpointCancelEvent",
 } as const;
 /**
+ * How long after the last read each new one waits (#1056). The authority already confirmed the
+ * cancellation, so the event exists there: what is missing is it being served. After the last one
+ * the document keeps saying that the cancellation is confirmed and unread.
+ */
+const HOUR = 3_600_000;
+export const CANCEL_EVENT_READS = [HOUR, 24 * HOUR, 7 * 24 * HOUR, 30 * 24 * HOUR];
+/**
  * Publication of the registered cancellation event in `documents/1`, as `nfseDocumentTask` does
  * for the authorized XML (#986). Under `documents:cancel`, the scope of the operation it
  * continues: a key that only cancels still publishes its event. Only

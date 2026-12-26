@@ -747,13 +747,19 @@ describe("NFS-e emitida em documents/1", () => {
       expect(refused.issuance).toMatchObject({ state: "cancelled" });
       expect(refused.document).toMatchObject({ cancellationUnread: true });
       expect(await originals(t, documentId)).toHaveLength(1);
-      // The backfill leaves it with the issuance too.
+      // The backfill leaves it with the issuance too, and asks for one more read of it.
       expect(
         await t.mutation(internal.issuanceDocumentBackfill.run, {
           cursor: null,
           dryRun: false,
         }),
-      ).toMatchObject({ counts: { events: 0, unread: 0 } });
+      ).toMatchObject({ counts: { events: 0, unread: 0, refused: 1 } });
+      const asked = await t.run(async (ctx) =>
+        (await ctx.db.system.query("_scheduled_functions").collect())
+          .filter((job) => job.name.includes("startCancelEventRead"))
+          .map((job) => (job.args[0] as { round: number }).round),
+      );
+      expect(asked.at(-1)).toBe(3);
       expect(await originals(t, documentId)).toHaveLength(1);
 
       // The same reader refuses it again, from the kept XML: the authority is not asked.
@@ -769,7 +775,7 @@ describe("NFS-e emitida em documents/1", () => {
           sha256: sha256HexSync(good),
         });
       });
-      await read(2);
+      await read(3);
       expect(consulted).not.toHaveBeenCalled();
       expect(sent).toHaveBeenCalledTimes(direct ? 1 : 2);
       const kept = await originals(t, documentId);

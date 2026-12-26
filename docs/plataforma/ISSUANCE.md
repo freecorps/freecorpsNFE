@@ -969,7 +969,7 @@ mesma liberação, e preserva o `101101` como `cancel-event`. Falha transitória
 da leitura repete a tentativa, que reenvia o pedido e lê de novo, até a
 última: o fisco já confirmou o cancelamento, e a leitura não o segura. Nesse
 caso, ou numa resposta que não traz esse evento (nenhum evento, outro tipo, ou
-um XML em que a consulta não acha a chave e o tipo), o cancelamento fica
+um XML em que a consulta não acha chave, tipo, sequência ou data do registro), o cancelamento fica
 registrado sem o XML. O evento reconhecido, na
 resposta do pedido ou na consulta, mas que o leitor recusa fica guardado na
 emissão (`NFSE_EVENT_UNREADABLE`) e não vira original do documento, que avisa do
@@ -1037,7 +1037,8 @@ guardado, sem reenvio nem nova consulta, e um leitor novo o publica.
   permitem, a rodada é pulada. Se o evento já está guardado, porque o leitor o
   recusou, a rodada só relê o XML dele. Lido o evento, o documento passa a
   `cancelled`.
-  Depois da última rodada, a marca permanece.
+  Depois da última rodada, a marca permanece; o evento guardado ainda se relê por
+  [`issuanceDocumentBackfill:run`](../operacao/migracoes.md#nfs-e-emitidas-sem-versão).
 - **Artefatos.** Cada XML e o DANFSe ficam em `issuanceArtifacts` com SHA-256.
   Cada pedido de cancelamento rejeitado deixa o seu, sem limite de pedidos. Por
   isso o XML de um pedido é lido pelo próprio pedido, nunca procurado numa lista

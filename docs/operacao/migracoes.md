@@ -123,7 +123,9 @@ De `platform/`, com o alvo conferido como em [Rodar](#rodar):
    `pending` ainda pode andar sozinha ou ser retomada por alguém em Operação e
    suporte; `refused` é XML que o processamento leu e recusou, e
    `unavailable`, emissão sem o XML preservado: as duas pedem investigação, e
-   repetir não muda nada.
+   repetir não muda nada. A exceção é o evento de cancelamento que o leitor
+   recusou (#1373): cada execução relê o XML guardado, e um leitor novo o
+   publica.
 
 ## Remover um índice
 

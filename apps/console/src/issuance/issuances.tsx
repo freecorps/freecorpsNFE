@@ -1356,8 +1356,8 @@ function Cancellation({ scope, detail }: { scope: IssuanceScope; detail: Detail 
                   <p>
                     O fisco confirmou o cancelamento e devolveu o XML do evento, mas o leitor o
                     recusou. O original está em Arquivos e é lido de novo automaticamente por até 38
-                    dias, sem novo pedido ao fisco. Enquanto o evento não é aceito, a nota aparece
-                    em Documentos como Cancelamento confirmado.
+                    dias depois do cancelamento, sem novo pedido ao fisco. Trate a nota como
+                    cancelada, mesmo que Documentos mostre Cancelamento confirmado.
                   </p>
                 </Callout>
               ) : detail.issuance.artifacts.some(

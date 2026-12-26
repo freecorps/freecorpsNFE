@@ -22,6 +22,7 @@ import {
   nfseCancelDocumentTask,
   nfseDocumentTask,
   rejectionItem,
+  CANCEL_EVENT_READS,
 } from "./lib/issuanceValues";
 import { originalSourceOf } from "./lib/documentOriginalRead";
 import { PROCESSOR_VERSION } from "./lib/importValues";
@@ -970,13 +971,6 @@ async function markCancellationUnread(
     );
 }
 
-/**
- * How long after the last read each new one waits (#1056). The authority already confirmed the
- * cancellation, so the event exists there: what is missing is it being served. After the last one
- * the document keeps saying that the cancellation is confirmed and unread.
- */
-const HOUR = 3_600_000;
-const CANCEL_EVENT_READS = [HOUR, 24 * HOUR, 7 * 24 * HOUR, 30 * 24 * HOUR];
 async function scheduleCancelEventRead(
   ctx: MutationCtx,
   cancellationId: Id<"issuanceCancellations">,

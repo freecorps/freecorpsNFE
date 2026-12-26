@@ -5,7 +5,7 @@ import { internalMutation, type MutationCtx } from "./_generated/server";
 import { patchFiscal } from "./lib/capacityCore";
 import { inCustody } from "./lib/coldArchiveCore";
 import { PROCESSOR_VERSION } from "./lib/importValues";
-import { nfseCancelDocumentTask, nfseDocumentTask } from "./lib/issuanceValues";
+import { CANCEL_EVENT_READS, nfseCancelDocumentTask, nfseDocumentTask } from "./lib/issuanceValues";
 import { artifactOf, insertIssuedOriginal } from "./lib/issuanceOriginal";
 import { closureOf } from "./lib/organizationClosure";
 import { continueFromIssuance, executionAllowed, resumptionSpent } from "./lib/operationCore";
@@ -165,8 +165,16 @@ export const run = internalMutation({
       ).find((row) => row.state === "registered");
       const event =
         cancellation && (await artifactOf(ctx, issuance._id, "cancel-event", cancellation._id));
-      // One the reader refused waits for a later read, outside the document (#1373).
-      if (cancellation && event && !cancellation.eventRefused)
+      // One the reader refused stays outside the document: it is read once more, for the reader of
+      // now to take it after the scheduled reads ended (#1373).
+      if (cancellation && event && cancellation.eventRefused) {
+        totals.refused++;
+        if (!dryRun)
+          await ctx.scheduler.runAfter(0, internal.issuanceProcessing.startCancelEventRead, {
+            cancellationId: cancellation._id,
+            round: CANCEL_EVENT_READS.length - 1,
+          });
+      } else if (cancellation && event)
         await publish(
           issuance,
           document._id,
