@@ -39,7 +39,8 @@ logo produzem os mesmos bytes: o PDF não tem data de criação nem produtor, e 
 gerador não consulta o relógio. `DANFE_GENERATOR_VERSION` muda sempre que o
 mesmo conjunto de entradas passar a produzir outro PDF, porque a chave de
 cache da entrega combina essa versão com o hash do XML, dos eventos, da origem
-e da logo. A logo entrou sem trocar a versão: sem ela, o PDF é byte a byte o
+e da logo. Fixar um XSD que passa a aceitar nota antes recusada também a muda,
+porque a marca depende dele. A logo entrou sem trocar a versão: sem ela, o PDF é byte a byte o
 de antes. Entrada recusada lança `NfeError` (`DANFE_MODEL_UNSUPPORTED`,
 `DANFE_XML_INVALID`, `DANFE_EVIDENCE_INVALID`, `DANFE_LAYOUT_OVERFLOW`,
 `DANFE_LOGO_INVALID` ou `DANFE_LOGO_TOO_LARGE`, além dos erros de
@@ -253,8 +254,9 @@ As marcas aparecem em todas as folhas.
   (NT 2025.002 v1.62, regra W60-05, p. 90). O aviso nos dados adicionais só sai
   quando os itens têm preço final: sem ele, itens e total já estão na mesma base.
 - Nota com os campos das NT 2026.012 (produção em 15/03/2027) e 2026.013
-  (02/02/2027) sai como não autorizada: o XSD fixado ainda não os conhece
-  ([NFE-SCHEMAS.md](NFE-SCHEMAS.md)). O leitor do DANFE já os imprime.
+  (02/02/2027) sai como não autorizada: o portal ainda não publicou o XSD deles
+  ([NFE-SCHEMAS.md](NFE-SCHEMAS.md#o-que-o-pl-010i-v103-muda-e-o-que-ele-não-traz)).
+  O leitor do DANFE já os imprime.
 - QR Code do grupo `infNFeSupl`: a NT 2026.010, item 4.7 (p. 7), deixa a regra
   para uma NT futura. O quadro não é impresso.
 - Campos que a NT 2026.010 não lista no quadro de totais, como valor do II e

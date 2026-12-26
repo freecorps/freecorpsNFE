@@ -56,4 +56,16 @@ describe("PL_010i layout", () => {
     expect(xsd(linked.replace('nPag="2"', 'nPag="1"'))).toBe("failed");
     expect(xsd(linked.replace("TX-SINTETICA-02", "000123-SINTETICA"))).toBe("failed");
   });
+  it("accepts up to 500 cIdentProd, as v1.03 allows, and refuses one more", () => {
+    const withCodes = (count: number) =>
+      fixture("invoice-signed")
+        .toString()
+        .replace(
+          "</prod><imposto>",
+          `<identProd><tpIdentProd>05</tpIdentProd>${"<cIdentProd>NS-SINTETICO</cIdentProd>".repeat(count)}</identProd></prod><imposto>`,
+        );
+    expect(xsd(withCodes(1))).toBe("passed");
+    expect(xsd(withCodes(500))).toBe("passed");
+    expect(xsd(withCodes(501))).toBe("failed");
+  });
 });

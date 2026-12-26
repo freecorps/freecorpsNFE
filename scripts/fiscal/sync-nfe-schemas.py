@@ -18,10 +18,10 @@ import urllib.request
 ROOT = Path(__file__).resolve().parents[2]
 CACHE = ROOT / ".ci-results/69-sources"
 DEST = ROOT / "packages/fiscal-nfe/schemas"
-RETRIEVED_AT = "2026-12-20"
+RETRIEVED_AT = "2026-12-26"
 # NF-e layout in use: local package and the archive folder it comes from.
 LAYOUT = "nfe-4.00-010i"
-LAYOUT_FOLDER = "PL_010i_v1.02/NFe/"
+LAYOUT_FOLDER = "PL_010i_v1.03/NFe/"
 # (cache name, portal code, nested zip, local package, archive folder taken, renames).
 # `folder` keeps only the XSDs under that path of the archive: PL_010d_v1.03 also ships the
 # NF-e and CCC layouts, which are not the events package. A rename fixes only a file name
@@ -32,9 +32,9 @@ LAYOUT_FOLDER = "PL_010i_v1.02/NFe/"
 # accepts the recipient as author (NT 2026.011, #958). The reasons are in
 # docs/plataforma/NFE-SCHEMAS.md.
 SOURCES = [
-    ("PL_010i_v1.02", "DPdtd5rxWgs=", None, LAYOUT,
-     (LAYOUT_FOLDER, "PL_010i_v1.02/Evento/e112110_v1.00.xsd",
-      "PL_010i_v1.02/Evento/tiposBasico_v1.03.xsd"), {}),
+    ("PL_010i_v1.03", "2ZYbFrRFKL8=", None, LAYOUT,
+     (LAYOUT_FOLDER, "PL_010i_v1.03/Evento/e112110_v1.00.xsd",
+      "PL_010i_v1.03/Evento/tiposBasico_v1.03.xsd"), {}),
     ("PL_010g_v1.03", "EQhOQMgipXY=", None, "nfe-4.00-010g",
      ("PL_010g_v1.03/Evento/e110300_v1.00.xsd",
       "PL_010g_v1.03/Evento/tiposBasico_v1.03.xsd"), {}),
@@ -47,7 +47,7 @@ SOURCES = [
      {"e112120_v1.00 .xsd": "e112120_v1.00.xsd"}),
 ]
 
-PINNED = {'nfe-4.00-010i': '47816c411efac8b585e98d2f7526e9ccf30c96aa4824599f3684270adaf5f25b', 'nfe-4.00-010g': 'b329ecbe7e4c05a41bfbc1527f105defb7047328acfeada7c77e1666da485eaf', 'events-1.00-alphanumeric': '45ceefe4dfbbfec93958283b650a2f1e1734784f4770d070b9907754de081d9b', 'cancellation-1.01': '71ccd5fcc48f9604a2a8965146df45e3b73e96e87942ab3391be0d55cc0df718', 'distribution-1.04': '9bd6d478dd04770016783a914111f3e2cc794c6a2f2b62ac7243fb101c138740', 'correction-1.01': 'c300695ae3344dcb0c000ec806559e7392c54f7be99599274965050112771f77', 'manifestation-1.01': '05877dd4a4a42ea7e1b251a2c2ecc365d3c73f3a1a9794760486db7cbe2a116e', 'rtc-events-1.40': 'a4c57ce95b225cd8852f90bd6c39ca28ae551636ff3f67eb2602b9fa847129b2'}
+PINNED = {'nfe-4.00-010i': 'dcc86a2234395c6bb8ef8d45ca78adadc41bc384893c96dbf6100bafa134ce61', 'nfe-4.00-010g': 'b329ecbe7e4c05a41bfbc1527f105defb7047328acfeada7c77e1666da485eaf', 'events-1.00-alphanumeric': '45ceefe4dfbbfec93958283b650a2f1e1734784f4770d070b9907754de081d9b', 'cancellation-1.01': '71ccd5fcc48f9604a2a8965146df45e3b73e96e87942ab3391be0d55cc0df718', 'distribution-1.04': '9bd6d478dd04770016783a914111f3e2cc794c6a2f2b62ac7243fb101c138740', 'correction-1.01': 'c300695ae3344dcb0c000ec806559e7392c54f7be99599274965050112771f77', 'manifestation-1.01': '05877dd4a4a42ea7e1b251a2c2ecc365d3c73f3a1a9794760486db7cbe2a116e', 'rtc-events-1.40': 'a4c57ce95b225cd8852f90bd6c39ca28ae551636ff3f67eb2602b9fa847129b2'}
 
 def sha(data):
     return hashlib.sha256(data).hexdigest()

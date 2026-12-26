@@ -22,6 +22,7 @@ import {
   MAX_DANFE_LOGO_SIDE,
 } from "./src/danfe/logo";
 import { BASELINE_JPEG, PROGRESSIVE_JPEG, RESTART_JPEG } from "./tests/jpegFixtures";
+import { processNfe } from "./src/index";
 import { accessKey, eventXml, nfeXml, type FixtureOptions } from "./tests/danfeFixtures";
 
 const KEY = accessKey();
@@ -1399,5 +1400,51 @@ describe("NT 2026.010 v1.10 (#1344)", () => {
     expect(text).toContain("50,0000000001");
     expect(text).toContain("IS 10,00%");
     expect(text).not.toMatch(/AD REM|QTD 1|CBS MONO |vNFTot|valores finais/);
+  });
+
+  // PL 010i v1.03: os dois pontos em que o pacote passou a aceitar o que o v1.02 recusava.
+  it("nota com vários cIdentProd ou total sem vBCIBSCBS sai autorizada", async () => {
+    const identified = (xml: string) =>
+      xml.replace(
+        "<indTot>1</indTot></prod>",
+        "<indTot>1</indTot><identProd><tpIdentProd>05</tpIdentProd><cIdentProd>NS-SINTETICO-01</cIdentProd><cIdentProd>NS-SINTETICO-02</cIdentProd></identProd></prod>",
+      );
+    const monoOnly = reform([AD_REM], MONO_TOTAL.replace("<vBCIBSCBS>0.00</vBCIBSCBS>", ""));
+    for (const [name, edit] of [
+      ["pl010i-identprod", identified],
+      ["pl010i-mono-sem-vbc", monoOnly],
+    ] as const) {
+      const options = { issuedAt: JANUARY, items: 1, edit };
+      expect((await render(name, xmlWith(options))).text, name).not.toContain("SEM VALOR FISCAL");
+      // Sem protocolo, a marca continua.
+      const bare = await render(`${name}-sem-protocolo`, xmlWith({ ...options, protocol: null }));
+      expect(bare.text, name).toContain("documento não autorizado: sem protocolo");
+    }
+  });
+
+  /**
+   * Falta de esquema, não de autorização (#1417): nenhum pacote do portal traz ainda os campos das
+   * NT 2026.012 e 2026.013. Quando o pacote que os traz for fixado, este teste passa a falhar e a
+   * marca destas notas deve sumir.
+   */
+  it("gIS e v*Final só falham no XSD: assinatura, identidade e original intactos", async () => {
+    const gIS = IS_BOTH.replace("<vBCIS>", "<gIS><vBCIS>").replace("</IS>", "</gIS></IS>");
+    for (const [name, edit] of [
+      ["nt2026013-gis", reform([gIS + REGULAR])],
+      ["nt2026012-final", finals],
+    ] as const) {
+      const xml = xmlWith({ issuedAt: JANUARY, items: 1, edit });
+      const { checks, metadata } = processNfe(Buffer.from(xml), {
+        evaluatedAt: "2027-02-02T00:00:00.000Z",
+      });
+      expect(checks.xsd, name).toEqual({ status: "failed", code: "XSD_INVALID" });
+      expect([checks.parsing, checks.identity, checks.signature].map((c) => c.status)).toEqual([
+        "passed",
+        "passed",
+        "passed",
+      ]);
+      expect(metadata!.originalSha256).toBe(createHash("sha256").update(xml).digest("hex"));
+      expect((await render(name, xml)).text, name).toContain("SEM VALOR FISCAL");
+    }
   });
 });

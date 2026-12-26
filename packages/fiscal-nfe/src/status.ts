@@ -128,6 +128,12 @@ export const SCHEMA_CATALOGS: ReadonlyArray<{
     note: "PL_010i Evento/: detail of event 112110 with the recipient as author, NT 2026.011 (#958); same decimal policy",
     decimalFieldsAdded: [],
   },
+  {
+    catalogSha256: "15738b14e27c7bcd72f2d3f9390819f80ad13273be98f0eddb5b6cb3deed5153",
+    package: "nfe-4.00-010i",
+    note: "PL_010i v1.03: up to 500 cIdentProd and optional vBCIBSCBS in the total (#1417); same decimal policy",
+    decimalFieldsAdded: [],
+  },
 ];
 function catalogRank(item: ProcessedNfe): number {
   const sha = item.metadata?.versions.schema?.catalogSha256;

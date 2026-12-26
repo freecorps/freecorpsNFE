@@ -44,8 +44,9 @@ import { readNfeForDanfe, type DanfeData, type DanfeEvidence, type DanfeItem } f
 /**
  * Versão do leiaute e das regras deste gerador. Muda sempre que o mesmo XML e as mesmas
  * evidências passarem a produzir outro PDF; serve de chave de cache para quem guarda o arquivo.
+ * Um catálogo de XSD novo também a muda: a nota que ele passa a aceitar perde a marca.
  */
-export const DANFE_GENERATOR_VERSION = "7";
+export const DANFE_GENERATOR_VERSION = "8";
 
 const X = PAGE.margin;
 const TOP = PAGE.height - PAGE.margin;
