@@ -573,7 +573,14 @@ export async function cleanup(options = {}) {
       // se ainda for o mesmo. Um filho que não para mantém tudo como está. O
       // backend e os executores podem não estar no registro: o dono morreu sem
       // gravá-los, ou o CLI registrado saiu e os deixou.
-      await stopDevRecord(paths, options.quiet);
+      try {
+        await stopDevRecord(paths, options.quiet);
+      } catch (error) {
+        // O que travou a parada pode ser o próprio backend, que o diretório do
+        // banco identifica sem o registro. A repetição do cleanup então conclui.
+        await reportStopFailure(() => stopOrphanBackends(paths, options.quiet));
+        throw error;
+      }
       await stopOrphanBackends(paths, options.quiet);
       stopWorktreeNodeExecutors(paths.nodeExecutable);
       const released = releaseInterruptedOperation(paths, operation);

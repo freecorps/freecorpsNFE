@@ -396,6 +396,8 @@ it("cleanup que deixou um filho vivo mantém o lock e o procura na repetição",
   await expect(cleanup({ root: paths.root, quiet: true })).rejects.toThrow("sobrou um filho");
   expect(readOperation(paths).state).toBe("interrupted");
   expect(processIsRunning(survivor.pid)).toBe(true);
+  // O filho que sobrou pode ser o backend, que a varredura encerra pelo banco.
+  expect(stopWorktreeBackends).toHaveBeenCalledOnce();
 
   await cleanup({ root: paths.root, quiet: true });
   expect(processIsRunning(survivor.pid)).toBe(false);

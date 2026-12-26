@@ -335,9 +335,10 @@ apagar depois de ler poderia remover o lock de outro processo concorrente.
 
 Um `dev` encerrado à força (no Windows, `taskkill /F` ou o terminal fechado)
 deixa o lock assim. `bun run worktree:cleanup` encerra os filhos que esse dev
-registrou, pela identidade, apaga o registro e libera o lock, só se ele ainda
-for o mesmo e o dono continuar morto. Antes disso para o backend do banco deste
-worktree, que pode não estar no registro. Um dono vivo ou de identidade ilegível
+registrou, pela identidade, e apaga o registro. Depois encerra o backend do
+banco deste worktree e os executores Node, que podem não estar no registro, e
+libera o lock, só se ele ainda for o mesmo e o dono continuar morto. Um filho
+registrado ou um backend que não para mantém o lock. Um dono vivo ou de identidade ilegível
 mantém o lock. Para outra operação interrompida, confira os processos e os
 terminais do worktree, interrompa qualquer reinício automático e remova
 somente `.convex/worktree-operation.lock` deste checkout depois de confirmar
