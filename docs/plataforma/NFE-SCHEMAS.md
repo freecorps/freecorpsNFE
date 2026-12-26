@@ -74,10 +74,10 @@ identidade são conferidas, a situação é `unknown` e o DANFE sai com a marca
 só falham no XSD: assinatura, identidade e original intactos"). As datas são das
 próprias NTs:
 
-| Campos                                                                                | NT             | Testes     | Produção   | Obrigatório             |
-| ------------------------------------------------------------------------------------- | -------------- | ---------- | ---------- | ----------------------- |
-| `gIS` e o que ele contém                                                              | 2026.013 v1.00 | 25/01/2027 | 02/02/2027 | Conforme `cClassTribIS` |
-| `vUnComFinal`, `vProdFinal`, `v*Liq` e `v*Final` de desconto e despesas, `v*FinalTot` | 2026.012 v1.00 | 25/01/2027 | 15/03/2027 | 05/04/2027              |
+| Campos                                                                                             | NT             | Testes     | Produção   | Obrigatório             |
+| -------------------------------------------------------------------------------------------------- | -------------- | ---------- | ---------- | ----------------------- |
+| `gIS` e o que ele contém                                                                           | 2026.013 v1.00 | 25/01/2027 | 02/02/2027 | Conforme `cClassTribIS` |
+| `vUnComFinal`, `vProdFinal`, `v*Liq` e `v*Final` de desconto e despesas, `v*LiqTot` e `v*FinalTot` | 2026.012 v1.00 | 25/01/2027 | 15/03/2027 | 05/04/2027              |
 
 O pacote que os trouxer precisa estar fixado antes de 02/02/2027 para o `gIS` e
 de 15/03/2027 para os valores finais (#1417). Ao fixá-lo, mude também

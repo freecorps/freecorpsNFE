@@ -22,7 +22,7 @@ import {
   MAX_DANFE_LOGO_SIDE,
 } from "./src/danfe/logo";
 import { BASELINE_JPEG, PROGRESSIVE_JPEG, RESTART_JPEG } from "./tests/jpegFixtures";
-import { processNfe } from "./src/index";
+import { deriveFiscalSituation, processNfe } from "./src/index";
 import { accessKey, eventXml, nfeXml, type FixtureOptions } from "./tests/danfeFixtures";
 
 const KEY = accessKey();
@@ -1434,10 +1434,12 @@ describe("NT 2026.010 v1.10 (#1344)", () => {
       ["nt2026012-final", finals],
     ] as const) {
       const xml = xmlWith({ issuedAt: JANUARY, items: 1, edit });
-      const { checks, metadata } = processNfe(Buffer.from(xml), {
+      const processed = processNfe(Buffer.from(xml), {
         evaluatedAt: "2027-02-02T00:00:00.000Z",
       });
+      const { checks, metadata } = processed;
       expect(checks.xsd, name).toEqual({ status: "failed", code: "XSD_INVALID" });
+      expect(deriveFiscalSituation([processed]).reportedStatus, name).toBe("unknown");
       expect([checks.parsing, checks.identity, checks.signature].map((c) => c.status)).toEqual([
         "passed",
         "passed",
