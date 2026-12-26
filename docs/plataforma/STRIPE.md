@@ -321,7 +321,8 @@ nota autorizada, e religar não cancela sozinho").
 O reembolso que chega antes da ligação da fatura espera por ela em `NO_ISSUANCE`
 e guarda a política da chegada (`refundPolicy` do evento). É essa que vale quando
 a ligação vem, mesmo que alguém tenha religado a conexão ou trocado a política
-no intervalo (#1347). A ligação que chega com a conexão desligada só sugere, e o
+no intervalo (#1347). Chegou com a conexão desligada, ou com a concessão sem
+poder cancelar: guarda `notify`. A ligação que chega com a conexão desligada só sugere, e o
 reembolso gravado antes desse campo também (prova:
 `platform/convex/stripe.test.ts` › "reembolso antes da ligação da fatura vale
 pela política da chegada: %s (#1347)").

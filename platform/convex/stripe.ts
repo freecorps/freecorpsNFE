@@ -46,7 +46,7 @@ import { assertOrganizationHot, inCustody, stableJson } from "./lib/coldArchiveC
 import { scopeFields } from "./lib/operationValues";
 import { readReferences } from "./lib/referenceRead";
 import { referenceSearch } from "../../packages/contracts/src/references";
-import { awaitsConfirmation } from "./lib/stripeAccess";
+import { awaitsConfirmation, connectionAccess } from "./lib/stripeAccess";
 import { encryptSecret } from "./lib/webhookSecrets";
 import {
   coversCharge,
@@ -1028,8 +1028,30 @@ async function recordEvent(
       // `NO_ISSUANCE` waits for the link, and this one starts nothing later either.
       (code, extra) => refundRow(code === "NO_ISSUANCE" ? "STRIPE_SECRET_CHANGED" : code, extra),
     );
-  return settleReversal(ctx, connection._id, refundPolicy, reversal, now, (code, extra) =>
-    refundRow(code, { ...extra, refundPolicy }),
+  return settleReversal(ctx, connection._id, refundPolicy, reversal, now, async (code, extra) =>
+    refundRow(
+      code,
+      code === "NO_ISSUANCE" ? { refundPolicy: await waitingPolicy(ctx, connection) } : extra,
+    ),
+  );
+}
+
+/**
+ * What a reversal that waits for the link to its invoice may do when it comes (#1347): cancel only
+ * if the connection could cancel now. A grant revoked, or without `documents:cancel`, would refuse
+ * it now, and giving it back later is not a decision about this reversal.
+ */
+async function waitingPolicy(
+  ctx: QueryCtx,
+  connection: Doc<"stripeConnections">,
+): Promise<StripeConnectionConfig["refundPolicy"]> {
+  if (connection.config.refundPolicy !== "cancel") return "notify";
+  return connectionAccess(ctx, connection._id, {
+    ...connection,
+    task: { scope: CANCEL_SCOPE },
+  }).then(
+    () => "cancel",
+    () => "notify",
   );
 }
 

@@ -2995,6 +2995,41 @@ describe("conexão Stripe", () => {
       },
     );
 
+    it.each(["concessão revogada", "documents:cancel retirado"])(
+      "%s na chegada do reembolso: devolver o acesso não cancela sozinho quando a ligação vem (#1347)",
+      async (what) => {
+        const f = await fixture();
+        const id = await connect(f, { refundPolicy: "cancel" });
+        await deliver(f, id, basilInvoicePaid());
+        await drive(f.t, (await issuances(f))[0]!.operationId);
+        const revoked = what === "concessão revogada";
+        const grant = (active: boolean) =>
+          f.t.run(async (ctx) => {
+            for (const g of await ctx.db.query("projectCompanies").collect())
+              await ctx.db.patch(
+                "projectCompanies",
+                g._id,
+                revoked
+                  ? { active, accessEpoch: g.accessEpoch + 1 }
+                  : {
+                      scopes: [
+                        ...g.scopes.filter((scope) => scope !== "documents:cancel"),
+                        ...(active ? (["documents:cancel"] as const) : []),
+                      ],
+                    },
+              );
+          });
+        await grant(false);
+        await deliver(f, id, refund());
+        expect(await row(f, "evt_refund_1")).toMatchObject({ code: "NO_ISSUANCE" });
+        await grant(true);
+        await turn(f, id, true);
+        await deliver(f, id, invoicePaymentPaid());
+        expect(await row(f, "evt_refund_1")).toMatchObject({ code: "CANCEL_SUGGESTED" });
+        expect(await f.t.run((ctx) => ctx.db.query("issuanceCancellations").collect())).toEqual([]);
+      },
+    );
+
     it("pagamento novo continua ignorado, e o reembolso parcial não impede a retida", async () => {
       const f = await fixture();
       const id = await connect(f);

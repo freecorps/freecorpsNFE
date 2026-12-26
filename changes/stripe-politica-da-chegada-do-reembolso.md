@@ -1,4 +1,7 @@
 - Conexão Stripe: o reembolso total que chega antes da ligação da fatura com o
-  pagamento segue a política que valia na chegada dele. Religar a conexão ou
-  trocar a política antes da ligação não faz mais a nota ser cancelada sozinha
-  (#1347). Os reembolsos que já esperavam a ligação só sugerem o cancelamento.
+  pagamento segue a política que valia na chegada dele (#1347). Recebido com a
+  conexão desligada, sem permissão para cancelar ou em "só avisar", ele só
+  sugere o cancelamento, mesmo que a conexão mude antes da ligação. Recebido com
+  o cancelamento automático valendo, cancela mesmo que a política mude depois;
+  se a ligação chega com a conexão desligada, só sugere. Os reembolsos que já
+  esperavam a ligação também só sugerem.

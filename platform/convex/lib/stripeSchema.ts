@@ -72,9 +72,10 @@ export const stripeTables = {
     paymentIntentId: v.optional(v.string()),
     reversal: v.optional(stripeReversal),
     /**
-     * On a full reversal: what it could do when it arrived, `notify` if the connection was off. The
-     * link to the invoice may come much later and settles it by this, not by the policy of then
-     * (#1347). Absent on rows recorded before, which at most suggest the cancellation.
+     * On a reversal waiting for the link to its invoice (`NO_ISSUANCE`): what the connection could
+     * do when it arrived, `notify` if it was off or its grant would refuse the cancellation. The
+     * link settles it by this, not by the policy of then (#1347). Absent on rows recorded before,
+     * which at most suggest the cancellation.
      */
     refundPolicy: v.optional(stripeRefundPolicy),
     /** Fields still missing for an issuance (`pending_data`). */
