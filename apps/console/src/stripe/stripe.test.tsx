@@ -565,8 +565,8 @@ describe("eventos recebidos", () => {
       rejections: [],
       ...fields,
     });
-    const running = (state: string, uncertain: boolean, byIntegration = true) =>
-      outcome({ operation: { id: "op1", state, uncertain, byIntegration } });
+    const running = (state: string, uncertain: boolean, byIntegration = true, sent = uncertain) =>
+      outcome({ sent, operation: { id: "op1", state, uncertain, byIntegration } });
     const row = (cancellation: unknown, as: Props["org"] = org, fields: object = {}) => {
       cleanup();
       page([{ ...refunded, cancellation, ...fields }], as);
@@ -598,6 +598,24 @@ describe("eventos recebidos", () => {
         running("paused", false),
         "Cancelamento parado",
         /nota segue válida.*Se a retomada for recusada, procure o suporte com a operação op1/,
+      ],
+      [
+        "parado sem envio, com a tentativa dada como incerta",
+        running("paused", true, true, false),
+        "Cancelamento parado",
+        /nota segue válida/,
+      ],
+      [
+        "parado depois da resposta do fisco, antes de gravá-la",
+        running("paused", false, true, true),
+        "Cancelamento sem desfecho",
+        /pode estar cancelada ou não/,
+      ],
+      [
+        "tentando de novo sem nenhum envio",
+        running("queued", true, true, false),
+        "Cancelamento pedido",
+        /ainda não teve resposta/,
       ],
       [
         "pausado",

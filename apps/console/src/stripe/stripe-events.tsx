@@ -70,12 +70,16 @@ function cancellationBadge({ state, sent, operation }: Cancellation): [Tone, str
   if (state === "rejected")
     return ["danger", sent ? "Cancelamento rejeitado" : "Cancelamento não enviado"];
   if (stopped(operation))
-    return ["warning", operation?.uncertain ? "Cancelamento sem desfecho" : "Cancelamento parado"];
-  return operation?.uncertain
+    return ["warning", sent ? "Cancelamento sem desfecho" : "Cancelamento parado"];
+  return sent && operation?.uncertain
     ? ["warning", "Cancelamento em reconciliação"]
     : ["info", "Cancelamento pedido"];
 }
-/** Nothing moves it until someone does: not a failure either. */
+/**
+ * Nothing moves it until someone does: not a failure either. Only `sent` tells whether the NFS-e
+ * may be cancelled: `uncertain` is also set with nothing sent, and cleared by an answer that was
+ * not recorded yet.
+ */
 const stopped = (operation: Cancellation["operation"]) =>
   operation?.state === "paused" || operation?.state === "failed";
 /** A value from a newer platform shows as itself instead of breaking the list. */
@@ -197,7 +201,7 @@ function CancellationOutcome({
       <Callout
         tone="warning"
         title={
-          operation.uncertain
+          sent
             ? "As tentativas pararam sem confirmar o cancelamento: a nota pode estar cancelada ou não."
             : "O pedido de cancelamento parou antes de ser registrado: a nota segue válida."
         }
@@ -229,9 +233,10 @@ function CancellationOutcome({
         </p>
       </Callout>
     );
+  const unanswered = sent && operation?.uncertain;
   return (
-    <Callout tone={operation?.uncertain ? "warning" : "info"}>
-      {operation?.uncertain
+    <Callout tone={unanswered ? "warning" : "info"}>
+      {unanswered
         ? "A resposta ao pedido de cancelamento não chegou. A plataforma confere sozinha; não peça outro."
         : "O cancelamento da nota foi pedido e ainda não teve resposta."}
     </Callout>
