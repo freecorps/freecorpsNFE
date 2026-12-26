@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -662,12 +662,20 @@ describe("importar o XML de exemplo (#510)", () => {
     const fetch = served(),
       timeout = vi.spyOn(AbortSignal, "timeout");
     vi.stubGlobal("fetch", fetch);
+    // WebCrypto hashes the file outside the microtask queue, for as long as the machine
+    // takes: the wait is for the request that follows them, not for a deadline.
+    const asked = new Promise<void>((resolve) =>
+      state.query.mockImplementation(async () => {
+        resolve();
+        return { files: [] };
+      }),
+    );
     render(<ImportFlow scope={scope} writable demonstration organizationSlug="organization" />);
     await act(async () => {
       fireEvent.click(button()!);
       fireEvent.click(button()!);
+      await asked;
     });
-    await waitFor(() => expect(state.query).toHaveBeenCalled());
     expect(fetch).toHaveBeenCalledTimes(1);
     // With a 15 s deadline: a hung request ends in the failure path, never as a spinner forever.
     expect(timeout).toHaveBeenCalledWith(15_000);
@@ -698,9 +706,14 @@ describe("importar o XML de exemplo (#510)", () => {
   });
 
   it("perdida a resposta da reserva, cada conjunto de arquivos volta à sua intenção (A, B, A)", async () => {
-    const keys = ["first", "second"],
-      subtle = globalThis.crypto.subtle;
-    vi.stubGlobal("crypto", { randomUUID: () => keys.shift() ?? "later", subtle });
+    const keys = ["first", "second"];
+    vi.stubGlobal("crypto", {
+      randomUUID: () => keys.shift() ?? "later",
+      subtle: {
+        digest: async (_: string, data: ArrayBuffer) =>
+          new Uint8Array(32).fill(data.byteLength).buffer,
+      },
+    });
     // The server may have stored the reservation; the answer never arrives.
     state.mutate.mockRejectedValue(new Error("Connection lost"));
     render(<ImportFlow scope={scope} writable organizationSlug="organization" />);
@@ -712,9 +725,9 @@ describe("importar o XML de exemplo (#510)", () => {
       );
       const submit = () =>
         screen.getByRole("button", { name: "Importar arquivos" }) as HTMLButtonElement;
-      await waitFor(() => expect(submit().disabled).toBe(false));
+      expect(submit().disabled).toBe(false);
       await act(async () => fireEvent.click(submit()));
-      await waitFor(() => expect(reserves()).toHaveLength(count));
+      expect(reserves()).toHaveLength(count);
     };
     await send(xmlFile("a.xml", "<NFe>a</NFe>"), 1);
     await send(xmlFile("b.xml", "<NFe>bb</NFe>"), 2);
@@ -736,6 +749,14 @@ describe("importar o XML de exemplo (#510)", () => {
         "fetch",
         vi.fn(() => new Promise((resolve) => (deliver = resolve))),
       );
+      const webDigest = crypto.subtle.digest.bind(crypto.subtle);
+      const digested = new Promise<void>((resolve) => {
+        vi.spyOn(crypto.subtle, "digest").mockImplementation(async (algorithm, data) => {
+          const hash = await webDigest(algorithm, data);
+          resolve();
+          return hash;
+        });
+      });
       const view = render(
         <ImportFlow scope={scope} writable demonstration organizationSlug="organization" />,
       );
@@ -751,10 +772,13 @@ describe("importar o XML de exemplo (#510)", () => {
       view.rerender(
         <ImportFlow scope={scope} writable demonstration organizationSlug="organization" />,
       );
-      await act(async () => deliver(answer()));
       // The attempt ends only after the body is read and hashed, outside the microtask queue: wait
-      // for its end. Without the recheck it would reserve before ending, so this proves the refusal.
-      await waitFor(() => expect(button()!.getAttribute("aria-busy")).toBeNull());
+      // for the hash. Without the recheck it would reserve before ending, so this proves the refusal.
+      await act(async () => {
+        deliver(answer());
+        await digested;
+      });
+      expect(button()!.getAttribute("aria-busy")).toBeNull();
       expect(reserves()).toEqual([]);
       expect(screen.queryByRole("alert")).toBeNull();
     },
