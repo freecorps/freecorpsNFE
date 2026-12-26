@@ -10,6 +10,7 @@ import {
   RECENT_LOGIN_REQUIRED,
   useRecentLogin,
 } from "../session/recent-login";
+import { formatBytes } from "../billing/usage-format";
 import { formatDateTime } from "../lib/format";
 import {
   Button,
@@ -79,7 +80,8 @@ export function uploadErrors(file: File | null, password: string) {
     errors.pfx = "Use o arquivo A1 com extensão .pfx ou .p12.";
   else if (!file.size) errors.pfx = "O arquivo está vazio. Selecione o arquivo A1 novamente.";
   else if (file.size > MAX_PFX)
-    errors.pfx = `O arquivo tem ${Math.ceil(file.size / 1024)} KB; o limite é 256 KB.`;
+    // Em KB inteiros para cima: um byte além do limite não sai como "256 KB".
+    errors.pfx = `O arquivo tem ${formatBytes(Math.ceil(file.size / 1024) * 1024)}; o limite é 256 KB.`;
   if (new TextEncoder().encode(password).length > 1024)
     errors.password = "A senha pode ter até 1024 bytes.";
   return errors;

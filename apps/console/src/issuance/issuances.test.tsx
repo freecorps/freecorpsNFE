@@ -425,6 +425,35 @@ describe("situação e detalhe", () => {
     expect(screen.queryByText("Evento de cancelamento não lido do fisco")).toBeNull();
   });
 
+  it("o tamanho de cada arquivo sai em bytes, KB ou MB (#1199)", () => {
+    const artifact = (id: string, kind: string, size: number) => ({
+      id,
+      kind,
+      signed: true,
+      size,
+      sha256: "a".repeat(64),
+      createdAt: NOW,
+    });
+    state.queries["issuanceConsole:detail"] = {
+      issuance: {
+        ...view,
+        artifacts: [
+          artifact("a1", "dps", 512),
+          artifact("a2", "nfse", 9_805),
+          artifact("a3", "danfse", 5_242_880),
+        ],
+      },
+      snapshot,
+      events: [],
+      canCancel: false,
+    };
+    render(<IssuanceDetail scope={scope} issuanceId="i1" onBack={() => {}} />);
+    const sizes = screen
+      .getAllByText(/^Assinado ·/)
+      .map((note) => note.textContent!.split(" · ")[1]);
+    expect(sizes).toEqual(["512 bytes", "9,6 KB", "5 MB"]);
+  });
+
   it("oferece o DANFSe como PDF e os demais artefatos como XML", async () => {
     const artifact = (id: string, kind: string, signed: boolean) => ({
       id,

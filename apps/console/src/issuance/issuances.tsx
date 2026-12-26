@@ -11,6 +11,7 @@ import type { FunctionReturnType } from "convex/server";
 import { api } from "../../../../platform/convex/_generated/api";
 import type { Id } from "../../../../platform/convex/_generated/dataModel";
 import type { Organization } from "../organizations/organizations";
+import { formatBytes } from "../billing/usage-format";
 import { issuanceStatus } from "./issuance-status";
 import { nfseCodeText } from "./nfse-codes";
 import {
@@ -1231,7 +1232,7 @@ export function IssuanceDetail({
                     <p className="fiscal-item__title">{artifactLabels[artifact.kind]}</p>
                     <p className="fiscal-note">
                       {artifact.signed ? "Assinado" : "Sem assinatura"} ·{" "}
-                      <span className="fiscal-num">{artifact.size} bytes</span> ·{" "}
+                      <span className="fiscal-num">{formatBytes(artifact.size)}</span> ·{" "}
                       {formatDateTime(artifact.createdAt)}
                     </p>
                     <p className="fiscal-note ui-mono" title={artifact.sha256}>

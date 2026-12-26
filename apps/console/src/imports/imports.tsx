@@ -29,6 +29,7 @@ import {
   useCompanyChoice,
   type CompanyScope,
 } from "../companies/company-context";
+import { formatBytes } from "../billing/usage-format";
 import { formatDateTime } from "../lib/format";
 import { batchSummary } from "./import-summary";
 import { importFileOutcome } from "../../../../platform/convex/lib/importOutcome";
@@ -1041,7 +1042,7 @@ export function ImportFlow({
                     <li key={`${item.sha256}:${index}`}>
                       <Icon name="document" />
                       <span className="fiscal-file-list__name">{item.file.name}</span>
-                      <span className="fiscal-num">{Math.ceil(item.file.size / 1024)} KB</span>
+                      <span className="fiscal-num">{formatBytes(item.file.size)}</span>
                     </li>
                   ))}
                 </ul>
