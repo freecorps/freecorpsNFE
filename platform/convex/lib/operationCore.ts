@@ -21,7 +21,7 @@ import { isConsoleProject } from "./projectAccess";
 import { isSiteCapture, releaseSourceAllowed, releaseSourceFor } from "./siteCapture";
 import { operationAttention } from "./captureAttention";
 import { originalId } from "./coldArchiveOrigin";
-import { isCaptureKey, isNfseCapture } from "./captureValues";
+import { isCaptureKey, isCaptureProcessing, isNfseCapture } from "./captureValues";
 import { isManifestTask } from "./manifestationValues";
 import type { OperationSource } from "./operationSources";
 import { armRecoverySweep, raiseOperationAlert, STOPPED_PAUSES } from "./operationRecovery";
@@ -379,28 +379,34 @@ const MIN_WAIT_MS = 1000;
  * so no wait, however long or repeated, exhausts the operation. Uncertainty is kept as it was.
  * The NFS-e capture also waits here after the ADN answered that it cannot serve now (429, 5xx):
  * its query only reads, and `nfseCaptureProcessing.postponed` recorded the failure.
+ *
+ * `notBefore` null: no instant ends the wait, only another operation does (#1358). The operation
+ * stops in `paused` under the same terms, and the domain calls this again with an instant to put
+ * it back in the queue.
  */
 export async function waitOperation(
   ctx: MutationCtx,
   op: Doc<"operations">,
   code: string,
-  notBefore: number,
+  notBefore: number | null,
 ) {
   await closeAttempt(ctx, op, code);
   await ctx.db.patch("operations", op._id, {
-    state: op.uncertain ? "reconciling" : "retry_wait",
+    state: notBefore === null ? "paused" : op.uncertain ? "reconciling" : "retry_wait",
     generation: op.generation + 1,
     stage: "ready",
     leaseUntil: 0,
-    // Only an attempt that began an effect reaches here (`recordOutcome` needs `calling`), and
-    // the claim counted it.
-    attempts: Math.max(0, op.attempts - 1),
-    nextAttemptAt: Math.max(notBefore, Date.now() + MIN_WAIT_MS),
+    // A running attempt here began an effect (`recordOutcome` needs `calling`), and the claim
+    // counted it; an operation leaving its stop already had it back.
+    attempts: Math.max(0, op.attempts - Number(op.state === "running")),
+    ...(notBefore === null
+      ? { recoveryAt: undefined }
+      : { nextAttemptAt: Math.max(notBefore, Date.now() + MIN_WAIT_MS) }),
     code,
     updatedAt: Date.now(),
   });
   await auditOperation(ctx, op, code);
-  await schedule(ctx, op._id);
+  if (notBefore !== null) await schedule(ctx, op._id);
 }
 /**
  * A failure of the external source for the monitors (`source` metric), kept 7 days. Also used
@@ -631,6 +637,12 @@ export async function retryOperation(
   });
   await auditOperation(ctx, op, code);
   await schedule(ctx, op._id);
+  // A captured document leaves its pause: the events that stopped for it wait for it again (#1358).
+  if (op.state === "paused" && isCaptureProcessing(op.task))
+    await ctx.scheduler.runAfter(0, internal.importProcessing.resumeEvents, {
+      operationId: op._id,
+      cursor: null,
+    });
 }
 export function summary(op: Doc<"operations">) {
   return {

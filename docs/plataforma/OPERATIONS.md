@@ -222,6 +222,11 @@ ou encerrar essas operações.
 | absent + code          | Ausência observada mantém reconciliação; não libera execução       |
 | definitive + code      | Encerra com falha definitiva                                       |
 
+A espera sem horário, por outra operação que está pausada, para a operação em
+`paused` nos mesmos termos do `wait`, sem gastar tentativa nem contar falha
+(`waitOperation` com `notBefore` nulo). Só o evento de CT-e capturado a usa
+([CAPTURE.md](CAPTURE.md#captura-de-ct-e-no-sandbox-542)).
+
 Falha transitória e ausência observada pelo reconciliador preservam a incerteza.
 Uma chamada antiga pode produzir o efeito depois da consulta. Mesmo que o
 worker termine, a fonte pode continuar processando a requisição. Este protocolo

@@ -207,6 +207,7 @@ const auditCodes: Record<string, string> = {
   NOT_FOUND: "Nota não encontrada nesta empresa",
   UNAVAILABLE: "O original guardado não pôde ser lido nesta tentativa",
   DOCUMENT_PENDING: "Evento aguardando a importação de outro documento da mesma consulta",
+  DOCUMENT_PAUSED: "Evento parado até alguém retomar outro documento da mesma consulta",
   REGISTRY_BUSY: "Aguardando outra consulta cadastral do mesmo CNPJ",
   REGISTRY_RESTRICTED: "A consulta cadastral deste CNPJ está bloqueada",
   CERTIFICATE_NETWORK_ERROR: "Falha de comunicação com o serviço do fisco",

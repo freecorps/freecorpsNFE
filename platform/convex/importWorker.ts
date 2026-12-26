@@ -230,14 +230,15 @@ async function importCte(
   let matches = parties.includes(input.company.cnpj);
   // The taker signs none of the issuer's events: an event of a CT-e the company already holds in
   // this environment belongs to it, as the CT-e itself did. A captured one whose round still
-  // imports a document waits for it (a wait spends no attempt and is no failure), then is judged.
+  // has a document to import waits for it (a wait spends no attempt and is no failure), then is
+  // judged. `eventDocument` already recorded the wait, so `recordOutcome` ignores this outcome.
   if (doc?.kind === "event" && !matches) {
     const found = await ctx.runMutation(internal.importProcessing.eventDocument, {
       ...claim,
       fiscalKey: doc.key,
     });
     if (found === "pending")
-      return { kind: "wait" as const, code: "DOCUMENT_PENDING", notBefore: Date.now() + 15_000 };
+      return { kind: "wait" as const, code: "DOCUMENT_PENDING", notBefore: Date.now() };
     matches = found === "held";
   }
   const code = !doc
