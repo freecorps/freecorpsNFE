@@ -13,7 +13,7 @@ import {
 } from "./_generated/server";
 import { requestCancellation, requestIssuance } from "./issuance";
 import { companyArchived, refuseArchived } from "./lib/companyArchive";
-import { normalizeIssuanceInput } from "./lib/issuanceCore";
+import { normalizeIssuanceInput, productionRequestAllowed } from "./lib/issuanceCore";
 import { hasControl } from "./lib/nfseProfileRules";
 import { CANCEL_SCOPE, ISSUE_SCOPE, issuanceState, issuanceTaker } from "./lib/issuanceValues";
 import { exchangeRuleIn, nfseProfileOf } from "./lib/nfseProfile";
@@ -46,7 +46,7 @@ import { assertOrganizationHot, inCustody, stableJson } from "./lib/coldArchiveC
 import { scopeFields } from "./lib/operationValues";
 import { readReferences } from "./lib/referenceRead";
 import { referenceSearch } from "../../packages/contracts/src/references";
-import { awaitsConfirmation, connectionAccess } from "./lib/stripeAccess";
+import { awaitsConfirmation } from "./lib/stripeAccess";
 import { encryptSecret } from "./lib/webhookSecrets";
 import {
   coversCharge,
@@ -1038,21 +1038,24 @@ async function recordEvent(
 
 /**
  * What a reversal that waits for the link to its invoice may do when it comes (#1347): cancel only
- * if the connection could cancel now. A grant revoked, or without `documents:cancel`, would refuse
- * it now, and giving it back later is not a decision about this reversal.
+ * if the cancellation would be accepted now. A connection stopped by its grant, one without
+ * `documents:cancel`, or production blocked or cut would refuse it, and lifting that later is not
+ * a decision about this reversal.
  */
 async function waitingPolicy(
   ctx: QueryCtx,
   connection: Doc<"stripeConnections">,
 ): Promise<StripeConnectionConfig["refundPolicy"]> {
-  if (connection.config.refundPolicy !== "cancel") return "notify";
-  return connectionAccess(ctx, connection._id, {
-    ...connection,
-    task: { scope: CANCEL_SCOPE },
-  }).then(
-    () => "cancel",
-    () => "notify",
-  );
+  if (
+    connection.config.refundPolicy !== "cancel" ||
+    (await integrationStateOf(ctx, connection, CANCEL_SCOPE)) !== "active"
+  )
+    return "notify";
+  const company = { _id: connection.companyId, organizationId: connection.organizationId };
+  return connection.environment !== "production" ||
+    (await productionRequestAllowed(ctx, company, "cancel"))
+    ? "cancel"
+    : "notify";
 }
 
 /**

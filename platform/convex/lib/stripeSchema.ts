@@ -73,7 +73,7 @@ export const stripeTables = {
     reversal: v.optional(stripeReversal),
     /**
      * On a reversal waiting for the link to its invoice (`NO_ISSUANCE`): what the connection could
-     * do when it arrived, `notify` if it was off or its grant would refuse the cancellation. The
+     * do when it arrived, `notify` if the cancellation would have been refused then. The
      * link settles it by this, not by the policy of then (#1347). Absent on rows recorded before,
      * which at most suggest the cancellation.
      */

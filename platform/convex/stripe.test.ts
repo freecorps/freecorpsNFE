@@ -712,6 +712,44 @@ function code(promise: Promise<unknown>) {
     (error: { data?: { code?: string } }) => error.data?.code ?? "ERROR",
   );
 }
+/** The company's release of the real issuance, written straight to the table (ADR 0013). */
+const releaseGate = (f: Fixture, production: boolean, blocked = false) =>
+  f.t.run(async (ctx) => {
+    const row = await ctx.db
+      .query("issuanceGates")
+      .withIndex("by_companyId", (q) => q.eq("companyId", f.scope.companyId))
+      .unique();
+    const fields = {
+      organizationId: f.scope.organizationId,
+      companyId: f.scope.companyId,
+      production,
+      releasedBefore: true,
+      blocked,
+      actor: "member:synthetic",
+      reason: "Linha sintética de liberação",
+      version: (row?.version ?? 0) + 1,
+      updatedAt: Date.now(),
+    };
+    if (row) await ctx.db.replace("issuanceGates", row._id, fields);
+    else await ctx.db.insert("issuanceGates", fields);
+  });
+/** The site with the real issuance; `fiscal` is FNFE_ISSUANCE_FISCAL (ADR 0013). */
+const production = (fiscal: string) => {
+  for (const [name, value] of Object.entries({
+    APP_ENV: "installation",
+    PRODUCT_ENV: "sandbox",
+    EMAIL_MODE: "disabled",
+    WEBHOOK_MODE: "https",
+    AUTH_PROXY_MODE: "signed",
+    AUTH_PROXY_SECRET: "c".repeat(64),
+    SITE_URL: "https://console.producao.invalid",
+    CONVEX_SITE_URL: "https://brave-otter-123.convex.site",
+    CONVEX_CLOUD_URL: "https://brave-otter-123.convex.cloud",
+    API_URL: "https://api.producao.invalid",
+    FNFE_ISSUANCE_FISCAL: fiscal,
+  }))
+    vi.stubEnv(name, value);
+};
 async function drive(t: T, operationId: Id<"operations">, steps = 3) {
   for (let i = 0; i < steps; i++) {
     const op = (await t.run((ctx) => ctx.db.get("operations", operationId)))!;
@@ -3030,6 +3068,41 @@ describe("conexão Stripe", () => {
       },
     );
 
+    it.each([
+      ["bloqueada pela Freecorps", "enabled", true, true, "notify"],
+      ["cortada pela chave geral", "", true, false, "notify"],
+      ["retirada pela empresa, que ainda cancela", "enabled", false, false, "cancel"],
+    ] as const)(
+      "reembolso antes da ligação com a produção %s (#1347)",
+      async (_, fiscal, released, blocked, policy) => {
+        const f = await fixture();
+        const id = await connect(f, { refundPolicy: "cancel" });
+        await deliver(f, id, basilInvoicePaid());
+        await drive(f.t, (await issuances(f))[0]!.operationId);
+        await f.t.run(async (ctx) => {
+          await ctx.db.patch("stripeConnections", id, { environment: "production" });
+          for (const grant of await ctx.db.query("projectCompanies").collect())
+            await ctx.db.patch("projectCompanies", grant._id, {
+              environments: ["sandbox", "production"],
+            });
+        });
+        production(fiscal);
+        await releaseGate(f, released, blocked);
+        await deliver(f, id, { ...refund(), livemode: true });
+        expect(await row(f, "evt_refund_1")).toMatchObject({
+          code: "NO_ISSUANCE",
+          refundPolicy: policy,
+        });
+        production("enabled");
+        await releaseGate(f, true);
+        await deliver(f, id, { ...invoicePaymentPaid(), livemode: true });
+        const { code: settled } = await row(f, "evt_refund_1");
+        // The note is a sandbox one, so asking to cancel it in production is refused later.
+        if (policy === "notify") expect(settled).toBe("CANCEL_SUGGESTED");
+        else expect(settled).not.toBe("CANCEL_SUGGESTED");
+      },
+    );
+
     it("pagamento novo continua ignorado, e o reembolso parcial não impede a retida", async () => {
       const f = await fixture();
       const id = await connect(f);
@@ -3592,43 +3665,7 @@ describe("conexão Stripe", () => {
         activeId: certificateId,
       });
     });
-    const gate = (production: boolean) =>
-      f.t.run(async (ctx) => {
-        const row = await ctx.db
-          .query("issuanceGates")
-          .withIndex("by_companyId", (q) => q.eq("companyId", f.scope.companyId))
-          .unique();
-        const fields = {
-          organizationId: f.scope.organizationId,
-          companyId: f.scope.companyId,
-          production,
-          releasedBefore: true,
-          blocked: false,
-          actor: "member:synthetic",
-          reason: "Linha sintética de liberação",
-          version: (row?.version ?? 0) + 1,
-          updatedAt: Date.now(),
-        };
-        if (row) await ctx.db.replace("issuanceGates", row._id, fields);
-        else await ctx.db.insert("issuanceGates", fields);
-      });
-    // The site with the real issuance; `fiscal` is FNFE_ISSUANCE_FISCAL (ADR 0013).
-    const production = (fiscal: string) => {
-      for (const [name, value] of Object.entries({
-        APP_ENV: "installation",
-        PRODUCT_ENV: "sandbox",
-        EMAIL_MODE: "disabled",
-        WEBHOOK_MODE: "https",
-        AUTH_PROXY_MODE: "signed",
-        AUTH_PROXY_SECRET: "c".repeat(64),
-        SITE_URL: "https://console.producao.invalid",
-        CONVEX_SITE_URL: "https://brave-otter-123.convex.site",
-        CONVEX_CLOUD_URL: "https://brave-otter-123.convex.cloud",
-        API_URL: "https://api.producao.invalid",
-        FNFE_ISSUANCE_FISCAL: fiscal,
-      }))
-        vi.stubEnv(name, value);
-    };
+    const gate = (released: boolean) => releaseGate(f, released);
     // One invoice per event, so that none is a duplicate of a refused one.
     const live = (event: string) => ({
       ...invoicePaid({ id: `in_${event}`, payment_intent: `pi_${event}` }, event),
