@@ -1097,9 +1097,10 @@ confere o próprio alvo antes de escrever:
   deployment compartilhado, o de desenvolvimento inclusive, e um alvo cujo
   `/health` não seja de validação em sandbox com o fisco desligado; o deployment
   novo, sem código, passa (`scripts/fiscal/hosted-proof-target.test.ts`). O segundo
-  confere depois o perfil sandbox com fiscal e emissão desligados e o SHA
-  publicado. `prove-nfe-runtime.mjs hosted` recusa os mesmos alvos e exige que
-  `/health` sirva o `HEAD` local.
+  confere depois o SHA publicado, o perfil sandbox e fiscal, emissão, capturas
+  e manifestação desligados. `prove-nfe-runtime.mjs hosted` não publica: recusa
+  os mesmos deployments compartilhados e exige que `/health` sirva o `HEAD`
+  local.
 - `fiscal-proof.mjs` segue as regras próprias de
   [CAPTURE.md](../plataforma/CAPTURE.md#execução-fiscal-manual-da-50).
 
