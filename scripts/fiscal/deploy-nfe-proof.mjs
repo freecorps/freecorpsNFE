@@ -41,14 +41,19 @@ try {
   });
   assert.equal(response.status, 200);
   const health = await response.json();
-  assert.deepEqual(health, {
+  // Campo a campo: o /health ganha chaves novas, e compará-lo inteiro reprovava depois de publicar.
+  for (const [field, expected] of Object.entries({
     status: "ok",
     appEnv: "validation",
     productEnv: "sandbox",
     fiscalEnv: "disabled",
     issuanceFiscal: "disabled",
+    captureFiscal: "disabled",
+    nfseCaptureFiscal: "disabled",
+    manifestFiscal: "disabled",
     sha,
-  });
+  }))
+    assert.equal(health[field], expected, `Unexpected ${field} after deploy`);
   writeFileSync(
     join(root, ".ci-results/nfe/hosted-deploy.json"),
     JSON.stringify({ codeSha: sha, target, health, result: "passed" }, null, 2) + "\n",

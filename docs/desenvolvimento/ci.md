@@ -1095,8 +1095,8 @@ confere o próprio alvo antes de escrever:
   num deployment `dev` isolado e exigem deploy key `dev:` do mesmo nome e
   checkout limpo. Antes de trocar variáveis ou publicar, recusam todo
   deployment compartilhado, o de desenvolvimento inclusive, e um alvo cujo
-  `/health` não seja de validação com o fisco desligado; o deployment novo, sem
-  código, passa (`scripts/fiscal/hosted-proof-target.test.ts`). O segundo
+  `/health` não seja de validação em sandbox com o fisco desligado; o deployment
+  novo, sem código, passa (`scripts/fiscal/hosted-proof-target.test.ts`). O segundo
   confere depois o perfil sandbox com fiscal e emissão desligados e o SHA
   publicado. `prove-nfe-runtime.mjs hosted` recusa os mesmos alvos e exige que
   `/health` sirva o `HEAD` local.

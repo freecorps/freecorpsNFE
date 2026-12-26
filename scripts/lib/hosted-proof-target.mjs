@@ -18,7 +18,7 @@ export function readProofTarget(file, reference) {
 
 /**
  * Última conferência antes de trocar variáveis ou publicar. 404 é o deployment novo, ainda sem
- * código; o que já responde precisa ser um alvo de prova com o fisco desligado.
+ * código; o que já responde precisa ser um alvo de prova em sandbox, com o fisco desligado.
  */
 export async function assertProofTargetWritable(target) {
   const response = await fetch(`https://${target.name}.convex.site/health`, {
@@ -26,8 +26,13 @@ export async function assertProofTargetWritable(target) {
     signal: AbortSignal.timeout(30_000),
   });
   if (response.status === 404) return;
-  assert.equal(response.status, 200, "Não foi possível conferir o alvo; nada foi escrito");
+  assert.equal(
+    response.status,
+    200,
+    `/health do alvo respondeu ${response.status}; nada foi escrito. Corrija as variáveis dele ou crie outro alvo`,
+  );
   const health = await response.json();
   assert.equal(health.appEnv, "validation", "O alvo não é de prova; nada foi escrito");
+  assert.equal(health.productEnv, "sandbox", "O alvo não é sandbox; nada foi escrito");
   assert.equal(health.fiscalEnv, "disabled", "O alvo está com o fisco ligado; nada foi escrito");
 }

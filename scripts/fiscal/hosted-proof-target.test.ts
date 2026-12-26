@@ -48,10 +48,16 @@ vi.mock("../lib/worktree/port-owner.mjs", () => ({
 const fetchMock = vi.fn<typeof fetch>();
 const argv = process.argv;
 const commands = () => edge.spawnSync.mock.calls.map(([, args]) => (args as string[])[1]);
+// O /health anônimo fora da instalação: `operatorSummary:deployment` inteiro.
 const healthy = {
   status: "ok",
   appEnv: "validation",
+  productEnv: "sandbox",
   fiscalEnv: "disabled",
+  issuanceFiscal: "disabled",
+  captureFiscal: "disabled",
+  nfseCaptureFiscal: "disabled",
+  manifestFiscal: "disabled",
   sha: "a".repeat(40),
 };
 
@@ -136,6 +142,7 @@ it.each<Proof>(["certificates", "deploy", "runtime"])(
 
 it.each<[Proof, string, () => Response]>([
   ["certificates", "de outro ambiente", () => Response.json({ ...healthy, appEnv: "development" })],
+  ["certificates", "de produção", () => Response.json({ ...healthy, productEnv: "production" })],
   ["certificates", "que não responde", () => new Response("", { status: 503 })],
   ["deploy", "de outro ambiente", () => Response.json({ ...healthy, appEnv: "development" })],
   ["deploy", "com fisco ligado", () => Response.json({ ...healthy, fiscalEnv: "homologation" })],
@@ -169,12 +176,19 @@ it("deploy publica no alvo isolado novo", async () => {
   const output = prepare("deploy", "isolated-fictional-2");
   fetchMock
     .mockResolvedValueOnce(new Response("", { status: 404 }))
-    .mockResolvedValueOnce(
-      Response.json({ ...healthy, productEnv: "sandbox", issuanceFiscal: "disabled" }),
-    );
+    .mockResolvedValueOnce(Response.json(healthy));
   await proofs.deploy.run();
   expect(commands()).toEqual(["deploy"]);
   expect(existsSync(join(output, "hosted-deploy.json"))).toBe(true);
+});
+
+it("deploy não aprova o recibo se a publicação ficou com uma captura fiscal ligada", async () => {
+  const output = prepare("deploy", "isolated-fictional-2");
+  fetchMock
+    .mockResolvedValueOnce(new Response("", { status: 404 }))
+    .mockResolvedValueOnce(Response.json({ ...healthy, captureFiscal: "enabled" }));
+  await expect(proofs.deploy.run()).rejects.toThrow("captureFiscal");
+  expect(existsSync(join(output, "hosted-deploy.json"))).toBe(false);
 });
 
 const local: Array<[string, () => Promise<unknown>]> = [
