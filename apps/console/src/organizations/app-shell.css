@@ -680,15 +680,19 @@
       padding-inline: var(--space-2);
     }
     .app-shell[data-sidebar="collapsed"] .app-sidebar__scroll {
-      width: 100%;
-      margin: 0;
-      padding-inline: 0;
+      /* A lista rola, e a rolagem cortaria o balão do nome: a área avança sobre o conteúdo,
+         transparente e sem receber o clique, para o balão caber nela. */
+      --balloon-w: 240px;
+      align-self: flex-start;
+      width: calc(100% + 2 * var(--space-2) + var(--balloon-w));
+      margin: 0 calc(-1 * var(--space-2) - var(--balloon-w)) 0 calc(-1 * var(--space-2));
+      padding-inline: var(--space-2) calc(var(--space-2) + var(--balloon-w));
+      overflow: hidden auto;
+      scrollbar-width: none;
+      pointer-events: none;
     }
-    /* Com altura para a lista inteira, o balão do nome pode sair da lateral. */
-    @media (min-height: 640px) {
-      .app-shell[data-sidebar="collapsed"] .app-sidebar__scroll {
-        overflow: visible;
-      }
+    .app-shell[data-sidebar="collapsed"] .app-sidebar__scroll > * {
+      pointer-events: auto;
     }
     .app-shell[data-sidebar="collapsed"] .app-sidebar__footer {
       width: 100%;
@@ -727,7 +731,6 @@
     }
     .app-shell[data-sidebar="collapsed"]
       :is(
-        .app-switcher__text,
         .app-switcher > .ui-icon,
         .app-account > .ui-icon,
         .app-brand > span:last-child,
@@ -737,6 +740,14 @@
         .app-env
       ) {
       display: none;
+    }
+    /* Some da tela e continua no nome do botão. */
+    .app-shell[data-sidebar="collapsed"] .app-switcher__text {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
     }
     .app-shell[data-sidebar="collapsed"] .app-nav__label {
       height: 1px;
@@ -832,10 +843,6 @@
     .app-shell[data-sidebar="collapsed"]
       :is(.app-search, .app-nav .app-nav__item, .app-nav__placeholder, .app-env-rail) {
       min-height: 44px;
-    }
-    /* A lista mais alta rola em vez de passar sobre o rodapé; sem mouse não há balão a mostrar. */
-    .app-shell[data-sidebar="collapsed"] .app-sidebar__scroll {
-      overflow: hidden auto;
     }
   }
   @media (max-width: 960px) {
