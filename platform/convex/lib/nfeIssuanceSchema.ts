@@ -86,8 +86,9 @@ export const nfeIssuanceTables = {
     snapshot: v.string(),
     snapshotSha256: v.string(),
     /**
-     * Copied from the snapshot at acceptance, so a list page never reads snapshots of up to
-     * 256 KiB each. `issuedAt` is the `dhEmi`, in Brasília.
+     * Copied from the snapshot at acceptance, so a list never parses it. The row still carries the
+     * snapshot (up to 256 KiB), and reading the row reads it: `NFE_PAGE_BYTES` bounds the page.
+     * `issuedAt` is the `dhEmi`, in Brasília.
      */
     summary: v.object({
       issuedAt: v.string(),

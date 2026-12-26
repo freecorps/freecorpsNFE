@@ -80,7 +80,7 @@ Gerada por `bun run contracts:generate`. Edite `packages/contracts/src/external.
 
 ## Paginação
 
-Toda lista responde `data.page` com `data.nextCursor`, exceto quatro anteriores à regra, que mantêm o formato com que foram publicadas: mudá-las quebraria quem já integra, e elas só mudam numa versão major que precise quebrar por outro motivo (#887). As paginadas recebem `cursor` e `limit` (de 1 a 50, ou o máximo menor da rota) e devolvem o cursor `null` na última página.
+Toda lista responde `data.page` com `data.nextCursor`, exceto quatro anteriores à regra, que mantêm o formato com que foram publicadas: mudá-las quebraria quem já integra, e elas só mudam numa versão major que precise quebrar por outro motivo (#887). As paginadas recebem `cursor` e `limit` (de 1 a 50, ou o máximo menor da rota) e devolvem o cursor `null` na última página. Uma página pode trazer menos itens que `limit`, até nenhum, e ainda ter a seguinte: o fim é só o cursor `null`.
 
 ### `data.page` e `data.nextCursor`
 

@@ -423,7 +423,7 @@ export const detail = query({
  * One-minute download ticket for a preserved XML of the issuance, redeemed at
  * `/v1/document-download` like the imported originals; `documentDownloads.authorize` checks the
  * member, its company access and the XML again. The voiding of a range across projects is not the
- * issuance's XML (`ownVoiding`), here as in the REST.
+ * issuance's XML (`voidingOf`), here as in the REST.
  */
 export const artifactTicket = mutation({
   args: { ...scope, issuanceId: v.string(), artifactId: v.string() },
@@ -567,7 +567,7 @@ export async function listNfeVoidings(
 /**
  * One-minute download ticket for a preserved XML of a voiding of the list, as `artifactTicket`.
  * Here the range across projects and the released or rejected voiding have their download, which
- * no issuance serves (`ownVoiding`).
+ * no issuance serves (`voidingOf`).
  */
 export const voidingTicket = mutation({
   args: { ...scope, voidingId: v.string(), artifactId: v.string() },

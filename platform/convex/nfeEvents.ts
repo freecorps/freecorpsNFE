@@ -341,7 +341,7 @@ export async function requestNfeVoiding(
     return {
       reused: true,
       voidingId: voiding._id,
-      issuanceIds: await coveredIssuances(ctx, voiding),
+      issuanceIds: (await coveredIssuances(ctx, voiding)).map((row) => row._id),
     };
   };
   if (await idempotencyRecord(ctx, scope, nfeVoidTask.name, idempotencyKey))
