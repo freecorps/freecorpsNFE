@@ -238,6 +238,11 @@ agendamentos vencidos rodam sem o teste mandar: inclua `"setTimeout"` e
 `"clearTimeout"` no `toFake`. Num timer real, um prazo acima de 2^31 ms nunca
 dispara no teste (`tests/setup/pending-timers.ts`). Com os timers falsos:
 
+- `finishAllScheduledFunctions(vi.runAllTimers)` dispara timers enquanto houver
+  um job em andamento. Se um deles se reagenda, como a varredura de operações,
+  o relógio avança tanto quanto o job demorar de verdade, e numa máquina lenta
+  passa da validade da sessão do teste. Depois dessa espera, use uma sessão
+  nova (#1313);
 - `vi.setSystemTime` muda o que `Date.now()` devolve, mas desloca junto os
   timers pendentes, e nenhum agendamento vence por isso; quem faz um prazo
   vencer é `vi.advanceTimersByTime`;
