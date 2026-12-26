@@ -1041,13 +1041,25 @@ const OPEN_REVERSAL: ReadonlySet<string> = new Set([
 ]);
 /**
  * Those a link or an issuance may change. `ISSUANCE_REJECTED` is one because a charge returned in
- * part can be issued again.
+ * part can be issued again; `DISPUTE_PARTIAL`, because the dispute may have come before the link that
+ * tells it took its whole payment.
  */
 const WAITING_REVERSAL: ReadonlySet<string> = new Set([
   "NO_ISSUANCE",
+  "DISPUTE_PARTIAL",
   "CANCEL_UNCONFIRMED",
   "ISSUANCE_REJECTED",
 ]);
+/** A reversal already settled the charge: a later link never asks for a second cancellation. */
+const settledRow = (row: Doc<"stripeEvents">) =>
+  row.refundAction === "failed" ||
+  [
+    "CANCEL_SUGGESTED",
+    "CANCEL_QUEUED",
+    "CANCEL_WAITING",
+    "CANCEL_REQUESTED",
+    "ALREADY_CANCELLED",
+  ].includes(row.code ?? "");
 
 /**
  * Settles the waiting reversals of the charge's payments, in this order, until one settles the charge; the
@@ -1060,6 +1072,7 @@ async function settleWaiting(
   known: KnownPayments,
   now: number,
 ) {
+  if (known.payments.some((p) => p.rows.some(settledRow))) return;
   for (const { rows } of known.payments)
     for (const row of rows) {
       if (!WAITING_REVERSAL.has(row.code ?? "")) continue;
@@ -1314,8 +1327,8 @@ async function paymentsOf(
 
 /**
  * Full refunds and lost disputes of the payment, apart from its partial refunds (#1007). A charge
- * is refunded in full once and disputed once, so a few rows at most. A lost dispute of part of the
- * charge is recorded with `total: false` and stays out.
+ * is refunded in full once and disputed once, so a few rows at most. A lost dispute known
+ * to be of part of its payment is recorded with `total: false` and stays out.
  */
 function totalReversalsOf(
   ctx: QueryCtx,

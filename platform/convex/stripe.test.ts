@@ -3225,6 +3225,30 @@ describe("conexão Stripe", () => {
       });
     });
 
+    it("disputa perdida antes da ligação vira sugestão quando ela mostra que levou o pagamento inteiro", async () => {
+      const { f, id } = await authorized(
+        invoicePaid({ payment_intent: undefined, payments: payments(true) }),
+      );
+      await deliver(f, id, lost(1));
+      await deliver(f, id, link(1));
+      expect(await outcome(f)).toEqual({
+        charge: "suggested",
+        reversals: { dispute_1: "CANCEL_UNCONFIRMED" },
+        cancellations: 0,
+      });
+    });
+
+    it("uma ligação depois do cancelamento pedido não pede outro", async () => {
+      const { f, id } = await authorized();
+      for (const event of [refundOf(1), lost(1), refundOf(2), link(1), link(2)])
+        await deliver(f, id, event);
+      const settled = await outcome(f);
+      expect(settled).toMatchObject({ charge: "requested", cancellations: 1 });
+      for (const n of [1, 2] as const)
+        await deliver(f, id, { ...link(n), id: `evt_link_again_${n}` });
+      expect(await outcome(f)).toEqual(settled);
+    });
+
     it("reembolso e ligação gravados sem valor não valem pela fatura inteira", async () => {
       const { f, id } = await authorized(invoicePaid());
       await deliver(f, id, refundOf(2));
