@@ -611,6 +611,23 @@ it("com um pagamento em análise, Cobrança não vende, diz por quê e o que faz
   expect(contracts().every((button) => !button.disabled)).toBe(true);
 });
 
+it("com um pagamento em análise, descer o plano na renovação continua disponível (#1333)", () => {
+  state.data = { ...subscribed(), paymentHeld: true };
+  show();
+  const button = (name: string) => screen.getByRole<HTMLButtonElement>("button", { name });
+  expect(button("Mudar para Grande").disabled).toBe(true);
+  expect(button("Renovar como Essencial").disabled).toBe(false);
+});
+
+it("resolvida a análise com a mensal ainda renovando, a tela diz como contratar de novo (#1333)", () => {
+  state.data = { ...subscribed(), plan: null };
+  const { rerender } = show();
+  expect(screen.getByText(/Para contratar de novo, use antes “Cancelar renovação”/)).toBeTruthy();
+  state.data = cancelled({ plan: null });
+  rerender(<PlanBilling org={{ ...owner }} contextKey="test" />);
+  expect(contracts().every((item) => !item.disabled)).toBe(true);
+});
+
 it("um reembolso ou uma contestação em análise não impede contratar (#1333)", () => {
   state.data = overview({
     annualEnabled: true,

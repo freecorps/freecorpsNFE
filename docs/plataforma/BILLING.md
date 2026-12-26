@@ -670,10 +670,15 @@ expira no Stripe e a mesma chave não devolve a URL").
 **A espera só acaba com `billing:resolveReview`**, e então a contratação volta
 na hora, sem outra conferência. Nada a encerra pelo tempo, e o reembolso feito no
 painel do Stripe também não: marque logo depois do acerto, inclusive quando o
-acerto foi um plano por `usage:assignPlan`. Organização aberta não gera e-mail ao
-operador; rode `operatorSummary:heldPayments` de tempos em tempos. Se a
-assinatura do pagamento devolvido continua ativa no Stripe, cancele-a no acerto:
-ela cobraria o mês seguinte.
+acerto foi um plano por `usage:assignPlan`. O operador recebe um e-mail quando um pagamento fica
+retido ([monitoramento](../operacao/monitoramento.md#pagamento-retido)), e
+`operatorSummary:heldPayments` lista todos.
+
+Se a assinatura mensal do pagamento devolvido continua ativa no Stripe,
+cancele-a no acerto: ela cobraria o mês seguinte e recusa outra contratação até
+a pessoa usar "Cancelar renovação". E, se o Stripe não confirmou a expiração do
+link que estava aberto, a venda espera a confirmação ou o fim do prazo dele, no
+máximo um dia (`CHECKOUT_UNCONFIRMED`), porque ele ainda pode ser pago.
 
 ### Pagamento retido e encerramento
 
@@ -696,7 +701,7 @@ Marcar não reembolsa: faça o acerto antes.
 O pedido do owner não espera, porque encerrar é decisão dele, mas a Freecorps
 continua devendo o acerto (#1312). Se há pagamento retido no encerramento, ou se
 um fica retido depois dele, o operador recebe um e-mail pelo canal dos
-[erros inesperados](../operacao/monitoramento.md#pagamento-retido-de-organização-encerrada),
+[erros inesperados](../operacao/monitoramento.md#pagamento-retido),
 sem dizer de quem é. A fatura fica guardada depois do expurgo, na classe
 `commercial`, até o [fim da guarda dela](RETENTION.md#encerramento-implementado-d01),
 e a lista abaixo a mostra enquanto isso (prova:

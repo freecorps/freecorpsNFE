@@ -219,6 +219,26 @@ export async function overdueCheckouts(
 }
 
 /**
+ * Whether a session closed here had its URL handed out and Stripe has not confirmed its expiry
+ * (`billing:expireCheckout`): it may still be paid beside another one (#1333). It lasts at most the
+ * session's own day. One refused while it was created has no URL and holds nothing.
+ */
+export async function unexpiredLink(
+  ctx: QueryCtx,
+  organizationId: Id<"organizations">,
+  now: number,
+) {
+  for (const expiry of ["pending", "failed"] as const)
+    for await (const row of ctx.db
+      .query("billingCheckouts")
+      .withIndex("by_expiry_and_organizationId", (q) =>
+        q.eq("expiry", expiry).eq("organizationId", organizationId),
+      ))
+      if (row.url !== undefined && row.expiresAt > now) return true;
+  return false;
+}
+
+/**
  * How recent the conference a closure by Freecorps trusts must be. Longer than what the
  * delinquency waits to check again (`UNREAD_RECHECK`), and time for the operator to repeat.
  */
@@ -457,8 +477,12 @@ export async function applyInvoice(
         grantId,
         attempt: 0,
       });
-    // Nobody opens the billing of a closed organization: the operator is told (#1312).
-    if (needsPerson({ state, code }) && (await closureOf(ctx, organizationId)))
+    // The operator is told: nobody opens the billing of a closed organization (#1312), and in an
+    // open one this payment holds every Checkout until a person settles it (#1333).
+    if (
+      state === "blocked" ||
+      (needsPerson({ state, code }) && (await closureOf(ctx, organizationId)))
+    )
       await ctx.scheduler.runAfter(0, internal.billing.reportHeldAfterClosure, {
         organizationId,
         attempt: 0,

@@ -19,6 +19,7 @@ import {
   cardState,
   failure,
   leftCheckout,
+  leftoverMonthly,
   monthly,
   type BillingOverview,
   type PaidTier,
@@ -134,7 +135,11 @@ export function Hire({
   const params = useMemo(() => ({ organizationSlug: org.slug }), [org.slug]);
   const { live, current } = cardState(data);
   const name = planName(tier, cycle);
-  const waiting = back === "retorno";
+  // The team settled, with this step open, the payment it was waiting for (#1333): no confirmation
+  // is coming, and the step sells again.
+  const [reviewed, setReviewed] = useState(data.paymentHeld);
+  if (data.paymentHeld && !reviewed) setReviewed(true);
+  const waiting = back === "retorno" && (data.paymentHeld || !reviewed);
 
   // The return proves nothing: it only asks the server to read Stripe again, once per visit.
   const refreshCard = useEffectEvent((organizationId: typeof org.id) =>
@@ -243,6 +248,18 @@ export function Hire({
             "A situação da cobrança e os planos disponíveis ficam em Uso e plano.",
           )}
           {underReview}
+        </div>
+      </Page>
+    );
+  if (leftoverMonthly(data))
+    return (
+      <Page>
+        <div className="hire">
+          {header(
+            "A assinatura anterior ainda renova",
+            "Não há plano em vigor por ela. Para contratar de novo, use antes “Cancelar renovação” em Cobrança, em Uso e plano. Se você acabou de pagar, espere a confirmação.",
+          )}
+          <div className="ui-actions">{usage}</div>
         </div>
       </Page>
     );

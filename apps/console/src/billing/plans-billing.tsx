@@ -250,6 +250,24 @@ export function cardState(data: BillingOverview) {
 }
 
 /**
+ * A monthly that renews and pays for no plan, with nothing under review: its payment was settled
+ * by the team without a plan (#1333). The server sells no other until it stops renewing.
+ */
+export function leftoverMonthly(data: BillingOverview) {
+  const { live, renewing } = cardState(data);
+  return (
+    renewing &&
+    live?.status === "active" &&
+    !live.annual &&
+    !data.account?.openInvoice &&
+    !data.paymentHeld &&
+    !data.checkout &&
+    (!data.plan || data.plan.tier === "free") &&
+    data.planStartsAt === null
+  );
+}
+
+/**
  * The card action billing offers for one tier and cycle, shared by the Cobrança card and the plan
  * rows (#759), or null when there is none. `held` says why it waits.
  */
@@ -262,8 +280,8 @@ export function cardAction(data: BillingOverview, tier: PaidTier, cycle: "monthl
   // The server refuses every Checkout meanwhile (`PAYMENT_UNDER_REVIEW`, #1333); a change of the
   // renewal charges nothing now and goes on.
   const review = data.paymentHeld ? paymentHeldHelp : null;
-  const open =
-    review ?? (data.checkout ? "Há um pagamento por cartão em andamento, em Cobrança." : null);
+  const paying = data.checkout ? "Há um pagamento por cartão em andamento, em Cobrança." : null;
+  const open = review ?? paying;
   const offer = (pending: Pending, label: string, held: string | null = open) => ({
     pending,
     label,
@@ -294,7 +312,7 @@ export function cardAction(data: BillingOverview, tier: PaidTier, cycle: "monthl
     renewing &&
     (tier === renewal ? unconfirmed : monthly[tier] < monthly[renewal] || restores(tier))
   )
-    return offer({ kind: "renewal", change: tier }, `Renovar como ${name}`);
+    return offer({ kind: "renewal", change: tier }, `Renovar como ${name}`, paying);
   return null;
 }
 
@@ -659,7 +677,12 @@ export function Billing({
           . O link vale até {formatBrasiliaInstant(data.checkout.expiresAt)}.
         </Callout>
       ) : null}
-      {canManage && data.annualEnabled && renewing && !live?.annual ? (
+      {canManage && leftoverMonthly(data) ? (
+        <p className="gestao-help">
+          A assinatura atual ainda renova, mas não há plano em vigor por ela. Para contratar de
+          novo, use antes “Cancelar renovação”. Se você acabou de pagar, espere a confirmação.
+        </p>
+      ) : canManage && data.annualEnabled && renewing && !live?.annual ? (
         <p className="gestao-help">
           Para assinar o anual no cartão, use “Cancelar renovação” antes. O anual do mesmo plano ou
           de um maior é cobrado e começa no pagamento, e substitui o mês pago sem desconto dos dias

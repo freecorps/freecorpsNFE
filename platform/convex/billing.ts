@@ -77,6 +77,7 @@ import {
   invoiceWeighed,
   heldPayments,
   paymentHeld,
+  unexpiredLink,
   unsettledAfter,
   needsPerson,
   accountOf,
@@ -535,6 +536,7 @@ export const prepareCheckout = internalMutation({
       if (busyUntil !== null) deny("ANNUAL_TERM_ACTIVE", { availableAt: busyUntil });
     }
     if (await openCheckout(ctx, args.organizationId, now)) deny("CHECKOUT_PENDING");
+    if (await unexpiredLink(ctx, args.organizationId, now)) deny("CHECKOUT_UNCONFIRMED");
     // The clock does not say whether an expired session was paid: only Stripe does (#1231).
     const overdue = await overdueCheckouts(ctx, args.organizationId, args.livemode, now);
     if (overdue.length) return { overdue: overdue.map((row) => row._id) };
@@ -680,12 +682,11 @@ export const saveCustomer = internalMutation({
 });
 /**
  * Records the session Stripe created and answers null when it may still be paid, or the refusal's
- * code. The Checkout may
- * have closed while Stripe answered (abandoned, its term rescinded, refused in another attempt, or
- * its slot taken past `CREATING_TTL`), when it had no session to expire yet: the session then
- * expires at Stripe, and its address must not be handed out (#1186). An organization closed
- * meanwhile hands out no address either; a Checkout until then only being created goes to
- * `stopForClosure` (#1201). A payment held for a person meanwhile expires it too (#1333).
+ * code. The Checkout may have closed while Stripe answered (abandoned, its term rescinded, refused
+ * in another attempt, or its slot taken past `CREATING_TTL`), when it had no session to expire yet:
+ * the session then expires at Stripe, and its address must not be handed out (#1186). So does one
+ * overtaken by a payment held for a person (#1333). An organization closed meanwhile hands out no
+ * address either; a Checkout until then only being created goes to `stopForClosure` (#1201).
  */
 export const saveCheckout = internalMutation({
   args: {
@@ -2290,9 +2291,10 @@ export const resolveReview = internalMutation({
 /** Times one alert of `reportHeldAfterClosure` is recorded, within 12 hours. */
 const HELD_REPORTS = 4;
 /**
- * Tells the operator that a closed organization has a payment waiting for a person (#1312): the
- * owner closed it with one (`organizationClosure.close`), or one became so later
- * (`applyInvoice`). The alert names nobody; `operatorSummary:heldPayments` lists the payments,
+ * Tells the operator that a payment waits for a person: the owner closed the organization with one
+ * (`organizationClosure.close`, #1312), or one was blocked, after the closure or in an organization
+ * still open, which cannot contract by card until it is settled (`applyInvoice`, #1333). The name
+ * is of the first case; jobs already scheduled call it. The alert names nobody; `operatorSummary:heldPayments` lists the payments,
  * also after the purge. A different set of payments is another alert. The channel e-mails again
  * only when the same alert is recorded again, so it is, while one of its payments is still held
  * (`grantIds`, the ones first told): one already sent only counts, one that failed or met a
@@ -2309,14 +2311,14 @@ export const reportHeldAfterClosure = internalMutation({
     const held = (await heldPayments(ctx, organizationId)).map((grant) => grant._id);
     const grantIds = told ?? held;
     if (!grantIds.some((id) => held.includes(id))) return null;
-    console.warn(
-      JSON.stringify({ type: "organization.closed-with-held-payment", organizationId, grantIds }),
-    );
+    console.warn(JSON.stringify({ type: "organization.held-payment", organizationId, grantIds }));
     await recordPlatformError(
       ctx,
       {
         source: "convex",
-        kind: "ClosedOrganizationHeldPayment",
+        kind: (await closureOf(ctx, organizationId))
+          ? "ClosedOrganizationHeldPayment"
+          : "HeldPayment",
         where: "billing:reportHeldAfterClosure",
       },
       "server",
@@ -2736,10 +2738,11 @@ export const retryAnnualStop = internalMutation({
 });
 
 /**
- * Expires at Stripe the upgrade Checkout a rescission closed (`plans:rescindTerm`), the one
- * closed while Stripe created it (`saveCheckout`), or the one open when a payment came to be held
- * (`reconcile`, #1333), as `abandonCheckout` does, so nobody pays it afterwards. A session already complete or expired is read back by the reconciliation, so a
- * repeat does nothing new. Of a rescinded term, a payment that still got through raises nothing,
+ * Expires at Stripe the upgrade Checkout a rescission closed (`plans:rescindTerm`), the one closed
+ * while Stripe created it (`saveCheckout`), or the one open when a payment came to be held
+ * (`reconcile`, #1333), as `abandonCheckout` does, so nobody pays it afterwards. A session already
+ * complete or expired is read back by the reconciliation, so a repeat does nothing new. Of a
+ * rescinded term, a payment that still got through raises nothing,
  * because the term is no longer in force, and waits as a blocked invoice for a person. A Stripe
  * failure is retried with a growing wait; after the last attempt the Checkout is flagged
  * (`expiry: "failed"`, `CHECKOUT_EXPIRY_FAILED` in `billing:overview`, listed by

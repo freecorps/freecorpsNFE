@@ -251,10 +251,7 @@ export const overview = query({
     annualEnabled: v.boolean(),
     /** A card Checkout is open; when it goes away the console starts a new intention. */
     checkout: v.boolean(),
-    /**
-     * A payment waits for a person, and no card Checkout opens meanwhile (#1333). Always false for
-     * who does not manage the billing: only they read its state.
-     */
+    /** A payment waits for a person, and no card Checkout opens meanwhile (#1333). */
     paymentHeld: v.boolean(),
     terms: v.array(termView),
     /** The first instant after `asOf` at which this answer changes with no write (#567). */
@@ -315,9 +312,7 @@ export const overview = query({
       },
       annualEnabled: annualOnSale,
       checkout: !!checkout,
-      paymentHeld:
-        (membership.role === "owner" || membership.role === "admin") &&
-        (await paymentHeld(ctx, args.organizationId)),
+      paymentHeld: await paymentHeld(ctx, args.organizationId),
       terms: terms.views,
       changesAt: nextMark(now, [
         ...terms.marks,

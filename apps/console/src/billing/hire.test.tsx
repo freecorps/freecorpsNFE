@@ -341,9 +341,19 @@ it("aberta direto pelo endereço com um pagamento em análise, explica a espera 
       expect(screen.queryByRole("button", { name: "Pagar com cartão no Stripe" })).toBeNull();
       cleanup();
     }
-  // Settled by the team, the step sells again.
-  show({ data: overview() });
-  expect(pay()).toBeTruthy();
+  // Settled by the team, the step sells again, also back from Stripe, where nothing is awaited.
+  for (const back of [undefined, "retorno"] as const) {
+    const view = show({ data: held, back });
+    view.rerender(
+      <Hire org={{ ...owner }} data={overview()} tier="intermediate" cycle="monthly" back={back} />,
+    );
+    expect(pay()).toBeTruthy();
+    cleanup();
+  }
+  // Unless its subscription still renews: that is not a plan, and it has a way out.
+  show({ data: { ...active, paymentHeld: false } });
+  expect(screen.getByRole("heading", { name: "A assinatura anterior ainda renova" })).toBeTruthy();
+  expect(document.body.textContent).toContain("use antes “Cancelar renovação”");
 });
 
 it("sem cartão, com plano pago ou com um pagamento aberto, não oferece outro Checkout", () => {

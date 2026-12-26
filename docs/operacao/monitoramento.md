@@ -42,7 +42,7 @@ Actions. Nenhuma conta ou serviço novo. O cliente vê o mesmo monitor na
   camada fria que parou e foi reiniciada (`ColdTierSweepStopped`) ou que não
   roda por configuração inválida do bucket (`ColdTierMisconfigured`,
   [o que fazer](camada-fria.md#varredura-parada)), e o
-  [pagamento retido de organização encerrada](#pagamento-retido-de-organização-encerrada).
+  [pagamento retido](#pagamento-retido).
 
 Não são relatados: recusa do domínio (`ConvexError`, como `NOT_FOUND` ou
 `ACCESS_DENIED`), queda de rede ou da conexão com o Convex, chunk que não
@@ -113,11 +113,12 @@ depois da última ocorrência.
    linha nova, com novo aviso: o quadro do bundle faz parte da identidade do
    erro.
 
-### Pagamento retido de organização encerrada
+### Pagamento retido
 
-`ClosedOrganizationHeldPayment` não é defeito: o owner encerrou a organização
-com um pagamento à espera de uma pessoa, ou um ficou assim depois do
-encerramento (#1312). Rode `operatorSummary:heldPayments`, faça o acerto e
+`HeldPayment` e `ClosedOrganizationHeldPayment` não são defeitos: um pagamento
+recebido espera uma pessoa. No primeiro, a organização está aberta e não
+contrata pelo cartão até alguém resolver (#1333). No segundo, o owner a encerrou
+com o pagamento retido, ou ele ficou assim depois do encerramento (#1312). Rode `operatorSummary:heldPayments`, faça o acerto e
 marque com `billing:resolveReview`
 ([como](../plataforma/BILLING.md#pagamento-retido-e-encerramento)). Cada
 conjunto de pagamentos retidos é um aviso próprio, mesmo no mesmo dia, e o

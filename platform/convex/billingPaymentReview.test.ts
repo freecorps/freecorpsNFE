@@ -73,6 +73,11 @@ async function annualOnSale(f: Fixture) {
     evidence: "synthetic-annual-on",
   });
 }
+/** Runs what is due now, never the 30 days of the alert's retention, which overflow a fake timer. */
+async function due(f: Fixture) {
+  vi.advanceTimersByTime(1);
+  await f.t.finishInProgressScheduledFunctions();
+}
 /** A first month paid by card, whose invoice says something else than the Checkout priced. */
 async function paidButHeld(f: Fixture) {
   const { customer } = await startCard(f);
@@ -261,11 +266,32 @@ describe("a análise que chega durante a contratação (#1333)", () => {
     await processEvents(f);
     expect(await f.billing()).toMatchObject({ paymentHeld: true, checkout: null });
     expect(await buy(f)).toBe("PAYMENT_UNDER_REVIEW");
-    await f.t.finishAllScheduledFunctions(vi.runAllTimers);
+    await due(f);
     expect([...f.fake.state.sessions.values()].map((session) => session.status)).toEqual([
       "expired",
       "expired",
     ]);
+  });
+
+  it("resolvida antes de o Stripe confirmar que o link aberto expirou, a venda espera por ele", async () => {
+    const f = await fixture();
+    await startCard(f);
+    const [open] = [...f.fake.state.sessions.values()];
+    const id = await grant(f);
+    const expiry = `/v1/checkout/sessions/${open!.id as string}/expire`;
+    f.fake.state.failPaths.push(expiry);
+    await f.t.action(internal.billing.sync, { organizationId: f.organizationId });
+    await f.t.finishInProgressScheduledFunctions();
+    await resolve(f, id);
+    expect(await buy(f)).toBe("CHECKOUT_UNCONFIRMED");
+    f.fake.state.failPaths = [];
+    await f.t.action(internal.billing.expireCheckout, {
+      organizationId: f.organizationId,
+      sessionId: open!.id as string,
+      attempt: 0,
+    });
+    expect(open).toMatchObject({ status: "expired" });
+    expect(await buy(f)).toBe("OK");
   });
 
   it("um Checkout pago cuja fatura ainda não foi lida continua com a vaga, sem ser dado por expirado", async () => {
@@ -299,4 +325,54 @@ it("quem não gere a cobrança é recusado antes de saber da análise (#1333)", 
   }
   const admin = await person(f.t, f.organizationId, "admin");
   expect(await code(admin.action(api.billing.checkout, args))).toBe("PAYMENT_UNDER_REVIEW");
+});
+
+it("a mudança do plano anual vê a espera, só quem gere a cobrança (#1333)", async () => {
+  const f = await fixture();
+  const other = await f.org("Outra organização sintética");
+  await grant(f, { organizationId: other });
+  const seen = async (role: "owner" | "admin" | "viewer") =>
+    (await person(f.t, f.organizationId, role)).query(api.plans.overview, {
+      organizationId: f.organizationId,
+      contextKey: "synthetic",
+      asOf: Date.now(),
+    });
+  expect(await seen("owner")).toMatchObject({ paymentHeld: false });
+  await grant(f);
+  expect(await seen("owner")).toMatchObject({ paymentHeld: true });
+  expect(await seen("admin")).toMatchObject({ paymentHeld: true });
+  expect(await code(seen("viewer"))).toBe("ACCESS_DENIED");
+  expect(
+    await code(
+      f.owner.action(api.billing.checkout, {
+        organizationId: f.organizationId,
+        tier: "large",
+        key: "annual-upgrade-held",
+        cycle: "annual",
+        start: "upgrade",
+      }),
+    ),
+  ).toBe("PAYMENT_UNDER_REVIEW");
+});
+
+it("resolvida com a mensal ainda renovando, cancelar a renovação abre a contratação (#1333)", async () => {
+  const f = await fixture();
+  await paidButHeld(f);
+  const row = (await f.t.run((ctx) => ctx.db.query("billingGrants").first()))!;
+  await resolve(f, row._id);
+  expect(await buy(f)).toBe("PLAN_UNAVAILABLE");
+  await f.owner.action(api.billing.changeRenewal, {
+    organizationId: f.organizationId,
+    change: "cancel",
+  });
+  expect(await buy(f, { key: "after-cancelling" })).toBe("OK");
+});
+
+it("a equipe é avisada do pagamento que segura a contratação, sem dizer de quem (#1333)", async () => {
+  const f = await fixture();
+  await paidButHeld(f);
+  await due(f);
+  const alerts = await f.t.run((ctx) => ctx.db.query("platformErrors").collect());
+  expect(alerts).toMatchObject([{ kind: "HeldPayment", channel: "server", count: 1 }]);
+  expect(JSON.stringify(alerts)).not.toContain(f.organizationId);
 });

@@ -371,8 +371,8 @@ describe("erros inesperados da plataforma", () => {
   });
 });
 
-describe("pagamento retido de organização encerrada (#1312)", () => {
-  /** An organization with one payment held per invoice, whose closure is reported. */
+describe("pagamento retido (#1312, #1333)", () => {
+  /** An organization with one payment held per invoice, reported to the operator. */
   async function closed(t: PlatformTest, ...invoices: string[]) {
     const held = await t.run(async (ctx) => {
       const organizationId = await ctx.db.insert("organizations", {
@@ -421,10 +421,10 @@ describe("pagamento retido de organização encerrada (#1312)", () => {
     await hours(t, 72);
     expect(fetch).toHaveBeenCalledTimes(2);
     expect(await rows(t)).toMatchObject([
-      { kind: "ClosedOrganizationHeldPayment", channel: "server", delivery: "sent" },
+      { kind: "HeldPayment", channel: "server", delivery: "sent" },
     ]);
     const sent = fetch.mock.calls[1]![1]!.body as string;
-    expect(sent).toContain("ClosedOrganizationHeldPayment");
+    expect(sent).toContain("HeldPayment");
     for (const id of [organizationId, ...grantIds, "in_held", "sintetica"])
       expect(sent).not.toContain(id);
   });
