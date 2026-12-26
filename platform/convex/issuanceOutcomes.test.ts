@@ -162,7 +162,9 @@ describe("limite de XML da emissão", () => {
     const submit = nacional.submitDps.bind(nacional);
     const sent = vi.spyOn(nacional, "submitDps").mockImplementationOnce(async (...args) => {
       const result = await submit(...args);
-      return result.kind === "success" ? { ...result, nfseXml: oversized() } : result;
+      return result.kind === "success"
+        ? { ...result, nfseXml: `${result.nfseXml}<!--${oversized()}-->` }
+        : result;
     });
     const accepted = await request(f, "resposta-grande", domestic());
     expect(await drive(f.t, accepted.issuance.operationId)).toMatchObject({
