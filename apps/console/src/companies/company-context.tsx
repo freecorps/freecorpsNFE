@@ -283,7 +283,7 @@ function CompanyPicker({
           {manager ? (
             <p>
               <Link
-                className="ui-link"
+                className="ui-link ui-link--action"
                 to="/app/$organizationSlug/companies"
                 params={{ organizationSlug: org.slug }}
               >

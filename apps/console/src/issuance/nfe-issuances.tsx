@@ -621,7 +621,7 @@ export function NfeIssuanceDetail({
           <code>{view.operationId}</code>
           <CopyButton value={view.operationId} label="Copiar referência" />
           <Link
-            className="ui-link"
+            className="ui-link ui-link--action"
             to="/app/$organizationSlug/operations"
             params={{ organizationSlug: org.slug }}
             search={{ ref: view.operationId }}
@@ -749,7 +749,7 @@ export function NfeIssuanceDetail({
           {view.documentId ? (
             <p>
               <Link
-                className="ui-link"
+                className="ui-link ui-link--action"
                 to="/app/$organizationSlug/documents"
                 params={{ organizationSlug: org.slug }}
                 search={{ company: scope.companyId, document: view.documentId, env: "sandbox" }}

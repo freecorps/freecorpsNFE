@@ -959,7 +959,7 @@ export function IssuanceDetail({
       value: correctable ? (
         "Corrija os dados e peça de novo em Corrigir e emitir de novo, acima: o novo pedido recebe outro número de DPS, e esta emissão continua rejeitada."
       ) : action.cancel ? (
-        <a className="ui-link" href="#issuance-cancellation-section">
+        <a className="ui-link ui-link--action" href="#issuance-cancellation-section">
           {action.label}
         </a>
       ) : (
@@ -976,7 +976,7 @@ export function IssuanceDetail({
           <CopyButton value={view.operationId} label="Copiar referência" />
           {organizationSlug ? (
             <Link
-              className="ui-link"
+              className="ui-link ui-link--action"
               to="/app/$organizationSlug/operations"
               params={{ organizationSlug }}
               search={{ ref: view.operationId }}
@@ -1078,7 +1078,7 @@ export function IssuanceDetail({
         <ul>
           {sections.map(([id, label]) => (
             <li key={id}>
-              <a className="ui-link" href={`#${id}`}>
+              <a className="ui-link ui-link--action" href={`#${id}`}>
                 {label}
               </a>
             </li>
@@ -1257,7 +1257,7 @@ export function IssuanceDetail({
           {view.documentId ? (
             <p>
               <Link
-                className="ui-link"
+                className="ui-link ui-link--action"
                 to="/app/$organizationSlug/documents"
                 params={{ organizationSlug }}
                 search={{

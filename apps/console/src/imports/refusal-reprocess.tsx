@@ -108,7 +108,7 @@ export function RefusalReprocess({
   const operationLink =
     status && progress?.link ? (
       <Link
-        className="ui-link"
+        className="ui-link ui-link--action"
         to="/app/$organizationSlug/operations"
         params={{ organizationSlug: org.slug }}
         search={progress.link === "run" ? { ref: status.operationId } : {}}

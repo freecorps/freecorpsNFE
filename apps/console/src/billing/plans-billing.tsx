@@ -667,19 +667,24 @@ export function Billing({
           situação.
         </Callout>
       ) : openInvoice ? (
-        <Callout tone="warning" title="Pagamento recusado">
+        <Callout
+          tone="warning"
+          title="Pagamento recusado"
+          actions={
+            openInvoice.url ? (
+              <a className="ui-link" href={openInvoice.url} target="_blank" rel="noreferrer">
+                Pagar fatura no Stripe
+              </a>
+            ) : null
+          }
+        >
           A cobrança de {price(openInvoice.amountDueCents)} não foi aprovada. Sem carência: o plano
           vence no fim do mês pago. Um pagamento feito depois do fim do período cobrado, ou do
           primeiro mês dele no plano anual, fica em análise e não reativa o plano: nesse caso, antes
           de pagar, fale com o suporte em <SupportLink />.
           {data.paymentHeld
             ? " Já há outro pagamento em análise: fale com o suporte antes de pagar esta fatura."
-            : null}{" "}
-          {openInvoice.url ? (
-            <a href={openInvoice.url} target="_blank" rel="noreferrer">
-              Pagar fatura no Stripe
-            </a>
-          ) : null}
+            : null}
           {signingHelp && !data.paymentHeld ? <p>{signingHelp}</p> : null}
         </Callout>
       ) : null}

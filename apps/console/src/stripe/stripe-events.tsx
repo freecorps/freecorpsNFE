@@ -290,7 +290,7 @@ function EventRow({
       {e.issuance ? (
         <p className="gestao-meta">
           <Link
-            className="ui-link"
+            className="ui-link ui-link--action"
             to="/app/$organizationSlug/issuances"
             params={{ organizationSlug: org.slug }}
             search={{ company: connection.companyId, issuance: e.issuance.id }}

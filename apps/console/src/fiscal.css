@@ -823,6 +823,12 @@
     cursor: pointer;
     color: var(--color-text-muted);
   }
+  /* Padding, e não `display: flex`, que tiraria o marcador do `summary`. */
+  @media (pointer: coarse) {
+    .reference-rows details > summary {
+      padding-block: var(--space-3);
+    }
+  }
   .reference-rows details > p {
     margin: var(--space-1) 0 0;
     overflow-wrap: anywhere;
@@ -1178,6 +1184,15 @@
     margin-inline: calc(var(--space-4) * -1);
     padding: var(--space-3) var(--space-4);
     background: var(--color-bg);
+  }
+  /* Os links já têm 44px: sem o espaço em volta, o índice não cobre mais do conteúdo. */
+  @media (pointer: coarse) {
+    .fiscal-index {
+      padding-block: 0;
+    }
+    .fiscal-index > ul {
+      row-gap: 0;
+    }
   }
   @media (max-width: 960px) {
     /* No telefone o topo é da barra do menu. */

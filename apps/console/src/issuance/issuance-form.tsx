@@ -496,7 +496,7 @@ function DraftForm({
             {refused.map(([field, id, label]) => (
               <li key={field}>
                 <a
-                  className="ui-link"
+                  className="ui-link ui-link--action"
                   href={`#${id}`}
                   onClick={(event) => {
                     event.preventDefault();

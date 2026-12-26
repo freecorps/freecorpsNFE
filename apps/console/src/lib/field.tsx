@@ -189,7 +189,7 @@ export function ErrorSummary({
             {listed.map(([field, label]) => (
               <li key={field}>
                 <a
-                  className="ui-link"
+                  className="ui-link ui-link--action"
                   href={`#${field}`}
                   onClick={(event) => {
                     event.preventDefault();

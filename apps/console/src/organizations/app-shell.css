@@ -827,6 +827,17 @@
       background: currentColor;
     }
   }
+  /* Recolhida num tablet deitado: vence as alturas acima, mais específicas que as do toque. */
+  @media (pointer: coarse) {
+    .app-shell[data-sidebar="collapsed"]
+      :is(.app-search, .app-nav .app-nav__item, .app-nav__placeholder, .app-env-rail) {
+      min-height: 44px;
+    }
+    /* A lista mais alta rola em vez de passar sobre o rodapé; sem mouse não há balão a mostrar. */
+    .app-shell[data-sidebar="collapsed"] .app-sidebar__scroll {
+      overflow: hidden auto;
+    }
+  }
   @media (max-width: 960px) {
     .app-collapse {
       display: none;

@@ -486,6 +486,7 @@ describe("ação principal de uma captura em atenção, por código", () => {
     expect(main!.className).toContain("ui-button--primary");
     expect(main!.getAttribute("href")).toBe("/app/equipe/companies/company?aba=certificado");
     // The Certificado group keeps its own link.
-    expect(group!.className).toBe("ui-link");
+    expect(group!.className).toContain("ui-link");
+    expect(group!.className).not.toContain("ui-button");
   });
 });

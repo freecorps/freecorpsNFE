@@ -1411,7 +1411,7 @@ function ImportResults({
                   </strong>
                   {file.documentId ? (
                     <Link
-                      className="ui-link fiscal-import-file__open"
+                      className="ui-link ui-link--action fiscal-import-file__open"
                       to="/app/$organizationSlug/documents"
                       params={{ organizationSlug }}
                       search={{
@@ -1453,7 +1453,7 @@ function ImportResults({
                       {file.documents.map((document) => (
                         <li key={document.versionId}>
                           <Link
-                            className="ui-link"
+                            className="ui-link ui-link--action"
                             to="/app/$organizationSlug/documents"
                             params={{ organizationSlug }}
                             search={{
