@@ -2,13 +2,37 @@ import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { performance } from "node:perf_hooks";
-import { fail, processIsRunning, stopProcessTree } from "./exec.mjs";
+import { fail, processIsRunning, sleepSync, stopProcessTree } from "./exec.mjs";
 import { isFinishedZombie } from "./posix-process-state.mjs";
 
 // No Windows, criação/executável/linha de início do próprio processo permanecem
 // os mesmos durante esta instância. Só reaproveitamos uma leitura bem-sucedida
 // de nós mesmos; PIDs externos e falhas precisam de uma nova observação.
 let ownWindowsIdentity = null;
+
+// `include/linux/sched.h`: marca, no campo `flags` do `stat`, uma thread do kernel.
+const PF_KTHREAD = 0x00200000;
+
+/**
+ * Início e linha de comando no Linux, ou `null` se a linha não apareceu no
+ * prazo. O `spawn` volta quando o `exec` fecha os descritores, antes de o kernel
+ * publicar os argumentos, e nesse intervalo `/proc/<pid>/cmdline` está vazio. Um
+ * registro com essa leitura nunca mais casaria com o processo: o cleanup o
+ * deixaria vivo e liberaria o lock (#1194). Vazio só é definitivo num zumbi e
+ * numa thread do kernel, que pode receber o PID gravado antes de um reboot.
+ */
+function linuxProcess(pid, timeoutMs) {
+  const deadline = performance.now() + Math.min(1000, timeoutMs);
+  for (;;) {
+    const stat = readFileSync(`/proc/${pid}/stat`, "utf8");
+    const [state, ...fields] = stat.slice(stat.lastIndexOf(")") + 2).split(" ");
+    const commandLine = readFileSync(`/proc/${pid}/cmdline`, "utf8");
+    const settled = state === "Z" || (Number(fields[5]) & PF_KTHREAD) !== 0;
+    if (commandLine || settled) return { started: fields[18], commandLine };
+    if (performance.now() >= deadline) return null;
+    sleepSync(1);
+  }
+}
 
 /** PID sozinho pode pertencer a outro programa depois de um crash/reboot. */
 export function readProcessIdentity(pid, { deadlineMs = Infinity } = {}) {
@@ -21,12 +45,12 @@ export function readProcessIdentity(pid, { deadlineMs = Infinity } = {}) {
   try {
     let identity;
     if (process.platform === "linux") {
-      const stat = readFileSync(`/proc/${pid}/stat`, "utf8");
-      const started = stat.slice(stat.lastIndexOf(")") + 2).split(" ")[19];
+      const observed = linuxProcess(pid, timeout);
+      if (!observed) return null;
       identity = JSON.stringify([
         readFileSync("/proc/sys/kernel/random/boot_id", "utf8").trim(),
-        started,
-        readFileSync(`/proc/${pid}/cmdline`, "utf8"),
+        observed.started,
+        observed.commandLine,
       ]);
     } else {
       const windows = process.platform === "win32";
