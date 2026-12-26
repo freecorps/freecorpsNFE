@@ -1,5 +1,5 @@
 import { spawn, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vite-plus/test";
@@ -241,7 +241,11 @@ describe.skipIf(!hasCompiler)("worktree Node runtime processes", () => {
     const backendCopy = compile(join(root, "cache", "convex-local-backend"), false);
     const script = vp(worktree);
     mkdirSync(dirname(script), { recursive: true });
-    writeFileSync(script, "setInterval(() => {}, 1000);\n");
+    const loaded = join(root, "vite-loaded");
+    writeFileSync(
+      script,
+      `require("node:fs").writeFileSync(${JSON.stringify(loaded)}, "");\nsetInterval(() => {}, 1000);\n`,
+    );
 
     const dev = [
       await start(node, [], worktree),
@@ -252,6 +256,8 @@ describe.skipIf(!hasCompiler)("worktree Node runtime processes", () => {
       await start("/bin/sh", ["-c", "sleep 30; :"], worktree),
       await start(process.execPath, ["-e", "setInterval(()=>{},1000)"], worktree),
     ];
+    // Os argumentos aparecem antes de o Node ler o script: apagado antes disso, ele sairia sozinho.
+    await vi.waitFor(() => expect(existsSync(loaded)).toBe(true), { timeout: 20_000 });
     rmSync(worktree, { recursive: true, force: true });
     // O Vite vivo recria o cache no diretório apagado.
     mkdirSync(join(worktree, "apps", "console", ".vite", "deps"), { recursive: true });
