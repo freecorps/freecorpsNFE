@@ -191,7 +191,7 @@ credencial do bucket frio. O executor para com
 `ARCHIVE_REHYDRATE_COLD_STALLED` depois de várias tentativas do mesmo lote na
 mesma execução e com `ARCHIVE_REHYDRATE_COLD_TIMEOUT` sem resposta. Rodar
 `rehydrate` de novo retoma o lote em curso, com novas tentativas; se parar
-outra vez, a causa da falha continua.
+outra vez com `ARCHIVE_REHYDRATE_COLD_STALLED`, a causa da falha continua.
 
 ### IDs anteriores na REST
 

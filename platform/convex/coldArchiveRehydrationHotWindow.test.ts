@@ -897,6 +897,67 @@ describe("only the plan's hot window comes back (ADR 0010, decision 5, phase C2)
     await f.settled();
   });
 
+  it("counts a batch another run started meanwhile from that batch's own first attempt", async () => {
+    const t = platformTest();
+    const org = await openOrganization(t);
+    const bucket = coldBucket();
+    enableColdTier();
+    const notes = [
+      await addNote(t, org, { createdAt: Date.now() - 100 * ARCHIVE_DAY }),
+      await addNote(t, org, { createdAt: Date.now() - 150 * ARCHIVE_DAY }),
+    ];
+    const archived = await archive(t, org);
+    const passages = async () => {
+      vi.advanceTimersByTime(0);
+      await t.finishInProgressScheduledFunctions();
+    };
+    bucket.control.failPuts = 1_000;
+    await expect(rehydrateWith(t, org, archived, { coldBatchBytes: 1 })).rejects.toThrow(
+      "ARCHIVE_REHYDRATE_COLD_STALLED",
+    );
+    await passages();
+    const source = adapter(t);
+    let steps = 0;
+    const other: unknown[] = [];
+    // The bucket recovers for the passage this run waits for; meanwhile the other run ends the
+    // batch and starts the next, and then the bucket fails again.
+    const overtaken: Source = {
+      query: source.query,
+      mutation: async (path, args) => {
+        if (path === "coldArchiveRehydration:coldStep") {
+          steps++;
+          if (steps === 1) bucket.control.failPuts = 0;
+          if (steps === 2) {
+            other.push(await source.mutation(path, args));
+            bucket.control.failPuts = 1_000;
+            const documentIds = notes.map((note) => String(note.documentId));
+            other.push(
+              await source.mutation("coldArchiveRehydration:coldBatch", { ...args, documentIds }),
+            );
+          }
+        }
+        return source.mutation(path, args);
+      },
+    };
+    await expect(
+      rehydrateWith(t, org, archived, { source: overtaken, coldBatchBytes: 1 }),
+    ).rejects.toThrow("ARCHIVE_REHYDRATE_COLD_STALLED");
+    expect(other).toEqual([{ state: "idle" }, { state: "started" }]);
+    expect((await run(t, org))!.rehydration!.cold).toMatchObject({
+      moved: 1,
+      batch: { attempt: 1 + COLD_ATTEMPTS },
+    });
+    bucket.control.failPuts = 0;
+    await rehydrateWith(t, org, archived, { coldBatchBytes: 1 });
+    expect((await run(t, org))?.state).toBe("hot");
+    for (const note of notes)
+      expect(await readBack(t, bucket, await rehydratedNote(t, org, note))).toEqual({
+        result: note.result,
+        original: note.xml,
+      });
+    expect(bucket.objects.size).toBe(4);
+  });
+
   it("stops the check when a moved row differs from what the passage recorded", async () => {
     const t = platformTest();
     const org = await openOrganization(t);
