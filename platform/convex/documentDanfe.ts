@@ -2,7 +2,7 @@ import { v, type Infer } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, type ActionCtx, type MutationCtx } from "./_generated/server";
-import { meterDownload } from "./lib/capacityCore";
+import { checkCapacity, meterDownload } from "./lib/capacityCore";
 import { inCustody } from "./lib/coldArchiveCore";
 import { cardOf, modelHasDanfe, type DocumentScope } from "./lib/documentCore";
 import { sha256Hex } from "./lib/sha256";
@@ -160,13 +160,17 @@ export async function resolveDanfe(
       return { state: "ready", storageId: row.storageId, name };
     }
   }
-  if (!options.recheck && !options.rendered)
+  if (!options.recheck && !options.rendered) {
+    // The PDF has no size yet: an exhausted quota refuses here, before the original is read; one
+    // too small for the PDF refuses once it is rendered.
+    await checkCapacity(ctx, scope.organizationId, "downloadsBytes", 1);
     await limitOrganizationAction(
       ctx,
       "danfe-render",
       scope.organizationId,
       DANFE_RENDERS_PER_MINUTE,
     );
+  }
   return { state: "render", sources: found, name };
 }
 

@@ -272,7 +272,9 @@ leitura, na mesma transação que confere o acesso de novo (#1410). Falha de
 leitura não consome nada, e não há reserva que uma execução interrompida deixe
 presa. Downloads simultâneos podem ler o mesmo saldo livre, mas só saem os que
 cabem no limite; os outros recebem a recusa de cota depois da leitura. Conexão
-que cai depois do débito conta, porque a plataforma não sabe o que chegou.
+que cai depois do débito conta, porque a plataforma não sabe o que chegou. O
+DANFE ainda não gerado não tem tamanho: a cota esgotada recusa antes de gerar,
+e o saldo menor que o PDF, só depois.
 
 `databaseBytes` mede os registros fiscais com `getDocumentSize`, incluindo os
 campos de sistema. Não mede índices, réplicas, dados operacionais, auth ou o

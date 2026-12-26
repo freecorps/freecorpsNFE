@@ -419,6 +419,26 @@ it("charges the DANFE once when served, and nothing when the PDF is replaced bef
   expect(await quota()).toMatchObject({ committed: pdf.length * 2, reserved: 0 });
 });
 
+it("an exhausted quota refuses the DANFE before the original is read or anything is rendered (#1410)", async () => {
+  const f = await setup();
+  const { documentId } = await f.importXml(xmlFixture("invoice-authorized"));
+  await downloadPlan(f.t, f.scope.organizationId, 0);
+  expect((await f.danfe(documentId)).status).toBe(429);
+  const owner = await person(f.t, f.scope.organizationId, "owner");
+  const { token } = await owner.mutation(api.documentDownloads.danfeTicket, {
+    organizationId: f.scope.organizationId,
+    companyId: f.scope.companyId,
+    environment: "sandbox",
+    documentId,
+  });
+  const byTicket = await f.t.fetch("/v1/document-download", {
+    headers: { "X-Download-Token": token, Origin: SITE_URL },
+  });
+  expect(byTicket.status).toBe(429);
+  // The renderer records what it makes: no row, so it never ran.
+  expect(await f.rows()).toEqual([]);
+});
+
 it("audits each DANFE download with its own action and the document as target", async () => {
   const f = await setup();
   const invoice = await f.importXml(xmlFixture("invoice-authorized"));
