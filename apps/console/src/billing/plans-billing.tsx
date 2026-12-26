@@ -236,7 +236,8 @@ export function cardState(data: BillingOverview) {
   const renewing = !!live && !live.cancelAtPeriodEnd;
   // The refused renewal of this subscription, which Stripe keeps trying even after "Cancelar
   // renovação" (#1251). Only while `past_due`: then `periodEnd` closes the period not paid yet.
-  // Another status leaves the open invoice to an earlier subscription, no longer tried.
+  // In another status the open invoice is an earlier subscription's: the account does not say which
+  // one, nor whether Stripe still tries it, so only "Pagamento recusado" tells it.
   const owed = live?.status === "past_due" ? (data.account?.openInvoice ?? null) : null;
   const current = data.plan && data.plan.tier in monthly ? (data.plan.tier as PaidTier) : null;
   const renewal = data.account?.renewalTier ?? live?.tier ?? null;
@@ -433,8 +434,8 @@ export function Billing({
     ? `${price(owed.amountDueCents)} continua em aberto, e o Stripe ainda pode tentar de novo.${
         live?.periodEnd
           ? live.annual
-            ? ` Se for paga no primeiro mês do período cobrado, o plano anual vale até ${formatBrasiliaInstant(live.periodEnd)}.`
-            : ` Se for paga antes de ${formatBrasiliaInstant(live.periodEnd)}, o plano vale até essa data.`
+            ? ` Se for paga no primeiro mês do período cobrado, o plano anual vale até ${formatBrasiliaInstant(live.periodEnd)}, salvo se o pagamento ficar em análise.`
+            : ` Se for paga antes de ${formatBrasiliaInstant(live.periodEnd)}, o plano vale até essa data, salvo se o pagamento ficar em análise.`
           : ""
       }`
     : null;
@@ -448,7 +449,10 @@ export function Billing({
             message
           : termless
             ? `${message} A assinatura anual não cobra de novo.`
-            : `${message} O período pago continua até o fim.`;
+            : data.plan
+              ? `${message} O período pago continua até o fim.`
+              : // Paid and held for the team: no period came from it.
+                message;
   /**
    * The monthly in force that a card annual of `tier` replaces at once, without discount: a
    * catalog monthly, not a term's, of the same tier or below (ADR 0012, one paid plan at a time).
@@ -558,7 +562,7 @@ export function Billing({
                   ? live.annual
                     ? `${price(annual[charged])} em ${formatBrasiliaInstant(live.periodEnd)} (${tierNames[charged]} anual, 12 meses)`
                     : `${price(monthly[charged])} em ${formatBrasiliaInstant(live.periodEnd)} (${tierNames[charged]})`
-                  : live?.cancelAtPeriodEnd && live.periodEnd
+                  : live?.cancelAtPeriodEnd && live.periodEnd && data.plan
                     ? `Nenhuma. O plano termina em ${formatBrasiliaInstant(live.periodEnd)}`
                     : "Nenhuma",
           },
@@ -574,8 +578,8 @@ export function Billing({
         <Callout tone="warning" title="Pagamento recusado">
           A cobrança de {price(data.account.openInvoice.amountDueCents)} não foi aprovada. Sem
           carência: o plano vence no fim do mês pago. Um pagamento feito depois do fim do período
-          cobrado fica em análise e não reativa o plano: nesse caso, antes de pagar, fale com o
-          suporte em <SupportLink />.{" "}
+          cobrado, ou do primeiro mês dele no plano anual, fica em análise e não reativa o plano:
+          nesse caso, antes de pagar, fale com o suporte em <SupportLink />.{" "}
           {data.account.openInvoice.url ? (
             <a href={data.account.openInvoice.url} target="_blank" rel="noreferrer">
               Pagar fatura no Stripe
@@ -765,7 +769,7 @@ export function Billing({
                 ? "O link de pagamento deixa de valer. Se o pagamento já tiver sido feito, ele continua valendo."
                 : pending?.kind === "renewal" && pending.change === "cancel"
                   ? owedText
-                    ? `Sem multa, mas cancelar não anula a cobrança recusada: ${owedText} ${live?.annual ? "Para rescindir com reembolso, fale com o suporte." : "Não há reembolso proporcional."}`
+                    ? `Sem multa, mas cancelar não anula a cobrança recusada: ${owedText}${live?.annual ? "" : " Não há reembolso proporcional."}`
                     : live?.annual
                       ? termless
                         ? "Sem multa. Esta assinatura anual não concedeu um plano anual: a cobrança está em confirmação ou em análise pela equipe, que decide o reembolso. A assinatura deixa de renovar. Os documentos continuam guardados."

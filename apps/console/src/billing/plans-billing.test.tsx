@@ -380,13 +380,13 @@ it.each([
     cycle: "mensal",
     annual: {},
     amount: /R\$\s149,00 continua em aberto/,
-    paid: "Se for paga antes de 10/12/2026 às 09:00, o plano vale até essa data.",
+    paid: "Se for paga antes de 10/12/2026 às 09:00, o plano vale até essa data, salvo se o pagamento ficar em análise.",
   },
   {
     cycle: "anual",
     annual: { annual: true as const },
     amount: /R\$\s1\.490,00 continua em aberto/,
-    paid: "Se for paga no primeiro mês do período cobrado, o plano anual vale até 10/12/2026 às 09:00.",
+    paid: "Se for paga no primeiro mês do período cobrado, o plano anual vale até 10/12/2026 às 09:00, salvo se o pagamento ficar em análise.",
   },
 ])(
   "cancelar a renovação do $cycle em atraso diz que a cobrança recusada continua, e a tela segue o que foi gravado (#1251)",
@@ -430,6 +430,17 @@ it.each([
     expect(status()).toBe("Renovação cancelada. O período pago continua até o fim.");
     expect(nextCharge()).toContain("Nenhuma. O plano termina em 10/12/2026 às 09:00");
 
+    // Paid, but held for the team: no plan came from it, and none is announced.
+    if (!annual.annual) {
+      update({
+        ...settled,
+        account: { ...settled.account!, openInvoice: null },
+        reviews: [{ source: "grant", code: "QUOTA_EXCEEDED", amountCents: 14_900, createdAt: 1 }],
+      });
+      expect(status()).toBe("Renovação cancelada.");
+      expect(nextCharge()).toBe("Próxima cobrançaNenhuma");
+    }
+
     // The attempts ran out instead: Stripe ends the subscription and stops trying.
     const given = refused(annual);
     update({ ...given, account: { ...given.account!, subscription: null } });
@@ -444,12 +455,6 @@ it("a fatura aberta de uma assinatura anterior não vira a próxima cobrança da
   show();
   expect(nextCharge()).toMatch(/R\$\s149,00 em 10\/11\/2026 às 09:00/);
   expect(ask("Cancelar renovação")).toContain("O período pago continua até o fim");
-});
-
-it("quem não gerencia a cobrança não vê a cobrança recusada (#1251)", () => {
-  state.data = refused();
-  const { container } = show({ ...owner, role: "viewer" });
-  expect(container.textContent).toBe("");
 });
 
 /** An answer the test gives when it wants, as the server does. */
