@@ -931,6 +931,169 @@ describe("cancel", () => {
   });
 });
 
+describe("envelope de erro com outros nomes de campo (#1401)", () => {
+  const E = { codigo: "E0010", descricao: "Série fora da faixa (sintético)" };
+  const READ = [{ code: E.codigo, message: E.descricao, complement: null }];
+  const reply = (status: number, body: unknown) => ({ status, body: JSON.stringify(body) });
+  const issue = (status: number, body: unknown) =>
+    nacional.issue({ dps: nationalInput }, ctx(recorder(reply(status, body)).transport));
+  const cancel = (status: number, body: unknown) =>
+    nacional.cancel(
+      {
+        event: {
+          tpAmb: 2,
+          verAplic: "FiscalNfseTest_1.0",
+          dhEvento: "2026-08-29T10:00:00-03:00",
+          cnpjAutor: PRESTADOR_CNPJ,
+          chNFSe: CHAVE,
+          cMotivo: "1",
+          xMotivo: "Erro na emissao da nota fiscal",
+        },
+      },
+      ctx(recorder(reply(status, body)).transport),
+    );
+  const consult = (body: unknown) =>
+    nacional.consultByDps(buildDpsId(nationalInput), {
+      transport: recorder(reply(404, body)).transport,
+      target: SEFIN,
+    });
+
+  it.each(["erro", "Erro", "erros", "Erros", "errors"])(
+    "%s, objeto ou lista, é rejeição com a mensagem do fisco, na emissão e no cancelamento",
+    async (name) => {
+      for (const value of [E, [E]]) {
+        const refused = { kind: "definitive", code: "ADN_REJECTED", rejections: READ };
+        expect(await issue(400, { [name]: value })).toMatchObject(refused);
+        expect(await cancel(400, { [name]: value })).toMatchObject(refused);
+        expect(await consult({ [name]: value })).toMatchObject({ kind: "not-found" });
+      }
+    },
+  );
+
+  it("lê todos os campos do envelope, sem repetir a rejeição igual", async () => {
+    const other = { codigo: "E0014", descricao: "DPS já existe" };
+    expect(extractRejections({ erros: [], erro: E })).toEqual(READ);
+    expect(extractRejections({ erros: [E], erro: E })).toEqual(READ);
+    expect(await issue(400, { erros: [E], erro: other })).toMatchObject({
+      kind: "uncertain",
+      code: "DPS_ALREADY_EXISTS",
+    });
+  });
+
+  it.each([
+    [{}],
+    [[]],
+    [[{}]],
+    [[null]],
+    [""],
+    [null],
+    ["Rota não encontrada"],
+    [["texto"]],
+    [404],
+  ])("erro sem código nem mensagem não é rejeição nem prova de ausência: %j", async (erro) => {
+    const uncertain = { kind: "uncertain", code: "RESPONSE_UNREADABLE", rejections: [] };
+    expect(await issue(400, { erro })).toMatchObject(uncertain);
+    expect(await cancel(400, { erro })).toMatchObject(uncertain);
+    expect(await consult({ erro })).toMatchObject({
+      kind: "uncertain",
+      code: "CONSULT_INCONCLUSIVE",
+    });
+  });
+
+  it("erro sem leitura não esconde a mensagem de topo", () => {
+    for (const erro of ["Bad Request", {}, null, []])
+      expect(extractRejections({ erro, mensagem: "Falha geral" })).toEqual([
+        { code: null, message: "Falha geral", complement: null },
+      ]);
+  });
+
+  it("a mensagem de topo junto de erro continua lida, com a duplicidade que só ela diz", async () => {
+    const mensagem = "DPS já existe";
+    expect(await issue(400, { mensagem, erro: E })).toMatchObject({
+      kind: "uncertain",
+      code: "DPS_ALREADY_EXISTS",
+    });
+    expect(await issue(400, { mensagem: "Falha geral", erro: { codigo: "E0010" } })).toMatchObject({
+      kind: "definitive",
+      rejections: [{ code: "E0010" }, { message: "Falha geral" }],
+    });
+    expect(extractRejections({ mensagem: E.descricao, erro: E })).toEqual(READ);
+    expect(extractRejections({ mensagem: "Falha geral", erros: [{}] })).toEqual([]);
+    // Na lista `erros`, a mensagem genérica não descarta que o código seja o de duplicidade.
+    expect(
+      await issue(400, { mensagem: "Falha geral", erros: [{ codigo: "E0014" }] }),
+    ).toMatchObject({ kind: "uncertain", code: "RESPONSE_UNREADABLE" });
+  });
+
+  it("erro só com código é incerto", async () => {
+    const only = { erro: { codigo: "E0010" } };
+    expect(await issue(400, only)).toMatchObject({ kind: "uncertain" });
+    expect(await cancel(400, only)).toMatchObject({ kind: "uncertain" });
+  });
+
+  it("duplicidade em erro: a DPS reconcilia e o evento já registrado é sucesso", async () => {
+    expect(
+      await issue(400, { erro: { codigo: "E0014", descricao: "DPS já existe" } }),
+    ).toMatchObject({ kind: "uncertain", code: "DPS_ALREADY_EXISTS" });
+    expect(
+      await cancel(400, { erro: { codigo: "E0840", descricao: "Evento já registrado" } }),
+    ).toMatchObject({ kind: "success", alreadyRegistered: true, eventXml: null });
+  });
+
+  it.each([
+    [401, "transient", "ADN_ACCESS_DENIED"],
+    [403, "transient", "ADN_ACCESS_DENIED"],
+    [408, "uncertain", "HTTP_UNEXPECTED"],
+    [429, "transient", "ADN_RATE_LIMITED"],
+    [500, "transient", "ADN_UNAVAILABLE"],
+    [503, "transient", "ADN_UNAVAILABLE"],
+  ])("HTTP %s com erro mantém o próprio tratamento", async (status, kind, code) => {
+    expect(await issue(status, { erro: E })).toMatchObject({ kind, code });
+    expect(await cancel(status, { erro: E })).toMatchObject({ kind, code });
+  });
+
+  it("2xx com a nota e erro junto é a nota; só com erro é incerto", async () => {
+    const nota = { chaveAcesso: CHAVE, nfseXmlGZipB64: gzipB64(NFSE_XML) };
+    expect(await issue(201, { ...nota, erro: E })).toMatchObject({ kind: "success" });
+    expect(await issue(200, { erro: E })).toMatchObject({
+      kind: "uncertain",
+      code: "RESPONSE_UNREADABLE",
+    });
+  });
+
+  it("2xx com erro e sem o evento não confirma o cancelamento", async () => {
+    const evento = "<evento>sintético</evento>";
+    for (const body of [{ erro: E }, { erros: [E] }])
+      expect(await cancel(200, body)).toMatchObject({
+        kind: "uncertain",
+        code: "RESPONSE_UNREADABLE",
+        rejections: READ,
+      });
+    expect(await cancel(200, { eventoXmlGZipB64: gzipB64(evento), erro: E })).toMatchObject({
+      kind: "success",
+      eventXml: evento,
+    });
+    expect(await cancel(200, { erro: { descricao: "Evento já registrado" } })).toMatchObject({
+      kind: "success",
+      alreadyRegistered: true,
+    });
+    for (const body of [{ erros: [] }, { erro: null }, { mensagem: "Evento registrado" }])
+      expect(await cancel(200, body)).toMatchObject({ kind: "success", alreadyRegistered: false });
+  });
+
+  it("errors de um gateway no 404 não prova que a nota não existe", async () => {
+    for (const errors of [
+      [{ code: "404", message: "Not Found" }],
+      [{ code: "route_not_found", message: "no route matched" }],
+      { id: ["The value is not valid."] },
+    ])
+      expect(await consult({ errors })).toMatchObject({
+        kind: "uncertain",
+        code: "CONSULT_INCONCLUSIVE",
+      });
+  });
+});
+
 describe("extractRejections", () => {
   it("tolera variações de caixa, mensagem de topo e lixo", () => {
     expect(extractRejections({ errors: [{ code: "X1", message: "m" }] })).toEqual([

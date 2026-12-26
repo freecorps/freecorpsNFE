@@ -14,7 +14,7 @@
  *   desfecho incerto traz `diagnostic` (status, tipo de mídia e nomes das
  *   chaves de topo do JSON, nunca valores) para descobrir o formato do fisco.
  *
- * Rejeições de negócio chegam como 4xx com JSON { erros: [...] }; o adaptador
+ * Rejeições de negócio chegam como 4xx com JSON { erros: [...] } ou { erro: {...} }; o adaptador
  * nunca lança por status HTTP.
  */
 import { DOMParser } from "@xmldom/xmldom";
@@ -266,18 +266,43 @@ const DIAGNOSTIC_CODES = 10;
 /** Só o formato de código do fisco (E0010, L0006, 1235): nada de texto livre. */
 const FISCAL_CODE = /^[A-Z]{0,2}\d{1,5}$/;
 
-/** Códigos de erro do envelope (`erro`/`erros`, objeto ou lista), sem mensagens. */
-function errorCodes(body: Record<string, unknown>): string[] {
-  const codes: string[] = [];
-  for (const key of ["erro", "Erro", "erros", "Erros"]) {
-    const value = body[key];
+/**
+ * Campos do envelope que trazem erros, cada um objeto ou lista. A rejeição, o diagnóstico e a
+ * prova de ausência leem daqui: um nome aceito só num deles deixava a rejeição sem leitura (#1401).
+ */
+const ERROR_FIELDS = ["erros", "errors", "Erros", "erro", "Erro"];
+
+/**
+ * Itens legíveis de `fields`: objetos com código ou mensagem. A Sefin varia a caixa dos campos
+ * entre endpoints (codigo/Codigo, mensagem/Descricao...). Texto solto, vazio e objeto sem nenhum
+ * dos dois ficam de fora: não dizem quem respondeu nem por quê.
+ */
+function envelopeItems(body: Record<string, unknown>, fields = ERROR_FIELDS): Rejection[] {
+  const items: Rejection[] = [];
+  for (const field of fields) {
+    const value = body[field];
     for (const item of Array.isArray(value) ? value : [value]) {
       if (!item || typeof item !== "object") continue;
       const e = item as Record<string, unknown>;
-      const code = e.codigo ?? e.Codigo ?? e.code ?? e.Code;
-      if (typeof code === "string" && FISCAL_CODE.test(code)) codes.push(code);
+      const code = str(e.codigo ?? e.Codigo ?? e.code ?? e.Code);
+      const message =
+        str(e.mensagem ?? e.Mensagem ?? e.Descricao ?? e.descricao ?? e.message ?? e.Message) ?? "";
+      const complement = str(e.complemento ?? e.Complemento ?? e.complement);
+      if (!message && !code) continue;
+      if (
+        !items.some((r) => r.code === code && r.message === message && r.complement === complement)
+      )
+        items.push({ code, message, complement });
     }
   }
+  return items;
+}
+
+/** Códigos de erro do envelope, sem mensagens. */
+function errorCodes(body: Record<string, unknown>): string[] {
+  const codes = envelopeItems(body).flatMap(({ code }) =>
+    code && FISCAL_CODE.test(code) ? [code] : [],
+  );
   return [...new Set(codes)].slice(0, DIAGNOSTIC_CODES);
 }
 const MEDIA_TYPE = /^[a-z0-9][a-z0-9!#$&^_.+-]{0,63}\/[a-z0-9][a-z0-9!#$&^_.+-]{0,63}$/;
@@ -323,52 +348,40 @@ function isJson(text: string): boolean {
 /**
  * Um 404 só prova que a DPS (ou a NFS-e) não existe quando o corpo é o JSON do
  * fisco: o envelope do padrão nacional (`tipoAmbiente`, `versaoAplicativo`,
- * `dataHoraProcessamento`, que a IMA devolve até no 404) ou uma lista de
- * erros/alertas. 404 vazio, HTML ou outro JSON (como o erro de rota do servidor
+ * `dataHoraProcessamento`, que a IMA devolve até no 404) ou erro/alerta
+ * legível. `errors` é também o nome que gateways usam, e só vale com código do
+ * fisco (E0010). 404 vazio, HTML ou outro JSON (como o erro de rota do servidor
  * de aplicação, `timestamp`/`status`/`error`/`path`) pode vir de uma rota que
  * não existe ou de um proxy, e não autoriza reenvio: em 09/10/2026 a IMA
  * respondeu 404 a uma rota errada e a DPS foi reenviada (#197).
  */
 const ABSENCE_ENVELOPE = ["tipoAmbiente", "versaoAplicativo", "dataHoraProcessamento"];
-const ABSENCE_LISTS = ["erros", "Erros", "erro", "Erro", "alertas", "Alertas"];
+const ABSENCE_FIELDS = [...ERROR_FIELDS.filter((f) => f !== "errors"), "alertas", "Alertas"];
+const LETTERED_CODE = /^[A-Z]{1,2}\d{1,5}$/;
 export function fiscalAbsence(response: NfseHttpResponse): boolean {
   if (response.status !== 404) return false;
   const body = parseJson(response.body);
   if (!body) return false;
   if (ABSENCE_ENVELOPE.some((key) => body[key] !== undefined && body[key] !== null)) return true;
-  return ABSENCE_LISTS.some((key) => {
-    const value = body[key];
-    return Array.isArray(value) ? value.length > 0 : !!value && typeof value === "object";
-  });
+  return (
+    envelopeItems(body, ABSENCE_FIELDS).length > 0 ||
+    envelopeItems(body, ["errors"]).some(({ code }) => LETTERED_CODE.test(code ?? ""))
+  );
 }
 
 /**
- * Lista estruturada de rejeições. A Sefin varia a caixa dos campos entre
- * endpoints (codigo/Codigo, mensagem/Descricao...). Sem lista, usa a
- * mensagem de topo. Vazio quando nada é legível.
+ * Rejeições do envelope. Sem a lista `erros`, a mensagem de topo entra junto: ela pode ser o único
+ * texto, ou o único lugar em que o fisco diz que a DPS já existe. Com a lista, a mensagem é
+ * genérica e não pode dar texto a uma rejeição só com código. Vazio quando nada é legível.
  */
 export function extractRejections(body: Record<string, unknown> | null): Rejection[] {
   if (!body) return [];
-  const list = body.erros ?? body.errors ?? body.Erros;
-  if (Array.isArray(list))
-    return list.flatMap((item): Rejection[] => {
-      if (!item || typeof item !== "object") return [];
-      const e = item as Record<string, unknown>;
-      const message = str(
-        e.mensagem ?? e.Mensagem ?? e.Descricao ?? e.descricao ?? e.message ?? e.Message,
-      );
-      const code = str(e.codigo ?? e.Codigo ?? e.code ?? e.Code);
-      if (!message && !code) return [];
-      return [
-        {
-          code,
-          message: message ?? "",
-          complement: str(e.complemento ?? e.Complemento ?? e.complement),
-        },
-      ];
-    });
+  const items = envelopeItems(body);
+  if (Array.isArray(body.erros ?? body.errors ?? body.Erros)) return items;
   const message = str(body.mensagem ?? body.message);
-  return message ? [{ code: null, message, complement: null }] : [];
+  return message && !items.some((item) => item.message === message)
+    ? [...items, { code: null, message, complement: null }]
+    : items;
 }
 
 type Classified =
@@ -963,13 +976,18 @@ async function submitCancelEvent(
           rejections: [],
         };
       }
-    return {
-      ...base,
-      kind: "success",
-      httpStatus: result.status,
-      eventXml,
-      alreadyRegistered: false,
-    };
+    // Sem o evento, um erro no corpo desmente o 2xx: o reenvio do mesmo pedido esclarece.
+    const errors = eventXml === null && result.body ? envelopeItems(result.body) : [];
+    const alreadyRegistered = mentions(errors, DUPLICATE_EVENT);
+    if (errors.length && !alreadyRegistered)
+      return {
+        ...base,
+        kind: "uncertain",
+        code: "RESPONSE_UNREADABLE",
+        httpStatus: result.status,
+        rejections: errors,
+      };
+    return { ...base, kind: "success", httpStatus: result.status, eventXml, alreadyRegistered };
   }
   if (result.kind === "transient")
     return {

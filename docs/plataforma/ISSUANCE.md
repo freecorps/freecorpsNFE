@@ -931,8 +931,8 @@ o mesmo número e Id.
 
 **Critério do 404.** Um 404 na consulta só confirma ausência quando o corpo é
 o JSON do fisco: um objeto com o envelope do padrão nacional (`tipoAmbiente`,
-`versaoAplicativo` ou `dataHoraProcessamento`) ou com lista de `erros`,
-`erro` ou `alertas`. 404 vazio, HTML, texto ou outro JSON, como o erro de rota
+`versaoAplicativo` ou `dataHoraProcessamento`) ou com código ou mensagem em
+`erros`, `erro` ou `alertas`. 404 vazio, HTML, texto ou outro JSON, como o erro de rota
 do servidor de aplicação, pode ser uma rota inexistente ou um proxy e vira
 `CONSULT_INCONCLUSIVE`: nada é reenviado. O critério nasceu na homologação da
 IMA (#197), em que a consulta numa rota inexistente levou a reenvios

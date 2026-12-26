@@ -1,0 +1,1 @@
+- A NFS-e recusada pelo fisco com o motivo no campo `erro` agora fica rejeitada, com a mensagem do fisco, em vez de repetir o envio até pausar. No cancelamento, o "evento já registrado" nesse formato passa a ser reconhecido, e um erro numa resposta de sucesso sem o evento não confirma mais o cancelamento (#1401).
