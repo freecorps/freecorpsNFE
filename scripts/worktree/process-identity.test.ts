@@ -218,9 +218,16 @@ describe("parada no Windows", () => {
     const error = await result.catch((reason) => reason);
     recordSurvivors(file, record, error.survivors);
     const saved = JSON.parse(readFileSync(file, "utf8"));
-    expect(saved).toMatchObject({ pids: [leader, child], recordId: "geração" });
+    expect(saved.pids).toEqual([leader, child]);
+    // Outra geração: o dono do registro antigo não apaga este ao sair.
+    expect(saved.recordId).not.toBe("geração");
     // O líder já saiu; sem o filho no registro, isto daria tudo por parado.
     await expect(stopRecordedProcesses(saved)).rejects.toThrow(`${child}`);
+
+    // O dono já tinha apagado o registro: ele volta com o sobrevivente.
+    rmSync(file);
+    recordSurvivors(file, record, error.survivors);
+    expect(JSON.parse(readFileSync(file, "utf8")).pids).toEqual([leader, child]);
 
     // Registro de outro dev, gravado nesse meio-tempo, fica como está.
     const other = JSON.stringify({ pids: [leader], identities: { [leader]: "outro" } });

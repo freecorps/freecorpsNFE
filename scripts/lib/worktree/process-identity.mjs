@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import { performance } from "node:perf_hooks";
 import { fail, processIsRunning, sleepSync, stopProcessTree, WorktreeError } from "./exec.mjs";
@@ -213,8 +213,10 @@ async function stopWindowsTree(pid, processes) {
       const error = new WorktreeError(
         `O Windows não encerrou o PID ${alive.map((entry) => entry.pid).join(", ")}; preservando o registro. Encerre-o manualmente e repita o comando.`,
       );
+      // Sem a segunda listagem o PID pode já ser de outro programa. Sem identidade,
+      // a repetição pede conferência manual em vez de encerrá-lo.
       error.survivors = Object.fromEntries(
-        alive.map((entry) => [entry.pid, readProcessIdentity(entry.pid)]),
+        alive.map((entry) => [entry.pid, current ? readProcessIdentity(entry.pid) : null]),
       );
       throw error;
     }
@@ -225,13 +227,16 @@ async function stopWindowsTree(pid, processes) {
 /**
  * Acrescenta ao registro os filhos que uma parada não encerrou. Se o líder já
  * saiu, só assim a próxima tentativa os encontra em vez de dar tudo por parado.
+ * A geração nova impede o dono do registro antigo de apagar este.
  */
 export function recordSurvivors(file, record, survivors = {}) {
   let saved;
   try {
     saved = JSON.parse(readFileSync(file, "utf8"));
-  } catch {
-    return;
+  } catch (error) {
+    if (error.code !== "ENOENT") return;
+    // O dono viu o líder sair e apagou o registro enquanto a parada esperava.
+    saved = { ...record };
   }
   const pidsOf = (value) => (Array.isArray(value?.pids) ? value.pids : [value?.pid]);
   // Outro dev pode ter gravado o registro dele nesse meio-tempo.
@@ -242,6 +247,7 @@ export function recordSurvivors(file, record, survivors = {}) {
   if (added.length === 0) return;
   saved.pids = [...pidsOf(saved), ...added];
   saved.identities = { ...survivors, ...saved.identities };
+  saved.recordId = randomUUID();
   writeFileSync(file, `${JSON.stringify(saved, null, 2)}\n`);
 }
 

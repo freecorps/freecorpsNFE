@@ -346,9 +346,35 @@ it("cleanup libera o lock de um dev que morreu sem soltá-lo, depois de parar os
   expect(processIsRunning(orphan.pid!)).toBe(false);
   expect(readProcessRecord(paths)).toBeNull();
   expect(readOperation(paths).state).toBe("idle");
-  // O dono pode ter morrido antes de registrar o backend: a varredura também roda.
-  expect(stopWorktreeBackends).toHaveBeenCalledOnce();
 }, 30000);
+
+it("cleanup mantém o lock de um dev morto se o backend dele não para", async () => {
+  const paths = fixture();
+  const owner = await synthetic();
+  await devLock(paths, owner);
+  const ownerExited = once(owner, "exit");
+  owner.kill("SIGKILL");
+  await ownerExited;
+  // O dono morreu antes de registrar o backend: só a varredura o alcança.
+  vi.mocked(stopWorktreeBackends).mockRejectedValueOnce(new Error("backend continua rodando"));
+  await expect(cleanup({ root: paths.root, quiet: true })).rejects.toThrow("continua rodando");
+  expect(readOperation(paths).state).toBe("interrupted");
+  vi.mocked(stopWorktreeBackends).mockResolvedValueOnce([]);
+  await cleanup({ root: paths.root, quiet: true });
+  expect(readOperation(paths).state).toBe("idle");
+}, 30000);
+
+it("a causa da falha do dev não some quando a parada também falha", async () => {
+  const paths = fixture();
+  const backend = await synthetic();
+  vi.mocked(spawnConvexDev).mockReturnValueOnce(backend);
+  vi.mocked(waitForBackend).mockRejectedValueOnce(new Error("backend não subiu"));
+  vi.mocked(stopRecordedProcesses).mockRejectedValueOnce(new Error("parada não confirmada"));
+  const printed = vi.spyOn(console, "error").mockImplementation(() => {});
+  await expect(dev({ root: paths.root })).rejects.toThrow("backend não subiu");
+  expect(printed).toHaveBeenCalledWith("parada não confirmada");
+  expect(readProcessRecord(paths)?.pids).toEqual([backend.pid]);
+});
 
 it("cleanup que deixou um filho vivo mantém o lock e o procura na repetição", async () => {
   const paths = fixture();
