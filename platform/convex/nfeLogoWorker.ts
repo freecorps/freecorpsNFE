@@ -8,8 +8,8 @@ import { sha256HexSync } from "./lib/sha256Node";
 
 /**
  * Sends or replaces the logo printed on the DANFE of the NF-e the company issued here (#1129).
- * The image is decoded by the generator itself before it is stored: one that only fails later
- * would leave every issued NF-e of the company without a DANFE.
+ * The generator itself checks the image before it is stored, a cut file included (#1257): one that
+ * only fails later would leave every issued NF-e of the company without a DANFE.
  */
 export const setLogo = action({
   args: {

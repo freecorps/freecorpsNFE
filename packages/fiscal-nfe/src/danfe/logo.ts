@@ -119,7 +119,8 @@ function completeJpeg(bytes: Uint8Array): boolean {
     const start = at;
     while (at < bytes.length) {
       const next = bytes[at + 1]!;
-      if (bytes[at] !== 0xff) at += 1;
+      // O 0xFF repetido é preenchimento, permitido também antes de um RST.
+      if (bytes[at] !== 0xff || next === 0xff) at += 1;
       else if (next === 0x00 || (next >= 0xd0 && next <= 0xd7)) at += 2;
       else break;
     }
@@ -129,12 +130,48 @@ function completeJpeg(bytes: Uint8Array): boolean {
   return false;
 }
 
+/** Canais e profundidades de cada tipo de cor do PNG; as demais combinações não existem. */
+const PNG_COLORS: Record<number, { channels: number; depths: number[] }> = {
+  0: { channels: 1, depths: [1, 2, 4, 8, 16] },
+  2: { channels: 3, depths: [8, 16] },
+  3: { channels: 1, depths: [1, 2, 4, 8] },
+  4: { channels: 2, depths: [8, 16] },
+  6: { channels: 4, depths: [8, 16] },
+};
+/** Primeira coluna, primeira linha e passos de cada passada do entrelaçado Adam7. */
+const ADAM7 = [
+  [0, 0, 8, 8],
+  [4, 0, 8, 8],
+  [0, 4, 4, 8],
+  [2, 0, 4, 4],
+  [0, 2, 2, 4],
+  [1, 0, 2, 2],
+  [0, 1, 1, 2],
+] as const;
+
+/** Bytes das linhas descomprimidas, com o do filtro; `null` se o cabeçalho pede o que não existe. */
+function pngRowBytes(bytes: Uint8Array, width: number, height: number): number | null {
+  const depth = bytes[24]!;
+  const color = PNG_COLORS[bytes[25]!];
+  const interlace = bytes[28]!;
+  if (!color?.depths.includes(depth) || interlace > 1) return null;
+  const passes = interlace ? ADAM7 : [[0, 0, 1, 1] as const];
+  return passes.reduce((total, [x, y, stepX, stepY]) => {
+    const columns = Math.max(0, Math.ceil((width - x) / stepX));
+    const rows = Math.max(0, Math.ceil((height - y) / stepY));
+    return columns ? total + rows * (1 + Math.ceil((columns * color.channels * depth) / 8)) : total;
+  }, 0);
+}
+
 /**
  * Percorre os blocos do PNG até o IEND e descomprime a imagem com o zlib do Node. O decodificador
  * do `pdf-lib` não confere limites: com os dados cortados, ele repete para sempre ou devolve uma
- * imagem pela metade, e procura além do arquivo o byte zero que separa os textos.
+ * imagem pela metade, procura além do arquivo o byte zero que separa os textos e reserva memória
+ * pelo que o cabeçalho e os quadros de animação declaram.
  */
 function completePng(bytes: Uint8Array, { width, height }: DanfeLogoInfo): boolean {
+  const expected = pngRowBytes(bytes, width, height);
+  if (expected === null) return fail("DANFE_LOGO_INVALID", "logo");
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const data: Uint8Array[] = [];
   let at = 8;
@@ -149,15 +186,15 @@ function completePng(bytes: Uint8Array, { width, height }: DanfeLogoInfo): boole
     // Um segundo cabeçalho trocaria as dimensões já conferidas.
     if (type === "IHDR" && at !== 8) return false;
     if (type === "IDAT") data.push(content);
-    // Quadro de animação: o `pdf-lib` o descomprimiria sem esta conferência.
-    if (type === "fdAT") return fail("DANFE_LOGO_INVALID", "logo");
+    // Animação, mesmo de um quadro só: o quadro traz dimensões próprias, fora do limite de pixels.
+    if (["acTL", "fcTL", "fdAT"].includes(type)) return fail("DANFE_LOGO_INVALID", "logo");
     if ((type === "tEXt" || type === "iTXt") && !separated(content, type)) return false;
     at = end + 4;
   }
   try {
-    // Teto: 8 bytes por pixel (RGBA de 16 bits) e, por linha, o filtro e a sobra do entrelaçado.
-    const maxOutputLength = 8 * width * height + 4 * height + 64;
-    return inflateSync(Buffer.concat(data), { maxOutputLength }).length > 0;
+    // Alguns codificadores deixam sobra depois das linhas; muito além disso, é outra coisa.
+    const maxOutputLength = expected + 64 * 1024;
+    return inflateSync(Buffer.concat(data), { maxOutputLength }).length >= expected;
   } catch {
     return false;
   }

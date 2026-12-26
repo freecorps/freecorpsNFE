@@ -735,6 +735,9 @@ function noisyPng(
     keep?: number;
     extra?: Array<[string, Uint8Array]>;
     trailing?: number;
+    depth?: number;
+    /** Altura que o cabeçalho declara, com os dados de sempre. */
+    declaredHeight?: number;
   } = {},
 ) {
   const width = 40,
@@ -749,8 +752,8 @@ function noisyPng(
   };
   const header = Buffer.alloc(13);
   header.writeUInt32BE(width, 0);
-  header.writeUInt32BE(height, 4);
-  header.set([8, 2, 0, 0, options.interlace ?? 0], 8);
+  header.writeUInt32BE(options.declaredHeight ?? height, 4);
+  header.set([options.depth ?? 8, 2, 0, 0, options.interlace ?? 0], 8);
   // Larguras e alturas das sete passadas do Adam7; sem entrelaçado, uma passada só.
   const passes = options.interlace
     ? [
@@ -827,6 +830,11 @@ describe("logomarca incompleta (#1257)", () => {
     expect(await check(withThumbnail.slice(0, -2))).toBe("DANFE_LOGO_INCOMPLETE");
     expect(await check(join(BASELINE_JPEG, new Uint8Array(64)))).toBe("OK");
     expect(await check(join(BASELINE_JPEG.slice(0, -2), [0xff, 0xff, 0xff, 0xd9]))).toBe("OK");
+    // Preenchimento também antes de um RST, no meio dos dados.
+    const rst = markerAt(RESTART_JPEG, 0xd0);
+    expect(await check(join(RESTART_JPEG.slice(0, rst), [0xff], RESTART_JPEG.slice(rst)))).toBe(
+      "OK",
+    );
     // O fim da imagem logo depois do cabeçalho do scan não traz imagem nenhuma.
     const sos = markerAt(BASELINE_JPEG, 0xda);
     const empty = join(BASELINE_JPEG.slice(0, sos + 14), [0xff, 0xd9]);
@@ -856,6 +864,13 @@ describe("logomarca incompleta (#1257)", () => {
       "DANFE_LOGO_INCOMPLETE",
     );
     expect(await check(noisyPng({ extra: [["fdAT", text("quadro")]] }))).toBe("DANFE_LOGO_INVALID");
+    // Um quadro só, sem dados próprios, mas com 20.000 de lado: o decodificador reservaria 1,6 GB.
+    const frame = new Uint8Array(26);
+    frame.set([0, 0, 0x4e, 0x20, 0, 0, 0x4e, 0x20], 4);
+    expect(await check(noisyPng({ extra: [["fcTL", frame]] }))).toBe("DANFE_LOGO_INVALID");
+    // Profundidade que não existe, e menos linhas do que o cabeçalho declara.
+    expect(await check(noisyPng({ depth: 255 }))).toBe("DANFE_LOGO_INVALID");
+    expect(await check(noisyPng({ declaredHeight: 900 }))).toBe("DANFE_LOGO_INCOMPLETE");
     // Um segundo cabeçalho com outras dimensões escaparia do limite de pixels.
     const header = [0, 0, 0x4e, 0x20, 0, 0, 0x4e, 0x20, 8, 2, 0, 0, 0];
     expect(await check(noisyPng({ extra: [["IHDR", new Uint8Array(header)]] }))).toBe(
