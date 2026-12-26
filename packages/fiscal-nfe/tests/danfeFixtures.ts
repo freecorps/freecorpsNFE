@@ -62,12 +62,19 @@ export interface FixtureOptions {
   icms?: string[];
   /** `null`: XML sem nfeProc. */
   protocol?: ProtocolOptions | null;
+  /** `dhEmi`; o ano e o mês entram na chave. Sem valor, 30/10/2026. */
+  issuedAt?: string;
+  /** Altera a NF-e antes da assinatura: o resultado continua assinado e com o XSD conferido. */
+  edit?: (unsignedNfe: string) => string;
   /** Altera a NF-e já assinada, antes de montar o nfeProc. */
   tamper?: (signedNfe: string) => string;
 }
 
-export function accessKey(cnpj = "11222333000181") {
-  const base = `352610${cnpj}550010000001231` + "12345678";
+const ISSUED_AT = "2026-10-30T23:30:00-03:00";
+
+export function accessKey(cnpj = "11222333000181", issuedAt = ISSUED_AT) {
+  const base =
+    `35${issuedAt.slice(2, 4)}${issuedAt.slice(5, 7)}${cnpj}550010000001231` + "12345678";
   return base + accessKeyDigit(base);
 }
 
@@ -115,7 +122,8 @@ function dueDate(days: number) {
 export function unsignedNfe(options: FixtureOptions = {}) {
   const cnpj = options.cnpj ?? "11222333000181";
   const tpAmb = options.tpAmb ?? "1";
-  const key = accessKey(cnpj);
+  const issuedAt = options.issuedAt ?? ISSUED_AT;
+  const key = accessKey(cnpj, issuedAt);
   const count = options.items ?? 2;
   const total = `${count * 100}.00`;
   const dup = options.duplicates
@@ -150,7 +158,7 @@ export function unsignedNfe(options: FixtureOptions = {}) {
   return (
     `<NFe xmlns="${NS}"><infNFe Id="NFe${key}" versao="4.00"><ide>` +
     `<cUF>35</cUF><cNF>12345678</cNF><natOp>VENDA DE MERCADORIA SINTETICA</natOp><mod>55</mod><serie>1</serie>` +
-    `<nNF>123</nNF><dhEmi>2026-10-30T23:30:00-03:00</dhEmi><dhSaiEnt>2026-10-31T08:15:00-03:00</dhSaiEnt>` +
+    `<nNF>123</nNF><dhEmi>${issuedAt}</dhEmi><dhSaiEnt>2026-10-31T08:15:00-03:00</dhSaiEnt>` +
     `<tpNF>1</tpNF><idDest>1</idDest><cMunFG>3550308</cMunFG><tpImp>1</tpImp><tpEmis>1</tpEmis>` +
     `<cDV>${key[43]}</cDV><tpAmb>${tpAmb}</tpAmb><finNFe>1</finNFe><indFinal>0</indFinal><indPres>1</indPres>` +
     `<procEmi>0</procEmi><verProc>synthetic</verProc></ide>` +
@@ -179,8 +187,9 @@ export function unsignedNfe(options: FixtureOptions = {}) {
 /** NF-e assinada, por padrão dentro de nfeProc com protocolo 100 e digVal do digest assinado. */
 export function nfeXml(options: FixtureOptions = {}) {
   const tpAmb = options.tpAmb ?? "1";
-  const key = accessKey(options.cnpj);
-  const signed = sign(unsignedNfe(options), "infNFe", "NFe");
+  const key = accessKey(options.cnpj, options.issuedAt);
+  const unsigned = unsignedNfe(options);
+  const signed = sign(options.edit ? options.edit(unsigned) : unsigned, "infNFe", "NFe");
   const nfe = options.tamper ? options.tamper(signed) : signed;
   if (options.protocol === null) return nfe;
   const protocol = options.protocol ?? {};
