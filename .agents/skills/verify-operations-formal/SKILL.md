@@ -146,7 +146,8 @@ consulta mantendo a deduplicação e confere a regra da consulta em si.
   dela não gasta recuperação. Só o evento de CT-e capturado, que não tem efeito
   externo, a usa. Como toda espera, fica fora do modelo. O agendamento de
   `importProcessing.resumeEvents` no fim de `retryOperation` não escreve na
-  operação retomada e não muda `RetryOp`.
+  operação retomada e não muda `RetryOp`. A pausa de uma pessoa sobre essa
+  operação já parada (`controlOperation`) só troca o código e a geração.
 - **Fora do modelo**: o desfecho `wait` (`waitOperation`, nada enviado, não
   gasta orçamento; excluído para a exploração terminar), `markSubmitted`
   bloqueado (vira `uncertain` sem envio), `onSucceeded`, checkpoint do

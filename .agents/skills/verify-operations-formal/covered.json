@@ -65,7 +65,7 @@
       "file": "platform/convex/operations.ts",
       "name": "controlOperation",
       "actions": ["Pause", "Resume"],
-      "sha256": "eaed496bf74f13a2b3a06e3508ed6de08c11269383b3190f29ba8df8d884a50a"
+      "sha256": "1816ef2348895c81d903ef4953dfdd9f47c159769e4c261f6a34a1521c05d9d2"
     },
     {
       "file": "platform/convex/lib/operationCore.ts",

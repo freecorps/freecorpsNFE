@@ -25,7 +25,12 @@ import { claimFields } from "./lib/operationValues";
 import { deny, requireMembership } from "./lib/organizationAccess";
 import { ensureConsoleProject } from "./lib/projectAccess";
 import { getFile } from "./lib/importCore";
-import { ITEMS_PER_WRITE, PROCESSOR_VERSION, reprocessTask } from "./lib/importValues";
+import {
+  DOCUMENT_PAUSED,
+  ITEMS_PER_WRITE,
+  PROCESSOR_VERSION,
+  reprocessTask,
+} from "./lib/importValues";
 import { captureService } from "./lib/captureValues";
 import schema from "./schema";
 import { requestProjection, recordEvidence } from "./documentProjection";
@@ -242,8 +247,6 @@ export const holdsDocument = internalMutation({
     return doc?.publishedVersionId !== undefined;
   },
 });
-/** The code of an event stopped until a paused document of its round is resumed (#1358). */
-const DOCUMENT_PAUSED = "DOCUMENT_PAUSED";
 const artifactOf = (op: Doc<"operations">) =>
   (JSON.parse(op.request) as { artifactId: Id<"documentArtifacts"> }).artifactId;
 /** How long an event waits for a document of its round that has no later date of its own. */
@@ -312,6 +315,8 @@ export const eventDocument = internalMutation({
     return "pending" as const;
   },
 });
+/** Each stopped event reads its whole round, about a hundred queries of the 4,096 of a transaction. */
+const RESUME_PAGE = 20;
 /**
  * Puts back in the queue the events that stopped for the captured document `operationId`, just
  * resumed (`retryOperation`). They are looked up by the company's paused imports, since an event
@@ -338,13 +343,13 @@ export const resumeEvents = internalMutation({
           .eq("task.workload", "import")
           .eq("state", "paused"),
       )
-      .paginate({ cursor, numItems: 50 });
-    for (const event of page.page)
-      if (
-        event.code === DOCUMENT_PAUSED &&
-        (await roundPending(ctx, artifactOf(event))) !== "paused"
-      )
-        await waitOperation(ctx, event, "DOCUMENT_PENDING", Date.now());
+      .paginate({ cursor, numItems: RESUME_PAGE });
+    for (const event of page.page) {
+      if (event.code !== DOCUMENT_PAUSED) continue;
+      const pending = await roundPending(ctx, artifactOf(event));
+      if (pending !== "paused")
+        await waitOperation(ctx, event, "DOCUMENT_PENDING", pending ?? Date.now());
+    }
     if (!page.isDone)
       await ctx.scheduler.runAfter(0, internal.importProcessing.resumeEvents, {
         operationId,

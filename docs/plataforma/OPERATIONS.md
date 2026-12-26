@@ -164,8 +164,8 @@ stateDiagram-v2
     running --> failed: recusa definitiva
     running --> retry_wait: falha transitória ou lease perdida antes de calling, sem incerteza anterior
     running --> reconciling: efeito incerto, ausência observada ou lease perdida em calling
-    running --> paused: orçamento esgotado, sem reconciliador, abandono ou pausa
-    paused --> retry_wait: retomada sem incerteza
+    running --> paused: orçamento esgotado, sem reconciliador, abandono, pausa ou espera por operação pausada
+    paused --> retry_wait: retomada sem incerteza ou da operação esperada
     paused --> reconciling: retomada de efeito incerto
     succeeded --> [*]
     failed --> [*]
@@ -224,7 +224,8 @@ ou encerrar essas operações.
 
 A espera sem horário, por outra operação que está pausada, para a operação em
 `paused` nos mesmos termos do `wait`, sem gastar tentativa nem contar falha
-(`waitOperation` com `notBefore` nulo). Só o evento de CT-e capturado a usa
+(`waitOperation` com `notBefore` nulo). Ela volta à fila sozinha quando a outra
+é retomada, salvo se uma pessoa a pausar antes. Só o evento de CT-e capturado a usa
 ([CAPTURE.md](CAPTURE.md#captura-de-ct-e-no-sandbox-542)).
 
 Falha transitória e ausência observada pelo reconciliador preservam a incerteza.

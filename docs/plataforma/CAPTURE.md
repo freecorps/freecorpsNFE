@@ -128,7 +128,8 @@ sem gastar tentativa, enquanto um documento da mesma rodada ainda importa, e
 depois passa pela mesma conferência. Se o que falta importar está pausado, o
 evento também para, com `DOCUMENT_PAUSED`, e volta sozinho quando o documento
 é retomado (#1358). Se o CT-e chegar por outro caminho, como a importação do
-XML, uma pessoa retoma o evento. Um documento pausado que não pode mais ser
+XML, uma pessoa retoma o evento; é a saída também quando o documento perdeu o
+acesso (`ACCESS_REVOKED`), que continua contando como pausado. Um documento pausado que não pode mais ser
 retomado (tentativas ou recuperações esgotadas) conta como ausente: o evento
 sai com `COMPANY_MISMATCH`, e o XML dele se reenvia depois que o CT-e aparecer
 em Documentos. A NF-e e a NFS-e capturadas não esperam: o evento delas é aceito
