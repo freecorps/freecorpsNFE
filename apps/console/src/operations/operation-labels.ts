@@ -6,6 +6,7 @@
  * lacuna ficar visível. `operation-labels.test.ts` confere que toda ação gravada pelo backend
  * tem título.
  */
+import { nfeCodeLabel } from "../issuance/nfe-codes";
 import { codeLabel, codes } from "./operation-codes";
 
 export { codeLabel };
@@ -116,12 +117,15 @@ const actions: Record<string, string> = {
   "certificate.rotation": "Certificado substituído",
   "certificate.expiration": "Certificado expirado",
   "certificate.revocation": "Certificado revogado",
-  "certificate.upload": "Certificado enviado",
+  "certificate.upload": "Envio do certificado iniciado",
   "certificate.key_rotation": "Proteção do certificado renovada",
   "certificate.nfse-transport": "Certificado usado na emissão NFS-e em homologação",
   "certificate.nfse-production": "Certificado usado na emissão NFS-e em produção",
   "certificate.transport": "Certificado usado na consulta da captura",
-  "certificate.capture-production": "Certificado usado na captura em produção",
+  "certificate.capture-production": "Certificado usado na captura de NF-e em produção",
+  "certificate.nfse-capture-production": "Certificado usado na captura de NFS-e em produção",
+  "certificate.manifest-production": "Certificado usado na Ciência da Operação em produção",
+  "certificate.nfe-transport": "Certificado usado na emissão NF-e em homologação",
   "certificate.nfse-probe": "Certificado testado na homologação da NFS-e",
   "certificate.nfse-probe-production": "Certificado testado na produção da NFS-e",
   "certificate.nfse-adhesion":
@@ -164,6 +168,32 @@ const actions: Record<string, string> = {
   "manifestation.terms_accepted": "Termos da Ciência da Operação aceitos",
   "manifestation.answered": "Resposta do fisco à Ciência da Operação guardada",
   "capture.interval_postponed": "Próxima consulta adiada pelo novo intervalo",
+};
+/**
+ * Códigos que só a auditoria e a investigação mostram. Ficam fora de `operation-codes.ts`, que a
+ * importação carrega em todo o console.
+ */
+const auditCodes: Record<string, string> = {
+  // Vale para a captura de NF-e e para a de NFS-e, como `capture.release_withdrawn`.
+  CAPTURE_RELEASE_WITHDRAWN: "Liberação da captura retirada",
+  CAPTURE_FISCAL_DENIED: "Captura sem liberação ou certificado válido",
+  CAPTURE_NOT_FOUND: "Captura não encontrada",
+  TRANSFERRED: "Captura recebida de outra organização",
+  FISCAL_PROOF_DENIED: "Consulta da prova fiscal não autorizada",
+  NSU_GAP: "Falta um trecho da sequência de documentos",
+  RECONCILING_GAP: "Recuperando um trecho que faltou",
+  HISTORY_LIMITED: "A fonte não tem mais uma parte dos registros",
+  SOURCE_CONSUMPTION_BLOCKED: "Receita bloqueou as consultas deste CNPJ por excesso",
+  SOURCE_CURSOR_UNKNOWN: "A fonte não disse até onde respondeu",
+  REPEATED_NSU: "A fonte repetiu documentos já recebidos",
+  SOURCE_CURSOR_REGRESSION: "A fonte respondeu a partir de um ponto anterior",
+  NSU_CONTENT_CONFLICT: "A fonte mudou o conteúdo de um registro já recebido",
+  MANIFESTATION_NOT_FOUND: "Pedido de ciência não encontrado",
+  MANIFESTATION_SUPERSEDED: "Pedido de ciência substituído por outro",
+  MANIFESTATION_SETTLED: "Ciência já tem resultado",
+  MANIFESTATION_TERMS_REQUIRED: "Pedido feito sem os termos em vigor da Ciência da Operação",
+  RATE_LIMITED: "Limite por minuto atingido",
+  EXPORT_FAILED: "Exportação falhou",
 };
 /** Etapas e desfechos de uma operação; o mesmo código aparece em `row.code`. */
 const operationSteps: Record<string, string> = {
@@ -263,7 +293,10 @@ export function actionTitle(action: string): string | undefined {
   // atenção da captura, do campo `code`. Um código ainda sem tradução aparece como está.
   if (family === "operation")
     return (
-      operationSteps[rest] ?? codes[rest] ?? (isCode(rest) ? "Operação mudou de estado" : undefined)
+      operationSteps[rest] ??
+      auditCodes[rest] ??
+      codes[rest] ??
+      (isCode(rest) ? "Operação mudou de estado" : undefined)
     );
   if (family === "capture" && isCode(rest)) return "Captura precisa de atenção";
   return undefined;
@@ -288,3 +321,50 @@ export function actorLabel(actor: string, name: string | undefined) {
   if (!name) return actorFallback(actor);
   return actor.startsWith("key:") ? `Chave de API “${name}”` : name;
 }
+/** A medida de um monitor, no cartão dele e no alerta que ela abre. */
+export const metricLabels = {
+  queue: "Atraso da fila",
+  lease: "Execuções interrompidas",
+  cursor: "Tempo desde a última captura",
+  source: "Falhas na última hora",
+  webhook: "Webhook pendente",
+  certificate: "Validade do certificado",
+};
+/**
+ * O resultado gravado com cada `certificate.*`. O que só repete o título da ação tem o mesmo
+ * texto dele, e a linha não o mostra duas vezes.
+ */
+const certificateResults: Record<string, string> = {
+  authorized: "Uso autorizado",
+  denied: "Uso recusado",
+  success: "Uso concluído",
+  failed: "Uso falhou",
+  stale: "Uso terminou depois de a operação, o acesso ou o certificado mudar",
+  registered: "Ciência registrada pelo fisco",
+  reserved: "Aguardando o arquivo",
+  active: "Certificado ativo",
+  replaced: "Certificado substituído",
+  expired: "Certificado expirado",
+  revoked: "Certificado revogado",
+  rewrapped: "Proteção do certificado renovada",
+  CERTIFICATE_INVALID: "Arquivo ou senha não abriu o certificado",
+  CERTIFICATE_IDENTITY: "Certificado sem o CNPJ desta empresa",
+  CERTIFICATE_PURPOSE: "Certificado sem o uso ou a chave exigidos",
+  CERTIFICATE_EXPIRED: "Certificado fora da validade",
+  CERTIFICATE_NOT_YET_VALID: "Validade do certificado ainda não começou",
+  CERTIFICATE_SUPERSEDED: "Substituído por um envio mais recente",
+  CERTIFICATE_UPLOAD_FAILED: "Envio não concluído",
+  CERTIFICATE_UPLOAD_TIMEOUT: "Envio não terminou a tempo",
+  CERTIFICATE_KEY_UNAVAILABLE: "Cofre de certificados indisponível",
+};
+/** Os códigos em minúsculas só têm sentido dentro da família da ação. */
+const familyCodes: Record<string, Record<string, string>> = {
+  certificate: certificateResults,
+  alert: metricLabels,
+};
+/** O texto do código ao lado do título da ação, ou o próprio código quando não há tradução. */
+export function auditCodeLabel(action: string, code: string) {
+  return familyCodes[action.slice(0, action.indexOf("."))]?.[code] ?? operationCodeLabel(code);
+}
+/** O texto do código em que a operação está. */
+export const operationCodeLabel = (code: string) => auditCodes[code] ?? nfeCodeLabel(code);

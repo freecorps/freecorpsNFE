@@ -44,6 +44,7 @@ export const codes: Record<string, string> = {
   // A parada geral de cada captura usa o mesmo código; o novo aceite só existe na de NF-e.
   CAPTURE_FISCAL_HALTED: "Captura parada pela Freecorps",
   CAPTURE_TERMS_PENDING: "Captura de NF-e aguardando o aceite dos novos termos",
+  RESPONSE_TOO_LARGE: "Resposta acima do tamanho aceito",
   QUOTA_EXCEEDED: "Limite do plano atingido",
   PLAN_INACTIVE: "Plano fora da vigência",
   PLAN_REQUIRED: "Operação sem plano com cotas atribuídas",
@@ -54,7 +55,7 @@ export const codes: Record<string, string> = {
   TASK_FAILED: "Falha definitiva da tarefa",
   INVALID_FILE: "Arquivo inválido",
   DUPLICATE: "Documento já importado",
-  NO_DOCUMENTS: "Nenhum documento no arquivo",
+  NO_DOCUMENTS: "Nenhum documento novo na última consulta",
   CORRELATION_INCOMPLETE: "Evento sem operação vinculada",
   SWEEP_CONTINUES: "Aguardando o início dos reprocessamentos da página para ler a próxima",
 };
