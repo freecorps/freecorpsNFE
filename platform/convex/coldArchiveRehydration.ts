@@ -865,8 +865,8 @@ export const coldBatch = internalMutation({
  *
  * A note whose passage ended without turning it cold (the bucket failed, the claim expired) is
  * claimed again and its move scheduled once more, with `attempt` counting the claims of the batch;
- * the executor gives up after a few of its own and a later run resumes here. Repeating a call does
- * nothing twice: every outcome is read from the notes and the map, never from the call.
+ * the executor gives up after a few and a later run resumes here. Repeating a call does nothing
+ * twice: every outcome is read from the notes and the map, never from the call.
  */
 export const coldStep = internalMutation({
   args: runArgs,
