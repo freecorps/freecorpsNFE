@@ -1,0 +1,1 @@
+- Na captura de CT-e do Sandbox, o evento de um documento pausado para com `DOCUMENT_PAUSED`, em vez de tentar a cada 15 segundos sem limite, e volta sozinho quando o documento é retomado. Pausar esse evento pela API passa a `PAUSED_BY_USER` e avança a geração (#1358).
