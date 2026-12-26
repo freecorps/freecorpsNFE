@@ -73,7 +73,7 @@ describe("worktree orphan detection", () => {
   };
 
   it("selects the dev session of a deleted worktree and says what each process is", () => {
-    const exists = (path: unknown) => path === alive;
+    const exists = (path: unknown) => path === join(alive, ".git");
     expect(findOrphanedProcesses(session(gone), parents, exists)).toEqual([
       { pid: 101, worktree: gone, kind: "Node da sessão de dev" },
       { pid: 102, worktree: gone, kind: "backend Convex" },
@@ -102,6 +102,42 @@ describe("worktree orphan detection", () => {
       row(211, gone, "/usr/bin/node"),
     ];
     expect(findOrphanedProcesses(processes, parents, () => false)).toEqual([]);
+  });
+
+  it("reads a macOS backend path with spaces whole, so a live worktree keeps its backend", () => {
+    const spaced = p("/work/freecorpsNFE-worktrees/minha tarefa");
+    const line = `12 ${backend} --port 3210 --local-storage ${storage(spaced)} --beacon-tag x\n`;
+    const processes = parsePsProcesses(`12 ${backend}\n`, line).map((entry) => ({
+      ...entry,
+      cwd: join(spaced, "platform"),
+    }));
+    expect(
+      findOrphanedProcesses(processes, parents, (path) => path === join(spaced, ".git")),
+    ).toEqual([]);
+    expect(findOrphanedProcesses(processes, parents, () => false)).toEqual([
+      { pid: 12, worktree: spaced, kind: "backend Convex" },
+    ]);
+  });
+
+  it("identifies the executor by its private Node when the working directory is unreadable", () => {
+    const processes = [row(103, "", privateNode(gone), "node", ...executor)];
+    expect(findOrphanedProcesses(processes, parents, () => false)).toEqual([
+      { pid: 103, worktree: gone, kind: "executor Node do Convex" },
+    ]);
+  });
+
+  it("finds the session after Vite recreates its cache in the deleted directory", () => {
+    const recreated = [gone, join(gone, "apps"), join(gone, "apps", "console")];
+    const exists = (path: unknown) => recreated.includes(String(path));
+    expect(findOrphanedProcesses(session(gone), parents, exists)).toHaveLength(5);
+  });
+
+  it("keeps the session of a worktree nested one level deeper, or of a folder without Git", () => {
+    const nested = join(p("/work/freecorpsNFE-worktrees"), "grupo", "vivo");
+    for (const marker of [".git", "package.json"]) {
+      const exists = (path: unknown) => path === join(nested, marker);
+      expect(findOrphanedProcesses(session(nested), parents, exists)).toEqual([]);
+    }
   });
 
   it("never flags the current process", () => {
@@ -192,6 +228,8 @@ describe.skipIf(!hasCompiler)("worktree Node runtime processes", () => {
       await start(process.execPath, ["-e", "setInterval(()=>{},1000)"], worktree),
     ];
     rmSync(worktree, { recursive: true, force: true });
+    // O Vite vivo recria o cache no diretório apagado.
+    mkdirSync(join(worktree, "apps", "console", ".vite", "deps"), { recursive: true });
 
     const log = vi.spyOn(console, "log").mockImplementation(() => {});
     onTestFinished(() => log.mockRestore());

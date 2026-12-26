@@ -389,7 +389,9 @@ dizem quais processos pararam: o backend com `--local-storage` naquele
 worktree, os executores Node do Convex, o que roda com o Node privado de
 `.convex/runtime` e o Vite de `vp dev`. O diretório atual num worktree apagado
 não basta: shell, editor e agente parados ali ficam vivos, assim como todo
-processo que a coleta não reconhece. No Windows essa busca não roda.
+processo que a coleta não reconhece. Apagado é o worktree sem `.git` nem
+`package.json`: o Vite que sobrou recria pastas de cache nele. No Windows essa
+busca não roda.
 
 Os comandos locais de ambiente do Convex (`env list`, `env set`,
 `env remove`) têm limite de tempo; se o backend sair durante o bootstrap, a

@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, readlinkSync } from "node:fs";
 import { homedir } from "node:os";
-import { basename, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 
 import { sleepSync } from "./exec.mjs";
 import { resolveWorktreesRoot } from "./location.mjs";
@@ -47,8 +47,15 @@ function devSessionProcess({ executable, cwd, argv }) {
   const [command = "", script = ""] = argv;
   if (basename(executable) === "convex-local-backend") {
     // O banco identifica o backend, como em `backendPidsFromProcessList`.
-    const storage = argv.indexOf("--local-storage");
-    return storage > 0 ? { kind: "backend Convex", path: argv[storage + 1] } : null;
+    // No macOS um caminho com espaço chega partido: vale até a próxima opção, e
+    // só inteiro, porque cortado ele apontaria para outro worktree.
+    const start = argv.indexOf("--local-storage") + 1;
+    if (start === 0) return null;
+    const end = argv.findIndex((arg, index) => index >= start && arg.startsWith("--"));
+    const storage = argv.slice(start, end === -1 ? undefined : end).join(" ");
+    return basename(storage) === "convex_local_storage"
+      ? { kind: "backend Convex", path: storage }
+      : null;
   }
   if (basename(command) === "node") {
     // O backend chama o executor de `node`, sem caminho.
@@ -57,7 +64,7 @@ function devSessionProcess({ executable, cwd, argv }) {
       argv.includes("--ipc-path") &&
       argv.includes("--tempdir")
     )
-      return { kind: "executor Node do Convex", path: cwd };
+      return { kind: "executor Node do Convex", path: cwd || executable };
     if (displayPath(script).endsWith("/node_modules/.bin/vp") && argv[2] === "dev")
       return { kind: "Vite", path: script };
   }
@@ -65,6 +72,19 @@ function devSessionProcess({ executable, cwd, argv }) {
   if (/\/\.convex\/runtime\/(?:.+\/)?bin\/node$/.test(displayPath(executable)))
     return { kind: "Node da sessão de dev", path: executable };
   return null;
+}
+
+/**
+ * O worktree de `path` foi apagado. O diretório pode existir mesmo assim: o Vite
+ * vivo recria `apps/console/.vite` nele. Um `.git` ou `package.json` entre
+ * `path` e o worktree indica um checkout em uso, inclusive num nível abaixo.
+ */
+function worktreeIsGone(path, worktree, exists) {
+  for (let dir = resolve(path); dir.length >= worktree.length; dir = dirname(dir)) {
+    if (exists(join(dir, ".git")) || exists(join(dir, "package.json"))) return false;
+    if (dir === dirname(dir)) break;
+  }
+  return true;
 }
 
 /**
@@ -77,7 +97,8 @@ export function findOrphanedProcesses(processes, parents, exists = existsSync) {
     if (entry.pid === process.pid || entry.pid === process.ppid) continue;
     const found = devSessionProcess(entry);
     const worktree = found && owningWorktree(found.path, parents);
-    if (worktree && !exists(worktree)) orphans.push({ pid: entry.pid, worktree, kind: found.kind });
+    if (worktree && worktreeIsGone(found.path, worktree, exists))
+      orphans.push({ pid: entry.pid, worktree, kind: found.kind });
   }
   return orphans;
 }
@@ -111,7 +132,7 @@ function parsePsColumn(output) {
 /**
  * Junta `ps -o pid=,comm=` e `ps -o pid=,command=`. O macOS não separa os
  * argumentos; o `comm` diz onde o executável termina quando ele tem espaço. Um
- * argumento com espaço chega partido: a regra não casa e o processo fica vivo.
+ * argumento com espaço chega partido em vários.
  */
 export function parsePsProcesses(commOutput, commandOutput) {
   const commands = parsePsColumn(commandOutput);
