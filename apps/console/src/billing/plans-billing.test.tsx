@@ -44,7 +44,7 @@ function overview(patch: Partial<BillingOverview> = {}): BillingOverview {
     checkout: null,
     reviews: [],
     paymentHeld: false,
-    renewsWithoutPlan: false,
+    settledWithoutPlan: false,
     plan: null,
     planStartsAt: null,
     catalog: true,
@@ -626,12 +626,52 @@ it("resolvida a análise com a mensal ainda renovando, a tela diz como contratar
   state.data = { ...subscribed(), plan: null };
   const { rerender } = show();
   expect(screen.queryByText(/Para contratar de novo/)).toBeNull();
-  state.data = { ...subscribed(), plan: null, renewsWithoutPlan: true };
+  state.data = { ...subscribed(), plan: null, settledWithoutPlan: true };
   rerender(<PlanBilling org={{ ...owner }} contextKey="test" />);
   expect(screen.getByText(/Para contratar de novo, use antes “Cancelar renovação”/)).toBeTruthy();
   state.data = cancelled({ plan: null });
   rerender(<PlanBilling org={{ ...owner }} contextKey="test" />);
   expect(contracts().every((item) => !item.disabled)).toBe(true);
+});
+
+it("o anual que a equipe resolveu sem plano também tem saída: cancelar e contratar de novo (#1333)", () => {
+  const yearly = (cancelAtPeriodEnd: boolean, settledWithoutPlan = true) => {
+    const { account } = subscribed();
+    return overview({
+      annualEnabled: true,
+      settledWithoutPlan,
+      account: {
+        ...account!,
+        subscription: { ...account!.subscription!, annual: true, cancelAtPeriodEnd },
+      },
+    });
+  };
+  state.data = yearly(false);
+  const { rerender } = show();
+  expect(screen.getByText(/Para contratar de novo, use antes “Cancelar renovação”/)).toBeTruthy();
+  expect(document.body.textContent).not.toContain("em análise pela equipe");
+  const dialog = ask("Cancelar renovação");
+  expect(dialog).toContain("A assinatura deixa de renovar");
+  expect(dialog).not.toMatch(/em análise|continuam até o fim/);
+  fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+  state.data = yearly(true);
+  rerender(<PlanBilling org={{ ...owner }} contextKey="test" />);
+  expect(contracts()).toHaveLength(6);
+  expect(contracts().every((item) => !item.disabled)).toBe(true);
+  // Cancelled while its charge is still being read, it may yet bring the plan: nothing is sold.
+  state.data = yearly(true, false);
+  rerender(<PlanBilling org={{ ...owner }} contextKey="test" />);
+  expect(screen.queryAllByRole("button", { name: /^Assinar / })).toHaveLength(0);
+});
+
+it("com um pagamento em análise, a fatura recusada pede para falar com o suporte antes de pagar (#1333)", () => {
+  const invoice = { id: "in_open", amountDueCents: 14_900, url: "https://invoice.stripe.com/i" };
+  state.data = subscribed({ openInvoice: invoice });
+  const { rerender } = show();
+  expect(screen.queryByText(/Já há outro pagamento em análise/)).toBeNull();
+  state.data = { ...subscribed({ openInvoice: invoice }), paymentHeld: true };
+  rerender(<PlanBilling org={{ ...owner }} contextKey="test" />);
+  expect(screen.getByText(/Já há outro pagamento em análise/)).toBeTruthy();
 });
 
 it("um reembolso ou uma contestação em análise não impede contratar (#1333)", () => {

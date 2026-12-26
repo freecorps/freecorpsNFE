@@ -241,21 +241,21 @@ export async function unexpiredLink(
 
 /** The longest month of a card period, in ms: a monthly period starts at most this before its end. */
 export const LONGEST_MONTH = 31 * 24 * 60 * 60 * 1000;
+const LONGEST_YEAR = 366 * 24 * 60 * 60 * 1000;
 /**
- * Whether the monthly that renews had this month's payment settled by the team without a plan
- * (#1333): its owner contracts again only after cancelling the renewal. "Active with no plan" is
- * not enough: every healthy monthly is that between its anniversary and the payment of the
- * renewal, and cancelling then would not stop that charge. So the last payment weighed must be the
- * settled one, of this period, with no other invoice on its way.
+ * Whether the team settled this period's payment of the active subscription without a plan
+ * (#1333): it brings none, so its owner cancels the renewal and contracts again. "Active with no
+ * plan" is not enough: every healthy subscription is that between its anniversary and the payment
+ * of the renewal, and cancelling then would not stop that charge. So the last payment weighed must
+ * be the settled one, of this period, with no other invoice on its way.
  */
-export async function renewsWithoutPlan(
+export async function settledWithoutPlan(
   ctx: QueryCtx,
   account: Doc<"billingAccounts"> | null,
   now: number,
 ) {
   const sub = account?.subscription;
-  if (!account || !sub || !renews(account)) return false;
-  if (sub.status !== "active" || sub.annual || sub.periodEnd === null || sub.periodEnd <= now)
+  if (!account || sub?.status !== "active" || sub.periodEnd === null || sub.periodEnd <= now)
     return false;
   const last = await ctx.db
     .query("billingGrants")
@@ -265,7 +265,7 @@ export async function renewsWithoutPlan(
   if (
     last?.state !== "blocked" ||
     last.resolvedBy === undefined ||
-    last.createdAt < sub.periodEnd - LONGEST_MONTH
+    last.createdAt < sub.periodEnd - (sub.annual ? LONGEST_YEAR : LONGEST_MONTH)
   )
     return false;
   return !(await conferenceOf(ctx, account)).row?.unsettledInvoices?.length;

@@ -50,7 +50,7 @@ function overview(patch: Partial<BillingOverview> = {}): BillingOverview {
     checkout: null,
     reviews: [],
     paymentHeld: false,
-    renewsWithoutPlan: false,
+    settledWithoutPlan: false,
     plan: null,
     planStartsAt: null,
     catalog: true,
@@ -353,7 +353,7 @@ it("aberta direto pelo endereço com um pagamento em análise, explica a espera 
     cleanup();
   }
   // Unless its subscription still renews: that is not a plan, and it has a way out.
-  show({ data: { ...active, paymentHeld: false, renewsWithoutPlan: true } });
+  show({ data: { ...active, paymentHeld: false, settledWithoutPlan: true } });
   expect(screen.getByRole("heading", { name: "A assinatura anterior ainda renova" })).toBeTruthy();
   expect(document.body.textContent).toContain("use antes “Cancelar renovação”");
 });

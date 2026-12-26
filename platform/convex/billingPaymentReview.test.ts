@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vite-plus/test";
 import type { WithoutSystemFields } from "convex/server";
 import { api, internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
+import { addMonths } from "./lib/annualTerms";
 import { person, usePlatformEnvironment } from "../../tests/helpers/platform";
 import {
   BILLING_ENVIRONMENT,
@@ -9,6 +10,7 @@ import {
   NOV_10,
   OCT,
   YEARLY_PRICES,
+  annualStartInvoice,
   code,
   cycleInvoice,
   deliver,
@@ -358,13 +360,51 @@ it("resolvida com a mensal ainda renovando, cancelar a renovação abre a contra
       organizationId: f.organizationId,
       asOf: await serverNow(f),
     });
-  expect(await billing()).toMatchObject({ plan: null, renewsWithoutPlan: true });
+  expect(await billing()).toMatchObject({ plan: null, settledWithoutPlan: true });
   await f.owner.action(api.billing.changeRenewal, {
     organizationId: f.organizationId,
     change: "cancel",
   });
-  expect(await billing()).toMatchObject({ renewsWithoutPlan: false });
   expect(await buy(f, { key: "after-cancelling" })).toBe("OK");
+});
+
+it("o primeiro ano retido cuja assinatura o Stripe não cancelou também tem saída (#1333)", async () => {
+  const f = await fixture();
+  await annualOnSale(f);
+  expect(await buy(f, { cycle: "annual", key: "first-year" })).toBe("OK");
+  const sub = f.fake.subscribe("cus_1", "intermediate", addMonths(await serverNow(f), 12));
+  Object.assign((sub.items as { data: { price: unknown }[] }).data[0]!, {
+    price: YEARLY_PRICES[0],
+  });
+  f.fake.invoice(annualStartInvoice("cus_1", sub.id, f.organizationId, { amount: 100 }));
+  f.fake.state.failPaths.push(`/v1/subscriptions/${sub.id}`);
+  await f.t.action(internal.billing.sync, { organizationId: f.organizationId });
+  await f.t.finishInProgressScheduledFunctions();
+  const seen = async () =>
+    f.owner.query(api.billing.overview, {
+      organizationId: f.organizationId,
+      asOf: await serverNow(f),
+    });
+  const subscription = { annual: true, status: "active" };
+  expect(await seen()).toMatchObject({
+    paymentHeld: true,
+    settledWithoutPlan: false,
+    account: { subscription },
+  });
+  const row = (await f.t.run((ctx) => ctx.db.query("billingGrants").first()))!;
+  await resolve(f, row._id);
+  expect(await seen()).toMatchObject({ paymentHeld: false, settledWithoutPlan: true });
+  expect(await buy(f, { cycle: "annual", key: "renews-yet" })).toBe("SUBSCRIPTION_RENEWING");
+  f.fake.state.failPaths = [];
+  await f.owner.action(api.billing.changeRenewal, {
+    organizationId: f.organizationId,
+    change: "cancel",
+  });
+  expect(await seen()).toMatchObject({
+    settledWithoutPlan: true,
+    account: { subscription: { cancelAtPeriodEnd: true } },
+  });
+  expect(await buy(f, { cycle: "annual", key: "after-cancelling" })).toBe("OK");
 });
 
 it("entre o aniversário e o pagamento da renovação, a mensal não passa por sobra de uma análise (#1333)", async () => {
@@ -382,7 +422,7 @@ it("entre o aniversário e o pagamento da renovação, a mensal não passa por s
   const seen = () =>
     f.owner.query(api.billing.overview, { organizationId: f.organizationId, asOf: Date.now() });
   // Not read yet, and then with the new period and the invoice Stripe still drafts.
-  expect(await seen()).toMatchObject({ plan: null, renewsWithoutPlan: false });
+  expect(await seen()).toMatchObject({ plan: null, settledWithoutPlan: false });
   for (const item of (sub.items as { data: { current_period_end: number }[] }).data)
     item.current_period_end = s(DEC_10);
   f.fake.invoice({
@@ -393,7 +433,7 @@ it("entre o aniversário e o pagamento da renovação, a mensal não passa por s
   await f.t.action(internal.billing.sync, { organizationId: f.organizationId });
   expect(await seen()).toMatchObject({
     plan: null,
-    renewsWithoutPlan: false,
+    settledWithoutPlan: false,
     account: { subscription: { periodEnd: DEC_10, status: "active" } },
   });
 });

@@ -218,9 +218,10 @@ export function cardState(data: BillingOverview) {
   // nothing is left to resume. An unpaid one stays: its open invoice still brings the plan back.
   // So does one while a payment received waits for the team: a monthly whose grant is held also
   // has no plan. A refund, a dispute or a link to cancel says nothing of it (#1203, #1333).
+  // An annual only once the team settled its payment without a plan: before, it may be confirming.
   const replaced =
     !!sub &&
-    !sub.annual &&
+    (!sub.annual || data.settledWithoutPlan) &&
     sub.status === "active" &&
     sub.cancelAtPeriodEnd &&
     !data.account?.openInvoice &&
@@ -428,7 +429,7 @@ export function Billing({
   const resumeHeld = !!live && !renewing && data.checkout?.kind === "start";
   // An annual subscription that bought no term: its charge is still being read, or it was
   // blocked for the team. No paid months come from it.
-  const termless = !!live?.annual && !data.subscriptionTerm;
+  const termless = !!live?.annual && !data.subscriptionTerm && !data.settledWithoutPlan;
   // The plan in force is of this subscription's cycle: the Sandbox, a custom plan or an annual beside
   // a monthly say nothing of the period it charged, which may be held for the team.
   const paidPeriod = !!current && !!data.plan?.annual === !!live?.annual;
@@ -582,7 +583,10 @@ export function Billing({
           A cobrança de {price(data.account.openInvoice.amountDueCents)} não foi aprovada. Sem
           carência: o plano vence no fim do mês pago. Um pagamento feito depois do fim do período
           cobrado, ou do primeiro mês dele no plano anual, fica em análise e não reativa o plano:
-          nesse caso, antes de pagar, fale com o suporte em <SupportLink />.{" "}
+          nesse caso, antes de pagar, fale com o suporte em <SupportLink />.
+          {data.paymentHeld
+            ? " Já há outro pagamento em análise: fale com o suporte antes de pagar esta fatura."
+            : null}{" "}
           {data.account.openInvoice.url ? (
             <a href={data.account.openInvoice.url} target="_blank" rel="noreferrer">
               Pagar fatura no Stripe
@@ -659,7 +663,7 @@ export function Billing({
           . O link vale até {formatBrasiliaInstant(data.checkout.expiresAt)}.
         </Callout>
       ) : null}
-      {canManage && data.renewsWithoutPlan ? (
+      {canManage && renewing && data.settledWithoutPlan ? (
         <p className="gestao-help">
           A assinatura atual ainda renova, mas não há plano em vigor por ela. Para contratar de
           novo, use antes “Cancelar renovação”.
@@ -787,7 +791,7 @@ export function Billing({
                 : pending?.kind === "renewal" && pending.change === "cancel"
                   ? owedText
                     ? `Sem multa, mas cancelar não anula a cobrança recusada: ${owedText}${live?.annual ? "" : " Não há reembolso proporcional."}`
-                    : live?.annual
+                    : live?.annual && !data.settledWithoutPlan
                       ? termless
                         ? "Sem multa. Esta assinatura anual não concedeu um plano anual: a cobrança está em confirmação ou em análise pela equipe, que decide o reembolso. A assinatura deixa de renovar. Os documentos continuam guardados."
                         : "Sem multa. Os meses pagos do plano anual continuam até o fim, sem reembolso. Para rescindir com reembolso, fale com o suporte. Os documentos continuam guardados."

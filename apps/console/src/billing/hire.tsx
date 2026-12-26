@@ -132,7 +132,7 @@ export function Hire({
   // Neither takes this step away: the button shows the wait, and then the refusal and the retry.
   const paying = action.busy || (!!action.error && !data.checkout?.url);
   const params = useMemo(() => ({ organizationSlug: org.slug }), [org.slug]);
-  const { live, current } = cardState(data);
+  const { live, renewing, current } = cardState(data);
   const name = planName(tier, cycle);
   // The team settled, with this step open, the payment it was waiting for (#1333): no confirmation
   // is coming, and the step sells again.
@@ -246,7 +246,7 @@ export function Hire({
         </div>
       </Page>
     );
-  if (data.renewsWithoutPlan)
+  if (renewing && data.settledWithoutPlan)
     return (
       <Page>
         <div className="hire">

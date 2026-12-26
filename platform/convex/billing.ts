@@ -78,7 +78,7 @@ import {
   heldPayments,
   LONGEST_MONTH,
   paymentHeld,
-  renewsWithoutPlan,
+  settledWithoutPlan,
   unexpiredLink,
   unsettledAfter,
   needsPerson,
@@ -216,8 +216,8 @@ export const overview = query({
     reviews: v.array(reviewItem),
     /** A payment received and not settled yet: `prepareCheckout` refuses another one (#1333). */
     paymentHeld: v.boolean(),
-    /** The monthly still renews, but its last payment was settled without a plan (#1333). */
-    renewsWithoutPlan: v.boolean(),
+    /** The active subscription brings no plan: the team settled its payment without one (#1333). */
+    settledWithoutPlan: v.boolean(),
     /**
      * Plan in force, so the card actions follow the same rules. `annual`: the plan row a term
      * granted, the access a rescinded term left included.
@@ -295,7 +295,7 @@ export const overview = query({
         checkout: null,
         reviews: [],
         paymentHeld: false,
-        renewsWithoutPlan: false,
+        settledWithoutPlan: false,
         plan,
         planStartsAt,
         catalog,
@@ -317,6 +317,7 @@ export const overview = query({
       )
       .order("desc")
       .take(5);
+    const awaiting = await paymentHeld(ctx, args.organizationId);
     // Every pending item is found by an index: a limit over all the rows would hide an old one
     // behind settled ones (#1252).
     const { held, stops } = await pendingGrants(ctx, args.organizationId);
@@ -405,11 +406,12 @@ export const overview = query({
           createdAt: row.updatedAt,
         })),
       ].sort((a, b) => b.createdAt - a.createdAt),
-      paymentHeld: await paymentHeld(ctx, args.organizationId),
-      renewsWithoutPlan:
+      paymentHeld: awaiting,
+      settledWithoutPlan:
+        !awaiting &&
         (!plan || plan.tier === "free") &&
         planStartsAt === null &&
-        (await renewsWithoutPlan(ctx, account, now)),
+        (await settledWithoutPlan(ctx, account, now)),
       plan,
       planStartsAt,
       catalog,

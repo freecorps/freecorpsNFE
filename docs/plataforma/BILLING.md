@@ -331,7 +331,8 @@ repetição.
   encontra outro termo cobrindo o início, a de uma assinatura cujo termo foi
   rescindido e a que encontra um mensal maior em vigor. Uma fatura anual
   bloqueada não tem plano a ajustar: o operador reembolsa pelo painel do Stripe
-  e marca com `billing:resolveReview`. Com o preço anual sem conferência, a
+  e marca com `billing:resolveReview`; na renovação, cancele também a assinatura,
+  que segue ativa. Com o preço anual sem conferência, a
   renovação fica `blocked` e não é pesada de novo quando o preço volta a
   conferir.
 
@@ -675,11 +676,11 @@ um pagamento fica retido
 ([monitoramento](../operacao/monitoramento.md#pagamento-retido)), e
 `operatorSummary:heldPayments` lista todos.
 
-Se a assinatura mensal do pagamento devolvido continua ativa no Stripe,
-cancele-a no acerto: ela cobraria o mês seguinte e recusa outra contratação até
+Se a assinatura do pagamento devolvido continua ativa no Stripe, mensal ou anual,
+cancele-a no acerto: ela cobraria o período seguinte e recusa outra contratação até
 a pessoa usar "Cancelar renovação", como a tela explica. O aviso exige o
-pagamento resolvido do próprio período (`renewsWithoutPlan`), porque assinatura
-ativa sem plano também é toda mensal entre o aniversário e o pagamento da
+pagamento resolvido do próprio período (`settledWithoutPlan`), porque assinatura
+ativa sem plano também é toda assinatura entre o aniversário e o pagamento da
 renovação, e cancelar ali não impede essa cobrança.
 
 Se o Stripe não confirmou a expiração do link que estava aberto, a venda e a
