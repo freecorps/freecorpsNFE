@@ -200,7 +200,7 @@ it("answers ENVIRONMENT_DENIED on every REST route before looking at company, re
   expect(findings.map(line).join("\n")).toBe("");
 }, 300_000);
 
-it("exige da chave exatamente o escopo que o contrato declara (#1413)", async () => {
+it("exige da chave o escopo que o contrato declara, e nenhum outro até onde os dados gerados chegam (#1413)", async () => {
   const findings = await sweepDeclaredScopes(restOperations(), {
     overrides,
     named: {

@@ -314,12 +314,26 @@ it("restore refuses storage or documents even when no organization exists", asyn
 it("refuses another project and organization and read scope cannot be inferred from import", async () => {
   const f = await fixture(),
     job = await f.create();
+  await f.finish(job.id);
+  const part = await f.part(job.id);
   const other = await f.t.mutation(internal.testing.operationProof.prepare, {
     keyHash: await hashApiKey(`fnfe_${"b".repeat(43)}`),
     suffix: crypto.randomUUID(),
   });
   await f.t.run((ctx) => ctx.db.patch("apiKeys", f.scope.keyId, { scopes: ["documents:import"] }));
-  expect((await f.request(`/v1/exports/${job.id}`)).status).toBe(403);
+  for (const [method, path] of [
+    ["GET", `/v1/exports/${job.id}`],
+    ["GET", `/v1/exports/${job.id}/parts`],
+    ["POST", `/v1/export-parts/${part.id}/ticket`],
+    ["POST", `/v1/exports/${job.id}/revoke`],
+  ] as const) {
+    const refused = await f.request(path, method, method === "POST" ? {} : undefined);
+    expect([path, refused.status, (await refused.json()).error.code]).toEqual([
+      path,
+      403,
+      "SCOPE_DENIED",
+    ]);
+  }
   const response = await f.t.fetch(`/v1/exports/${job.id}`, {
     headers: { Authorization: `Bearer fnfe_${"b".repeat(43)}`, "X-Environment": "sandbox" },
   });
