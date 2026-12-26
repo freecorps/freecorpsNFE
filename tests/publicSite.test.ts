@@ -248,6 +248,15 @@ describe("distribuição pública estática", () => {
     expect(terms).toContain("Cartão pelo Stripe");
     expect(terms).not.toMatch(/\bPix\b/);
   });
+  // #1290: one e-mail channel, with no promised time, for every organization.
+  it("não anuncia nível de suporte por plano na landing, e o guia diz que o canal é um só", () => {
+    const plans = [...parse(landing()).querySelectorAll(".price-plan")];
+    expect(plans).toHaveLength(3);
+    for (const plan of plans) expect(plan.textContent).not.toMatch(/suporte|e-mail|priorit/i);
+    expect(guides.ajuda).toContain(
+      "O canal é o mesmo para todas as organizações, em qualquer plano. Respondemos assim que possível, sem prazo garantido.",
+    );
+  });
 
   it("descreve nos guias a captura fiscal real, por empresa e sem disponibilidade geral", () => {
     for (const [name, source] of Object.entries(guides)) {

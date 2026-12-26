@@ -14,3 +14,12 @@ it("responde retryable conforme a lista do contrato, e a cota do plano não é r
   const quota = publicError(new ConvexError({ code: "QUOTA_EXCEEDED" }));
   expect(quota).toMatchObject({ status: 429, error: { code: "RATE_LIMITED", retryable: false } });
 });
+// #1290: the console shows this text to every role, so it names who changes the plan.
+it.each(["QUOTA_EXCEEDED", "PLAN_INACTIVE", "PLAN_REQUIRED"])(
+  "%s diz quem resolve o plano e onde",
+  (code) => {
+    expect(publicError(new ConvexError({ code })).error.message).toMatch(
+      /Um proprietário ou administrador .*(muda|contrata) o plano no painel, em Uso e plano\./,
+    );
+  },
+);

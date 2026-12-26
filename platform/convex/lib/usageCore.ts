@@ -237,9 +237,9 @@ export async function requireProductionPlan(
 /**
  * Production capture, on every deployment and the #50 proof included, needs a plan assigned to the organization with finite
  * `captures` (or `notes`, which gates Production in its place) and `bytes` quotas, the Sandbox plan
- * excluded (#429, #708): without one, a new query is
- * refused with PLAN_REQUIRED, and only `usage.assignPlan` lifts it. The plan's term stays
- * PLAN_INACTIVE (`requireActivePlan`). Sandbox, imports and the other metrics keep metering an
+ * excluded (#429, #708): without one, a new query is refused with PLAN_REQUIRED until a plan is
+ * bought by card in the console or assigned by the operator (`usage.assignPlan`). The plan's term
+ * stays PLAN_INACTIVE (`requireActivePlan`). Sandbox, imports and the other metrics keep metering an
  * organization without a plan. Work already admitted (a query charged under its usage key, a
  * received batch, documents already stored) is not refused here.
  */

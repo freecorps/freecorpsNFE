@@ -319,8 +319,8 @@ export const prepare = internalMutation({
         if (!code) throw error;
         await abandonBeforeEffect(ctx, op, code);
         // On the site the stream is now in attention; it resumes by itself when the plan admits
-        // a query again: the next period, the plan's start or a new plan (`usage.assignPlan`,
-        // the only way out of PLAN_REQUIRED).
+        // a query again: the next period, the plan's start or a new plan, bought by card or
+        // assigned (`usage.assignPlan`), the only way out of PLAN_REQUIRED.
         if (isSiteCapture(op)) {
           const paused = (await ctx.db.get("captureStreams", stream._id))!;
           const at = await usageEligibleAt(ctx, op.organizationId, op.environment, usageKey);
@@ -1034,7 +1034,8 @@ async function usageEligibleAt(
  * Resumes by itself a production capture of the site that paused for a cause now gone (#418):
  * the quota or the plan's term (`USAGE_PAUSES`), or the lack of a usable A1 of the company's own
  * (`CERTIFICATE_UNAVAILABLE`). Scheduled by stream for its version, by the pause itself, by a new
- * plan (`usage.assignPlan`) or by the activation of a certificate (`certificates.finish`).
+ * plan, bought by card or assigned (`usage.assignPlan`), or by the activation of a certificate
+ * (`certificates.finish`).
  * Nothing happens if a person acted in the meantime, if the cause holds (a quota check waits
  * again for its instant), or if the source of the paused query lost its access: then a person
  * resumes. The next query continues the paused one, as a resume in the console would, under the

@@ -206,7 +206,9 @@ Essencial como entrada paga em Produção:
   uma organização por proprietário e uma empresa por organização, mas não
   identifica controle comum entre CNPJs; não anuncie a regra como bloqueio
   automático. Suspeita exige revisão manual e chance de esclarecimento.
-- Metas de suporte e SLA não são anunciadas antes de medidas.
+- O suporte não varia por plano: um canal por e-mail, sem prazo garantido, para
+  todas as organizações ([PUBLIC.md](PUBLIC.md#ajuda-e-condições-de-acesso-519)).
+  Metas de suporte e SLA não são anunciadas antes de medidas.
 - Limite, downgrade ou cancelamento nunca apaga histórico nem encurta a
   [guarda](RETENTION.md); cancelar o plano e encerrar a organização são ações
   distintas.

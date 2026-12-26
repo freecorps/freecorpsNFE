@@ -190,7 +190,7 @@ const aliases: Record<
     code: "RATE_LIMITED",
     status: 429,
     message:
-      "Cota do plano atingida. Consulte Uso e plano. Documentos e exportações autorizadas continuam disponíveis.",
+      "Cota do plano atingida. Um proprietário ou administrador confere o consumo e muda o plano no painel, em Uso e plano. Documentos e exportações autorizadas continuam disponíveis.",
   },
   // #1146: a state, not a rate. No `Retry-After`, because nobody knows when an export ends.
   EXPORTS_RUNNING: {
@@ -204,7 +204,7 @@ const aliases: Record<
     code: "SCOPE_DENIED",
     status: 403,
     message:
-      "Plano fora da vigência. Solicite revisão do plano. Documentos e exportações autorizadas continuam disponíveis.",
+      "Plano fora da vigência. Um proprietário ou administrador renova ou contrata o plano no painel, em Uso e plano. Documentos e exportações autorizadas continuam disponíveis.",
   },
   // #586: past the effect of new terms of use, an organization that has not accepted them creates
   // no new command. Same public answer as a plan out of its term.
@@ -221,7 +221,7 @@ const aliases: Record<
     code: "SCOPE_DENIED",
     status: 403,
     message:
-      "Esta operação exige um plano atribuído com cotas explícitas. A Produção exige um plano pago; o plano Sandbox só inclui o Sandbox. Contrate o plano no painel.",
+      "Esta operação exige um plano atribuído com cotas explícitas. A Produção exige um plano pago; o plano Sandbox só inclui o Sandbox. Um proprietário ou administrador contrata o plano no painel, em Uso e plano.",
   },
   // Added after the contract's 6.0.0: the public enum stays as it was, and the REST answer is the
   // route refusal it already documents, with a message of its own (ISSUANCE.md, Grupo IBSCBS).

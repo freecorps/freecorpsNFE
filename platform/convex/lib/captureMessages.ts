@@ -318,7 +318,7 @@ function messages(
       action: "usage",
       reason: quotaReasons[quota],
       todo: production
-        ? "A captura volta sozinha quando houver cota ou capacidade disponível. Cotas mensais renovam no próximo período; estoque ocupado exige revisão."
+        ? "A captura volta sozinha quando houver cota ou capacidade disponível. Cotas mensais renovam no próximo período; estoque ocupado exige mudança de plano."
         : "Retome a captura quando houver cota.",
       ...(production ? {} : { beforeResume: "Espere até haver cota." }),
     },
@@ -326,7 +326,7 @@ function messages(
       action: "usage",
       reason: "A organização não tem um plano em vigência.",
       todo: production
-        ? "Nada: a captura volta sozinha quando um plano estiver em vigência."
+        ? "Um proprietário ou administrador renova ou contrata o plano em Uso e plano; a captura volta sozinha quando ele estiver em vigência."
         : "Retome a captura quando houver um plano em vigência.",
       ...(production ? {} : { beforeResume: "Espere até haver um plano em vigência." }),
     },
@@ -334,9 +334,9 @@ function messages(
       action: "usage",
       reason:
         "Esta captura exige um plano pago atribuído à organização, com cotas de notas ou de consultas e de bytes. O plano Sandbox não inclui Produção.",
-      todo: "Contrate um plano em Uso e plano; a captura volta sozinha quando ele estiver em vigência.",
+      todo: "Um proprietário ou administrador contrata o plano em Uso e plano; a captura volta sozinha quando ele estiver em vigência.",
       actionTodo:
-        "Contrate um plano em Uso e plano; os documentos já recebidos continuam disponíveis.",
+        "Um proprietário ou administrador contrata o plano em Uso e plano; os documentos já recebidos continuam disponíveis.",
     },
     CAPACITY_INVENTORY_REQUIRED: {
       action: "usage",

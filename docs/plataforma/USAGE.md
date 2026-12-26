@@ -488,8 +488,8 @@ excluir um upload órfão e a janela paginada de varredura são preservados.
 Cota ou vigência bloqueia novas admissões, sem apagar documentos ou impedir
 leitura/download/exportação permitidos pelo escopo. Webhooks já criados
 permanecem na outbox; os ainda não admitidos ficam pausados e podem ser
-reenviados após revisão do plano. Os retries da entrega já admitida mantêm
-a identidade comercial. CNPJ e captura mostram a operação pausada e seu motivo.
+reenviados após a renovação ou a mudança do plano. Os retries da entrega já
+admitida mantêm a identidade comercial. CNPJ e captura mostram a operação pausada e seu motivo.
 
 No REST, cota usa HTTP 429/`RATE_LIMITED`; vigência usa HTTP 403/`SCOPE_DENIED`.
 A mensagem identifica o plano e `retryable` é `false`. Não tratar todo 429 como
