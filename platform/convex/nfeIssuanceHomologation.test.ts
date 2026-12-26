@@ -571,20 +571,27 @@ describe("transporte de homologação", () => {
     const network = sefaz((sent, state) => {
       if (sent.service === "nfeautorizacao4") {
         if (++submits === 1) return received;
-        slow(24_000);
+        // Past its ceiling, so that no lease is left to consult the key after the rejection.
+        slow(30_500);
         return rejection(sent.key!, state.digest!);
       }
       if (sent.service === "nferetautorizacao4") {
-        slow(9_000);
+        slow(NFE_SEFAZ_TIMEOUTS.receipt);
         return ret("retConsReciNFe", "106", RECEIPT);
       }
       if (sent.service === "nfeconsultaprotocolo4") {
-        slow(9_000);
+        slow(NFE_SEFAZ_TIMEOUTS.consult);
         return absent(sent.key!);
       }
+      slow(4_000);
       return operating(sent)!;
     });
     const { issuance } = await nfeRequest(f, "lento");
+    await step(f, issuance.id);
+    const { op, issuance: held } = await step(f, issuance.id);
+    expect(op).toMatchObject({ state: "reconciling", code: "NFE_CONSULT_TIMEOUT" });
+    expect(held.state).toBe("processing");
+    expect(services(network.sent).at(-1)).toBe("autorizacao");
     expect(await settle(f, issuance.id)).toMatchObject({
       state: "rejected",
       rejections: [{ code: "203", message: "Motivo 203" }],
