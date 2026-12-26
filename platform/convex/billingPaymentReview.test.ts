@@ -1,0 +1,302 @@
+import { describe, expect, it, vi } from "vite-plus/test";
+import type { WithoutSystemFields } from "convex/server";
+import { api, internal } from "./_generated/api";
+import type { Doc, Id } from "./_generated/dataModel";
+import { person, usePlatformEnvironment } from "../../tests/helpers/platform";
+import {
+  BILLING_ENVIRONMENT,
+  NOV_10,
+  YEARLY_PRICES,
+  code,
+  deliver,
+  fixture,
+  holdNextAnswer,
+  processEvents,
+  startCard,
+  startInvoice,
+  useStripeKeys,
+  type Fixture,
+} from "../../tests/helpers/billing";
+
+/**
+ * A payment received that bought no plan and waits for a person holds every new card Checkout
+ * (#1333), so nobody pays twice without knowing; nothing else under review does. Synthetic Stripe
+ * from `tests/helpers/billing.ts`.
+ */
+usePlatformEnvironment(BILLING_ENVIRONMENT);
+useStripeKeys();
+
+type Grant = Partial<WithoutSystemFields<Doc<"billingGrants">>>;
+const grant = (f: Fixture, fields: Grant = {}) =>
+  f.t.run((ctx) =>
+    ctx.db.insert("billingGrants", {
+      organizationId: f.organizationId,
+      invoiceId: `in_held_${crypto.randomUUID()}`,
+      tier: null,
+      period: null,
+      amountCents: 14900,
+      state: "blocked",
+      code: "AMOUNT_MISMATCH",
+      createdAt: 1,
+      ...fields,
+    }),
+  );
+const resolve = (f: Fixture, grantId: Id<"billingGrants">) =>
+  f.t.mutation(internal.billing.resolveReview, { grantId, actor: "synthetic-operator" });
+const buy = (
+  f: Fixture,
+  {
+    key = "another-contract",
+    cycle,
+    tier = "intermediate",
+  }: {
+    key?: string;
+    cycle?: "monthly" | "annual";
+    tier?: "essential" | "intermediate" | "large";
+  } = {},
+) =>
+  code(
+    f.owner.action(api.billing.checkout, {
+      organizationId: f.organizationId,
+      tier,
+      key,
+      ...(cycle ? { cycle } : {}),
+    }),
+  );
+const sessions = (f: Fixture) => f.fake.sent("/v1/checkout/sessions");
+const held = async (f: Fixture) => (await f.billing()).paymentHeld;
+async function annualOnSale(f: Fixture) {
+  f.fake.state.prices.push(...YEARLY_PRICES);
+  await f.t.mutation(internal.plans.configureAnnual, {
+    enabled: true,
+    expectedVersion: 1,
+    evidence: "synthetic-annual-on",
+  });
+}
+/** A first month paid by card, whose invoice says something else than the Checkout priced. */
+async function paidButHeld(f: Fixture) {
+  const { customer } = await startCard(f);
+  const sub = f.fake.subscribe(customer, "intermediate");
+  f.fake.invoice({
+    ...startInvoice(customer, sub.id, f.organizationId, 14900),
+    amount_paid: 14800,
+  });
+  await deliver(f, { type: "invoice.paid", data: { object: { id: "in_1", customer } } });
+  await processEvents(f);
+  return { customer, sub };
+}
+
+describe("pagamento recebido e sem solução segura a contratação (#1333)", () => {
+  it("pago no Checkout e bloqueado, não há outro até a equipe concluir, e então há na hora", async () => {
+    const f = await fixture();
+    const { sub } = await paidButHeld(f);
+    expect(await f.plan()).toBeNull();
+    // The team ends the subscription and gives the money back at Stripe.
+    sub.status = "canceled";
+    await f.t.action(internal.billing.sync, { organizationId: f.organizationId });
+    expect(await held(f)).toBe(true);
+    expect(await buy(f)).toBe("PAYMENT_UNDER_REVIEW");
+    expect(sessions(f)).toHaveLength(1);
+
+    const row = (await f.t.run((ctx) => ctx.db.query("billingGrants").first()))!;
+    await resolve(f, row._id);
+    expect(await held(f)).toBe(false);
+    expect(await buy(f)).toBe("OK");
+    expect(sessions(f)).toHaveLength(2);
+  });
+
+  // Every code that blocks a paid invoice (`invoiceGrant`, `applyInvoice` and the admission).
+  it.each([
+    "CURRENCY_MISMATCH",
+    "INVOICE_UNEXPECTED",
+    "ORGANIZATION_MISMATCH",
+    "AMOUNT_MISMATCH",
+    "PRICE_UNKNOWN",
+    "LATE_PAYMENT",
+    "DUPLICATE_PAYMENT",
+    "PLAN_CUSTOM",
+    "PLAN_UNAVAILABLE",
+    "QUOTA_EXCEEDED",
+    "ANNUAL_TERM_ACTIVE",
+    "ANNUAL_TERM_REQUIRED",
+    "ANNUAL_TERM_SCHEDULED",
+    "ANNUAL_TERM_RESCINDED",
+    "SUBSCRIPTION_REQUIRED",
+    undefined,
+  ])("por %s, no mensal e no anual", async (reason) => {
+    const f = await fixture();
+    await annualOnSale(f);
+    const id = await grant(f, { code: reason });
+    for (const cycle of ["monthly", "annual"] as const)
+      expect(await buy(f, { cycle, key: `held-${cycle}` })).toBe("PAYMENT_UNDER_REVIEW");
+    expect(sessions(f)).toHaveLength(0);
+    // Another one still held keeps the wait; the last one settled ends it.
+    const second = await grant(f);
+    await resolve(f, id);
+    expect(await buy(f, { cycle: "annual", key: "still-held" })).toBe("PAYMENT_UNDER_REVIEW");
+    await resolve(f, second);
+    expect(await buy(f, { cycle: "annual", key: "released" })).toBe("OK");
+  });
+
+  it("a mudança para um plano maior também espera, e a renovação em vigor segue como estava", async () => {
+    const f = await fixture();
+    const { customer } = await startCard(f);
+    const sub = f.fake.subscribe(customer, "intermediate");
+    f.fake.invoice(startInvoice(customer, sub.id, f.organizationId, 14900));
+    await f.t.action(internal.billing.sync, { organizationId: f.organizationId });
+    const id = await grant(f, { code: "DUPLICATE_PAYMENT" });
+    expect(await buy(f, { tier: "large" })).toBe("PAYMENT_UNDER_REVIEW");
+    expect(
+      await code(
+        f.owner.action(api.billing.changeRenewal, {
+          organizationId: f.organizationId,
+          change: "cancel",
+        }),
+      ),
+    ).toBe("OK");
+    await f.owner.action(api.billing.changeRenewal, {
+      organizationId: f.organizationId,
+      change: "resume",
+    });
+    await resolve(f, id);
+    expect(await buy(f, { tier: "large" })).toBe("OK");
+  });
+});
+
+describe("o que não segura a contratação (#1333)", () => {
+  it.each([
+    ["charge.refunded", "REFUND_FULL"],
+    ["charge.refunded", "REFUND_PARTIAL"],
+    ["charge.dispute.created", "DISPUTE_OPENED"],
+    ["charge.dispute.closed", "DISPUTE_LOST"],
+  ])("%s com %s, em análise ou já resolvido", async (type, review) => {
+    const f = await fixture();
+    const eventId = await f.t.run((ctx) =>
+      ctx.db.insert("billingEvents", {
+        stripeEventId: `evt_${review}`,
+        type,
+        livemode: false,
+        objectId: "ch_synthetic",
+        organizationId: f.organizationId,
+        amountCents: 14900,
+        state: "processed",
+        code: review,
+        review: true,
+        attempts: 1,
+        createdAt: 1,
+        updatedAt: 1,
+      }),
+    );
+    expect(await f.billing()).toMatchObject({ paymentHeld: false, reviews: [{ code: review }] });
+    expect(await buy(f)).toBe("OK");
+    await f.t.mutation(internal.billing.resolveReview, { eventId, actor: "synthetic-operator" });
+    expect(await buy(f)).toBe("OK");
+  });
+
+  it("renovação concedida abaixo do upgrade, parada pendente de um pagamento resolvido e outra organização", async () => {
+    const f = await fixture();
+    const other = await f.org("Outra organização sintética");
+    await grant(f, { state: "applied", code: "RENEWAL_BELOW_UPGRADE" });
+    await grant(f, {
+      resolvedBy: "synthetic-operator",
+      subscriptionStop: { subscriptionId: "sub_stop", state: "failed" },
+    });
+    await grant(f, { organizationId: other });
+    expect(await held(f)).toBe(false);
+    expect(await buy(f)).toBe("OK");
+  });
+
+  it("uma fatura recusada, que não é pagamento recebido", async () => {
+    const f = await fixture();
+    const { customer } = await startCard(f);
+    const sub = f.fake.subscribe(customer, "intermediate");
+    f.fake.invoice({
+      ...startInvoice(customer, sub.id, f.organizationId, 14900),
+      status: "open",
+      amount_paid: 0,
+    });
+    sub.status = "incomplete_expired";
+    for (const session of f.fake.state.sessions.values()) session.status = "expired";
+    await f.t.action(internal.billing.sync, { organizationId: f.organizationId });
+    expect(await f.billing()).toMatchObject({
+      paymentHeld: false,
+      account: { openInvoice: { amountDueCents: 14900 } },
+    });
+    expect(await buy(f)).toBe("OK");
+  });
+});
+
+describe("a análise que chega durante a contratação (#1333)", () => {
+  it("enquanto o Stripe cria o Checkout, a URL não é entregue e a sessão expira", async () => {
+    const f = await fixture();
+    const answer = holdNextAnswer("/v1/checkout/sessions");
+    const buying = buy(f);
+    await answer.reading;
+    const id = await grant(f);
+    answer.release();
+    expect(await buying).toBe("PAYMENT_UNDER_REVIEW");
+    await f.t.finishAllScheduledFunctions(vi.runAllTimers);
+    expect([...f.fake.state.sessions.values()]).toMatchObject([{ status: "expired" }]);
+    expect((await f.billing()).checkout).toBeNull();
+    await resolve(f, id);
+    expect(await buy(f, { key: "after-review" })).toBe("OK");
+  });
+
+  it("com um Checkout já aberto, ele expira no Stripe e a mesma chave não devolve a URL", async () => {
+    const f = await fixture();
+    // An earlier monthly, ended, whose old invoice is paid late by its link.
+    const { customer } = await startCard(f);
+    const sub = f.fake.subscribe(customer, "intermediate");
+    const late = f.fake.invoice({
+      ...startInvoice(customer, sub.id, f.organizationId, 14900),
+      status: "open",
+      amount_paid: 0,
+    });
+    sub.status = "canceled";
+    for (const session of f.fake.state.sessions.values()) session.status = "expired";
+    await f.t.action(internal.billing.sync, { organizationId: f.organizationId });
+    expect(await buy(f)).toBe("OK");
+    Object.assign(late, { status: "paid", amount_paid: 14800 });
+    await deliver(f, { type: "invoice.paid", data: { object: { id: late.id, customer } } });
+    await processEvents(f);
+    expect(await f.billing()).toMatchObject({ paymentHeld: true, checkout: null });
+    expect(await buy(f)).toBe("PAYMENT_UNDER_REVIEW");
+    await f.t.finishAllScheduledFunctions(vi.runAllTimers);
+    expect([...f.fake.state.sessions.values()].map((session) => session.status)).toEqual([
+      "expired",
+      "expired",
+    ]);
+  });
+
+  it("um Checkout pago cuja fatura ainda não foi lida continua com a vaga, sem ser dado por expirado", async () => {
+    const f = await fixture();
+    await startCard(f);
+    for (const session of f.fake.state.sessions.values()) session.status = "complete";
+    await grant(f);
+    await f.t.action(internal.billing.sync, { organizationId: f.organizationId });
+    expect(await f.t.run((ctx) => ctx.db.query("billingCheckouts").first())).toMatchObject({
+      state: "open",
+    });
+  });
+});
+
+it("quem não gere a cobrança é recusado antes de saber da análise (#1333)", async () => {
+  const f = await fixture();
+  await grant(f);
+  const args = {
+    organizationId: f.organizationId,
+    tier: "intermediate" as const,
+    key: "no-role-key",
+  };
+  for (const role of ["viewer", "operator", "developer"] as const) {
+    const member = await person(f.t, f.organizationId, role);
+    expect(await code(member.action(api.billing.checkout, args))).toBe("ACCESS_DENIED");
+    expect(
+      await code(
+        member.query(api.billing.overview, { organizationId: f.organizationId, asOf: NOV_10 }),
+      ),
+    ).toBe("ACCESS_DENIED");
+  }
+  const admin = await person(f.t, f.organizationId, "admin");
+  expect(await code(admin.action(api.billing.checkout, args))).toBe("PAYMENT_UNDER_REVIEW");
+});

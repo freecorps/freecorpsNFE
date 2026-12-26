@@ -76,6 +76,7 @@ import {
   UPGRADE_SWITCH_MARGIN,
   invoiceWeighed,
   heldPayments,
+  paymentHeld,
   unsettledAfter,
   needsPerson,
   accountOf,
@@ -213,6 +214,8 @@ export const overview = query({
       }),
     ),
     reviews: v.array(reviewItem),
+    /** A payment received and not settled yet: `prepareCheckout` refuses another one (#1333). */
+    paymentHeld: v.boolean(),
     /**
      * Plan in force, so the card actions follow the same rules. `annual`: the plan row a term
      * granted, the access a rescinded term left included.
@@ -289,6 +292,7 @@ export const overview = query({
         account: null,
         checkout: null,
         reviews: [],
+        paymentHeld: false,
         plan,
         planStartsAt,
         catalog,
@@ -398,6 +402,7 @@ export const overview = query({
           createdAt: row.updatedAt,
         })),
       ].sort((a, b) => b.createdAt - a.createdAt),
+      paymentHeld: await paymentHeld(ctx, args.organizationId),
       plan,
       planStartsAt,
       catalog,
@@ -433,6 +438,9 @@ export const overview = query({
  * A Checkout that expired without Stripe saying whether it was paid keeps the slot (#1231): the
  * answer is then `{ overdue }`, and the caller confers with Stripe and asks again with `conferred`.
  * So does a resumption of the renewal that Stripe never answered (#1249), with no Checkout to name.
+ *
+ * A payment received that waits for a person refuses every Checkout, upgrades included, until it is
+ * settled (#1333), even the one the same key already opened.
  */
 export const prepareCheckout = internalMutation({
   args: {
@@ -476,6 +484,7 @@ export const prepareCheckout = internalMutation({
     const annual = args.cycle === "annual";
     const upgrade = args.start === "upgrade";
     if (!/^[a-zA-Z0-9_-]{8,100}$/.test(args.key) || (upgrade && !annual)) deny("INVALID_REQUEST");
+    if (await paymentHeld(ctx, args.organizationId)) deny("PAYMENT_UNDER_REVIEW");
     // A card that renews monthly would charge months of the term: refused while any term holds,
     // in force or scheduled, until the last one ends (one paid plan at a time, ADR 0012). The card
     // has no deferred start, so a monthly never waits inside the term for its end.
@@ -670,12 +679,13 @@ export const saveCustomer = internalMutation({
   },
 });
 /**
- * Records the session Stripe created and answers whether it may still be paid. The Checkout may
+ * Records the session Stripe created and answers null when it may still be paid, or the refusal's
+ * code. The Checkout may
  * have closed while Stripe answered (abandoned, its term rescinded, refused in another attempt, or
  * its slot taken past `CREATING_TTL`), when it had no session to expire yet: the session then
  * expires at Stripe, and its address must not be handed out (#1186). An organization closed
  * meanwhile hands out no address either; a Checkout until then only being created goes to
- * `stopForClosure` (#1201).
+ * `stopForClosure` (#1201). A payment held for a person meanwhile expires it too (#1333).
  */
 export const saveCheckout = internalMutation({
   args: {
@@ -684,21 +694,29 @@ export const saveCheckout = internalMutation({
     url: v.string(),
     expiresAt: v.number(),
   },
-  returns: v.boolean(),
+  returns: v.union(
+    v.null(),
+    v.literal("PLAN_REQUEST_UNAVAILABLE"),
+    v.literal("PAYMENT_UNDER_REVIEW"),
+  ),
   handler: async (ctx, args) => {
     const row = await ctx.db.get("billingCheckouts", args.checkoutId);
-    if (!row) return false;
+    if (!row) return "PLAN_REQUEST_UNAVAILABLE";
     const closed = !!(await closureOf(ctx, row.organizationId));
+    const held = await paymentHeld(ctx, row.organizationId);
+    const refusal = held ? "PAYMENT_UNDER_REVIEW" : "PLAN_REQUEST_UNAVAILABLE";
     // A concurrent attempt with the same key recorded this same session first; a closure since
     // then found it open and expires it.
-    if (row.state === "open") return !closed;
-    if (row.state !== "creating") {
+    if (row.state === "open") return closed || held ? refusal : null;
+    const stopped = held && row.state === "creating";
+    if (row.state !== "creating" || stopped) {
       // Kept, so the closure and a person can still find the session if Stripe does not answer
       // the expiry. A `complete` row was paid: nothing to expire.
       await ctx.db.patch("billingCheckouts", row._id, {
         sessionId: args.sessionId,
         expiresAt: args.expiresAt,
-        ...(row.state === "expired" ? { expiry: "pending" as const } : {}),
+        ...(stopped ? { state: "expired" as const } : {}),
+        ...(stopped || row.state === "expired" ? { expiry: "pending" as const } : {}),
         updatedAt: Date.now(),
       });
       await ctx.scheduler.runAfter(0, internal.billing.expireCheckout, {
@@ -706,7 +724,7 @@ export const saveCheckout = internalMutation({
         sessionId: args.sessionId,
         attempt: 0,
       });
-      return false;
+      return refusal;
     }
     await ctx.db.patch("billingCheckouts", row._id, {
       state: "open",
@@ -722,7 +740,7 @@ export const saveCheckout = internalMutation({
         organizationId: row.organizationId,
         attempt: 0,
       });
-    return !closed;
+    return closed ? refusal : null;
   },
 });
 /**
@@ -891,14 +909,14 @@ export const checkout = action({
       const url = typeof session.url === "string" ? session.url : null;
       if (typeof session.id !== "string" || !url?.startsWith("https://"))
         throw new StripeApiError(0, "MALFORMED");
-      const payable: boolean = await ctx.runMutation(internal.billing.saveCheckout, {
+      const refused: string | null = await ctx.runMutation(internal.billing.saveCheckout, {
         checkoutId: prepared.checkoutId,
         sessionId: session.id,
         url,
         expiresAt:
           typeof session.expires_at === "number" ? session.expires_at * 1000 : prepared.expiresAt,
       });
-      if (!payable) return deny("PLAN_REQUEST_UNAVAILABLE");
+      if (refused) return deny(refused);
       return { url };
     } catch (error) {
       // A definitive refusal frees the slot; a timeout keeps it for a retry with the same key.
@@ -1437,6 +1455,35 @@ export const reconcile = internalMutation({
         state: session.status === "complete" ? "complete" : "expired",
         updatedAt: Date.now(),
       });
+    }
+    // A Checkout opened before a payment came to be held for a person could still be paid beside it
+    // (#1333). One this read found complete stays: its own invoice is still to be weighed.
+    if (await paymentHeld(ctx, args.organizationId)) {
+      const open = await ctx.db
+        .query("billingCheckouts")
+        .withIndex("by_organizationId_and_state", (q) =>
+          q.eq("organizationId", args.organizationId).eq("state", "open"),
+        )
+        .take(10);
+      for (const row of open) {
+        const { sessionId } = row;
+        if (
+          !sessionId ||
+          !readableSession(row, args.livemode) ||
+          args.sessions.some((item) => item.sessionId === sessionId && item.status === "complete")
+        )
+          continue;
+        await ctx.db.patch("billingCheckouts", row._id, {
+          state: "expired",
+          expiry: "pending",
+          updatedAt: Date.now(),
+        });
+        await ctx.scheduler.runAfter(0, internal.billing.expireCheckout, {
+          organizationId: args.organizationId,
+          sessionId,
+          attempt: 0,
+        });
+      }
     }
     const account = (await ctx.db.get("billingAccounts", first._id))!;
     const last = await conferenceOf(ctx, account);
@@ -2689,9 +2736,9 @@ export const retryAnnualStop = internalMutation({
 });
 
 /**
- * Expires at Stripe the upgrade Checkout a rescission closed (`plans:rescindTerm`), or the one
- * closed while Stripe created it (`saveCheckout`), as `abandonCheckout` does, so nobody pays it
- * afterwards. A session already complete or expired is read back by the reconciliation, so a
+ * Expires at Stripe the upgrade Checkout a rescission closed (`plans:rescindTerm`), the one
+ * closed while Stripe created it (`saveCheckout`), or the one open when a payment came to be held
+ * (`reconcile`, #1333), as `abandonCheckout` does, so nobody pays it afterwards. A session already complete or expired is read back by the reconciliation, so a
  * repeat does nothing new. Of a rescinded term, a payment that still got through raises nothing,
  * because the term is no longer in force, and waits as a blocked invoice for a person. A Stripe
  * failure is retried with a growing wait; after the last attempt the Checkout is flagged

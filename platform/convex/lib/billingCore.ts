@@ -58,6 +58,19 @@ export async function heldPayments(ctx: QueryCtx, organizationId: Id<"organizati
     if (needsPerson(grant) && grant.resolvedBy === undefined) held.push(grant);
   return held;
 }
+/**
+ * Whether a payment was received, bought no plan and nobody settled it yet: no card Checkout opens
+ * until `billing:resolveReview`, so nobody pays twice without knowing (#1333). An applied grant
+ * became a plan, and a refund or a dispute (`billingEvents`) is about a payment already decided:
+ * neither holds. A blocked grant always has money, `invoiceGrant` skips the invoices of zero.
+ */
+export const paymentHeld = async (ctx: QueryCtx, organizationId: Id<"organizations">) =>
+  (await ctx.db
+    .query("billingGrants")
+    .withIndex("by_organizationId_and_state_and_resolvedBy", (q) =>
+      q.eq("organizationId", organizationId).eq("state", "blocked").eq("resolvedBy", undefined),
+    )
+    .first()) !== null;
 /** The same payments across every organization (#1312): the oldest `limit` of each kind. */
 export async function allHeldPayments(ctx: QueryCtx, limit: number) {
   const blocked = await ctx.db

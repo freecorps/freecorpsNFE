@@ -69,6 +69,7 @@ function overview(): PlansOverview {
     availability: { canClaimFree: true, reason: null },
     annualEnabled: false,
     checkout: false,
+    paymentHeld: false,
     terms: [],
   };
 }
@@ -254,4 +255,13 @@ it("upgrades a card term in the Stripe Checkout, and closes it in the last 72 ho
   ).toBe(true);
   expect(screen.getByText(/Pelo cartão, a mudança fecha nas últimas 72 horas/)).toBeTruthy();
   vi.unstubAllGlobals();
+});
+
+it("um pagamento em análise segura a mudança do plano anual e diz o que ela espera (#1333)", () => {
+  state.data = { ...annualOn(), terms: [term({ upgrades: [upgrade()] })], paymentHeld: true };
+  show();
+  expect(
+    screen.getByRole<HTMLButtonElement>("button", { name: "Mudar para Grande anual" }).disabled,
+  ).toBe(true);
+  expect(screen.getByText(/Disponível quando terminar a análise do pagamento/)).toBeTruthy();
 });

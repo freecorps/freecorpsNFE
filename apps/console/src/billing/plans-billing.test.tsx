@@ -43,6 +43,7 @@ function overview(patch: Partial<BillingOverview> = {}): BillingOverview {
     account: null,
     checkout: null,
     reviews: [],
+    paymentHeld: false,
     plan: null,
     planStartsAt: null,
     catalog: true,
@@ -437,6 +438,7 @@ it.each([
         ...settled,
         account: { ...settled.account!, openInvoice: null },
         plan,
+        paymentHeld: true,
         reviews: [{ source: "grant", code: "QUOTA_EXCEEDED", amountCents: 14_900, createdAt: 1 }],
       });
       expect(status()).toBe("Renovação cancelada.");
@@ -447,6 +449,7 @@ it.each([
         ...held,
         account: { ...held.account!, openInvoice: null },
         plan,
+        paymentHeld: true,
         reviews: [{ source: "grant", code: "QUOTA_EXCEEDED", amountCents: 14_900, createdAt: 1 }],
       });
       expect(ask("Cancelar renovação")).toContain("A assinatura deixa de renovar");
@@ -564,20 +567,75 @@ it("a confirmação de um diálogo não faz outro botão parecer em andamento", 
   expect(screen.queryByText("Conferindo…")).toBeNull();
 });
 
-it("um link antigo por cancelar no Stripe não traz de volta a mensal que um anual substituiu (#1203)", () => {
+it("só um pagamento retido traz de volta a mensal que um anual substituiu (#1203, #1333)", () => {
   const { account } = subscribed();
-  const replaced = (source: "checkout" | "grant") =>
+  const shown = (patch: Partial<BillingOverview>) =>
     cardState(
       overview({
         account: {
           ...account!,
           subscription: { ...account!.subscription!, cancelAtPeriodEnd: true },
         },
-        reviews: [{ source, code: "CHECKOUT_EXPIRY_FAILED", amountCents: null, createdAt: 1 }],
+        ...patch,
       }),
     ).live;
-  expect(replaced("checkout")).toBeNull();
-  expect(replaced("grant")).not.toBeNull();
+  for (const [source, code] of [
+    ["checkout", "CHECKOUT_EXPIRY_FAILED"],
+    ["event", "REFUND_FULL"],
+  ] as const)
+    expect(shown({ reviews: [{ source, code, amountCents: null, createdAt: 1 }] })).toBeNull();
+  expect(shown({ paymentHeld: true })).not.toBeNull();
+});
+
+const contracts = () =>
+  screen.getAllByRole<HTMLButtonElement>("button", { name: /^(Assinar|Mudar para) / });
+it("com um pagamento em análise, Cobrança não vende, diz por quê e o que fazer, e volta a vender quando a equipe conclui (#1333)", () => {
+  state.data = overview({
+    annualEnabled: true,
+    paymentHeld: true,
+    checkout: annualCheckout,
+    reviews: [{ source: "grant", code: "AMOUNT_MISMATCH", amountCents: 14900, createdAt: 1 }],
+  });
+  const { rerender } = show();
+  expect(contracts()).toHaveLength(6);
+  expect(contracts().every((button) => button.disabled)).toBe(true);
+  // A link opened before the review came is not offered either; giving it up is.
+  expect(screen.queryByRole("link", { name: "Continuar no Stripe" })).toBeNull();
+  expect(screen.getByRole<HTMLButtonElement>("button", { name: "Desistir" }).disabled).toBe(false);
+  const text = document.body.textContent;
+  expect(text).toContain("para você não pagar duas vezes");
+  expect(text).toContain("assim que a equipe concluir");
+  expect(text).toContain("fale com o suporte");
+  state.data = overview({ annualEnabled: true });
+  rerender(<PlanBilling org={{ ...owner }} contextKey="test" />);
+  expect(contracts().every((button) => !button.disabled)).toBe(true);
+});
+
+it("um reembolso ou uma contestação em análise não impede contratar (#1333)", () => {
+  state.data = overview({
+    annualEnabled: true,
+    reviews: [
+      { source: "event", code: "REFUND_PARTIAL", amountCents: 5000, createdAt: 2 },
+      { source: "event", code: "DISPUTE_OPENED", amountCents: 14900, createdAt: 1 },
+    ],
+  });
+  show();
+  expect(screen.getByText("Em análise pela equipe")).toBeTruthy();
+  expect(contracts().every((button) => !button.disabled)).toBe(true);
+  expect(document.body.textContent).not.toContain("para você não pagar duas vezes");
+});
+
+it("a análise que chega com a confirmação aberta vira uma recusa que explica a espera (#1333)", async () => {
+  state.data = overview();
+  state.results["billing:checkout"] = () =>
+    Promise.reject(new ConvexError({ code: "PAYMENT_UNDER_REVIEW" }));
+  show();
+  fireEvent.click(screen.getByRole("button", { name: "Assinar Intermediário no cartão" }));
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Ir para o Stripe" }));
+  });
+  expect(screen.getByText(/já foi recebido e está em análise.*Nada foi cobrado/)).toBeTruthy();
+  expect(assign).not.toHaveBeenCalled();
 });
 
 const cancelled = (patch: Partial<BillingOverview> = {}): BillingOverview => {

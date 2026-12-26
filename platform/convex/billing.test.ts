@@ -787,8 +787,15 @@ describe("ciclo da assinatura", () => {
       ["applied", null, "2026-11-10T12:00:00.000Z"],
       ["blocked", "LATE_PAYMENT", "2026-10-10T12:00:00.000Z"],
     ]);
-    // In the next period, the upgrade is sold again, priced on it.
+    // In the next period, once the team settles that payment (#1333), the upgrade is sold again,
+    // priced on it.
     const next = await person(f.t, f.organizationId, "owner");
+    expect(await code(upgrade("upgrade-still-held", next))).toBe("PAYMENT_UNDER_REVIEW");
+    const late350 = (await f.t.run((ctx) => ctx.db.query("billingGrants").order("desc").first()))!;
+    await f.t.mutation(internal.billing.resolveReview, {
+      grantId: late350._id,
+      actor: "synthetic-operator",
+    });
     await upgrade("upgrade-next-period", next);
     expect(
       f.fake

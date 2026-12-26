@@ -12,7 +12,7 @@ import { useQuery } from "../lib/convex-query";
 import { useAsyncAction } from "../lib/async-action";
 import { ErrorBoundary } from "../lib/route-errors";
 import { formatBrasiliaInstant } from "../lib/format";
-import { SupportLink, annualMessages, price, refusalOf, tierNames } from "./plans";
+import { SupportLink, annualMessages, paymentHeldHelp, price, refusalOf, tierNames } from "./plans";
 import { Button, buttonClass } from "../ui/button";
 import { ConfirmDialog } from "../ui/dialog";
 import { Callout, Card, DescriptionList, StatusBadge } from "../ui/layout";
@@ -209,10 +209,6 @@ type Pending =
 /** A plan row's request to subscribe by card: a new object per click. */
 export type CardRequest = { tier: PaidTier; cycle: "monthly" | "annual" };
 
-/** A payment waits for a person. A closed link still to cancel at Stripe is not a payment (#1203). */
-export const paymentUnderReview = (data: BillingOverview) =>
-  data.reviews.some((item) => item.source !== "checkout");
-
 /** The card subscription as billing reads it: what renews and the paid tier in force. */
 export function cardState(data: BillingOverview) {
   const sub = data.account?.subscription ?? null;
@@ -220,15 +216,15 @@ export function cardState(data: BillingOverview) {
   // 0012), and the rescission of that annual ended the plan or left the access of its month
   // (#528). A monthly never pays a term's plan. Its periodEnd is no longer the end of a plan, and
   // nothing is left to resume. An unpaid one stays: its open invoice still brings the plan back.
-  // So does one while the team reviews a payment: a monthly whose grant is under review also has
-  // no plan, and offering a new Checkout beside it could charge twice.
+  // So does one while a payment received waits for the team: a monthly whose grant is held also
+  // has no plan. A refund, a dispute or a link to cancel says nothing of it (#1203, #1333).
   const replaced =
     !!sub &&
     !sub.annual &&
     sub.status === "active" &&
     sub.cancelAtPeriodEnd &&
     !data.account?.openInvoice &&
-    !paymentUnderReview(data) &&
+    !data.paymentHeld &&
     (!data.plan || !!data.plan.annual) &&
     // A plan granted after `asOf` is not in force yet, only until the card asks at its start.
     data.planStartsAt === null;
@@ -263,7 +259,11 @@ export function cardAction(data: BillingOverview, tier: PaidTier, cycle: "monthl
   if (!data.catalog) return null;
   const { live, renewing, current, renewal, unconfirmed, restores } = cardState(data);
   const name = tierNames[tier];
-  const open = data.checkout ? "Há um pagamento por cartão em andamento, em Cobrança." : null;
+  // The server refuses every Checkout meanwhile (`PAYMENT_UNDER_REVIEW`, #1333); a change of the
+  // renewal charges nothing now and goes on.
+  const review = data.paymentHeld ? paymentHeldHelp : null;
+  const open =
+    review ?? (data.checkout ? "Há um pagamento por cartão em andamento, em Cobrança." : null);
   const offer = (pending: Pending, label: string, held: string | null = open) => ({
     pending,
     label,
@@ -614,6 +614,15 @@ export function Billing({
             ))}
           </ul>
           O plano não muda por conta própria. Reembolsos são decididos pela equipe.
+          {data.paymentHeld ? (
+            <>
+              {" "}
+              Já recebemos um pagamento que ainda não virou plano. Até a análise dele terminar, não
+              é possível assinar nem mudar para um plano maior pelo cartão, para você não pagar duas
+              vezes. A contratação volta a esta página assim que a equipe concluir. Para acompanhar,
+              fale com o suporte em <SupportLink />.
+            </>
+          ) : null}
         </Callout>
       ) : null}
       {data.checkout ? (
@@ -623,7 +632,7 @@ export function Billing({
           actions={
             canManage ? (
               <>
-                {data.checkout.url ? (
+                {data.checkout.url && !data.paymentHeld ? (
                   <a className={buttonClass({ variant: "primary" })} href={data.checkout.url}>
                     Continuar no Stripe
                   </a>
