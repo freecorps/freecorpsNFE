@@ -75,8 +75,7 @@ const awarenessMessages: Readonly<Record<string, string>> = {
     "Só uma nota que a captura de NF-e desta empresa recebeu como resumo aceita a ciência pelo painel.",
   MANIFESTATION_NOT_AUTHORIZED:
     "A nota está cancelada, denegada ou com situação em conflito, e por isso não aceita a ciência.",
-  MANIFESTATION_STATUS_PENDING:
-    "A situação fiscal da nota está em conferência. Aguarde alguns instantes.",
+  MANIFESTATION_STATUS_PENDING: "A reconstrução da situação da nota ainda não terminou.",
   MANIFESTATION_ATTEMPTS_EXHAUSTED:
     "Os envios deste pedido terminaram sem o fisco registrar a ciência.",
   MANIFESTATION_XML_NOT_RELEASED: "O XML completo só pode ser buscado depois da ciência.",

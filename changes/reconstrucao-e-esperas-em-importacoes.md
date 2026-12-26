@@ -1,0 +1,1 @@
+- Em Documentos, "Reconstruir a situação pelos originais" mostra a espera e um clique duplo pede uma reconstrução só; a lista e os avisos usam o mesmo nome para a ação. Em Importações, o texto de espera aparece só no botão clicado, e as contagens concordam com o número, como em "1 NFS-e registrada" (#1361).

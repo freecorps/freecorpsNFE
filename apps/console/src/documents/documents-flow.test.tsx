@@ -360,6 +360,60 @@ it("lets a person rebuild a situation whose projection is still pending (#942)",
   );
 });
 
+it("pede uma só reconstrução no clique duplo, mostra a espera e aceita outra depois (#1361)", async () => {
+  state.search = { company: "company", document: "document" };
+  state.queries["documents:detail"] = {
+    ...detailFixture,
+    summary: { ...captured, projectionState: "pending" },
+  };
+  state.queries["documents:canProcess"] = true;
+  render(<Documents org={org} contextKey="test" />);
+  let fail!: (error: Error) => void;
+  state.mutate.mockClear();
+  state.mutate.mockReturnValueOnce(new Promise((_, reject) => (fail = reject)));
+  const button = screen.getByRole<HTMLButtonElement>("button", {
+    name: "Reconstruir a situação pelos originais",
+  });
+  fireEvent.click(button);
+  fireEvent.click(button);
+  expect(state.mutate).toHaveBeenCalledTimes(1);
+  expect(button.textContent).toBe("Pedindo a reconstrução da situação…");
+  expect(button.getAttribute("aria-busy")).toBe("true");
+  await act(async () => fail(new Error("response lost")));
+  expect(screen.getByRole("alert").textContent).toContain(
+    "Não foi possível pedir a reconstrução da situação.",
+  );
+  // Still pending on the server: asking again is allowed and replaces the one in progress.
+  expect(screen.getByText(/Já há uma reconstrução em andamento/)).toBeTruthy();
+  await act(async () => fireEvent.click(button, { detail: 1 }));
+  expect(state.mutate).toHaveBeenCalledTimes(2);
+  // The answer was faster than the double click: its second click still asks for nothing.
+  await act(async () => fireEvent.click(button, { detail: 2 }));
+  expect(state.mutate).toHaveBeenCalledTimes(2);
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(button.disabled).toBe(false);
+});
+
+it.each([
+  ["pending", "em andamento"],
+  ["unavailable", "incompleta"],
+])(
+  "dá o mesmo nome à reconstrução %s na lista e no documento (#1361)",
+  (projectionState, words) => {
+    const summary = { ...captured, projectionState };
+    state.search = { company: "company" };
+    state.queries["documents:list"] = { page: [summary], nextCursor: null };
+    render(<Documents org={org} contextKey="test" />);
+    expect(screen.getByText(`Reconstrução ${words}`)).toBeTruthy();
+    cleanup();
+    state.search = { company: "company", document: "document" };
+    state.queries["documents:detail"] = { ...detailFixture, summary };
+    const view = render(<Documents org={org} contextKey="test" />);
+    expect(screen.getByText(new RegExp(`^Reconstrução da situação ${words}`))).toBeTruthy();
+    expect(view.container.textContent).not.toMatch(/conferência|reconstrução fiscal/i);
+  },
+);
+
 it("offers the reprocessing of a captured production document without the import's rebuild (#962)", () => {
   state.environment = "production";
   state.queries["documents:served"] = true;

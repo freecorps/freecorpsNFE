@@ -18,6 +18,7 @@ const state = vi.hoisted(() => ({
   selected: "ready" as "ready" | "loading" | "missing",
   history: [] as Array<Record<string, unknown>>,
   recent: [] as Array<Record<string, unknown>>,
+  refused: { count: 0, more: false },
   result: {
     id: "old-batch",
     createdAt: 1,
@@ -70,7 +71,11 @@ vi.mock("convex/react", () => ({
             ? state.history
             : getFunctionName(fn) === "imports:recent"
               ? state.recent
-              : [];
+              : getFunctionName(fn) === "documents:unclassifiedCount"
+                ? state.refused
+                : getFunctionName(fn) === "documents:unclassified"
+                  ? { page: [], nextCursor: null }
+                  : [];
   },
   usePaginatedQuery: () => ({ results: [], status: "Exhausted", loadMore: vi.fn() }),
 }));
@@ -90,6 +95,7 @@ afterEach(() => {
   state.result.origin = { kind: "console", integration: null };
   state.history = [];
   state.recent = [];
+  state.refused = { count: 0, more: false };
   state.detail = undefined;
 });
 
@@ -222,6 +228,77 @@ it("never reads a paused, refused or unsent batch as concluded (#507)", () => {
   expect(rows[4]).toMatch(/3 arquivos · 2 recusados · 1 com falha.*Falhou/);
   expect(rows[5]).toMatch(/2 arquivos · 1 recusado · 1 em andamento.*Requer atenção/);
   expect(rows.join(" ")).not.toMatch(/Concluída/);
+});
+
+it("diz a espera só no botão clicado e não repete o pedido no clique duplo (#1361)", async () => {
+  const succeeded = { state: "succeeded", code: "IMPORTED", processorVersion: "xml-import/3" };
+  state.result.files = [
+    { id: "paused", name: "pausado.xml", state: "paused", code: null, operationId: "op" },
+    { id: "done", name: "pronto.xml", ...succeeded },
+    { id: "other", name: "outro.xml", ...succeeded },
+  ];
+  const answers: Array<(value: unknown) => void> = [];
+  state.mutate.mockImplementation(() => new Promise((resolve) => answers.push(resolve)));
+  render(<ImportFlow scope={scope} writable organizationSlug="organization" />);
+  const twice = (name: string) => {
+    const button = screen.getByRole<HTMLButtonElement>("button", { name });
+    fireEvent.click(button);
+    fireEvent.click(button);
+    return button;
+  };
+  const retry = twice("Retomar processamento de pausado.xml");
+  expect(retry.textContent).toBe("Retomando… pausado.xml");
+  const again = twice("Reprocessar pronto.xml");
+  expect(again.textContent).toBe("Pedindo… pronto.xml");
+  // The other file waits for nothing: its button keeps the action and stays available.
+  expect(
+    screen.getByRole<HTMLButtonElement>("button", { name: "Reprocessar outro.xml" }).disabled,
+  ).toBe(false);
+  expect(state.mutate.mock.calls.map(([name]) => name)).toEqual([
+    "operations:control",
+    "importProcessing:reprocess",
+  ]);
+  await act(async () => {
+    for (const answer of answers) answer({ operationId: "new-operation" });
+  });
+  expect(retry.textContent).toBe("Retomar processamento de pausado.xml");
+  expect(again.textContent).toBe("Reprocessar pronto.xml");
+});
+
+it.each([
+  [1, /^1 NFS-e registrada\. /, "Mostrar mais 1 importado"],
+  [2, /^2 NFS-e registradas\. /, "Mostrar mais 2 importados"],
+])("conta %i no singular e no plural (#1361)", (count, notes, more) => {
+  state.result.files = Array.from({ length: 5 + count }, (_, index) => ({
+    id: `file-${index}`,
+    name: `nota-${index}.xml`,
+    state: "succeeded",
+    code: "IMPORTED",
+    documents: index
+      ? []
+      : Array.from({ length: count }, (_, note) => ({
+          versionId: `version-${note}`,
+          documentId: `document-${note}`,
+          number: String(note + 1),
+          code: "IMPORTED",
+        })),
+  }));
+  render(<ImportFlow scope={scope} writable organizationSlug="organization" />);
+  expect(screen.getByText(notes)).toBeTruthy();
+  expect(screen.getByRole("button", { name: more })).toBeTruthy();
+});
+
+it.each([
+  [{ count: 1, more: false }, "1 arquivo recebido sem"],
+  [{ count: 1, more: true }, "1+ arquivos recebidos sem"],
+  [{ count: 3, more: false }, "3 arquivos recebidos sem"],
+])("conta os arquivos recusados com a concordância certa (#1361)", (refused, text) => {
+  state.refused = refused;
+  const org = { slug: "equipe", capabilities: { manageOrganization: false } };
+  render(<ImportFlow scope={scope} writable organizationSlug="equipe" org={org} />);
+  expect(
+    screen.getByText(new RegExp(`^${text.replace("+", "\\+")} documento reconhecido`)),
+  ).toBeTruthy();
 });
 
 /** Network double: each request records the file it sends and finishes only when the test says. */
@@ -762,10 +839,12 @@ describe("importar o XML de exemplo (#510)", () => {
       );
       await act(async () => fireEvent.click(button()!));
       // While the file is on its way, the button says it is busy and only it shows the wait.
-      expect(button()!.getAttribute("aria-busy")).toBe("true");
       expect(
-        screen.getByRole("button", { name: "Lendo arquivos…" }).getAttribute("aria-busy"),
-      ).toBeNull();
+        screen.getByRole("button", { name: "Carregando o exemplo…" }).getAttribute("aria-busy"),
+      ).toBe("true");
+      const send = screen.getByRole<HTMLButtonElement>("button", { name: "Importar arquivos" });
+      expect(send.disabled).toBe(true);
+      expect(send.getAttribute("aria-busy")).toBeNull();
       // Another batch opens (browser history, another tab's link) before the file arrives.
       state.batch = "old-batch";
       state.selected = selected;

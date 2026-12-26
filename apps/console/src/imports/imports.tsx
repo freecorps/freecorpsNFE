@@ -30,7 +30,7 @@ import {
   type CompanyScope,
 } from "../companies/company-context";
 import { formatBytes } from "../billing/usage-format";
-import { formatDateTime } from "../lib/format";
+import { formatDateTime, plural } from "../lib/format";
 import { batchSummary } from "./import-summary";
 import { importFileOutcome } from "../../../../platform/convex/lib/importOutcome";
 import {
@@ -1056,13 +1056,13 @@ export function ImportFlow({
                   disabled={submitBlocked}
                   aria-describedby={submitReason ? "import-submit-reason" : undefined}
                 >
-                  {reading
-                    ? "Lendo arquivos…"
-                    : busy
-                      ? "Enviando…"
-                      : importId
-                        ? "Retomar esta importação"
-                        : "Importar arquivos"}
+                  {busy && !exampleRunning
+                    ? reading
+                      ? "Lendo arquivos…"
+                      : "Enviando…"
+                    : importId
+                      ? "Retomar esta importação"
+                      : "Importar arquivos"}
                 </Button>
                 {cancelable ? (
                   <Button
@@ -1125,7 +1125,11 @@ export function ImportFlow({
                           {exampleRunning ? (
                             <span className="ui-spinner" aria-hidden="true" />
                           ) : null}
-                          Importar o XML de exemplo
+                          {!exampleRunning
+                            ? "Importar o XML de exemplo"
+                            : reading
+                              ? "Carregando o exemplo…"
+                              : "Enviando…"}
                         </Button>
                       </div>
                       <p className="ui-help">
@@ -1341,7 +1345,7 @@ function RecentImport({
         </span>
       </div>
       <span className="fiscal-recent-import__count">
-        {count} {count === 1 ? "arquivo" : "arquivos"} · {summary.detail}
+        {count} {plural(count, "arquivo", "arquivos")} · {summary.detail}
       </span>
       <StatusBadge tone={badgeTone(summary.tone)}>{summary.label}</StatusBadge>
     </li>
@@ -1446,8 +1450,9 @@ function ImportResults({
                 {file.documents?.length ? (
                   <div className="ui-stack">
                     <p>
-                      {file.documents.length} NFS-e registradas. A importação não comprova
-                      autorização fiscal.
+                      {file.documents.length} NFS-e{" "}
+                      {plural(file.documents.length, "registrada", "registradas")}. A importação não
+                      comprova autorização fiscal.
                     </p>
                     <ul className="fiscal-import-documents">
                       {file.documents.map((document) => (
@@ -1500,7 +1505,7 @@ function ImportResults({
         {folded ? (
           <div className="ui-actions">
             <Button size="sm" variant="ghost" icon="chevronDown" onClick={() => setAllShown(true)}>
-              {`Mostrar os outros ${folded} importados`}
+              {`Mostrar mais ${folded} ${plural(folded, "importado", "importados")}`}
             </Button>
           </div>
         ) : null}
@@ -1662,12 +1667,12 @@ function ProcessingActions({
     control = useMutation(api.operations.control);
   const [key] = useState(() => crypto.randomUUID());
   const [operationId, setOperationId] = useState<Id<"operations"> | null>(null),
-    [busy, setBusy] = useState(false),
+    [busy, setBusy] = useState<"reprocess" | "retry" | null>(null),
     [error, setError] = useState<ReactNode>("");
   const [expanded, setExpanded] = useState(false);
   const operation = useOperation(operationId);
   async function processAgain() {
-    setBusy(true);
+    setBusy("reprocess");
     setError("");
     try {
       const value = await reprocess({ fileId: file.id, key });
@@ -1686,12 +1691,12 @@ function ProcessingActions({
         ),
       );
     } finally {
-      setBusy(false);
+      setBusy(null);
     }
   }
   async function retry() {
     if (!file.operationId) return;
-    setBusy(true);
+    setBusy("retry");
     setError("");
     try {
       await control({
@@ -1705,7 +1710,7 @@ function ProcessingActions({
         integrationRecordMessage(error) ?? operationFailure(error, "control"),
       );
     } finally {
-      setBusy(false);
+      setBusy(null);
     }
   }
   const resumable = writable && file.state === "paused";
@@ -1715,14 +1720,30 @@ function ProcessingActions({
       {resumable || reprocessable ? (
         <div className="ui-actions">
           {resumable ? (
-            <Button size="sm" disabled={busy || disabled} onClick={() => void retry()}>
+            <Button
+              size="sm"
+              disabled={busy !== null || disabled}
+              loading={busy === "retry"}
+              loadingLabel={
+                <>
+                  Retomando… <span className="ui-visually-hidden">{file.name}</span>
+                </>
+              }
+              onClick={() => void retry()}
+            >
               Retomar processamento <span className="ui-visually-hidden">de {file.name}</span>
             </Button>
           ) : null}
           {reprocessable ? (
             <Button
               size="sm"
-              disabled={busy || disabled || !!operationId}
+              disabled={busy !== null || disabled || !!operationId}
+              loading={busy === "reprocess"}
+              loadingLabel={
+                <>
+                  Pedindo… <span className="ui-visually-hidden">{file.name}</span>
+                </>
+              }
               onClick={() => void processAgain()}
             >
               Reprocessar <span className="ui-visually-hidden">{file.name}</span>

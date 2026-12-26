@@ -4,7 +4,7 @@ import { api } from "../../../../platform/convex/_generated/api";
 import { useQuery } from "../lib/convex-query";
 import type { CompanyScope } from "../companies/company-context";
 import { Original } from "../documents/document-original";
-import { formatDateTime } from "../lib/format";
+import { formatDateTime, plural } from "../lib/format";
 import { importCodeMessages } from "./import-messages";
 import type { UsageOrg } from "../billing/usage-messages";
 import { RefusalReprocess } from "./refusal-reprocess";
@@ -16,9 +16,9 @@ import { CursorPager, firstPage } from "../ui/pagination";
 /** The anchor of the section in the import page, for the notice of the documents list. */
 export const refusedFilesAnchor = "arquivos-recusados";
 
-/** "3 arquivos", "20+ arquivos": the count of `documents.unclassifiedCount`, bounded. */
-function filesLabel({ count, more }: { count: number; more: boolean }) {
-  return `${count}${more ? "+" : ""} ${count === 1 && !more ? "arquivo" : "arquivos"}`;
+/** "3 arquivos …", "20+ arquivos …": the count of `documents.unclassifiedCount`, bounded. */
+function filesLabel({ count, more }: { count: number; more: boolean }, one: string, many: string) {
+  return `${count}${more ? "+" : ""} ${more ? many : plural(count, one, many)}`;
 }
 
 /**
@@ -54,7 +54,7 @@ export function RefusedFiles({ org, scope }: { org: UsageOrg; scope: CompanyScop
     <section id={refusedFilesAnchor} ref={section} className="fiscal-refused">
       <Card
         title="Arquivos recusados"
-        description={`${filesLabel(count)} recebidos sem documento reconhecido, de importações ou da captura. O original e o diagnóstico ficam guardados; nenhuma situação fiscal é presumida.`}
+        description={`${filesLabel(count, "arquivo recebido", "arquivos recebidos")} sem documento reconhecido, de importações ou da captura. O original e o diagnóstico ficam guardados; nenhuma situação fiscal é presumida.`}
       >
         <div className="fiscal-stack">
           {canRead ? (
@@ -186,8 +186,7 @@ export function RefusedNotice({
       }
     >
       <p>
-        {filesLabel(count)}{" "}
-        {count.count === 1 && !count.more ? "recebido não virou" : "recebidos não viraram"}{" "}
+        {filesLabel(count, "arquivo recebido não virou", "arquivos recebidos não viraram")}{" "}
         documento.{" "}
         {place === "imports"
           ? "O original e o motivo ficam na página de importação."

@@ -8,13 +8,14 @@ import { Button } from "../ui/button";
 import { Callout } from "../ui/layout";
 import { usageFailure, type UsageOrg } from "../billing/usage-errors";
 import { refusalReprocessError } from "./import-messages";
+import { plural } from "../lib/format";
 import { codeLabel } from "../operations/operation-codes";
 
 /** The children `status` counts: `STATUS_LIMIT` in `platform/convex/refusalReprocess.ts`. */
 const STATUS_LIMIT = 200;
 
 type Status = NonNullable<FunctionReturnType<typeof api.refusalReprocess.status>>;
-const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+const count = (n: number, one: string, many: string) => `${n} ${plural(n, one, many)}`;
 const outcomes = (status: Status) =>
   `${count(status.reprocessed, "entrou", "entraram")} no histórico da nota, ` +
   `${count(status.stillRefused, "continua recusado", "continuam recusados")}` +
@@ -41,7 +42,7 @@ export function refusalProgress(status: Status): {
   link?: "run" | "operations";
 } {
   const held = status.busy
-    ? ` ${count(status.busy, "original segue", "originais seguem")} com uma operação anterior, que ainda trabalha nele${status.busy === 1 ? "" : "s"}.`
+    ? ` ${count(status.busy, "original segue", "originais seguem")} com uma operação anterior, que ainda trabalha ${plural(status.busy, "nele", "neles")}.`
     : "";
   if (status.state === "paused" && status.live)
     return {
@@ -127,6 +128,7 @@ export function RefusalReprocess({
       {canRequest && (status === null || status?.live === false) ? (
         <Button
           loading={busy}
+          loadingLabel="Pedindo…"
           onClick={() => {
             setBusy(true);
             setError("");

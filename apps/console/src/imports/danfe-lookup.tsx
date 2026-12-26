@@ -10,7 +10,7 @@ import type { Organization } from "../organizations/organizations";
 import { readingFrom, type BarcodeReading } from "./danfe-barcode";
 // Only the type: the reader itself loads on the first photo.
 import type { PhotoRead } from "./danfe-photo";
-import { formatCpf, groupKey } from "../lib/format";
+import { formatCpf, groupKey, plural } from "../lib/format";
 import {
   Button,
   Callout,
@@ -76,7 +76,7 @@ function notKeyReason({ lengths, malformed }: { lengths: number[]; malformed: bo
   const sizes =
     lengths.length > 1
       ? `Os códigos lidos têm ${listed(lengths)} posições`
-      : `O código lido tem ${lengths[0]} ${lengths[0] === 1 ? "posição" : "posições"}`;
+      : `O código lido tem ${lengths[0]} ${plural(lengths[0]!, "posição", "posições")}`;
   return malformed ? `${sizes}, e o de 44 posições tem ${odd}.` : `${sizes}; a chave tem 44.`;
 }
 

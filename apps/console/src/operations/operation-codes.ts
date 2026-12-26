@@ -31,7 +31,7 @@ export const codes: Record<string, string> = {
   MANIFESTATION_ATTEMPTS_EXHAUSTED: "Envios da ciência esgotados",
   MANIFESTATION_DEADLINE_PASSED: "Prazo da ciência terminou",
   MANIFESTATION_DEADLINE_UNKNOWN: "Prazo da ciência não pôde ser conferido",
-  MANIFESTATION_STATUS_PENDING: "Situação da nota em conferência",
+  MANIFESTATION_STATUS_PENDING: "Reconstrução da situação da nota não terminou",
   MANIFESTATION_NOT_AUTHORIZED: "Nota sem autorização vigente para a ciência",
   MANIFESTATION_NOT_ELIGIBLE: "Nota não aceita a ciência pelo painel",
   MANIFESTATION_XML_AVAILABLE: "XML completo já disponível",
