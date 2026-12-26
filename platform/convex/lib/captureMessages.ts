@@ -67,7 +67,12 @@ const AGAIN_OR_SUPPORT = { todo: `Retome a captura. ${AGAIN}`, afterResume: AGAI
  */
 const SANDBOX_PLAN =
   "O Proprietário ativa o plano Sandbox em Uso e plano, se disponível; um plano pago também serve.";
-const INVENTORY = "Solicite a conferência do inventário à Freecorps e espere ela terminar.";
+/** A Sandbox cause outside the capture: solve it, then someone resumes. */
+const thenResume = (beforeResume: string) => ({
+  beforeResume,
+  todo: `${beforeResume} Depois, retome a captura.`,
+  actionTodo: `${beforeResume} Depois, tente novamente.`,
+});
 const MANAGERS = "Somente Proprietário ou Administrador pode fazer isso.";
 
 const isNfse = (service: string | undefined) => service === "nfse-distribution";
@@ -351,9 +356,7 @@ function messages(
           action: "usage",
           reason:
             "A organização não tem um plano atribuído com cotas. O plano Sandbox, sem custo, serve.",
-          todo: `${SANDBOX_PLAN} Depois, retome a captura.`,
-          beforeResume: SANDBOX_PLAN,
-          actionTodo: `${SANDBOX_PLAN} Depois, tente novamente.`,
+          ...thenResume(SANDBOX_PLAN),
         },
     CAPACITY_INVENTORY_REQUIRED: {
       action: "usage",
@@ -363,11 +366,7 @@ function messages(
         ? {
             todo: "Solicite a conferência à Freecorps. A captura volta a ser avaliada após o inventário.",
           }
-        : {
-            todo: `${INVENTORY} Depois, retome a captura.`,
-            beforeResume: INVENTORY,
-            actionTodo: `${INVENTORY} Depois, tente novamente.`,
-          }),
+        : thenResume("Solicite a conferência à Freecorps e espere o fim dela.")),
     },
     CAPTURE_INACTIVE: {
       action: "resume",

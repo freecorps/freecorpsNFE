@@ -340,7 +340,7 @@ describe("mensagens da captura (#432)", () => {
       const integration = forOrigin(sandbox, origin, service).todo!;
       // `resumeOrganizationCaptures` only reads Produção.
       for (const said of [sandbox.todo!, refusal, integration]) {
-        expect(said).toMatch(/Solicite a conferência do inventário à Freecorps/);
+        expect(said).toMatch(/Solicite a conferência à Freecorps e espere o fim dela/);
         expect(said).not.toMatch(/volta a ser avaliada|volta sozinha/);
       }
       expect(sandbox.todo).toMatch(/Depois, retome a captura\.$/);
