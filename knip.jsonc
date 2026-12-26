@@ -51,7 +51,7 @@
       ],
       // Fixadas na versão exata que o Vite+ exige (docs/desenvolvimento/ci.md,
       // Instalação reproduzível); o Vite+ as carrega, nenhum arquivo as importa.
-      "ignoreDependencies": ["oxfmt", "oxlint", "oxlint-tsgolint"],
+      "ignoreDependencies": ["oxfmt", "oxlint"],
     },
     "platform": {
       // O que o Convex publica como função, em vez do convex/** do plugin Convex, que faria

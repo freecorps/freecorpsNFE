@@ -263,18 +263,23 @@ de uma tarefa dele.
 plataforma, os pacotes, `tests/` e os scripts. A raiz inclui a mesma árvore
 porque o editor e o lint type-aware precisam de um projeto que contenha cada
 arquivo. No CI, quem confere os tipos é o próprio lint de `ci:check`
-(`typeCheck`), com a mesma versão do TypeScript 7. O grafo rodava também o
-`tsc` sobre `tsconfig.platform.json`, e a #1035 comparou os dois: com um erro
-de cada classe plantado em cada pasta (tipo, índice sem guarda, sobra, sintaxe
-não apagável, import ausente, `declare global` em conflito, `types` inexistente
-no `tsconfig.json`), o lint apontou tudo o que o `tsc` apontou, menos nas
-pastas que ele ignorava. Por isso `lint.ignorePatterns` só pode ter
-declarações e JavaScript (prova: `tests/ci.testProjects.test.ts` › "checks the types of every TypeScript file through the lint").
-`platform:check` e `check:changed` continuam no `tsc`, mais rápido para uma
-conferência só de tipos.
+(`typeCheck`), pelo `tsrs`, o porte do TypeScript 7 que vem com o Vite+ e segue
+versão própria. O grafo rodava também o `tsc` sobre `tsconfig.platform.json`, e a
+#1035 comparou os dois: com um erro de cada classe plantado em cada pasta (tipo,
+índice sem guarda, sobra, sintaxe não apagável, import ausente, `declare global`
+em conflito, `types` inexistente no `tsconfig.json`), o lint apontou tudo o que o
+`tsc` apontou, menos nas pastas que ele ignorava. Por isso `lint.ignorePatterns`
+só pode ter declarações e JavaScript (prova: `tests/ci.testProjects.test.ts` › "checks the types of every TypeScript file through the lint").
+A #1345 repetiu a comparação com o `tsrs`, que só deixa de apontar o erro de
+sintaxe no `tsconfig.json` de um pacote (oxc-project/tsrs#1533); o `tsc` da build
+aponta. Repita-a quando o Vite+ trocar a versão dele. O lint lê o `tsconfig.json` mais próximo do arquivo, e o de um
+pacote sem uma opção estrita da raiz deixa passar no CI o que o `tsc` recusa
+(prova: `tests/ci.testProjects.test.ts` › "checks each package with the strict options of the root").
+`platform:check` e `check:changed` continuam no `tsc`, para uma conferência só de
+tipos.
 
 Além de `strict`, a raiz liga `noUncheckedIndexedAccess` e `noImplicitOverride`
-(#140), e os `tsconfig.json` dos pacotes fiscais também. Com a primeira, índice
+(#140), e os `tsconfig.json` dos pacotes também. Com a primeira, índice
 de array e chave de `Record` valem `T | undefined`: código novo trata o vazio
 com guarda, `??`, desestruturação conferida ou tupla tipada, sem `!`, `as` ou
 `@ts-expect-error` para calar o compilador. Os `!` anteriores à #140 continuam
@@ -445,12 +450,6 @@ origin/main`, pelo grafo de imports; mudanças em fixtures, configuração,
 scripts `.mjs`, `deploy/` e workflows rodam a suíte toda
 (`forceRerunTriggers`, com caminhos absolutos porque o `**` do Vitest não
 atravessa `.claude/worktrees/`).
-
-No Windows, `test:tooling` e `ci:test:tooling` rodam sempre, sem cache: o
-rastreamento de arquivos do Vite Task derruba todo processo do Git Bash, e um
-teste da área roda um hook do Git de verdade (`gitBashAreas` em
-`vite.config.ts`, #1341). Um teste que inicie `sh` em outra área precisa
-colocá-la na mesma lista.
 
 ### Rodar e escrever testes
 
@@ -896,9 +895,10 @@ A atualização de dependências mantém Better Auth na linha que o peer do
 adaptador Convex aceita e React/tipos na linha atual; mudar de linha fica
 separado. TypeScript 6 continua para os scripts que usam sua API JavaScript, e
 o alias `typescript-7` atende às checagens nativas. Os tipos do Node seguem a
-linha do CI. Vite+ e seu alias `vite` avançam juntos, com `oxfmt`, `oxlint` e
-`oxlint-tsgolint` na versão exata que o Vite+ exige. Mudanças de linha do
-plugin React e do xmldom ficam separadas.
+linha do CI. Vite+ e seu alias `vite` avançam juntos, com `oxfmt` e
+`oxlint` na versão exata que o Vite+ exige. O número do alias `vite` não é o do
+Vite+: é o que `npm view vite-plus@<versão> dependencies.vite` mostra. Mudanças de
+linha do plugin React e do xmldom ficam separadas.
 
 A chave do cache segue o guia do Vite+, com OS, arquitetura e run, sem hash do
 lockfile: o Vite Task confere sozinho, porque lockfile, `node_modules` e
