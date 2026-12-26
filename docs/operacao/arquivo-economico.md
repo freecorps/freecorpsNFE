@@ -177,6 +177,12 @@ repita:
 node scripts/cold-tier/cold-archive.mjs orphans plano.json RUN_ID
 ```
 
+Um envio que falha para a execução; rodar `rehydrate` de novo retoma do mesmo
+original, quantas vezes for preciso. O limite é de envios do mesmo original
+que ainda podem ter deixado órfão: acima dele, o executor coleta o que já dá
+para julgar e, se não liberar vaga, para com `ARCHIVE_UPLOAD_ATTEMPTS` e o
+`retryAt` a partir do qual a mesma execução volta a enviar.
+
 A primeira passagem insere as linhas na ordem do catálogo, então as listagens
 mantêm a ordem; cursores de paginação emitidos antes do arquivamento não
 continuam depois da reidratação.

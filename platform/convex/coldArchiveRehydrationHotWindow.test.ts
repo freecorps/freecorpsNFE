@@ -21,12 +21,13 @@ import {
   count,
   archive,
   rehydrateWith,
+  uploader,
   run,
   newIdOf,
   COLD_BUCKET,
 } from "../../tests/helpers/coldArchiveRehydration";
 import { capacityTotal } from "./lib/capacityCore";
-import { COLD_ATTEMPTS } from "../../scripts/lib/cold-archive.mjs";
+import { COLD_ATTEMPTS, collectOrphans } from "../../scripts/lib/cold-archive.mjs";
 
 /**
  * Only the plan's hot window comes back hot; older notes come back cold (ADR 0010, decision 5,
@@ -745,6 +746,44 @@ describe("only the plan's hot window comes back (ADR 0010, decision 5, phase C2)
     expect(intents.every((intent) => intent.attempt === 1 && intent.storageId)).toBe(true);
     // Four objects, and the one write the bucket refused.
     expect(bucket.calls.filter((call) => call.startsWith("PUT"))).toHaveLength(5);
+  });
+
+  it("ends the cold stage after ten uploads of the same deferred original cut in the middle (#1439)", async () => {
+    const t = platformTest();
+    const org = await openOrganization(t);
+    const bucket = coldBucket();
+    enableColdTier();
+    const old = await addNote(t, org, { createdAt: Date.now() - 100 * ARCHIVE_DAY });
+    const before = count(await snapshot(t, org));
+    const archived = await archive(t, org);
+    const store = uploader(t);
+    let cut = true;
+    // Only the cold stage's uploads are cut, once the file is stored and before it is recorded.
+    const upload = async (args: { path: string; contentType?: string }) => {
+      const id = await store(args);
+      if (cut && (await run(t, org))?.rehydration?.stage === "cold")
+        throw new Error("synthetic interruption");
+      return id;
+    };
+    for (let i = 0; i < 10; i++)
+      await expect(rehydrateWith(t, org, archived, { upload })).rejects.toThrow(
+        "synthetic interruption",
+      );
+    cut = false;
+    const result = await rehydrateWith(t, org, archived, { upload });
+    expect(result).toMatchObject({ cold: { moved: 1 }, orphansPending: 10 });
+    expect((await run(t, org))?.state).toBe("hot");
+    await t.run((ctx) => assertOrganizationHot(ctx, org.organizationId));
+    expect(count(await snapshot(t, org))).toEqual(before);
+    expect(bucket.objects.size).toBe(2);
+    vi.setSystemTime(Date.now() + 3 * 60 * 60_000);
+    expect(await collectOrphans({ source: archived.source, runId: org.runId })).toEqual({
+      orphansDeleted: 10,
+      orphansPending: 0,
+    });
+    const back = await rehydratedNote(t, org, old);
+    expect(back.doc.coldState).toBe("cold");
+    expect(await readBack(t, bucket, back)).toEqual({ result: old.result, original: old.xml });
   });
 
   it("stops before overfilling the plan when deferred files must come back hot after all", async () => {

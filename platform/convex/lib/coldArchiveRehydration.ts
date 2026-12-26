@@ -329,6 +329,13 @@ export const UPLOAD_ORPHAN_GRACE = 60 * 60_000;
  */
 export const UPLOAD_WINDOW_SLACK = 60_000;
 /**
+ * Upload attempts of one original that may still hide an orphan: neither completed, rejected nor
+ * collected. An execution stops at its first failed upload, so an operator does not get here by
+ * hand; a script repeating the command does, and waits for the orphan collection to free a place
+ * (about an hour). It frees by itself, so no organization stays stuck.
+ */
+export const UPLOAD_PENDING_LIMIT = 30;
+/**
  * Blobs of `_storage` read per call of the orphan collection. `_storage` is global: other
  * organizations' uploads in the same window are read too, so the window goes in pages, with the
  * position kept on the intent (`scannedThrough`), never refused for its size.

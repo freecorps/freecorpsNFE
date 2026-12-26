@@ -3,10 +3,12 @@ import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { platformTest } from "../../tests/helpers/platform";
 import { ARCHIVE_DAY, assertOrganizationHot } from "./lib/coldArchiveCore";
+import { archivedIdEntry } from "./lib/coldArchiveIdMap";
 import {
   MAP_SIDE_LIMIT,
   ORPHAN_SCAN_PAGE,
   ORPHAN_SCAN_TIES,
+  UPLOAD_PENDING_LIMIT,
   orphanScanStep,
 } from "./lib/coldArchiveRehydration";
 import { collectOrphans } from "../../scripts/lib/cold-archive.mjs";
@@ -20,6 +22,8 @@ import {
   rehydrateWith,
   run,
   newIdOf,
+  count,
+  snapshot,
 } from "../../tests/helpers/coldArchiveRehydration";
 
 /**
@@ -196,6 +200,132 @@ it("collects the orphan of an upload interrupted before its intent was completed
     orphansDeleted: 0,
     orphansPending: 0,
   });
+});
+
+/** Rehydration of one organization whose upload can be cut before or after the file is stored. */
+async function interruptible() {
+  const t = platformTest();
+  const org = await openOrganization(t);
+  const before = count(await snapshot(t, org));
+  const archived = await archive(t, org);
+  const store = uploader(t);
+  const control = { cut: null as null | "before" | "after", sent: 0 };
+  const upload = async (args: { path: string; contentType?: string }) => {
+    control.sent++;
+    if (control.cut === "before") throw new Error("synthetic interruption");
+    const id = await store(args);
+    if (control.cut === "after") throw new Error("synthetic interruption");
+    return id;
+  };
+  const blobs = () =>
+    t.run(async (ctx) => (await ctx.db.system.query("_storage").collect()).length);
+  /** Back to hot with every row and original once, and admissions open again. */
+  const settled = async () => {
+    expect((await run(t, org))?.state).toBe("hot");
+    await t.run((ctx) => assertOrganizationHot(ctx, org.organizationId));
+    expect(count(await snapshot(t, org))).toEqual(before);
+    const intents = await t.run((ctx) => ctx.db.query("coldArchiveUploads").collect());
+    expect(intents.filter((intent) => intent.storageId)).toHaveLength(archived.manifest.files);
+    const text = await t.run(async (ctx) => {
+      const id = await archivedIdEntry(ctx, org.organizationId, String(org.storageId));
+      return (await ctx.storage.get(id!.newId as Id<"_storage">))!.text();
+    });
+    expect(text).toBe(XML_A);
+  };
+  return {
+    t,
+    org,
+    archived,
+    control,
+    blobs,
+    settled,
+    rehydrate: () => rehydrateWith(t, org, archived, { upload }),
+  };
+}
+
+it.each([
+  { cut: "before" as const, orphans: 0 },
+  { cut: "after" as const, orphans: 10 },
+])(
+  "ends the rehydration after ten uploads of the same original cut $cut the file is stored (#1439)",
+  async ({ cut, orphans }) => {
+    const f = await interruptible();
+    f.control.cut = cut;
+    for (let i = 1; i <= 10; i++) {
+      await expect(f.rehydrate()).rejects.toThrow("synthetic interruption");
+      // One upload per execution: a send that keeps failing stops it at once.
+      expect(f.control.sent).toBe(i);
+    }
+    await expect(
+      f.t.run((ctx) => assertOrganizationHot(ctx, f.org.organizationId)),
+    ).rejects.toThrow("ORGANIZATION_ARCHIVED");
+    const stuck = await f.blobs();
+    f.control.cut = null;
+    expect(await f.rehydrate()).toMatchObject({ orphansDeleted: 0, orphansPending: 10 });
+    await f.settled();
+    expect(await f.blobs()).toBe(stuck + f.archived.manifest.files);
+    // Once old enough, only the orphans leave; the originals in use stay.
+    vi.setSystemTime(Date.now() + 3 * 60 * 60_000);
+    expect(await collectOrphans({ source: f.archived.source, runId: f.org.runId })).toEqual({
+      orphansDeleted: orphans,
+      orphansPending: 0,
+    });
+    expect(await f.blobs()).toBe(stuck - orphans + f.archived.manifest.files);
+    await f.settled();
+  },
+);
+
+it("two executions resuming at once after ten interrupted uploads bring each original back once (#1439)", async () => {
+  const f = await interruptible();
+  f.control.cut = "after";
+  for (let i = 0; i < 10; i++) await expect(f.rehydrate()).rejects.toThrow("synthetic");
+  f.control.cut = null;
+  // One may lose the fence to the other; what matters is that the rehydration ends, once.
+  const ended = await Promise.allSettled([f.rehydrate(), f.rehydrate()]);
+  expect(ended.map((result) => result.status)).toContain("fulfilled");
+  await f.settled();
+});
+
+it("stops sending an original while too many uploads may hide an orphan, and frees itself (#1439)", async () => {
+  const f = await interruptible();
+  f.control.cut = "after";
+  const minute = 60_000;
+  const first = Date.now();
+  const empty = await f.blobs();
+  // A script repeating the command every minute, with the upload always failing.
+  for (let i = 0; i < UPLOAD_PENDING_LIMIT; i++) {
+    vi.setSystemTime(first + i * minute);
+    await expect(f.rehydrate()).rejects.toThrow("synthetic interruption");
+  }
+  const refused = () => f.rehydrate().catch((error: { data?: unknown }) => error.data);
+  vi.setSystemTime(first + UPLOAD_PENDING_LIMIT * minute);
+  const refusal = (await refused()) as { code: string; retryAt: number };
+  expect(refusal.code).toBe("ARCHIVE_UPLOAD_ATTEMPTS");
+  // The second attempt closed the first one's window, a minute later plus the slack; one more hour.
+  // The frozen clock moves a millisecond per call (`tick`), so the instant is not exact.
+  const { retryAt } = refusal;
+  expect(retryAt).toBeGreaterThanOrEqual(first + 62 * minute);
+  expect(retryAt).toBeLessThan(first + 62 * minute + 1_000);
+  vi.setSystemTime(retryAt - minute / 2);
+  expect(await refused()).toEqual(refusal);
+  expect(f.control.sent).toBe(UPLOAD_PENDING_LIMIT);
+  expect(await f.blobs()).toBe(empty + UPLOAD_PENDING_LIMIT);
+  // One place freed, one upload: the orphans never pass the limit.
+  vi.setSystemTime(retryAt);
+  await expect(f.rehydrate()).rejects.toThrow("synthetic interruption");
+  expect(await refused()).toMatchObject({ code: "ARCHIVE_UPLOAD_ATTEMPTS" });
+  expect(f.control.sent).toBe(UPLOAD_PENDING_LIMIT + 1);
+  // One less: the slack of the first window reaches the second orphan, just as old.
+  expect(await f.blobs()).toBe(empty + UPLOAD_PENDING_LIMIT - 1);
+  // With the upload back, the next place freed ends the rehydration.
+  vi.setSystemTime(retryAt + minute);
+  f.control.cut = null;
+  await f.rehydrate();
+  await f.settled();
+  vi.setSystemTime(Date.now() + 3 * 60 * minute);
+  await collectOrphans({ source: f.archived.source, runId: f.org.runId });
+  expect(await f.blobs()).toBe(empty + f.archived.manifest.files);
+  await f.settled();
 });
 
 it("stops the canonical check when a rehydrated row differs from the package", async () => {
