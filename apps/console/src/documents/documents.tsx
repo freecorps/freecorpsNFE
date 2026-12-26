@@ -33,7 +33,8 @@ import { environmentNames, useDeployment, type ProductEnvironment } from "../lib
 import { useProductEnvironment } from "../lib/product-environment";
 import { companyScope } from "../lib/page-queries";
 import { normalizeKeyInput } from "../lib/access-key-input";
-import { brasiliaDayEnd, brasiliaDayStart } from "../lib/format";
+import { useAsyncAction } from "../lib/async-action";
+import { brasiliaDayEnd, brasiliaDayStart, plural } from "../lib/format";
 import { errorCode } from "../lib/errors";
 import { ErrorBoundary, RecordNotice } from "../lib/route-errors";
 import { focusLost, pageHeading, personActed, useRecordTitle } from "../lib/screen";
@@ -637,7 +638,7 @@ function DocumentFilters({
         defaultOpen={moreFilters > 0}
         summary={
           moreFilters
-            ? `Mais filtros · ${moreFilters} ativo${moreFilters > 1 ? "s" : ""}`
+            ? `Mais filtros · ${moreFilters} ${plural(moreFilters, "ativo", "ativos")}`
             : "Mais filtros"
         }
       >
@@ -1014,7 +1015,7 @@ function DocumentList({
                         />
                         {doc.projectionState !== "ready" ? (
                           <span className="fiscal-note" role="status">
-                            Conferência{" "}
+                            Reconstrução{" "}
                             {doc.projectionState === "pending" ? "em andamento" : "incompleta"}
                           </span>
                         ) : null}
@@ -1150,8 +1151,14 @@ function DocumentDetail({
   // Per document: a captured NF-e is reprocessed in production too, where imports stay closed.
   const canReprocess =
     useQuery(api.documents.canReprocess, { ...scope, documentId: search.document! }) === true;
-  const rebuild = useMutation(api.documents.rebuild),
-    [rebuildError, setRebuildError] = useState("");
+  const rebuild = useMutation(api.documents.rebuild);
+  const rebuilding = useAsyncAction((failure) =>
+    documentError(
+      failure,
+      "rebuild",
+      "Não foi possível pedir a reconstrução da situação. Confira sua conexão e tente novamente.",
+    ),
+  );
   // Opened from the list (whose row the screen hid) or on another version: the focus goes to the
   // document's name, which a screen reader then reads (#657).
   const heading = useRef<HTMLHeadingElement>(null);
@@ -1251,26 +1258,18 @@ function DocumentDetail({
           {canProcess && modelDetail[detail.model].rebuild ? (
             <div className="fiscal-action">
               <Button
+                loading={rebuilding.busy}
+                loadingLabel="Pedindo…"
                 aria-describedby={rebuildPending ? "document-rebuild-pending" : undefined}
-                onClick={() => {
-                  setRebuildError("");
-                  void rebuild({ ...scope, documentId: detail.summary.id }).catch(
-                    (failure: unknown) =>
-                      setRebuildError(
-                        documentError(
-                          failure,
-                          "rebuild",
-                          "Não foi possível iniciar a conferência. Confira sua conexão e tente novamente.",
-                        ),
-                      ),
-                  );
-                }}
+                onClick={() =>
+                  void rebuilding.run(() => rebuild({ ...scope, documentId: detail.summary.id }))
+                }
               >
                 Reconstruir a situação pelos originais
               </Button>
               {rebuildPending ? (
                 <p id="document-rebuild-pending" className="ui-help">
-                  Já há uma conferência em andamento. Reconstruir agora começa outra no lugar dela.
+                  Já há uma reconstrução em andamento. Pedir de novo começa outra no lugar dela.
                 </p>
               ) : null}
             </div>
@@ -1286,9 +1285,9 @@ function DocumentDetail({
             segundos.
           </p>
         ) : null}
-        {rebuildError ? (
+        {rebuilding.error ? (
           <Callout tone="danger" role="alert">
-            <p>{rebuildError}</p>
+            <p>{rebuilding.error}</p>
           </Callout>
         ) : null}
         <p className="ui-help">
@@ -1300,7 +1299,7 @@ function DocumentDetail({
         {detail.summary.projectionState !== "ready" ? (
           <Callout tone="info" role="status">
             <p>
-              Reconstrução fiscal {rebuildPending ? "em andamento" : "incompleta"}. O estado
+              Reconstrução da situação {rebuildPending ? "em andamento" : "incompleta"}. O estado
               anterior permanece identificado.
             </p>
           </Callout>

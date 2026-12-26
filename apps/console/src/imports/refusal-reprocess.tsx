@@ -127,6 +127,7 @@ export function RefusalReprocess({
       {canRequest && (status === null || status?.live === false) ? (
         <Button
           loading={busy}
+          loadingLabel="Pedindo…"
           onClick={() => {
             setBusy(true);
             setError("");
