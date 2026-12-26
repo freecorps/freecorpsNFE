@@ -15,7 +15,7 @@ const nfseCodes: Readonly<Record<string, string>> = {
   CONSULT_INCONCLUSIVE: "Consulta ao fisco inconclusiva",
   TRANSPORT_FAILED: "Falha de comunicação",
   NFSE_DOWNLOAD_PENDING: "Download da NFS-e pendente",
-  NFSE_DPS_MISMATCH: "A NFS-e que o fisco devolveu é de outra DPS",
+  NFSE_DPS_MISMATCH: "A NFS-e que o fisco devolveu não confere com a DPS enviada",
   NFSE_XML_LIMIT: "XML acima do tamanho que o painel guarda",
   PTAX_UNAVAILABLE: "Cotação PTAX indisponível",
   ISSUANCE_TRANSPORT_DISABLED: "Emissão sem transporte fiscal liberado",

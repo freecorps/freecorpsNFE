@@ -371,10 +371,29 @@ async function authorize(
 }
 
 /**
+ * The invoice the authority returned is the one of this DPS: it embeds the `infDPS` with the Id
+ * sent, and its own key (`infNFSe/@Id`) is the key of the answer. The IMA once answered a DPS with
+ * the key of an invoice of another DPS (`4success/nfse-campinas`, 29/07/2026), so no path
+ * authorizes without this; a mismatch is uncertain and the next attempt consults by the DPS Id.
+ */
+async function authorizeMatching(
+  ctx: ActionCtx,
+  claim: Claim,
+  io: Io,
+  dpsId: string,
+  nfse: { chaveAcesso: string; nfseXml: string },
+  recoveredByConsult: boolean,
+): Promise<Outcome> {
+  const carries = (element: string, id: string) =>
+    new RegExp(`<(?:[\\w.-]+:)?${element}\\b[^>]*\\sId=["']${id}["']`).test(nfse.nfseXml);
+  if (!carries("infDPS", dpsId) || !carries("infNFSe", `NFS${nfse.chaveAcesso}`))
+    return { kind: "uncertain", code: "NFSE_DPS_MISMATCH" };
+  return authorize(ctx, claim, io, nfse.chaveAcesso, nfse.nfseXml, recoveredByConsult);
+}
+
+/**
  * Found by the consultation: download the authorized XML by its key (`GET {base}{nfsePath}/{key}`),
- * never send the DPS again. The key comes from the consultation, not from our submission: the IMA
- * once answered a DPS with the key of an invoice of another DPS (`4success/nfse-campinas`,
- * 29/07/2026). Only the invoice that embeds this DPS Id is authorized.
+ * never send the DPS again. The key comes from the consultation, not from our submission.
  */
 async function recover(
   ctx: ActionCtx,
@@ -390,14 +409,17 @@ async function recover(
       code: "NFSE_DOWNLOAD_PENDING",
       ...(nfse.kind === "uncertain" ? { diagnostic: nfse.diagnostic } : {}),
     };
-  if (!new RegExp(`<(?:[\\w.-]+:)?infDPS\\b[^>]*\\sId=["']${dpsId}["']`).test(nfse.nfseXml))
-    return { kind: "uncertain", code: "NFSE_DPS_MISMATCH" };
-  return authorize(ctx, claim, io, accessKey, nfse.nfseXml, true);
+  return authorizeMatching(ctx, claim, io, dpsId, nfse, true);
 }
 
-async function settleIssue(ctx: ActionCtx, claim: Claim, io: Io, result: IssueOutcome) {
-  if (result.kind === "success")
-    return authorize(ctx, claim, io, result.chaveAcesso, result.nfseXml, false);
+async function settleIssue(
+  ctx: ActionCtx,
+  claim: Claim,
+  io: Io,
+  dpsId: string,
+  result: IssueOutcome,
+) {
+  if (result.kind === "success") return authorizeMatching(ctx, claim, io, dpsId, result, false);
   if (result.kind === "definitive") return rejectIssue(ctx, claim, result.code, result.rejections);
   if (result.kind === "uncertain" && result.diagnostic)
     return {
@@ -496,7 +518,7 @@ async function runIssue(ctx: ActionCtx, claim: Claim): Promise<Outcome> {
     if (mark === "blocked") return { kind: "uncertain", code: "ISSUANCE_RESEND_BLOCKED" };
     if (mark === "rejected") return { kind: "definitive", code: "ISSUANCE_TRANSPORT_DISABLED" };
     const result = await nacional.submitDps({ dpsId: prep.dpsId, signedDpsXml: xml }, io);
-    return settleIssue(ctx, claim, io, result);
+    return settleIssue(ctx, claim, io, prep.dpsId, result);
   });
 }
 

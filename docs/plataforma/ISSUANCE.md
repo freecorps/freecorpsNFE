@@ -917,13 +917,17 @@ uma DPS remontada. `submissions` sobe antes de cada transmissão. Timeout,
 conexão interrompida, resposta ilegível e "DPS já existe" são `uncertain` e
 levam a operação a `reconciling`, nunca a rejeitar.
 
+A NFS-e devolvida só autoriza depois de conferida, tanto na resposta do envio
+quanto na consulta: o `infDPS` precisa ter o Id enviado, e o `infNFSe`, a chave
+que a resposta informou. Divergência é `uncertain` com `NFSE_DPS_MISMATCH`, sem
+autorizar nem rejeitar: a biblioteca `4success/nfse-campinas` registrou a IMA
+devolvendo para uma DPS a chave de uma nota de outra.
+
 Sempre que `submissions > 0`, a tentativa seguinte **consulta a DPS pelo Id**
-antes de qualquer outra coisa. Encontrada, baixa a NFS-e pela chave, confere
-que ela contém o `infDPS` com o Id consultado e autoriza sem reenviar. NFS-e
-de outra DPS mantém a reconciliação com `NFSE_DPS_MISMATCH`, sem autorizar nem
-reenviar: a biblioteca `4success/nfse-campinas` registrou a IMA devolvendo
-para uma DPS a chave de uma nota de outra. Só um 404 com o JSON do fisco
-libera o reenvio do mesmo XML, com o mesmo número e Id.
+antes de qualquer outra coisa. Encontrada, baixa a NFS-e pela chave, faz a
+mesma conferência e autoriza sem reenviar; a divergência mantém a
+reconciliação. Só um 404 com o JSON do fisco libera o reenvio do mesmo XML, com
+o mesmo número e Id.
 
 **Critério do 404.** Um 404 na consulta só confirma ausência quando o corpo é
 o JSON do fisco: um objeto com o envelope do padrão nacional (`tipoAmbiente`,
