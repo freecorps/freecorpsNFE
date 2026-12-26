@@ -416,7 +416,11 @@ No opt-in, cada página indexável ganha também a prévia de link (Open Graph e
 schema.org; todo build recusa página pública sem título ou descrição. O bloco
 `application/ld+json` é dado, não script: a CSP não precisa liberá-lo, e
 `prove-public-site.mjs` aceita apenas esse tipo inline e confere que o JSON é
-válido.
+válido. O da landing anuncia as ofertas da tabela de planos, tiradas das mesmas
+colunas (#1304; prova: `tests/publicSite.test.ts` › "anuncia os planos e ciclos
+da tabela, com o mesmo preço, e só os que o Checkout vende"). O Sandbox fica de
+fora: uma oferta de preço zero anunciaria como grátis o produto inteiro,
+produção incluída.
 
 Conferir no destino real redirects de HTML, headers, canonical, sitemap,
 assets, acesso direto ao painel e recuperação de conta antes de liberar
