@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
@@ -61,10 +62,22 @@ const retry = () => screen.getByRole<HTMLButtonElement>("button", { name: /Tenta
 const FAILED = /Não foi possível carregar o texto desta versão/;
 const OLD = "termos-de-uso-2026-11-01";
 
+const webDigest = crypto.subtle.digest.bind(crypto.subtle);
+/**
+ * The same SHA-256, without WebCrypto's thread pool: on a busy machine it answers after the 1 s that
+ * `waitFor` allows. The loading test below uses the real one, and waits for its answer.
+ */
+const digest: SubtleCrypto["digest"] = async (algorithm, data) => {
+  expect(algorithm).toBe("SHA-256");
+  const bytes = new Uint8Array(data as ArrayBuffer);
+  return new Uint8Array(createHash("sha256").update(bytes).digest()).buffer;
+};
+
 beforeEach(() => {
   read.mockReset();
   read.mockImplementation(archived);
   vi.stubGlobal("fetch", read);
+  vi.spyOn(crypto.subtle, "digest").mockImplementation(digest);
 });
 afterEach(() => {
   cleanup();
@@ -139,6 +152,12 @@ describe("carregamento e erro", () => {
   it("mostra a identificação e as versões enquanto o texto carrega", async () => {
     let answer: (response: Response) => void = () => {};
     read.mockImplementation(() => new Promise((resolve) => (answer = resolve)));
+    let digested: (hash: Promise<ArrayBuffer>) => void = () => {};
+    const hash = new Promise<ArrayBuffer>((resolve) => (digested = resolve));
+    vi.spyOn(crypto.subtle, "digest").mockImplementation((algorithm, data) => {
+      digested(webDigest(algorithm, data));
+      return hash;
+    });
     const view = page(OLD);
     expect(screen.getByText("Carregando o texto desta versão…").closest("[role=status]")).not.toBe(
       null,
@@ -146,6 +165,7 @@ describe("carregamento e erro", () => {
     expect(screen.getByRole("heading", { level: 1, name: "Termos de uso" })).toBeTruthy();
     expect(screen.getByText(TERMS_OF_USE_ARCHIVE[OLD]!.sha256)).toBeTruthy();
     answer(await archived(archivedTextUrls[OLD]!));
+    await hash;
     await waitFor(() => expect(screen.getByText("Texto carregado.")).toBeTruthy());
     expect(screen.queryByText("Carregando o texto desta versão…")).toBeNull();
     // The person did not ask for this reading: nothing takes the focus.
