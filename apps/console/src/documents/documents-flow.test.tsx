@@ -541,7 +541,7 @@ describe("evento da NFS-e nacional (#986)", () => {
     expect(screen.getAllByText(/Evento da NFS-e/).length).toBeGreaterThan(0);
     expect(screen.getByText("Cancelamento de NFS-e (101101), sequência 1")).toBeTruthy();
     expect(screen.getByText("2 · Serviço não prestado ao tomador")).toBeTruthy();
-    // The declared hour, whatever the browser's time zone.
+    // The hour as the XML declares it.
     expect(screen.getByText("09/10/2026 09:00:00")).toBeTruthy();
     expect(screen.getByText("09/10/2026 09:00:02")).toBeTruthy();
     expect(screen.getByText("11.222.333/0001-81")).toBeTruthy();
@@ -676,6 +676,22 @@ describe("origem da NFS-e (#1359)", () => {
     cleanup();
     show("distribution-xml", { recipient: null });
     expect(screen.getByText(/Sem CNPJ ou CPF no XML/)).toBeTruthy();
+  });
+  it("a cópia capturada de uma nota emitida não se diz importada", () => {
+    show("issued-xml");
+    const { page } = state.queries["documents:versions"] as {
+      page: { version: object; payload: object }[];
+    };
+    state.queries["documents:versions"] = {
+      page: page.map((row) => ({
+        ...row,
+        version: { ...row.version, source: "distribution-xml", code: "DUPLICATE" },
+      })),
+      nextCursor: null,
+    };
+    fireEvent.click(screen.getByRole("tab", { name: "Arquivos e histórico" }));
+    expect(screen.getByText(/Já registrado antes/)).toBeTruthy();
+    expect(screen.queryByText(/importad/i)).toBeNull();
   });
   it("a lista mostra a origem da nota", () => {
     show("distribution-xml");

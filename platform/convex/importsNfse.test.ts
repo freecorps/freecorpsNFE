@@ -61,6 +61,12 @@ it("um lote NFS-e aceito não conta como arquivo sem documento (#44)", async () 
       key: "note-console",
     }),
   ).rejects.toMatchObject({ data: { code: "OPERATION_CONFLICT" } });
+  const { companyId } = scope;
+  // Who may not reprocess is refused for that, and learns nothing about the note.
+  const viewer = await person(f.t, f.scope.organizationId, "viewer", { companyId });
+  await expect(
+    viewer.mutation(api.documents.reprocess, { ...scope, documentId: String(note), key: "viewer" }),
+  ).rejects.toMatchObject({ data: { code: "SCOPE_DENIED" } });
   await f.t.run(async (ctx) => {
     const key = (await ctx.db.get("apiKeys", f.scope.keyId))!;
     await ctx.db.patch("apiKeys", key._id, { scopes: [...key.scopes, "documents:read"] });
@@ -74,12 +80,16 @@ it("um lote NFS-e aceito não conta como arquivo sem documento (#44)", async () 
       scopes: [...grant.scopes, "documents:read"],
     });
   });
-  const reprocessed = await f.request(
-    `/v1/documents/${note}/reprocess?companyId=${f.scope.companyId}`,
-    "POST",
-    {},
-    "note-again",
-  );
+  const reprocess = (key: string) =>
+    f.request(`/v1/documents/${note}/reprocess?companyId=${f.scope.companyId}`, "POST", {}, key);
+  const { scopes } = (await f.t.run((ctx) => ctx.db.get("apiKeys", f.scope.keyId)))!;
+  const setScopes = (value: typeof scopes) =>
+    f.t.run((ctx) => ctx.db.patch("apiKeys", f.scope.keyId, { scopes: value }));
+  await setScopes(["documents:read"]);
+  const denied = await reprocess("note-denied");
+  expect([denied.status, (await denied.json()).error.code]).toEqual([403, "SCOPE_DENIED"]);
+  await setScopes(scopes);
+  const reprocessed = await reprocess("note-again");
   expect(reprocessed.status).toBe(409);
   expect((await reprocessed.json()).error.code).toBe("OPERATION_CONFLICT");
   expect(await operations()).toEqual(before);

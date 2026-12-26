@@ -141,6 +141,12 @@ const nfseOrigins = {
     help: "Emitida pela plataforma. A situação fiscal vem dos XML preservados, a NFS-e autorizada e os eventos dela, sem nova consulta ao fisco.",
   },
 } as const;
+/** The import's words would contradict a note the platform issued or captured. */
+const versionResults: Record<string, string> = {
+  ...importCodeMessages,
+  IMPORTED: "XML lido e aceito",
+  DUPLICATE: "Já registrado antes; nada foi duplicado",
+};
 const sourceText = (model: DocumentModel, source: keyof typeof nfseOrigins) =>
   model === "nfse" ? nfseOrigins[source].label : sourceDescriptions[source];
 /**
@@ -2150,15 +2156,8 @@ function VersionsPage({
                           {
                             key: "code",
                             term: "Resultado",
-                            // "Importado" would contradict a note the platform issued or captured.
                             value: codeValue(
-                              {
-                                code: version.code,
-                                label:
-                                  version.code === "IMPORTED"
-                                    ? "XML lido e aceito"
-                                    : (importCodeMessages[version.code] ?? null),
-                              },
+                              { code: version.code, label: versionResults[version.code] ?? null },
                               "Resultado sem descrição",
                             ),
                           },
