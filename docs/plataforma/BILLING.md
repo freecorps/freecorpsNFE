@@ -86,15 +86,16 @@ renovação. Assinaturas anteriores à fatia 2a da ADR 0012 têm a âncora no di
 ### Cancelar com a renovação recusada
 
 Cancelar ou retomar a renovação não mexe na fatura recusada: ela segue aberta e
-o Stripe mantém o calendário de tentativas. Paga a tempo, por uma delas ou pelo link,
-concede o período inteiro e a assinatura termina no fim dele. Se todas falham,
-o Stripe cancela a assinatura e para de tentar, mas a fatura continua pagável.
+o Stripe mantém o calendário de tentativas. Paga a tempo, por uma delas ou pelo
+link, concede o período inteiro; no fim dele a assinatura termina ou, retomada,
+renova. Se todas falham, o Stripe cancela a assinatura e para de tentar, mas a
+fatura continua pagável.
 Por isso, em `past_due`, `periodEnd` é o fim de um período ainda não pago: a
 tela mostra a cobrança em aberto no lugar dele (#1251; prova:
 `apps/console/src/billing/plans-billing.test.tsx` › "cancelar a renovação do
 $cycle em atraso diz que a cobrança recusada continua, e a tela segue o que foi
-gravado (#1251)"). Conferido em modo de teste em 25/12/2026, no mensal e no
-anual, com relógio de teste.
+gravado (#1251)"). Conferido em modo de teste em 25/12/2026, com relógio de
+teste, no mensal e no anual (a retomada, só no mensal).
 
 ### Troca de plano na renovação do mensal
 
