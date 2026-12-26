@@ -219,8 +219,9 @@ export async function requestNfeIssuance(
  * Bytes of issuances a page reads. A row carries its snapshot (up to 256 KiB, a few KiB in the
  * common invoice), so the ceiling cuts only pages of large invoices. The page then comes shorter
  * than `limit` with its `nextCursor`; the row that reaches the ceiling is still in it. The voided
- * ranges of the page are read besides it, each once and up to 5 MiB; numbers follow the order of
- * the list, so only the ranges at its two ends bring rows the page did not.
+ * ranges of the page are read besides it, each once and up to 5 MiB. In one series and one project
+ * only the ranges at its two ends bring rows the page did not; interleaved series, or a range
+ * across projects, may bring more.
  */
 export const NFE_PAGE_BYTES = 1024 * 1024;
 
