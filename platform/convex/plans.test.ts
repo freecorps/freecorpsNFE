@@ -79,6 +79,31 @@ it("denies enrollment without rollout, unauthorized roles and cross-organization
   ).rejects.toThrow("ACCESS_DENIED");
 });
 
+it("says OWNER_ONLY to an administrator only while the owner can activate the Sandbox (#1444)", async () => {
+  const f = await fixture();
+  const admin = await person(f.t, f.organizationId, "admin");
+  const availability = async (who: typeof admin, asOf = Date.now()) =>
+    (
+      await who.query(api.plans.overview, {
+        asOf,
+        organizationId: f.organizationId,
+        contextKey: "test",
+      })
+    ).availability;
+  const other = { canClaimFree: false, reason: expect.stringContaining("elegibilidade") };
+  expect(await availability(admin)).toEqual(other);
+  await f.configure();
+  expect(await availability(f.owner)).toEqual({ canClaimFree: true, reason: null });
+  expect(await availability(admin)).toEqual({ canClaimFree: false, reason: "OWNER_ONLY" });
+  await expect(
+    admin.mutation(api.plans.claimFree, { organizationId: f.organizationId }),
+  ).rejects.toThrow();
+  // The admissions window closed, and then the organization with a plan.
+  expect(await availability(admin, Date.now() + 2 * 86400000)).toEqual(other);
+  await f.owner.mutation(api.plans.claimFree, { organizationId: f.organizationId });
+  expect(await availability(admin)).toEqual(other);
+});
+
 it("claims permanent free once and reserves capacity exactly once", async () => {
   const f = await fixture();
   await f.configure();
