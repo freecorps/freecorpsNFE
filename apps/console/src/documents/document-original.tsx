@@ -31,7 +31,7 @@ export function Original({
   artifactId: string;
   available: boolean;
   kind: string;
-  /** The version's origin: an NFS-e the site issued is one note, not an ABRASF batch. */
+  /** The version's origin: only an imported NFS-e is an ABRASF batch; the others are one note. */
   source?: string;
 }) {
   const ticket = useMutation(api.documentDownloads.ticket);
@@ -58,13 +58,16 @@ export function Original({
         <p className="ui-help">
           O download preserva o XML da NFS-e autorizada, o mesmo da emissão.
         </p>
+      ) : kind === "service-invoice" && source === "distribution-xml" ? (
+        <p className="ui-help">O download preserva o XML da NFS-e como a captura o recebeu.</p>
       ) : kind === "service-invoice" ? (
         <p className="ui-help">
           O download preserva o XML original completo, incluindo todas as NFS-e do lote.
         </p>
       ) : kind !== "invoice" && kind !== "transport" ? (
         <p className="ui-help">
-          O original é um {kindLabels[kind]?.toLowerCase()}. Não contém o XML completo da nota.
+          O original é um {kindLabels[kind]?.replace(/^./, (first) => first.toLowerCase())}. Não
+          contém o XML completo da nota.
         </p>
       ) : null}
       {available ? (

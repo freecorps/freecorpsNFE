@@ -229,7 +229,8 @@ const detailFixture = {
     type: "110111",
     sequence: 1,
     occurredAt: "2026-10-03T09:00:00-03:00",
-    author: { document: "11222333000181" },
+    description: "Cancelamento",
+    author: { kind: "CNPJ", document: "11222333000181" },
   },
   version: {
     id: "version",
@@ -538,28 +539,166 @@ describe("evento da NFS-e nacional (#986)", () => {
   it("mostra o evento, o motivo declarado e o registro, e o lista entre os eventos", () => {
     render(<Documents org={org} contextKey="test" />);
     expect(screen.getAllByText(/Evento da NFS-e/).length).toBeGreaterThan(0);
-    expect(screen.getByText("Cancelamento de NFS-e")).toBeTruthy();
+    expect(screen.getByText("Cancelamento de NFS-e (101101), sequência 1")).toBeTruthy();
     expect(screen.getByText("2 · Serviço não prestado ao tomador")).toBeTruthy();
-    expect(screen.getByText("2026-10-09T09:00:02-03:00")).toBeTruthy();
+    // The hour as the XML declares it.
+    expect(screen.getByText("09/10/2026 09:00:00")).toBeTruthy();
+    expect(screen.getByText("09/10/2026 09:00:02")).toBeTruthy();
+    expect(screen.getByText("11.222.333/0001-81")).toBeTruthy();
     state.queries["documents:versions"] = {
       page: ["1", "2"].map((sequence) => ({
-        version: { ...version, id: `v${sequence}`, publishedAt: Date.UTC(2026, 9, 9, 12) },
+        version: {
+          ...version,
+          id: `v${sequence}`,
+          code: "IMPORTED",
+          publishedAt: Date.UTC(2026, 9, 9, 12),
+        },
         payload: { ...event, sequence },
       })),
       nextCursor: null,
     };
     fireEvent.click(screen.getByRole("tab", { name: "Eventos" }));
     expect(
-      screen.getByText("Evento 101101, sequência 1, ocorrido em 2026-10-09T09:00:00-03:00."),
+      screen.getByText("Cancelamento de NFS-e (101101), sequência 1, em 09/10/2026 09:00:00."),
     ).toBeTruthy();
+    expect(screen.getAllByText(/XML lido e aceito/)).toHaveLength(2);
     // Two events processed in the same minute differ only by the event itself (#1027).
     for (const sequence of ["1", "2"])
       expect(
         screen.getByRole("button", {
-          name: new RegExp(`^Consultar esta versão .*, evento 101101, sequência ${sequence}, `),
+          name: new RegExp(`^Consultar esta versão .*, sequência ${sequence}, `),
         }),
       ).toBeTruthy();
     expect(state.args["documents:versions"]).toMatchObject({ kind: "event" });
+  });
+});
+
+describe("origem da NFS-e (#1359)", () => {
+  const party = (document: string, kind = "CNPJ") => ({
+    kind,
+    document,
+    name: "Parte Sintética",
+    stateRegistration: null,
+  });
+  const show = (source: string, payload: Record<string, unknown> = {}, canReprocess = false) => {
+    const key =
+      source === "imported-xml"
+        ? "nfse:3509502:11222333000181:12345:7"
+        : "35503082112223330001810000000000000042260800000001";
+    const version = {
+      ...detailFixture.version,
+      source,
+      kind: "service-invoice",
+      code: "IMPORTED",
+      publishedAt: Date.UTC(2026, 9, 9, 12),
+      originalAvailable: true,
+    };
+    const invoice = {
+      kind: "service-invoice",
+      key,
+      number: "7",
+      municipality: "3509502",
+      municipalRegistration: null,
+      verificationCode: null,
+      issuedAt: "2026-10-01T23:30:00-03:00",
+      competence: "2026-10-01",
+      issuer: party("11222333000181"),
+      recipient: party("52998224725", "CPF"),
+      total: "150.00",
+      serviceCode: "010701",
+      description: "Suporte",
+      values: [],
+      ...payload,
+    };
+    const summary = { ...captured, model: "nfse", kind: "service-invoice", key, source };
+    state.search = { ...state.search, document: "document" };
+    state.queries["documents:canProcess"] = true;
+    state.queries["documents:canReprocess"] = canReprocess;
+    state.queries["documents:list"] = { page: [summary], nextCursor: null };
+    state.queries["documents:detail"] = {
+      ...detailFixture,
+      model: "nfse",
+      summary,
+      payload: invoice,
+      version,
+    };
+    state.queries["documents:versions"] = {
+      page: [{ version, payload: invoice }],
+      nextCursor: null,
+    };
+    render(<Documents org={org} contextKey="test" />);
+  };
+  it.each([
+    [
+      "issued-xml",
+      "Emitida pela plataforma",
+      /NFS-e autorizada e os eventos/,
+      /o mesmo da emissão/,
+    ],
+    [
+      "distribution-xml",
+      "Recebida pela captura nacional",
+      /captura do Ambiente de Dados Nacional/,
+      /como a captura o recebeu/,
+    ],
+    [
+      "imported-xml",
+      "Lote ABRASF importado",
+      /sem consulta ao fisco, validação de XSD/,
+      /incluindo todas as NFS-e do lote/,
+    ],
+  ])("%s tem o próprio nome, texto e download", (source, label, help, download) => {
+    show(source);
+    expect(screen.getByText(label)).toBeTruthy();
+    expect(screen.getByText(help)).toBeTruthy();
+    if (source !== "imported-xml") expect(screen.queryByText(/lote|sem consulta/i)).toBeNull();
+    fireEvent.click(screen.getByRole("tab", { name: "Arquivos e histórico" }));
+    expect(screen.getByText(download)).toBeTruthy();
+    expect(screen.queryAllByText(/do lote/)).toHaveLength(source === "imported-xml" ? 1 : 0);
+  });
+  it("oferece reprocessar só quando o servidor aceita, e nunca reconstruir", () => {
+    show("distribution-xml", {}, true);
+    expect(screen.getByRole("button", { name: "Reprocessar XML atual" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Reconstruir/ })).toBeNull();
+    cleanup();
+    show("imported-xml");
+    expect(screen.queryByRole("button", { name: /Reprocessar|Reconstruir/ })).toBeNull();
+    expect(document.querySelector(".fiscal-record-actions__divider")).toBeNull();
+  });
+  it("formata competência e documentos, e diz quando não há tomador", () => {
+    show("imported-xml", {
+      competence: "2026-09-01T00:00:00",
+      issuer: party("52998224725", "CPF"),
+    });
+    expect(screen.getByText("01/09/2026")).toBeTruthy();
+    expect(screen.getByText("Parte Sintética · 529.982.247-25")).toBeTruthy();
+    expect(screen.getByText("529.982.247-25")).toBeTruthy();
+    cleanup();
+    show("distribution-xml", { recipient: null });
+    expect(screen.getByText(/Sem CNPJ ou CPF no XML/)).toBeTruthy();
+  });
+  it("a cópia capturada de uma nota emitida não se diz importada", () => {
+    show("issued-xml");
+    const { page } = state.queries["documents:versions"] as {
+      page: { version: object; payload: object }[];
+    };
+    state.queries["documents:versions"] = {
+      page: page.map((row) => ({
+        ...row,
+        version: { ...row.version, source: "distribution-xml", code: "DUPLICATE" },
+      })),
+      nextCursor: null,
+    };
+    fireEvent.click(screen.getByRole("tab", { name: "Arquivos e histórico" }));
+    expect(screen.getByText(/Já registrado antes/)).toBeTruthy();
+    expect(screen.queryByText(/importad/i)).toBeNull();
+  });
+  it("a lista mostra a origem da nota", () => {
+    show("distribution-xml");
+    cleanup();
+    state.search = { company: "company" };
+    render(<Documents org={org} contextKey="test" />);
+    expect(screen.getAllByText(/NFS-e · Recebida pela captura nacional/).length).toBeGreaterThan(0);
   });
 });
 

@@ -89,8 +89,8 @@ Fontes: [ISSUANCE.md](../../../docs/plataforma/ISSUANCE.md) e
 ## ABRASF
 
 - A importação saiu em 02/11/2026. XML ABRASF novo recebe
-  `XML_NAMESPACE_UNSUPPORTED`; reprocessar lote antigo é
-  `409 OPERATION_CONFLICT`.
+  `XML_NAMESPACE_UNSUPPORTED`; reprocessar lote antigo ou uma nota
+  dele é `409 OPERATION_CONFLICT`.
 - Documentos existentes continuam legíveis, com situação `unknown` para
   sempre. Nenhuma mudança pode tirá-los da leitura nem inferir situação.
 - Rota de emissão que resolve para ABRASF é recusada

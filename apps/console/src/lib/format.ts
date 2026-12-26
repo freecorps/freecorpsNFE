@@ -2,6 +2,7 @@
 import {
   formatDecimal as formatDecimalText,
   formatIsoDate as formatIsoDateText,
+  formatIsoDateTime as formatIsoDateTimeText,
   formatRate as formatRateText,
 } from "../../../../packages/fiscal-core/src/display";
 export { formatCnpj } from "@freecorps/contracts/companies";
@@ -241,6 +242,10 @@ export function formatBrasiliaInstant(ms: number): string {
  */
 export const formatIsoDate = (value: string | null | undefined) =>
   formatIsoDateText(value, { absent: "—" });
+
+/** "2026-10-08T12:00:00-03:00" → "08/10/2026 12:00:00", a hora declarada, sem converter fuso. */
+export const formatIsoDateTime = (value: string | null | undefined) =>
+  formatIsoDateTimeText(value, { absent: "—" });
 
 /** Chave de 44 posições (NF-e) ou 50 dígitos (NFS-e) em grupos de quatro; outras voltam como vieram. */
 export function groupKey(key: string): string {

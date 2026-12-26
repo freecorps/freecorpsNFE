@@ -41,6 +41,7 @@ import { useFiscalRead } from "./fiscal-read";
 import { kindLabels, Original } from "./document-original";
 import { documentName, FiscalStatusLabel, modelLabels, statusLabels } from "./document-labels";
 import { RefusedNotice } from "../imports/refused-files";
+import { importCodeMessages } from "../imports/import-messages";
 import {
   CopyButton,
   CursorPager,
@@ -68,6 +69,7 @@ import {
   formatDateTime,
   formatDecimal,
   formatIsoDate,
+  formatIsoDateTime,
   groupKey,
   shortKey,
 } from "../lib/format";
@@ -118,9 +120,35 @@ const sourceLabels = {
 /** Long form of the origin, shared by the filter and the document data. */
 const sourceDescriptions = {
   "imported-xml": "XML importado",
-  "distribution-xml": "Distribuição NF-e",
+  "distribution-xml": "Distribuição do fisco",
   "issued-xml": "Emitido pela plataforma",
 } as const;
+/**
+ * The three origins of an NFS-e. The manual import of the national NFS-e is closed, so an imported
+ * one is always a note of a legacy ABRASF batch, which the server never reprocesses.
+ */
+const nfseOrigins = {
+  "imported-xml": {
+    label: "Lote ABRASF importado",
+    help: "Importada de um lote ABRASF, sem consulta ao fisco, validação de XSD ou verificação de assinatura. Fica só para leitura: o lote não pode ser reprocessado.",
+  },
+  "distribution-xml": {
+    label: "Recebida pela captura nacional",
+    help: "Recebida pela captura do Ambiente de Dados Nacional. A situação fiscal vem dos XML recebidos, a NFS-e e os eventos dela, sem nova consulta ao fisco.",
+  },
+  "issued-xml": {
+    label: "Emitida pela plataforma",
+    help: "Emitida pela plataforma. A situação fiscal vem dos XML preservados, a NFS-e autorizada e os eventos dela, sem nova consulta ao fisco.",
+  },
+} as const;
+/** The import's words would contradict a note the platform issued or captured. */
+const versionResults: Record<string, string> = {
+  ...importCodeMessages,
+  IMPORTED: "XML lido e aceito",
+  DUPLICATE: "Já registrado antes; nada foi duplicado",
+};
+const sourceText = (model: DocumentModel, source: keyof typeof nfseOrigins) =>
+  model === "nfse" ? nfseOrigins[source].label : sourceDescriptions[source];
 /**
  * An NF-e that arrived only as the distribution summary (`resNFe`): no items, taxes per item,
  * transport or payment. The source releases the full XML once the recipient registers its
@@ -814,11 +842,14 @@ function DocumentList({
                           </span>
                         ) : (
                           <span className="fiscal-note">
-                            {kindLabels[doc.kind] ?? doc.kind} · {sourceLabels[doc.source]}
+                            {kindLabels[doc.kind] ?? doc.kind} ·{" "}
+                            {doc.model === "nfse"
+                              ? nfseOrigins[doc.source].label
+                              : sourceLabels[doc.source]}
                           </span>
                         )}
                         {doc.storageTier === "cold" ? (
-                          <span className="fiscal-note">Na camada fria</span>
+                          <span className="fiscal-note">Em guarda de longo prazo</span>
                         ) : null}
                       </>
                     ),
@@ -921,10 +952,11 @@ type TabId = (typeof tabIds)[number];
  * What the detail offers for each model, as on the server: the DANFE exists only for NF-e 55; the
  * rebuild from evidence, for NF-e 55, NFC-e 65 (#540), CT-e 57 and CT-e OS 67 (#560), whose
  * DACTE stays out. A model added to `documentModels` fails to compile here until it answers.
+ * The NFS-e has no help of its own: what its situation means depends on the origin.
  */
 const modelDetail: Record<
   DocumentModel,
-  { danfe: boolean; rebuild: boolean; situationHelp: string }
+  { danfe: boolean; rebuild: boolean; situationHelp: string | null }
 > = {
   "55": {
     danfe: true,
@@ -953,8 +985,7 @@ const modelDetail: Record<
   nfse: {
     danfe: false,
     rebuild: false,
-    situationHelp:
-      "A situação fiscal desta NFS-e não foi consultada. Reprocessar relê o lote original completo.",
+    situationHelp: null,
   },
 };
 /**
@@ -1031,7 +1062,8 @@ function DocumentDetail({
                 cancellationUnread={detail.summary.cancellationUnread}
               />
               <span>
-                {kindLabels[detail.payload.kind]} · {sourceDescriptions[detail.summary.source]}
+                {kindLabels[detail.payload.kind]} ·{" "}
+                {sourceText(detail.model, detail.summary.source)}
               </span>
             </span>
           }
@@ -1085,7 +1117,7 @@ function DocumentDetail({
             scope={scope}
             documentId={detail.summary.id}
           />
-          {canProcess || canReprocess ? (
+          {(canProcess && modelDetail[detail.model].rebuild) || canReprocess ? (
             <span className="fiscal-record-actions__divider" aria-hidden="true" />
           ) : null}
           {canProcess && modelDetail[detail.model].rebuild ? (
@@ -1132,7 +1164,7 @@ function DocumentDetail({
           </Callout>
         ) : null}
         <p className="ui-help">
-          {modelDetail[detail.model].situationHelp}
+          {modelDetail[detail.model].situationHelp ?? nfseOrigins[detail.summary.source].help}
           {detail.model !== "nfse" && detail.summary.source === "imported-xml"
             ? ` ${IMPORTED_TRUST_HELP}`
             : ""}
@@ -1259,8 +1291,13 @@ const ctePurposes: Record<string, string> = {
   "1": "CT-e complementar",
   "3": "CT-e substituto",
 };
+const partyDocument = (party: CteParty) =>
+  party.kind === "CPF" ? formatCpf(party.document) : formatCnpj(party.document);
 const partyText = (party: CteParty) =>
-  `${party.name ?? "Nome não informado"} · ${party.kind === "CNPJ" ? formatCnpj(party.document) : formatCpf(party.document)}`;
+  `${party.name ?? "Nome não informado"} · ${partyDocument(party)}`;
+/** The event by the name its XML declares, with the official code beside it. */
+const eventText = (event: { description: string; type: string; sequence: string }) =>
+  `${event.description} (${event.type}), sequência ${event.sequence}`;
 /** CT-e 57 and CT-e OS 67 (#560): the service, its values and IBS/CBS as declared. */
 function transportFields(data: Transport) {
   const missing = <span className="fiscal-absent">Não informado no XML</span>;
@@ -1720,16 +1757,26 @@ function Payments({ payment }: { payment: Payment }) {
 function DocumentData({ detail }: { detail: Detail }) {
   const data = detail.payload;
   const common = [
-    { key: "source", term: "Origem", value: sourceDescriptions[detail.version.source] },
+    { key: "source", term: "Origem", value: sourceText(detail.model, detail.version.source) },
     {
-      key: "processor",
-      term: "Versão de processamento",
-      value: detail.version.processorVersion,
-    },
-    {
-      key: "parser",
-      term: "Parser / normalizador",
-      value: `${detail.version.parserVersion} / ${detail.version.normalizerVersion ?? "indisponível"}`,
+      key: "reader",
+      term: "Versão da leitura do XML",
+      value: (
+        <>
+          <span className="ui-mono">
+            {[
+              detail.version.processorVersion,
+              detail.version.parserVersion,
+              detail.version.normalizerVersion,
+            ]
+              .filter(Boolean)
+              .join(" · ")}
+          </span>
+          <span className="fiscal-note">
+            Diz ao suporte quais programas leram o original nesta versão.
+          </span>
+        </>
+      ),
     },
     {
       key: "sha",
@@ -1755,8 +1802,7 @@ function DocumentData({ detail }: { detail: Detail }) {
               term: "Emitente",
               value: (
                 <>
-                  {data.issuer.name} ·{" "}
-                  <span className="ui-mono">{formatCnpj(data.issuer.document)}</span>
+                  {data.issuer.name} · <span className="ui-mono">{partyDocument(data.issuer)}</span>
                 </>
               ),
             },
@@ -1770,19 +1816,76 @@ function DocumentData({ detail }: { detail: Detail }) {
                     value: <span className="fiscal-num">{formatBRL(data.total)}</span>,
                   },
                 ]),
+            ...(data.kind === "service-invoice"
+              ? [
+                  // Both layouts declare a day, which the month alone would drop.
+                  { key: "competence", term: "Competência", value: formatIsoDate(data.competence) },
+                  { key: "municipality", term: "Município emissor", value: data.municipality },
+                  // The national NFS-e has no verification code: its access key plays that role.
+                  ...(data.verificationCode === null
+                    ? []
+                    : [
+                        {
+                          key: "verification",
+                          term: "Código de verificação",
+                          value: <span className="ui-mono">{data.verificationCode}</span>,
+                        },
+                      ]),
+                  {
+                    key: "recipient",
+                    term: "Tomador",
+                    // Null also for a taker abroad, known by a NIF the contract does not carry.
+                    value: data.recipient ? (
+                      partyText(data.recipient)
+                    ) : (
+                      <span className="fiscal-absent">
+                        Sem CNPJ ou CPF no XML. Se for do exterior, os dados estão no original.
+                      </span>
+                    ),
+                  },
+                  {
+                    key: "service",
+                    term: "Serviço",
+                    value: `${data.serviceCode} · ${data.description}`,
+                  },
+                ]
+              : []),
           ]
         : [
-            {
-              key: "event",
-              term: "Tipo / sequência do evento",
-              value: `${data.type} / ${data.sequence}`,
-            },
-            { key: "occurred", term: "Ocorrência", value: data.occurredAt },
+            { key: "event", term: "Evento", value: eventText(data) },
+            { key: "occurred", term: "Ocorrência", value: formatIsoDateTime(data.occurredAt) },
             {
               key: "author",
               term: "Autor",
-              value: <span className="ui-mono">{data.author.document}</span>,
+              value: <span className="ui-mono">{partyDocument(data.author)}</span>,
             },
+            ...(data.kind === "service-invoice-event"
+              ? [
+                  {
+                    key: "registered",
+                    term: "Registro no fisco",
+                    value: formatIsoDateTime(data.registeredAt),
+                  },
+                  ...(data.reason
+                    ? [
+                        {
+                          key: "reason",
+                          term: "Motivo declarado",
+                          value: [data.reason.code, data.reason.text].filter(Boolean).join(" · "),
+                        },
+                      ]
+                    : []),
+                  ...(data.replacementKey
+                    ? [
+                        {
+                          key: "replacement",
+                          term: "NFS-e substituta",
+                          value: <span className="ui-mono">{groupKey(data.replacementKey)}</span>,
+                        },
+                      ]
+                    : []),
+                ]
+              : []),
           ];
   const paymentLinks = data.kind === "invoice" ? data.nt2026006?.gPgtoVinc : null;
   const card = (
@@ -1810,73 +1913,6 @@ function DocumentData({ detail }: { detail: Detail }) {
               ))}
             </ul>
           </Callout>
-        ) : null}
-        {data.kind === "service-invoice" ? (
-          <>
-            {detail.version.source === "issued-xml" ? (
-              <p className="ui-help">
-                Emitida pela plataforma. A situação fiscal vem dos XML preservados da emissão, a
-                NFS-e autorizada e o evento de cancelamento registrado, sem nova consulta ao fisco.
-              </p>
-            ) : (
-              <p className="ui-help">
-                Importado sem consulta ao fisco, validação de XSD ou verificação de assinatura. O
-                download preserva o lote original completo.
-              </p>
-            )}
-            <DescriptionList
-              items={[
-                { key: "competence", term: "Competência", value: data.competence },
-                { key: "municipality", term: "Município emissor", value: data.municipality },
-                // The national NFS-e has no verification code: its access key plays that role.
-                ...(data.verificationCode === null
-                  ? []
-                  : [
-                      {
-                        key: "verification",
-                        term: "Código de verificação",
-                        value: <span className="ui-mono">{data.verificationCode}</span>,
-                      },
-                    ]),
-                {
-                  key: "recipient",
-                  term: "Tomador",
-                  value: `${data.recipient?.name ?? ""} ${data.recipient?.document ?? ""}`.trim(),
-                },
-                {
-                  key: "service",
-                  term: "Serviço",
-                  value: `${data.serviceCode} · ${data.description}`,
-                },
-              ]}
-            />
-          </>
-        ) : null}
-        {data.kind === "service-invoice-event" ? (
-          <DescriptionList
-            items={[
-              { key: "description", term: "Evento", value: data.description },
-              { key: "registered", term: "Registro no fisco", value: data.registeredAt },
-              ...(data.reason
-                ? [
-                    {
-                      key: "reason",
-                      term: "Motivo declarado",
-                      value: [data.reason.code, data.reason.text].filter(Boolean).join(" · "),
-                    },
-                  ]
-                : []),
-              ...(data.replacementKey
-                ? [
-                    {
-                      key: "replacement",
-                      term: "NFS-e substituta",
-                      value: <span className="ui-mono">{data.replacementKey}</span>,
-                    },
-                  ]
-                : []),
-            ]}
-          />
         ) : null}
         {/* Null: not consulted, or the projection is not ready; the header already says which. */}
         {detail.fiscalSituation ? (
@@ -2099,13 +2135,12 @@ function VersionsPage({
                     <li key={version.id} className="fiscal-item">
                       <div className="fiscal-item__head">
                         <h3 className="fiscal-item__title">
-                          {kindLabels[payload.kind]} · {version.processorVersion}
+                          {kindLabels[payload.kind]} · leitura {version.processorVersion}
                         </h3>
                         <Button size="sm" onClick={() => select(version.id)}>
                           {"Consultar esta versão "}
                           <span className="ui-visually-hidden">
-                            de {kindLabels[payload.kind]},{" "}
-                            {event ? `evento ${event.type}, sequência ${event.sequence}, ` : null}
+                            de {kindLabels[payload.kind]}, {event ? `${eventText(event)}, ` : null}
                             {version.processorVersion}, publicada em{" "}
                             {formatDateTime(version.publishedAt)}
                           </span>
@@ -2121,7 +2156,10 @@ function VersionsPage({
                           {
                             key: "code",
                             term: "Resultado",
-                            value: <span className="ui-mono">{version.code}</span>,
+                            value: codeValue(
+                              { code: version.code, label: versionResults[version.code] ?? null },
+                              "Resultado sem descrição",
+                            ),
                           },
                           {
                             key: "sha",
@@ -2132,8 +2170,7 @@ function VersionsPage({
                       />
                       {event ? (
                         <p>
-                          Evento {event.type}, sequência {event.sequence}, ocorrido em{" "}
-                          {event.occurredAt}.
+                          {eventText(event)}, em {formatIsoDateTime(event.occurredAt)}.
                         </p>
                       ) : null}
                       {!events ? (
