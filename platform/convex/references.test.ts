@@ -232,7 +232,8 @@ it("compara o X-Environment com a chave antes de olhar escopo, empresa ou conces
     403,
     {
       code: "ENVIRONMENT_DENIED",
-      message: "A chave não permite este ambiente.",
+      message:
+        "O pedido não é aceito neste ambiente. Confira se o X-Environment é o da chave, se o recurso é deste ambiente e se a operação está disponível nele para a empresa.",
       retryable: false,
     },
   ];

@@ -1,0 +1,1 @@
+- A mensagem de `ENVIRONMENT_DENIED` não diz mais que a chave não permite o ambiente quando a recusa é outra, como ativar a captura de CT-e em `production` ou ler um recurso do outro ambiente: agora lista o que conferir. Código, status e campos da resposta não mudam (#1324).

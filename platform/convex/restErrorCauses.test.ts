@@ -214,7 +214,7 @@ it("a recusa de acesso e de ambiente vem antes da causa da Idempotency-Key", asy
     "NOT_FOUND",
     undefined,
   ]);
-  // A known environment other than the key's: the refusal of the key, without a cause.
+  // A known environment other than the key's: the refusal without a cause.
   const other = await call(
     "/v1/imports",
     { companyId: scope.companyId, files: [file] },
@@ -225,5 +225,7 @@ it("a recusa de acesso e de ambiente vem antes da causa da Idempotency-Key", asy
     "ENVIRONMENT_DENIED",
     undefined,
   ]);
-  expect(other.error.message).toBe("A chave não permite este ambiente.");
+  expect(other.error.message).toBe(
+    "O pedido não é aceito neste ambiente. Confira se o X-Environment é o da chave, se o recurso é deste ambiente e se a operação está disponível nele para a empresa.",
+  );
 });
