@@ -5,6 +5,7 @@ import { mkdirSync, readFileSync, writeFileSync, rmSync } from "node:fs";
 import https from "node:https";
 import { once } from "node:events";
 import { join } from "node:path";
+import { assertProofTargetWritable, readProofTarget } from "../lib/hosted-proof-target.mjs";
 import { formatEnvFile } from "../lib/worktree/env-file.mjs";
 import type { TLSSocket } from "node:tls";
 import { syntheticCertificate, syntheticServer } from "../../tests/helpers/certificates";
@@ -14,19 +15,17 @@ import { repoRoot } from "../lib/repo-root.mjs";
 const root = repoRoot,
   output = join(root, ".ci-results/77");
 mkdirSync(output, { recursive: true });
-const target: { name: string; type: string; reference: string } = JSON.parse(
-  readFileSync(join(output, "hosted-target.json"), "utf8"),
+const target = readProofTarget(
+  join(output, "hosted-target.json"),
+  "dev/issue-77-certificates-proof",
 );
-assert.equal(target.type, "dev");
-assert.equal(target.reference, "dev/issue-77-certificates-proof");
-assert.match(target.name, /^[a-z]+-[a-z]+-\d+$/);
-assert.notEqual(target.name, "modest-seal-118");
 const keyFile = join(output, "hosted.env");
 const key = /^CONVEX_DEPLOY_KEY=(.+)$/m.exec(readFileSync(keyFile, "utf8"))?.[1]?.trim();
 assert.ok(key?.startsWith(`dev:${target.name}|`));
 const git = (...args: string[]) =>
   execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim();
 assert.equal(git("status", "--porcelain"), "", "Commit the candidate before hosted proof");
+await assertProofTargetWritable(target);
 const sha = git("rev-parse", "HEAD"),
   material = syntheticCertificate();
 let serverMaterial = syntheticServer("initial.invalid");
@@ -164,11 +163,16 @@ try {
     FNFE_CERT_PROOF_CA: serverMaterial.cert,
   };
   const variablesFile = join(output, "backend.env");
-  writeFileSync(variablesFile, formatEnvFile(variables, "Synthetic certificate proof only."), {
-    mode: 0o600,
-  });
   console.log(`target: dev (${target.name}, isolated certificate proof), code ${sha}`);
-  cli(["env", "set", "--from-file", variablesFile, "--force"]);
+  try {
+    writeFileSync(variablesFile, formatEnvFile(variables, "Synthetic certificate proof only."), {
+      mode: 0o600,
+    });
+    cli(["env", "set", "--from-file", variablesFile, "--force"]);
+  } finally {
+    // Só este comando lê o arquivo: os segredos não esperam o fim da prova em disco.
+    rmSync(variablesFile, { force: true });
+  }
   configured = true;
   writeFileSync(buildFile, `export const buildSha: string | null = ${JSON.stringify(sha)};\n`);
   cli(["deploy", "--yes"]);

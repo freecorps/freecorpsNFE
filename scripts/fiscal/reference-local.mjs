@@ -1,7 +1,10 @@
 import { readFileSync } from "node:fs";
 import { referenceLocal } from "../lib/reference-local.mjs";
 import { repoRoot } from "../lib/repo-root.mjs";
+import { requireLocalBackend } from "../lib/worktree/local-backend.mjs";
+import { worktreePaths } from "../lib/worktree/paths.mjs";
 
+requireLocalBackend(worktreePaths(repoRoot));
 const local = referenceLocal(repoRoot);
 const [command, value, generation, reason] = process.argv.slice(2);
 if (command === "stage") {

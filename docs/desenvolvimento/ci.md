@@ -1092,11 +1092,14 @@ confere o próprio alvo antes de escrever:
   [README do componente](../../packages/convex-rate-limiter/README.md) a exige
   antes do aceite de mudanças no limitador.
 - `prove-certificates-hosted.ts` e `deploy-nfe-proof.mjs` publicam cada um
-  num deployment `dev` isolado, recusam a validação persistente, exigem deploy
-  key `dev:` do mesmo nome e checkout limpo; o segundo confere em `/health` o
-  perfil sandbox com fiscal e emissão desligados e o SHA publicado.
-  `prove-nfe-runtime.mjs hosted` usa o mesmo alvo e exige que `/health` sirva o
-  `HEAD` local.
+  num deployment `dev` isolado e exigem deploy key `dev:` do mesmo nome e
+  checkout limpo. Antes de trocar variáveis ou publicar, recusam todo
+  deployment compartilhado, o de desenvolvimento inclusive, e um alvo cujo
+  `/health` não seja de validação com o fisco desligado; o deployment novo, sem
+  código, passa (`scripts/fiscal/hosted-proof-target.test.ts`). O segundo
+  confere depois o perfil sandbox com fiscal e emissão desligados e o SHA
+  publicado. `prove-nfe-runtime.mjs hosted` recusa os mesmos alvos e exige que
+  `/health` sirva o `HEAD` local.
 - `fiscal-proof.mjs` segue as regras próprias de
   [CAPTURE.md](../plataforma/CAPTURE.md#execução-fiscal-manual-da-50).
 
