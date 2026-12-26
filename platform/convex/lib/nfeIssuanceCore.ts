@@ -13,6 +13,7 @@ import {
   type CompanyIssuanceScope,
   type IssuanceScope,
 } from "./issuanceCore";
+import { byKind } from "./issuanceOriginal";
 import { authenticateKey, keyAccess, memberAccess } from "./operationAccess";
 import type { OriginalSource } from "./documentValues";
 import { deny, requireMembership } from "./organizationAccess";
@@ -460,13 +461,16 @@ async function voidingOf(
   return { voiding: range.voiding, own, artifacts: own ? range.artifacts : [] };
 }
 
+const LISTED_CANCELLATIONS = 50;
+const LISTED_ARTIFACTS = 100;
 /** The registered `procEventoNFe` of each cancellation of this issuance, among the originals. */
 export async function cancellationOriginals(ctx: QueryCtx, issuance: Doc<"nfeIssuances">) {
-  const cancellations = await ctx.db
+  const rows = await ctx.db
     .query("nfeCancellations")
     .withIndex("by_nfeIssuanceId", (q) => q.eq("nfeIssuanceId", issuance._id))
     .order("desc")
-    .take(50);
+    .take(LISTED_CANCELLATIONS + 1);
+  const cancellations = rows.slice(0, LISTED_CANCELLATIONS);
   const found = [];
   for (const row of cancellations) {
     const original = row.documentArtifactId
@@ -479,7 +483,7 @@ export async function cancellationOriginals(ctx: QueryCtx, issuance: Doc<"nfeIss
     )
       found.push({ cancellation: row, original });
   }
-  return { cancellations, found };
+  return { cancellations, found, truncated: rows.length > LISTED_CANCELLATIONS };
 }
 
 /**
@@ -580,17 +584,20 @@ export async function nfeIssuanceView(
   // The voiding's XML may cover other projects' numbers: it is the issuance's only when the
   // voiding is its project's alone (`voidingOf`); otherwise only the console lists it.
   const held = await voidingOf(ctx, issuance, ranges);
+  // Read by kind, descending: the NF-e first, then the cancellation events, newest first (#1350).
+  const files = await ctx.db
+    .query("nfeIssuanceArtifacts")
+    .withIndex("by_nfeIssuanceId_and_kind", (q) =>
+      q.eq("nfeIssuanceId", issuance._id).lt("kind", "void-proc"),
+    )
+    .order("desc")
+    .take(LISTED_ARTIFACTS + 1);
   const artifacts = [
-    ...(
-      await ctx.db
-        .query("nfeIssuanceArtifacts")
-        .withIndex("by_nfeIssuanceId_and_kind", (q) => q.eq("nfeIssuanceId", issuance._id))
-        .take(100)
-    ).filter((row) => row.kind !== "void-request" && row.kind !== "void-proc"),
+    ...files.slice(0, LISTED_ARTIFACTS).sort(byKind),
     ...(held?.artifacts ?? []).filter((row) => row.organizationId === issuance.organizationId),
   ];
   const authorized = await authorizedOriginal(ctx, issuance);
-  const { cancellations, found } = await cancellationOriginals(ctx, issuance);
+  const { cancellations, found, truncated } = await cancellationOriginals(ctx, issuance);
   const cancelProcs = found.map(({ cancellation, original }) => ({
     id: original._id as string,
     ...originalId(original),
@@ -668,6 +675,7 @@ export async function nfeIssuanceView(
         : []),
       ...cancelProcs,
     ],
+    ...(truncated || files.length > LISTED_ARTIFACTS ? { historyTruncated: true as const } : {}),
     version: issuance.version,
     createdAt: issuance.createdAt,
     updatedAt: issuance.updatedAt,

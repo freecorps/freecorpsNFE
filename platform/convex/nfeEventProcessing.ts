@@ -126,16 +126,15 @@ export type FoundCancellation = {
 type Release = NonNullable<Doc<"nfeCancellations">["release"]>;
 async function cancelEventOf(ctx: MutationCtx, cancellation: Doc<"nfeCancellations">) {
   // By the request: an earlier, rejected request's event has the same Id (nSeqEvento 1).
-  return (
-    (
-      await ctx.db
-        .query("nfeIssuanceArtifacts")
-        .withIndex("by_nfeIssuanceId_and_kind", (q) =>
-          q.eq("nfeIssuanceId", cancellation.nfeIssuanceId).eq("kind", "cancel-event"),
-        )
-        .take(100)
-    ).find((row) => row.cancellationId === cancellation._id) ?? null
-  );
+  return ctx.db
+    .query("nfeIssuanceArtifacts")
+    .withIndex("by_nfeIssuanceId_and_kind_and_cancellationId", (q) =>
+      q
+        .eq("nfeIssuanceId", cancellation.nfeIssuanceId)
+        .eq("kind", "cancel-event")
+        .eq("cancellationId", cancellation._id),
+    )
+    .first();
 }
 
 export const prepareCancel = internalMutation({

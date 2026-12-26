@@ -693,6 +693,7 @@ it("cada pedido de cancelamento tem o seu XML com título, botão e arquivo pró
   state.mutate.mockResolvedValue({ token: "t" });
   using browser = downloads();
   render(<NfeIssuanceDetail org={org} scope={scope} issuanceId="nfe-1" showHeld={showHeld} />);
+  expect(screen.queryByText(/mais pedidos de cancelamento/)).toBeNull();
   const event = "Evento de cancelamento assinado (enviado ao autorizador)";
   for (const [sequence, id] of [
     [1, "x2"],
@@ -714,6 +715,11 @@ it("cada pedido de cancelamento tem o seu XML com título, botão e arquivo pró
   expect(
     screen.getByRole("button", { name: "Baixar XML: NF-e assinada (enviada ao autorizador)" }),
   ).toBeTruthy();
+});
+it("avisa quando a emissão tem mais pedidos de cancelamento do que a tela lista (#1350)", () => {
+  state.queries["nfeIssuanceConsole:detail"] = { ...authorized, historyTruncated: true };
+  render(<NfeIssuanceDetail org={org} scope={scope} issuanceId="nfe-1" showHeld={showHeld} />);
+  expect(screen.getByText(/mais pedidos de cancelamento/)).toBeTruthy();
 });
 const withRole = (role: string) => ({ ...org, role }) as unknown as Organization;
 const fill = (label: RegExp | string, value: string) =>

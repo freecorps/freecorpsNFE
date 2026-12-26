@@ -174,6 +174,7 @@ export const issuanceTables = {
     createdAt: v.number(),
   })
     .index("by_issuanceId_and_kind", ["issuanceId", "kind"])
+    .index("by_issuanceId_and_kind_and_cancellationId", ["issuanceId", "kind", "cancellationId"])
     .index("by_storageId", ["storageId"]),
   issuanceEvents: defineTable({
     ...archiveOriginFields,

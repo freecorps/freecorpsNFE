@@ -482,10 +482,12 @@ export const nfeIssuanceView = v.object({
   documentId: v.union(v.id("fiscalDocuments"), v.null()),
   code: v.union(v.string(), v.null()),
   rejections: v.array(rejectionItem),
-  /** Every cancellation request, newest first (#595). */
+  /** The cancellation requests, newest first (#595). */
   cancellations: v.array(nfeCancellationView),
   voiding: v.union(nfeIssuanceVoidingView, v.null()),
   artifacts: v.array(nfeArtifactView),
+  /** Present only when the oldest cancellation requests or their files were left out (#1350). */
+  historyTruncated: v.optional(v.literal(true)),
   version: v.number(),
   createdAt: v.number(),
   updatedAt: v.number(),

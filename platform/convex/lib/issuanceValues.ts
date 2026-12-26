@@ -296,7 +296,10 @@ export const issuanceView = v.object({
   documentId: v.union(v.id("fiscalDocuments"), v.null()),
   code: v.union(v.string(), v.null()),
   rejections: v.array(rejectionItem),
+  /** By kind; those of the cancellation requests, newest first. */
   artifacts: v.array(artifactView),
+  /** Present only when the files of the oldest cancellation requests were left out (#1350). */
+  historyTruncated: v.optional(v.literal(true)),
   cancellation: v.union(cancellationView, v.null()),
   version: v.number(),
   createdAt: v.number(),

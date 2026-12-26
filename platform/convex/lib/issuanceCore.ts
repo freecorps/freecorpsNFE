@@ -32,6 +32,7 @@ import { deny } from "./organizationAccess";
 import { publicError } from "./publicErrors";
 import { currentRow } from "./coldArchiveCurrent";
 import { originalId } from "./coldArchiveOrigin";
+import { artifactOf, byKind } from "./issuanceOriginal";
 import { authenticateKey, keyAccess, memberAccess } from "./operationAccess";
 import { projectGrant } from "./projectAccess";
 import { connectionAccess } from "./stripeAccess";
@@ -1032,19 +1033,40 @@ export async function publishedDocumentId(
     : null;
 }
 
+const LISTED_ARTIFACTS = 20;
+/**
+ * The files the view lists. Read by kind, descending, the invoice's own (`nfse`, `dps`, `danfse`)
+ * come before those of the cancellation requests, newest first, so only the oldest requests are cut
+ * (#1350). `cancel-event` is the last kind read: past the cut, the current request's files are
+ * read by the request.
+ */
+async function listedArtifacts(ctx: QueryCtx, issuance: Doc<"issuances">) {
+  const rows = await ctx.db
+    .query("issuanceArtifacts")
+    .withIndex("by_issuanceId_and_kind", (q) => q.eq("issuanceId", issuance._id))
+    .order("desc")
+    // The current request may put back two of the cut ones: a third tells that something is left out.
+    .take(LISTED_ARTIFACTS + 3);
+  const artifacts = rows.slice(0, LISTED_ARTIFACTS);
+  if (rows.length > LISTED_ARTIFACTS && issuance.cancellationId)
+    for (const kind of ["cancel-request", "cancel-event"] as const) {
+      const row = await artifactOf(ctx, issuance._id, kind, issuance.cancellationId);
+      if (row && !artifacts.some((listed) => listed._id === row._id)) artifacts.push(row);
+    }
+  const truncated = rows.some((row) => !artifacts.some((listed) => listed._id === row._id));
+  return { artifacts: artifacts.sort(byKind), truncated };
+}
+
 export async function issuanceView(
   ctx: QueryCtx,
   issuance: Doc<"issuances">,
 ): Promise<IssuanceView> {
   const snapshot = JSON.parse(issuance.snapshot) as IssuanceSnapshot;
   const op = await ctx.db.get("operations", issuance.operationId);
-  const artifacts = await ctx.db
-    .query("issuanceArtifacts")
-    .withIndex("by_issuanceId_and_kind", (q) => q.eq("issuanceId", issuance._id))
-    .take(20);
   const cancellation = issuance.cancellationId
     ? await ctx.db.get("issuanceCancellations", issuance.cancellationId)
     : null;
+  const { artifacts, truncated } = await listedArtifacts(ctx, issuance);
   return {
     id: issuance._id,
     ...originalId(issuance),
@@ -1082,6 +1104,7 @@ export async function issuanceView(
       signed: row.signed,
       createdAt: row.createdAt,
     })),
+    ...(truncated ? { historyTruncated: true as const } : {}),
     cancellation: cancellation
       ? {
           id: cancellation._id,

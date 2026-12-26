@@ -275,6 +275,11 @@ export const nfeIssuanceTables = {
     createdAt: v.number(),
   })
     .index("by_nfeIssuanceId_and_kind", ["nfeIssuanceId", "kind"])
+    .index("by_nfeIssuanceId_and_kind_and_cancellationId", [
+      "nfeIssuanceId",
+      "kind",
+      "cancellationId",
+    ])
     .index("by_voidingId", ["voidingId"])
     .index("by_storageId", ["storageId"])
     .index("by_organizationId", ["organizationId"]),

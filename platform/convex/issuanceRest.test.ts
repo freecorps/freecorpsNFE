@@ -875,6 +875,63 @@ describe("cancelamento", () => {
     expect(cancellations).toHaveLength(1);
   });
 
+  // No 17º pedido a emissão tem 21 arquivos, e o do evento atual volta à lista: nada fica de fora.
+  it.each([
+    [17, undefined],
+    [18, true],
+    [31, true],
+  ] as const)(
+    "com %i pedidos, a REST entrega os arquivos da nota e os do último pedido e só avisa do corte que houve (#1350)",
+    async (last, truncated) => {
+      const f = await fixture();
+      const accepted = await issue(f, "muitos-cancelamentos");
+      const id = accepted.issuance.id as Id<"issuances">;
+      await drive(f.t, accepted.issuance.operationId);
+      const cancel = async (key: string, reason: string) => {
+        const response = await f.call(`/v1/issuances/${id}/cancellation`, {
+          method: "POST",
+          key,
+          body: { companyId: f.scope.companyId, reasonCode: "2", reason },
+        });
+        const { data } = routes.cancelIssuance.output.parse(await response.json());
+        await drive(f.t, data.issuance.cancellation!.operationId);
+        return routes.getIssuance.output.parse(await (await get(f, id)).json()).data;
+      };
+      expect(await cancel("c1", "Pedido sintético [simular:rejeicao]")).not.toHaveProperty(
+        "historyTruncated",
+      );
+      await f.t.run(async (ctx) => {
+        const { _id, _creationTime, ...row } = (await ctx.db
+          .query("issuanceCancellations")
+          .first())!;
+        const request = (await ctx.db.query("issuanceArtifacts").collect()).find(
+          (item) => item.kind === "cancel-request",
+        )!;
+        const { _id: _artifact, _creationTime: _created, ...file } = request;
+        for (let sequence = 2; sequence < last; sequence++) {
+          const cancellationId = await ctx.db.insert("issuanceCancellations", { ...row, sequence });
+          await ctx.db.insert("issuanceArtifacts", { ...file, cancellationId });
+          await ctx.db.patch("issuances", id, { cancellationId });
+        }
+      });
+      const done = await cancel("ultimo", "Serviço não prestado ao tomador sintético");
+      expect(done).toMatchObject({
+        state: "cancelled",
+        cancellation: { sequence: last, state: "registered" },
+      });
+      expect(done.historyTruncated).toBe(truncated);
+      expect(done.artifacts).toHaveLength(21);
+      for (const kind of ["nfse", "dps", "danfse", "cancel-request", "cancel-event"]) {
+        const file = done.artifacts.find((item) => item.kind === kind)!;
+        const response = await f.call(
+          `/v1/issuances/${id}/artifacts/${file.id}?companyId=${f.scope.companyId}`,
+        );
+        expect(response.status).toBe(200);
+        expect((await response.arrayBuffer()).byteLength).toBe(file.size);
+      }
+    },
+  );
+
   it("nota de Campinas recusa o motivo 1 e aponta reasonCode (#970)", async () => {
     const f = await fixture(platformTest(), campinasProfile());
     const accepted = await issue(f, "campinas", { issRate: "2" });

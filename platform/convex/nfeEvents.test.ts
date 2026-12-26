@@ -304,6 +304,37 @@ describe("cancelamento 110111 no sandbox simulado", () => {
     expect(await storedXml(f, "cancel-event")).toHaveLength(1);
   });
 
+  it("com mais de 100 pedidos rejeitados, a perda reenvia o mesmo evento e a NF-e segue com os arquivos (#1350)", async () => {
+    const f = await nfeFixture();
+    const done = await authorized(f);
+    const first = await cancelled(f, done.id, "c-1", marked("rejeicao"));
+    expect(first).not.toHaveProperty("historyTruncated");
+    const issuanceId = done.id as Id<"nfeIssuances">;
+    await f.t.run(async (ctx) => {
+      const { _id, _creationTime, ...row } = (await ctx.db.query("nfeCancellations").first())!;
+      const event = (await ctx.db.query("nfeIssuanceArtifacts").collect()).find(
+        (item) => item.kind === "cancel-event",
+      )!;
+      const { _id: _artifact, _creationTime: _created, ...file } = event;
+      for (let sequence = 2; sequence <= 101; sequence++) {
+        const cancellationId = await ctx.db.insert("nfeCancellations", { ...row, sequence });
+        await ctx.db.insert("nfeIssuanceArtifacts", { ...file, cancellationId });
+        await ctx.db.patch("nfeIssuances", issuanceId, { cancellationId });
+      }
+    });
+    const view = await cancelled(f, done.id, "c-102", marked("perda"));
+    expect(view).toMatchObject({ state: "cancelled", historyTruncated: true });
+    expect(view.cancellations[0]).toMatchObject({ sequence: 102, state: "registered" });
+    expect(await storedXml(f, "cancel-event")).toHaveLength(102);
+    const kinds = view.artifacts.map((item) => item.kind);
+    expect(kinds).toEqual(
+      expect.arrayContaining(["nfe", "nfe-proc", "cancel-event", "cancel-proc"]),
+    );
+    expect(view.artifacts.find((item) => item.kind === "cancel-event")!.cancellationId).toBe(
+      view.cancellations[0]!.id,
+    );
+  });
+
   it("indisponível: tenta de novo e cancela", async () => {
     const f = await nfeFixture();
     const done = await authorized(f);
