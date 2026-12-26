@@ -349,6 +349,109 @@ it("a fatura recusada não promete que pagar reativa o plano, mesmo com a assina
   }
 });
 
+/** The renewal of 10/11 refused: `periodEnd` already closes the period not paid yet (#1251). */
+const DEC_10 = Date.UTC(2026, 11, 10, 12);
+const refused = (
+  subscription: Partial<NonNullable<NonNullable<BillingOverview["account"]>["subscription"]>> = {},
+) => {
+  const data = subscribed({
+    openInvoice: { id: "in_2", amountDueCents: subscription.annual ? 149_000 : 14_900, url: null },
+  });
+  Object.assign(data.account!.subscription!, {
+    status: "past_due",
+    periodEnd: DEC_10,
+    ...subscription,
+  });
+  return { ...data, plan: null };
+};
+const nextCharge = () => screen.getByText("Próxima cobrança").parentElement!.textContent;
+/** Clicks the renewal action and returns the text of its dialog. */
+const ask = (name: string) => {
+  fireEvent.click(screen.getByRole("button", { name }));
+  return screen.getByRole("alertdialog").textContent;
+};
+const confirmAsked = () =>
+  act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Confirmar" }));
+  });
+
+it.each([
+  {
+    cycle: "mensal",
+    annual: {},
+    amount: /R\$\s149,00 continua em aberto/,
+    paid: "Se for paga antes de 10/12/2026 às 09:00, o plano vale até essa data.",
+  },
+  {
+    cycle: "anual",
+    annual: { annual: true as const },
+    amount: /R\$\s1\.490,00 continua em aberto/,
+    paid: "Se for paga no primeiro mês do período cobrado, o plano anual vale até 10/12/2026 às 09:00.",
+  },
+])(
+  "cancelar a renovação do $cycle em atraso diz que a cobrança recusada continua, e a tela segue o que foi gravado (#1251)",
+  async ({ annual, amount, paid }) => {
+    state.data = refused(annual);
+    const { rerender } = show();
+    const update = (data: BillingOverview) => {
+      state.data = data;
+      rerender(<PlanBilling org={{ ...owner }} contextKey="test" />);
+    };
+    expect(nextCharge()).toMatch(/em aberto: a cobrança foi recusada/);
+    expect(nextCharge()).not.toContain("10/12/2026");
+    expect(nextCharge()).not.toContain("cancelada");
+
+    const dialog = ask("Cancelar renovação");
+    expect(dialog).toContain("cancelar não anula a cobrança recusada");
+    expect(dialog).toMatch(amount);
+    expect(dialog).toContain(paid);
+    expect(dialog).not.toMatch(/continua(m)? até o fim/);
+    await confirmAsked();
+    update(refused({ ...annual, cancelAtPeriodEnd: true }));
+    const status = () => screen.getByRole("status").textContent;
+    expect(status()).toMatch(/^Renovação cancelada\. A cobrança recusada de/);
+    expect(status()).toMatch(amount);
+    expect(status()).toContain(paid);
+    expect(nextCharge()).toContain("Depois dela, nenhuma: a renovação está cancelada.");
+    expect(nextCharge()).not.toContain("termina em");
+
+    // Resuming does not settle it either.
+    expect(ask("Retomar renovação")).toMatch(amount);
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+
+    // Paid right after the cancellation: nothing is left open, here or in the message.
+    const settled = refused({ ...annual, status: "active", cancelAtPeriodEnd: true });
+    update({
+      ...settled,
+      account: { ...settled.account!, openInvoice: null },
+      plan: { tier: "intermediate", endsAt: DEC_10, ...annual },
+      subscriptionTerm: !!annual.annual,
+    });
+    expect(status()).toBe("Renovação cancelada. O período pago continua até o fim.");
+    expect(nextCharge()).toContain("Nenhuma. O plano termina em 10/12/2026 às 09:00");
+
+    // The attempts ran out instead: Stripe ends the subscription and stops trying.
+    const given = refused(annual);
+    update({ ...given, account: { ...given.account!, subscription: null } });
+    expect(status()).toBe("Renovação cancelada.");
+    expect(nextCharge()).toBe("Próxima cobrançaNenhuma");
+    expect(screen.getByText("Pagamento recusado")).toBeTruthy();
+  },
+);
+
+it("a fatura aberta de uma assinatura anterior não vira a próxima cobrança da que está em dia (#1251)", () => {
+  state.data = subscribed({ openInvoice: { id: "in_old", amountDueCents: 5_000, url: null } });
+  show();
+  expect(nextCharge()).toMatch(/R\$\s149,00 em 10\/11\/2026 às 09:00/);
+  expect(ask("Cancelar renovação")).toContain("O período pago continua até o fim");
+});
+
+it("quem não gerencia a cobrança não vê a cobrança recusada (#1251)", () => {
+  state.data = refused();
+  const { container } = show({ ...owner, role: "viewer" });
+  expect(container.textContent).toBe("");
+});
+
 /** An answer the test gives when it wants, as the server does. */
 function pendingAnswer(name: string) {
   let resolve!: (value: unknown) => void, reject!: (error: unknown) => void;

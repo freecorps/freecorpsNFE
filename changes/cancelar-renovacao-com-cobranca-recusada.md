@@ -1,0 +1,1 @@
+- Com uma cobrança recusada em aberto, cancelar a renovação avisa que essa cobrança não é anulada e ainda pode ser feita, e “Próxima cobrança” mostra a cobrança em aberto em vez do fim de um período ainda não pago (#1251).
