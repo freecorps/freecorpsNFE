@@ -607,6 +607,12 @@ faturas e sessões abertas do Customer pela API (versão fixada
   conferência seguinte (#1252; prova:
   `platform/convex/billingPendingReads.test.ts` › "a falha posterior à
   conferência fica, e repetir um lote não refaz nada").
+  A conferência feita depois de um cancelamento ou de uma expiração também se
+  repete, sem refazer o que já parou no Stripe; na organização encerrada, o
+  expurgo da conta termina a espera (#1342; prova:
+  `platform/convex/billingStopConference.test.ts` › "encerrada a organização, a
+  conferência sem resposta se repete sem cancelar de novo"). Uma conferência
+  que falha não conta como `SUBSCRIPTION_STOP_FAILED`.
 - **Entrega perdida:** uma conferência é agendada duas horas depois do fim de
   cada período pago, e "Conferir pagamento" no console lê o Stripe a qualquer
   momento.

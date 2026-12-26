@@ -1720,7 +1720,8 @@ export const weighedAny = internalQuery({
 /**
  * One whole conference; once it succeeds, the retries and the failed events it covers end. One
  * overtaken by a newer read did not do the whole work (the price switch is the newer one's), so it
- * leaves the retries as they are.
+ * leaves the retries as they are. A failure is thrown and nothing here repeats it: only the callers
+ * that schedule their own repetition (`sync`, `processEvent`) call this one, the others `syncAsked`.
  */
 async function syncOrganization(
   ctx: Pick<ActionCtx, "runQuery" | "runMutation">,
@@ -1736,8 +1737,9 @@ async function syncOrganization(
   });
 }
 /**
- * The conference a person asked for. Failed, it is also repeated by itself: it may have overtaken
- * a scheduled one, which then left it the price switch and ended (#1250).
+ * A conference nothing else repeats: the one a person asked for, or the one after a stop. Failed,
+ * it is repeated by itself: it may have overtaken a scheduled one, which then left it the price
+ * switch and ended (#1250, #1342).
  */
 async function syncAsked(
   ctx: Pick<ActionCtx, "runQuery" | "runMutation">,
@@ -1753,6 +1755,23 @@ async function syncAsked(
       code: failureCode(error),
     });
     throw error;
+  }
+}
+/**
+ * The conference after a stop already done at Stripe (`action`): its failure repeats only the
+ * conference (`syncAsked`), never the stop.
+ */
+async function syncStopped(
+  ctx: Pick<ActionCtx, "runQuery" | "runMutation">,
+  organizationId: Id<"organizations">,
+  cfg: BillingConfig,
+  action: string,
+) {
+  try {
+    await syncAsked(ctx, organizationId, cfg);
+  } catch (error) {
+    if (!(error instanceof StripeApiError)) throw error;
+    console.error(`billing.${action}.sync`, error.message);
   }
 }
 /** Answers when the last read of the subscriptions and invoices began, or that it was overtaken. */
@@ -2486,13 +2505,7 @@ export const stopForClosure = internalAction({
       organizationId: args.organizationId,
       code: null,
     });
-    // Reading the account back is a courtesy: the subscription events repeat it.
-    try {
-      await syncOrganization(ctx, args.organizationId, cfg);
-    } catch (error) {
-      if (!(error instanceof StripeApiError)) throw error;
-      console.error("billing.stopForClosure.sync", error.message);
-    }
+    await syncStopped(ctx, args.organizationId, cfg, "stopForClosure");
     return null;
   },
 });
@@ -2592,7 +2605,6 @@ export const stopTermRenewal = internalAction({
         subscriptionId: args.subscriptionId,
         code: null,
       });
-      await syncOrganization(ctx, args.organizationId, cfg);
     } catch (error) {
       if (!(error instanceof StripeApiError)) throw error;
       console.error("billing.stopTermRenewal", error.message);
@@ -2603,7 +2615,9 @@ export const stopTermRenewal = internalAction({
           code: "SUBSCRIPTION_STOP_FAILED",
         });
       else await ctx.runMutation(internal.billing.retryTermRenewalStop, args);
+      return null;
     }
+    await syncStopped(ctx, args.organizationId, cfg, "stopTermRenewal");
     return null;
   },
 });
@@ -2699,13 +2713,7 @@ export const stopBlockedAnnual = internalAction({
       grantId: args.grantId,
       state: "done",
     });
-    // Reading the account back is a courtesy: the subscription events repeat it.
-    try {
-      await syncOrganization(ctx, args.organizationId, cfg);
-    } catch (error) {
-      if (!(error instanceof StripeApiError)) throw error;
-      console.error("billing.stopBlockedAnnual.sync", error.message);
-    }
+    await syncStopped(ctx, args.organizationId, cfg, "stopBlockedAnnual");
     return null;
   },
 });
@@ -2780,13 +2788,7 @@ export const expireCheckout = internalAction({
       return null;
     }
     await ctx.runMutation(internal.billing.checkoutExpired, { sessionId: args.sessionId });
-    // Reading the account back is a courtesy: the events of a paid session repeat it.
-    try {
-      await syncOrganization(ctx, args.organizationId, cfg);
-    } catch (error) {
-      if (!(error instanceof StripeApiError)) throw error;
-      console.error("billing.expireCheckout.sync", error.message);
-    }
+    await syncStopped(ctx, args.organizationId, cfg, "expireCheckout");
     return null;
   },
 });
