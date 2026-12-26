@@ -516,8 +516,7 @@ export function readNfseForDanfse(nfseXml: string): DanfseData {
 
   // Tributação federal. `vRetCSLL` já traz a soma do que foi retido de PIS, COFINS e CSLL, e
   // `vPis`/`vCofins` são só o débito próprio (NT 007, item 2.c): somá-los às retidas
-  // incluiria valor que não foi retido. A NT 008 (item 2.4.5) só soma no código 1, que é
-  // anterior a essa regra.
+  // incluiria valor que não foi retido. O código 1 soma porque a NT 008 (item 2.4.5) manda.
   const tpRetPisCofins = own(piscofins, "tpRetPisCofins");
   const vPis = own(piscofins, "vPis"),
     vCofins = own(piscofins, "vCofins"),

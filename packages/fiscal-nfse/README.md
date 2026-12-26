@@ -264,8 +264,9 @@ DANFSe", versão 1.02, de 14/07/2026
 ([PDF no Portal NFS-e](https://www.gov.br/nfse/pt-br/biblioteca/documentacao-tecnica/rtc/nt-008-se-cgnfse-danfse-20260714-v1-02.pdf),
 em Documentação técnica › Reforma Tributária). A
 [versão 1.03.01](https://www.gov.br/nfse/pt-br/biblioteca/documentacao-tecnica/rtc/nt-008-se-cgnfse-danfse-20261215-v-1-03-01.pdf),
-de 15/12/2026, traz campos do Simples Nacional e o DANFSe Especial, que o
-pacote ainda não imprime; a regra de PIS/COFINS é a mesma nas duas. Desde
+de 15/12/2026, muda o modelo (entre outros, campos do Simples Nacional,
+ajustes da base de cálculo e o DANFSe Especial) e o pacote ainda não a segue; a
+regra de PIS/COFINS é a mesma nas duas. Desde
 03/08/2026 a API de geração do DANFSe do ADN está suspensa, e o emissor gera o
 documento.
 
@@ -302,9 +303,11 @@ documento.
   nome já soma o que foi retido de PIS, COFINS e CSLL conforme o
   `tpRetPisCofins`, e `vPis` e `vCofins` são só o débito próprio
   ([NT 007](https://www.gov.br/nfse/pt-br/biblioteca/documentacao-tecnica/rtc/nt-007-se-cgnfse-v1-0.pdf),
-  item 2.c). Só o código 1, anterior a essa regra, soma `vPis` e `vCofins` às
-  retidas e zera o débito próprio, como a NT 008 manda; nos demais, a mesma soma
-  incluiria valor que não foi retido. Quando o
+  item 2.c). Só o código 1 soma `vPis` e `vCofins` às retidas e zera o débito
+  próprio, porque a NT 008 manda; nos demais, a mesma soma incluiria valor que
+  não foi retido. As duas notas se chocam no código 1: se o emissor já somou os
+  retidos em `vRetCSLL`, a soma impressa passa do que foi retido, e vale o total
+  retido, que é o `vTotalRet` do XML. Quando o
   prestador é o emitente (`tpEmit` 1), o que a DPS não traz dele (nome,
   endereço, telefone, IM, e-mail) vem do grupo `emit` que o fisco preenche;
   com outro emitente, o `emit` é o tomador ou o intermediário e não é usado.

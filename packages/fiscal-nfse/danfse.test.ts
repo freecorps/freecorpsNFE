@@ -307,7 +307,7 @@ describe("leitura do XML para o DANFSe", () => {
   });
 
   // Débito próprio: PIS 1,10 e COFINS 5,05. Retido: PIS 0,65, COFINS 3,00 e CSLL 1,00, que o
-  // emissor soma em vRetCSLL conforme o código (NT 007, item 2.c).
+  // emissor soma em vRetCSLL conforme o código (NT 007, item 2.c); no 1, só a CSLL.
   it.each([
     [null, "1.00", "R$ 1,00", "-"],
     ["0", null, "-", "PIS/COFINS/CSLL Não Retidos"],
@@ -322,7 +322,7 @@ describe("leitura do XML para o DANFSe", () => {
     ["8", "1.00", "R$ 1,00", "PIS/COFINS Não Retidos, CSLL Retido"],
     ["9", "1.65", "R$ 1,65", "COFINS Não Retido, PIS/CSLL Retidos"],
   ])(
-    "tpRetPisCofins %s: vRetCSLL já é a soma das retidas e não conta em dobro",
+    "tpRetPisCofins %s: retidas e débito próprio saem como a NT 008 manda",
     (code, vRetCSLL, contribuicoes, descricao) => {
       const data = readNfseForDanfse(
         nfseXml(campinasInput).replace(
