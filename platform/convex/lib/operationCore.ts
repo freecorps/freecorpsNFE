@@ -13,7 +13,14 @@ import {
   type responseDiagnostic,
 } from "./operationValues";
 import { companyScopeAccess, projectAccess } from "./operationAccess";
-import { nfseCancelDocumentTask, nfseDocumentTask } from "./issuanceValues";
+import {
+  CANCEL_SCOPE,
+  ISSUE_SCOPE,
+  cancelEventTask,
+  nfseCancelDocumentTask,
+  nfseDocumentTask,
+} from "./issuanceValues";
+import { NFE_CANCEL_SCOPE, NFE_ISSUE_SCOPE } from "./nfeIssuanceValues";
 import { findCompany } from "./companyAccess";
 import { certificateUsable } from "./certificateAccess";
 import { clockOf } from "./clock";
@@ -196,6 +203,22 @@ export async function activeClaim(ctx: MutationCtx, args: Claim) {
 /** The source already answered and the answer is stored: what is left only writes it here. */
 export const answerStored = (op: Pick<Doc<"operations">, "stage">) =>
   op.stage === "response" || op.stage === "checkpoint";
+const FISCAL_WRITES: readonly string[] = [
+  ISSUE_SCOPE,
+  CANCEL_SCOPE,
+  NFE_ISSUE_SCOPE,
+  NFE_CANCEL_SCOPE,
+];
+/**
+ * Whether what was asked for may already have happened, so that asking again could repeat it. The
+ * publication of an authorized note or of its cancellation (`import` under an issuance scope), and
+ * the later read of a cancellation event, only exist after the tax authority's answer.
+ */
+export const effectPossible = (op: Pick<Doc<"operations">, "uncertain" | "stage" | "task">) =>
+  op.uncertain ||
+  answerStored(op) ||
+  op.task.name === cancelEventTask.name ||
+  (op.task.workload === "import" && FISCAL_WRITES.includes(op.task.scope));
 /**
  * An operation whose source is an issuance publishes only that issuance's XML: no project, grant,
  * key or person is read, but the organization must still be open and hot, and the deployment must

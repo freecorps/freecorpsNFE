@@ -29,7 +29,7 @@ import { captureReleaseState } from "./lib/fiscalCaptureRelease";
 import { nfseCaptureReleaseState } from "./lib/nfseCaptureRelease";
 import { SWITCH_OFF, humanAccess, keyInForce, originOf, recordOrigin } from "./lib/operationAccess";
 import { operationSummary } from "./lib/operationValues";
-import { answerStored, resumeDenial, summary } from "./lib/operationCore";
+import { effectPossible, resumeDenial, summary } from "./lib/operationCore";
 import { armRetention } from "./lib/operationalRetention";
 import { CHAIN_LIMITS, logChainError } from "./lib/chainGuard";
 import { armRecoverySweep } from "./lib/operationRecovery";
@@ -66,7 +66,7 @@ export const operation = query({
     return {
       ...safe,
       resumeDenial: op.state === "paused" ? await resumeDenial(ctx, op) : null,
-      effectPossible: op.uncertain || answerStored(op),
+      effectPossible: effectPossible(op),
       origin: await originOf(ctx, op),
     };
   },

@@ -287,3 +287,19 @@ it("a empresa do endereço fora das concessões carregadas não é dada como ind
   view.rerender(page(true));
   expect(screen.getByText(/Empresa indisponível neste projeto/)).toBeTruthy();
 });
+
+it("com mais concessões por carregar, não diz que todas as empresas estão arquivadas (#1517)", () => {
+  state.search = {};
+  state.queries["deployment:current"] = { environment: "sandbox" };
+  render(
+    <Webhooks
+      org={org}
+      projectId={"p1" as Props["projectId"]}
+      projectActive
+      grants={[grant({ archived: true }) as Props["grants"][number]]}
+      complete={false}
+    />,
+  );
+  expect(screen.getByText(/carregue mais empresas concedidas/)).toBeTruthy();
+  expect(screen.queryByText(/As empresas deste projeto estão arquivadas/)).toBeNull();
+});

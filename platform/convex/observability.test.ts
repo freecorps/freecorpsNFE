@@ -1,3 +1,11 @@
+import {
+  cancelEventTask,
+  cancelTask,
+  issueTask,
+  nfseCancelDocumentTask,
+  nfseDocumentTask,
+} from "./lib/issuanceValues";
+import { nfeDocumentTask, nfeIssueTask } from "./lib/nfeIssuanceValues";
 import { consoleProjectFor } from "../../tests/helpers/console";
 import { beforeEach, afterEach, expect, it, vi } from "vite-plus/test";
 import { api, internal, components } from "./_generated/api";
@@ -5,8 +13,7 @@ import { hashApiKey } from "./lib/apiKeyCrypto";
 import { recordAudit, DAY } from "./lib/operationalAudit";
 import { defaultThresholds } from "./lib/operationalMetrics";
 import { OPERATION_SOURCES } from "./lib/operationSources";
-import { issueTask } from "./lib/issuanceValues";
-import { finishAttempt } from "./lib/operationCore";
+import { effectPossible, finishAttempt } from "./lib/operationCore";
 import { platformTest, signedIn } from "../../tests/helpers/platform";
 beforeEach(() => {
   vi.useFakeTimers();
@@ -1146,6 +1153,33 @@ it("a operação diz quando a retomada seria recusada, pela mesma regra do coman
     ...others(true),
     ...others(false),
   ]);
+  // Fiscal work: what publishes an answered request exists only after the effect (#1517).
+  const possible: Record<string, boolean> = {};
+  for (const task of [
+    issueTask,
+    nfseDocumentTask,
+    cancelTask,
+    nfseCancelDocumentTask,
+    cancelEventTask,
+    nfeIssueTask,
+    nfeDocumentTask,
+  ]) {
+    await f.t.run((ctx) =>
+      ctx.db.patch("operations", operationId, { stage: "ready", uncertain: false, task }),
+    );
+    const op = (await f.t.run((ctx) => ctx.db.get("operations", operationId)))!;
+    possible[task.name] = effectPossible(op);
+  }
+  expect(possible).toEqual({
+    [issueTask.name]: false,
+    [nfseDocumentTask.name]: true,
+    [cancelTask.name]: false,
+    [nfseCancelDocumentTask.name]: true,
+    [cancelEventTask.name]: true,
+    [nfeIssueTask.name]: false,
+    [nfeDocumentTask.name]: true,
+  });
+  await f.t.run((ctx) => ctx.db.patch("operations", operationId, { task: accepted.task }));
   // An integration's operation: the panel's own command is refused, and the query says whose it is.
   const told = await f.client.query(api.observability.operation, {
     organizationId: f.scope.organizationId,

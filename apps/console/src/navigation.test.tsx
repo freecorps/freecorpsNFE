@@ -593,6 +593,8 @@ describe("o ambiente no endereço, com a lateral e o histórico do navegador (#1
     });
     const destination = "/app/equipe/developer/webhooks/p1?company=c1&env=production&endpoint=e1";
     render(<RouterProvider router={router} />);
+    // `go` awaits the route's chunk; the section is another one, asked only when it renders.
+    await import("./webhooks/webhooks");
     await go(destination);
     await screen.findByText("Endereço de Produção");
     expect(state.asked).not.toContain("webhooks:list");
