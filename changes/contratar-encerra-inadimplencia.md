@@ -1,0 +1,1 @@
+- Contratar um plano pelo painel encerra na hora o prazo de encerramento por falta de pagamento, e desistir do plano anual depois não traz o prazo de volta (#1375).

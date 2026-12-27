@@ -439,10 +439,17 @@ termos de uso 1.5, seção 5A). Não há carência:
   guarda dos XML é obrigação do cliente e o caminho de volta. Cada e-mail sai
   uma vez (`dueMail` e `reminderMail`).
 - **Recuperação.** Até `closeAt`, um plano em vigor ou um termo anual pago
-  encerram a linha como `recovered`, sem encerrar a organização. Um novo
-  vencimento depois disso abre outra linha e conta 70 dias de novo. A linha de
-  um plano rescindido termina como `rescinded` na verificação seguinte e some
-  da tela na hora.
+  encerram a linha como `recovered`, sem encerrar a organização. Contratar a
+  encerra na hora, na transação que grava o plano pago ou o termo anual, e
+  desistir depois não a reabre: a dívida antiga não volta (decisão do dono de
+  27/12/2026, #1375; prova: `platform/convex/delinquency.test.ts` › "contratar o
+  anual encerra a inadimplência na hora, e desistir %s dá o mesmo resultado").
+  Checkout aberto e pagamento pendente não contam. O plano atribuído pela
+  Freecorps (`usage:assignPlan`) só a encerra na verificação seguinte, se ainda
+  estiver em vigor. Um novo vencimento depois disso abre outra linha e conta 70
+  dias de novo. A linha que ainda estava aberta de um plano rescindido, ou
+  anterior a um anual pago e rescindido, termina como `rescinded` na
+  verificação seguinte e some da tela na hora.
 - **Encerramento.** Em `closeAt`, `delinquency:check` confere de novo, na
   mesma transação, que nada disso mudou e abre o encerramento comum, com
   `requestedBy` `freecorps:delinquency`. Os 70 dias foram a janela de
@@ -470,13 +477,13 @@ linhas abertas com `closeAt` vencido.
 O console mostra o prazo em todas as páginas da organização, pelo campo
 `delinquency` de `organizations.context`. Só owner e admin, que leem a cobrança
 e recebem os e-mails, veem as datas e o caminho até Cobrança; os outros papéis
-leem que o plano está fora da vigência e a quem recorrer. A linha só vira
-`recovered` na próxima verificação; até lá, o servidor manda em `covered` a
-vigência do plano e do termo anual posteriores ao vencimento, e o console
-esconde o aviso enquanto uma delas vale, para qualquer papel. Uma fatura paga
-depois do período cobrado fica em análise (`LATE_PAYMENT`) e não tira o aviso.
-Passado `closeAt` com o encerramento adiado, o aviso diz que o prazo terminou e
-que a organização continua aberta.
+leem que o plano está fora da vigência e a quem recorrer. Um plano atribuído
+só muda a linha para `recovered` na próxima verificação; até lá, o servidor
+manda em `covered` a vigência do plano e do termo anual posteriores ao
+vencimento, e o console esconde o aviso enquanto uma delas vale, para qualquer
+papel. Uma fatura paga depois do período cobrado fica em análise
+(`LATE_PAYMENT`) e não tira o aviso. Passado `closeAt` com o encerramento
+adiado, o aviso diz que o prazo terminou e que a organização continua aberta.
 
 ## Termos de uso
 
