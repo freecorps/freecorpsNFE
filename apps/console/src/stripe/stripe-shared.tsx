@@ -90,7 +90,7 @@ const signatureHints: Record<string, string> = {
 /** Why a connection in `needs_confirmation` stopped. */
 export const stopReason = (c: Pick<Connection, "reactivated" | "releasedAgain" | "environment">) =>
   c.reactivated || c.releasedAgain
-    ? `A conexão espera confirmação desde que a ${c.reactivated ? "empresa foi reativada" : "emissão real foi ativada de novo"}. Pagamentos ficam registrados em espera, e reembolsos continuam valendo. Depois de confirmar, os que ficaram parados não saem sozinhos: alguém libera cada um em Eventos recebidos.${c.environment === "production" ? " Só a nota já enviada e sem resposta segue sozinha: vai de novo se o fisco não a encontrar. Se a operação dela pausou, retome-a em Operação e suporte." : ""}`
+    ? `A conexão espera confirmação desde que a ${c.reactivated ? "empresa foi reativada" : "emissão real foi ativada de novo"}. Pagamentos ficam registrados em espera, e reembolsos continuam valendo. Depois de confirmar, os que ficaram parados não saem sozinhos: alguém libera cada um em Eventos recebidos.${c.environment === "production" ? " Só a nota já enviada e sem resposta segue sozinha: vai de novo se o fisco não a encontrar. Se a operação dela pausou, a nota em Emissões diz como retomar." : ""}`
     : "O acesso do projeto a esta empresa foi revogado e concedido de novo, ou o projeto foi desativado e reativado.";
 
 /** The refusal of the server when a charge is released on a connection in this state. */

@@ -418,8 +418,9 @@ confirmação:
   [a regra da liberação](ISSUANCE.md#liberação-da-emissão-real); a única que
   volta a andar sozinha depois da confirmação é a que já tinha sido enviada e
   que o fisco não encontra. Numa espera longa, a operação dela esgota as
-  consultas e pausa com `RECONCILIATION_REQUIRED`: confirmar não a retoma, e
-  alguém a retoma em Operação e suporte;
+  consultas e pausa com `RECONCILIATION_REQUIRED`: confirmar não a retoma.
+  Quem cuida da integração a retoma pela API, como diz a nota em Emissões, porque
+  o Painel recusa a operação de um projeto (`INTEGRATION_RECORD`);
 - o reembolso segue `refundPolicy`, como sempre.
 
 Confirmar é um Proprietário ou Administrador salvar a conexão ativa; em

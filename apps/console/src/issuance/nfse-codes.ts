@@ -19,7 +19,8 @@ const nfseCodes: Readonly<Record<string, string>> = {
   NFSE_XML_UNREADABLE: "A NFS-e que o fisco devolveu não pôde ser lida",
   NFSE_XML_LIMIT: "XML acima do tamanho que o painel guarda",
   PTAX_UNAVAILABLE: "Cotação PTAX indisponível",
-  ISSUANCE_TRANSPORT_DISABLED: "Emissão sem transporte fiscal liberado",
+  ISSUANCE_TRANSPORT_DISABLED:
+    "Emissão sem transporte fiscal liberado, ou pedida antes da liberação atual",
   ISSUANCE_RESEND_BLOCKED:
     "Reenvio não saiu: emissão sem liberação para reenviar, com um envio anterior",
   ISSUANCE_TARGET_INVALID: "Destino do envio não configurado para esta emissão",
