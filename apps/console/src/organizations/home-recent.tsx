@@ -5,6 +5,7 @@ import type { Id } from "../../../../platform/convex/_generated/dataModel";
 import { useQuery } from "../lib/convex-query";
 import { useCompanyChoice } from "../companies/company-context";
 import { useDeployment, type ProductEnvironment } from "../lib/deployment";
+import { useProductEnvironment } from "../lib/product-environment";
 import { usePrewarm } from "../lib/prewarm";
 import {
   COMPANIES_PAGE_SIZE,
@@ -24,6 +25,15 @@ import type { Organization } from "./organizations";
 import { FormField, Select } from "../ui/form";
 import { Card, SkeletonBlock, StatusBadge, type Tone } from "../ui/layout";
 
+/**
+ * The environment of "Recentes": the one chosen in the shell, as in Documentos (ADR 0007, §1).
+ * A production deployment serves nothing else.
+ */
+function useRecentEnvironment(deployment: ProductEnvironment): ProductEnvironment {
+  const { environment } = useProductEnvironment();
+  return deployment === "production" ? "production" : environment;
+}
+
 const badgeTone = (tone: ReturnType<typeof batchSummary>["tone"]): Tone =>
   tone === "pending" ? "neutral" : tone;
 
@@ -37,6 +47,8 @@ const badgeTone = (tone: ReturnType<typeof batchSummary>["tone"]): Tone =>
  */
 export function usePrewarmRecent(org: Organization, contextKey: string) {
   const deployment = useDeployment();
+  const environment = useRecentEnvironment(deployment.environment);
+  const own = environment === deployment.environment;
   const scope = { org, contextKey };
   const read = org.capabilities.readDocuments;
   // Read once, as `useCompanyChoice` does: the React Compiler would keep a value read in render.
@@ -57,26 +69,34 @@ export function usePrewarmRecent(org: Organization, contextKey: string) {
   );
   const company =
     read && candidate && deployment.confirmed
-      ? companyScope(org.id, candidate as Id<"companies">, deployment.environment)
+      ? companyScope(org.id, candidate as Id<"companies">, environment)
       : null;
-  usePrewarm(api.documents.list, company ? recentDocumentsArgs(company) : "skip");
-  usePrewarm(api.imports.recent, company && org.capabilities.operateDocuments ? company : "skip");
+  // Outside the deployment's environment, the list waits for the server to say it is served.
+  usePrewarm(api.documents.served, company && !own ? company : "skip");
+  usePrewarm(api.documents.list, company && own ? recentDocumentsArgs(company) : "skip");
+  usePrewarm(
+    api.imports.recent,
+    company && own && org.capabilities.operateDocuments ? company : "skip",
+  );
 }
 
 /**
  * What arrived last in one company: the newest documents and imports, each a link to its own
  * page. The company is the one the fiscal screens remember for the organization (or the only
- * one); with several, the person switches here and the next screen opens on the same one.
+ * one); with several, the person switches here and the next screen opens on the same one. The
+ * environment is the shell's: the same documents "Ver todos" lists.
  */
 export function HomeRecent({
   org,
   contextKey,
-  environment,
+  deploymentEnvironment,
 }: {
   org: Organization;
   contextKey: string;
-  environment: ProductEnvironment;
+  deploymentEnvironment: ProductEnvironment;
 }) {
+  const environment = useRecentEnvironment(deploymentEnvironment);
+  const own = environment === deploymentEnvironment;
   const [selected, setSelected] = useState("");
   const choice = useCompanyChoice(org, contextKey, selected);
   const company = choice.company;
@@ -84,18 +104,24 @@ export function HomeRecent({
   const readable =
     !!company?.canRead && !(company.kind === "demonstration" && environment === "production");
   const scope = readable ? { organizationId: org.id, companyId: company.id, environment } : null;
+  // Whether the company has Produção is the server's answer; its own environment always is served.
+  const answer = useQuery(
+    api.documents.served,
+    scope && !own && org.capabilities.readDocuments ? scope : "skip",
+  );
+  const served = own || answer;
   const documents = useQuery(
     api.documents.list,
-    scope && org.capabilities.readDocuments ? recentDocumentsArgs(scope) : "skip",
+    scope && served && org.capabilities.readDocuments ? recentDocumentsArgs(scope) : "skip",
   );
-  const imports = useQuery(
-    api.imports.recent,
-    scope && org.capabilities.operateDocuments ? scope : "skip",
-  );
+  // Imports exist only in the deployment's environment: elsewhere the server refuses to list them.
+  const showImports = own && org.capabilities.operateDocuments;
+  const imports = useQuery(api.imports.recent, scope && showImports ? scope : "skip");
   if (!org.capabilities.readDocuments) return null;
   // Nothing chosen and nothing to choose from: the task above already says what is missing.
   if (company === null && !choice.loading && companies.length === 0) return null;
   const params = { organizationSlug: org.slug };
+  const where = environment === "production" ? "em Produção" : "no Sandbox";
   return (
     <section className="ui-section home-recent" aria-labelledby="home-recent-title">
       <div className="ui-section__header home-recent__header">
@@ -104,7 +130,9 @@ export function HomeRecent({
             Recentes
           </h2>
           <p className="ui-section__description">
-            {company ? `O que chegou por último em ${company.name}.` : "O que chegou por último."}
+            {company
+              ? `O que chegou por último ${where}, em ${company.name}.`
+              : `O que chegou por último ${where}.`}
           </p>
         </div>
         {companies.length > 1 ? (
@@ -140,6 +168,13 @@ export function HomeRecent({
               : "Seu papel não lê os documentos desta empresa."}
           </p>
         </Card>
+      ) : company && served === false ? (
+        <Card>
+          <p className="home-item__note">
+            {company.name} ainda não usa Produção. Para ver os documentos de teste, troque para o
+            Sandbox na lateral.
+          </p>
+        </Card>
       ) : (
         <div className="home-recent__grid">
           <Card
@@ -152,7 +187,7 @@ export function HomeRecent({
                   className="ui-link"
                   to="/app/$organizationSlug/documents"
                   params={params}
-                  search={{ company: company.id }}
+                  search={{ company: company.id, env: environment }}
                 >
                   Ver todos <span aria-hidden="true">→</span>
                 </Link>
@@ -196,7 +231,7 @@ export function HomeRecent({
               </ul>
             )}
           </Card>
-          {org.capabilities.operateDocuments ? (
+          {showImports ? (
             <Card
               flush
               title="Últimas importações"

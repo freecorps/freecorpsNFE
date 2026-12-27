@@ -537,6 +537,8 @@ de qual ambiente é e oferece a troca. O servidor confere o ambiente em cada
 consulta. O link para uma emissão segue a mesma regra (#1353): sem `env=`, a DPS
 de produção não abre numa aba nova, que começa no Sandbox. As pendências do sino
 e do Início levam o ambiente do deployment, o único que `consoleHome.alerts` lê.
+"Recentes", no Início, segue o ambiente da lateral, como Documentos; as importações
+só aparecem no ambiente do deployment, o único em que existem.
 
 Um registro aberto pela URL (`?document=`, `?issuance=`) ocupa a página, com
 `CompanyContext` em `picker={false}`, que mantém as verificações. Os

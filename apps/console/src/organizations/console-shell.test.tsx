@@ -60,11 +60,16 @@ vi.mock("@tanstack/react-router", () => ({
   useSearch: () => state.search,
   useParams: () => state.params,
 }));
+/** A fixed answer, or a function of the arguments. */
+function answerOf(name: string, args: unknown) {
+  const answer = state.queries[name];
+  return typeof answer === "function" ? (answer as (args: unknown) => unknown)(args) : answer;
+}
 vi.mock("convex/react", () => ({
   useConvexAuth: () => state.convexAuth,
   useConvexConnectionState: () => ({ isWebSocketConnected: true, connectionCount: 1 }),
   useQuery: (fn: Parameters<typeof getFunctionName>[0], args: unknown) =>
-    args === "skip" ? undefined : state.queries[getFunctionName(fn)],
+    args === "skip" ? undefined : answerOf(getFunctionName(fn), args),
   useQueries: (queries: Record<string, { query: Parameters<typeof getFunctionName>[0] }>) =>
     Object.fromEntries(
       Object.entries(queries).map(([key, { query }]) => [
@@ -104,6 +109,7 @@ import {
   takePendingInvitation,
 } from "../session/session-handoff";
 import { OrganizationStart } from "./organization-home";
+import { FixedProductEnvironment } from "../lib/product-environment";
 import { AccountForm } from "../session/account-forms";
 import { destinationEntryHref, taskEntryHref, taskOnTheWay, taskSearch } from "../console-task";
 import { redirectWithPlan } from "../session/signup-plan";
@@ -340,6 +346,83 @@ describe("Início", () => {
     expect(
       within(recent).getByRole("heading", { level: 3, name: "Últimos documentos" }),
     ).toBeTruthy();
+  });
+
+  describe("Recentes no ambiente da lateral", () => {
+    const row = (environment: string) => ({
+      id: `doc-${environment}`,
+      model: "nfse",
+      number: environment === "production" ? "8" : "100004",
+      issuer: "Ipê Serviços",
+      total: "10.00",
+      fiscalStatus: "authorized",
+      importedAt: Date.UTC(2026, 9, 9),
+    });
+    const listed = vi.fn(({ environment }: { environment: string }) => ({
+      page: [row(environment)],
+      nextCursor: null,
+    }));
+    const imported = vi.fn(() => []);
+    const open = (environment: "sandbox" | "production") =>
+      render(
+        <FixedProductEnvironment environment={environment}>
+          <OrganizationStart org={org("owner")} contextKey="k" />
+        </FixedProductEnvironment>,
+      );
+    const recent = () => within(screen.getByRole("region", { name: "Recentes" }));
+    beforeEach(() => {
+      listed.mockClear();
+      imported.mockClear();
+      localStorage.setItem("fnfe:console-company:org", "c1");
+      setHome({ ...summary, pending: [] });
+      state.queries["deployment:current"] = { environment: "sandbox" };
+      state.queries["consoleCompany:context"] = {
+        id: "c1",
+        name: "Ipê Serviços",
+        cnpj: "12345678000195",
+        kind: "declared",
+        canRead: true,
+        canWrite: true,
+        canManage: true,
+      };
+      state.queries["documents:list"] = listed;
+      state.queries["imports:recent"] = imported;
+      state.queries["documents:served"] = true;
+    });
+
+    it("em Produção, lista os documentos de Produção e leva à mesma lista, sem as importações", () => {
+      open("production");
+      expect(recent().getByText(/por último em Produção/)).toBeTruthy();
+      expect(
+        recent()
+          .getByRole("link", { name: /NFS-e 8/ })
+          .getAttribute("href"),
+      ).toBe("/app/equipe/documents?company=c1&env=production&document=doc-production");
+      expect(
+        recent()
+          .getByRole("link", { name: /Ver todos/ })
+          .getAttribute("href"),
+      ).toBe("/app/equipe/documents?company=c1&env=production");
+      expect(listed.mock.calls.map(([args]) => args.environment)).not.toContain("sandbox");
+      // The server refuses `imports.recent` in Produção on a sandbox deployment.
+      expect(imported).not.toHaveBeenCalled();
+      expect(recent().queryByRole("heading", { name: "Últimas importações" })).toBeNull();
+    });
+
+    it("no Sandbox, lista os documentos e as importações do Sandbox", () => {
+      open("sandbox");
+      expect(recent().getByText(/por último no Sandbox/)).toBeTruthy();
+      expect(recent().getByRole("link", { name: /NFS-e 100004/ })).toBeTruthy();
+      expect(recent().getByRole("heading", { name: "Últimas importações" })).toBeTruthy();
+      expect(listed.mock.calls.map(([args]) => args.environment)).not.toContain("production");
+    });
+
+    it("empresa sem Produção diz isso e não pede a lista", () => {
+      state.queries["documents:served"] = false;
+      open("production");
+      expect(recent().getByText(/Ipê Serviços ainda não usa Produção/)).toBeTruthy();
+      expect(listed).not.toHaveBeenCalled();
+    });
   });
 });
 
