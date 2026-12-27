@@ -45,9 +45,9 @@
       "issuerAlertsBytesRead": 2120000
     },
     "issuanceLists": {
-      "nfseDocumentsRead": 51,
-      "nfseBytesRead": 80000,
-      "nfseDatabaseQueries": 32,
+      "nfseDocumentsRead": 73,
+      "nfseBytesRead": 92000,
+      "nfseDatabaseQueries": 54,
       "nfeDocumentsRead": 54,
       "nfeBytesRead": 81000,
       "nfeDatabaseQueries": 38
