@@ -6,6 +6,7 @@ const entry: NfseEntry = {
   issuanceId: "synthetic" as Id<"issuances">,
   state: "authorized",
   cancellation: null,
+  stopped: null,
   series: "1",
   number: 1,
   nfseNumber: "42",
@@ -20,7 +21,8 @@ const entry: NfseEntry = {
   files: [],
   missing: false,
 };
-const row = (overrides: Partial<NfseEntry>) => reportRow({ ...entry, ...overrides }, true, []);
+const row = (overrides: Partial<NfseEntry>) =>
+  reportRow({ ...entry, ...overrides }, true, [], "sandbox");
 
 it.each([
   ["=1+1", "'=1+1"],

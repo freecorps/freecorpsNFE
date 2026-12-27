@@ -11,6 +11,7 @@ import { part, type ContentNeed } from "./lib/documentContentPlan";
 import { payloadOf } from "./lib/documentCore";
 import { readOriginal } from "./lib/documentOriginalRead";
 import { zipSync } from "fflate";
+import type { ProductEnvironment } from "./lib/environmentAccess";
 import {
   accumulate,
   finishConference,
@@ -80,7 +81,7 @@ const NFSE_STEP_BYTES = 16 * 1024 * 1024;
 async function runNfseExport(
   ctx: ActionCtx,
   args: { exportId: Id<"documentExports">; sequence: number },
-  start: { checkpoint: string; requestedAt: number },
+  start: { checkpoint: string; requestedAt: number; environment: ProductEnvironment },
 ): Promise<null> {
   let state = JSON.parse(start.checkpoint) as NfseCheckpoint;
   const files: Record<string, [Uint8Array, { mtime: Date }]> = {};
@@ -109,7 +110,7 @@ async function runNfseExport(
         zipped.push(file.path);
       }
       const available = !entry.missing && zipped.length === entry.files.length;
-      rows.push(reportRow(entry, available, zipped));
+      rows.push(reportRow(entry, available, zipped, start.environment));
       conference = accumulate(conference, entry, available);
     }
     // The declared sizes, which bound what the ZIP receives: a file that differs stays out.
@@ -118,7 +119,7 @@ async function runNfseExport(
     state = { phase: done ? "done" : "nfse", cursor: page.cursor, conference };
   }
   const conference = done ? finishConference(state.conference) : undefined;
-  if (conference) rows.push(...reportSummary(conference));
+  if (conference) rows.push(...reportSummary(conference, start.environment));
   const zipBytes = Object.keys(files).length ? zipSync(files, { level: 6 }) : null;
   const reportBytes = rows.length ? new TextEncoder().encode(rows.join("\r\n") + "\r\n") : null;
   // Checked before storing: a refused step leaves no orphan file behind.

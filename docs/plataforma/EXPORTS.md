@@ -208,11 +208,19 @@ sequência (`exportParts.format`):
   último trecho fecha com o resumo:
   quantidades e somas exatas por situação e moeda e o veredito do lote.
 
+O relatório vai para fora do Painel, em geral ao contador, e por isso se explica
+sozinho (#1514). A nota cuja operação parou sai como em Emissões ("Pausada",
+"Sem desfecho"), separada das que estão com o fisco: ela não anda sem uma
+pessoa. O cancelamento parado fica na observação da nota, que segue autorizada,
+e no resumo. No sandbox, o nome dos arquivos, a coluna `ambiente` e o
+resumo dizem que o conteúdo não tem validade fiscal; em produção os nomes não
+mudam. Coluna nova entra no fim, porque há quem leia o CSV por posição.
+
 Um XML ausente, grande demais ou com tamanho ou hash divergente não falha o
 lote: o arquivo fica fora do ZIP e o relatório marca a nota; o outro arquivo
 da mesma nota, se íntegro, entra. O lote é **completo** quando nenhuma nota
-aguarda o fisco, nenhum cancelamento está pendente e todo XML esperado está no
-ZIP; senão, o resumo e o console o dão como incompleto. A última publicação
+nem cancelamento está sem desfecho do fisco, parado ou não, e todo XML esperado
+está no ZIP; senão, o resumo e o console o dão como incompleto. A última publicação
 grava o resumo em `documentExports.conference`, que o console mostra na lista,
 sem baixar arquivo. Nenhum arquivo traz ID interno, storage, certificado ou
 chave.
