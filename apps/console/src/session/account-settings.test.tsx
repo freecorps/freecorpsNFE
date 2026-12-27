@@ -133,6 +133,16 @@ it("organização já encerrada mostra o prazo e não pede para encerrar de novo
     );
     expect(screen.queryByRole("button", { name: "Excluir conta" })).toBeNull();
 
+    // Only who may export is told to: a member learns who does.
+    state.deletion = {
+      blockers: [{ ...closedAt(exportUntil), role: "operator", onlyOwner: false }],
+      more: false,
+    };
+    rerender(<AccountSettings />);
+    expect(screen.getByRole("listitem").textContent).toContain(
+      "Proprietários e administradores podem exportar os dados até 15/07/2026, 12:00.",
+    );
+
     // With an open one too, only the open one asks for something.
     const open = { ...closedAt(0), organizationId: "o1", name: "Padaria", closure: null };
     state.deletion = { blockers: [closedAt(exportUntil), open], more: false };

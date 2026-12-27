@@ -378,8 +378,8 @@ export const confirmEmailChange = mutation({
  * The deadline of a membership that only the purge of its closed organization ends (#1364): nobody
  * leaves or is removed after the closure, and the membership keeps the export open meanwhile. The
  * purge starts at `exportUntil` and has until `purgeBy`; a legal hold keeps only the fiscal
- * documents, so it does not move it. `waiting`: the purge would wait for a cold archive run
- * (`organizationClosure.purge`), and no date is certain.
+ * documents, so it does not move it, unless it stops a cold archive run midway. `waiting`: the purge
+ * would wait for such a run (`organizationClosure.purge`), and no date is certain.
  */
 async function purgeDeadline(ctx: QueryCtx, organizationId: Id<"organizations">) {
   const closure = await closureOf(ctx, organizationId);

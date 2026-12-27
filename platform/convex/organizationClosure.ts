@@ -568,7 +568,8 @@ export const revoke = internalMutation({
           await ctx.db.patch("invitations", invitation._id, { status: "revoked", updatedAt: now });
     } else if (phase === "certificates") {
       // Safe for what is still uncertain at the tax authority: the closure already refuses every
-      // operation before the vault opens. A page of them stays far below the read limit: each
+      // operation before the vault opens. The operator's read-only probes, which need no operation,
+      // stop here too. A page of them stays far below the read limit: each
       // envelope may take 256 KiB (`MAX_PFX_BYTES`).
       const certificates = await ctx.db
         .query("certificates")

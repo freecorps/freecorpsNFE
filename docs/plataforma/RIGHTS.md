@@ -271,7 +271,8 @@ nenhum caminho altere o nome sem as cópias.
    `ACCOUNT_AWAITS_PURGE`, com o último `purgeBy` em `availableAt`. Quando o
    expurgo espera o arquivo econômico ou já passou do prazo, não há data certa:
    a tela diz isso e a recusa vem sem `availableAt`. Uma retenção legal não adia
-   esse passo, porque guarda só as classes conservadas (prova:
+   esse passo, porque guarda só as classes conservadas; a exceção é a que para um
+   arquivo econômico em remoção, e aí também não há data certa (prova:
    `platform/convex/accountRights.test.ts` › "a closed organization blocks the deletion with its own deadline until the purge, for the owner and for a member (#1364)").
    Um pedido recebido pelo canal nesse intervalo é respondido com essas datas.
 

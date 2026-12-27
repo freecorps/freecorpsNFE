@@ -373,9 +373,21 @@ function BlockerRow({ item, children }: { item: Blocker; children?: ReactNode })
 }
 
 /** When the purge of a closed organization ends the membership, without promising a missed date. */
-function PurgeDeadline({ closure }: { closure: NonNullable<Blocker["closure"]> }) {
+function PurgeDeadline({
+  closure,
+  role,
+}: {
+  closure: NonNullable<Blocker["closure"]>;
+  role: Blocker["role"];
+}) {
   const now = useNow([closure.exportUntil, closure.purgeBy]);
   const purgeBy = formatDateTime(closure.purgeBy);
+  const exportUntil = formatDateTime(closure.exportUntil);
+  // The same who-exports as the notice of the closed organization (`manageOrganization`).
+  const exporting =
+    role === "owner" || role === "admin"
+      ? `Exportação disponível até ${exportUntil}.`
+      : `Proprietários e administradores podem exportar os dados até ${exportUntil}.`;
   return (
     <p className="ui-help">
       {closure.waiting
@@ -384,7 +396,7 @@ function PurgeDeadline({ closure }: { closure: NonNullable<Blocker["closure"]> }
           ? `A exclusão dos dados passou do prazo, que era ${purgeBy}, e ainda não tem data certa.`
           : now >= closure.exportUntil
             ? `A exclusão dos dados já começou, com prazo até ${purgeBy}.`
-            : `Exportação disponível até ${formatDateTime(closure.exportUntil)}. Em seguida os dados são excluídos, com prazo até ${purgeBy}.`}
+            : `${exporting} Em seguida os dados são excluídos, com prazo até ${purgeBy}.`}
     </p>
   );
 }
@@ -422,7 +434,7 @@ function Blockers({ blockers, more }: { blockers: Blocker[]; more: boolean }) {
           <ul className="gestao-list">
             {closed.map((item) => (
               <BlockerRow key={item.organizationId} item={item}>
-                <PurgeDeadline closure={item.closure!} />
+                <PurgeDeadline closure={item.closure!} role={item.role} />
               </BlockerRow>
             ))}
           </ul>
