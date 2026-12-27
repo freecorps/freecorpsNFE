@@ -149,7 +149,7 @@ export function Login() {
         setError(
           codeField.place(
             refusedCode(refusal.status) ? "second-factor" : undefined,
-            secondFactorMessage(refusal.status),
+            secondFactorMessage(refusal),
           ),
         );
       else setWait("due");

@@ -1,3 +1,4 @@
+import { createHmac } from "node:crypto";
 import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
 import { api, components, internal } from "./_generated/api";
 import { signAuthRequest } from "../auth-transport";
@@ -566,6 +567,91 @@ it("asks an enrolled person for the authenticator code or a single-use backup co
   // Disabled, the password alone signs in again.
   const plain = await request(t, "/sign-in/email", { email, password }, "203.0.113.9");
   expect(((await plain.json()) as { token?: string }).token).toBeTruthy();
+});
+
+it("ends the other sessions on activation, spends each app code and trusts no device", async () => {
+  const t = platformTest();
+  const otp = await signup(t);
+  expect((await request(t, "/email-otp/verify-email", { email, otp })).status).toBe(200);
+  const signIn = async (ip: string, cookie = "") =>
+    cookiesOf(await request(t, "/sign-in/email", { email, password }, ip, cookie));
+  const signedIn = async (cookie: string) =>
+    Boolean(await (await request(t, "/get-session", undefined, "203.0.113.90", cookie)).json());
+  const own = await signIn("203.0.113.1");
+  const other = await signIn("203.0.113.2");
+  const enabled = await request(t, "/two-factor/enable", { password }, "203.0.113.1", own);
+  const { totpURI, backupCodes } = (await enabled.json()) as {
+    totpURI: string;
+    backupCodes: string[];
+  };
+  const app = totpSecret(totpURI);
+  const verify = (ip: string, cookie: string, extra = {}) =>
+    request(t, "/two-factor/verify-totp", { code: totpCode(app), ...extra }, ip, cookie);
+
+  // A wrong code activates nothing and ends nothing.
+  const wrong = await request(t, "/two-factor/verify-totp", { code: "x" }, "203.0.113.1", own);
+  expect(wrong.status).toBe(401);
+  expect(await signedIn(other)).toBe(true);
+  const activated = await verify("203.0.113.1", own);
+  expect(activated.status).toBe(200);
+  expect(await signedIn(cookiesOf(activated, own))).toBe(true);
+  expect(await signedIn(other)).toBe(false);
+
+  // The code that activated opens no session, not even at the end of its time.
+  const replayed = await verify("203.0.113.3", await signIn("203.0.113.3"));
+  expect(replayed.status).toBe(401);
+  expect(await replayed.json()).toMatchObject({ code: "TOTP_CODE_USED" });
+  expect(await signedIn(cookiesOf(replayed))).toBe(false);
+
+  // Neither route trusts the device, and the refusal does not spend the code.
+  vi.setSystemTime(Date.now() + 91_000);
+  const step = await signIn("203.0.113.4");
+  expect((await verify("203.0.113.4", step, { trustDevice: true })).status).toBe(403);
+  expect(
+    (
+      await request(
+        t,
+        "/two-factor/verify-backup-code",
+        { code: backupCodes[0], trustDevice: true },
+        "203.0.113.4",
+        step,
+      )
+    ).status,
+  ).toBe(403);
+  // Of two pending sign-ins with the same code, one gets in; a sign-in ends no other session.
+  const pair = [step, await signIn("203.0.113.5")];
+  const results = await Promise.all(pair.map((cookie, i) => verify(`203.0.113.${6 + i}`, cookie)));
+  expect(results.filter(({ status }) => status === 200)).toHaveLength(1);
+  expect(results.filter(({ status }) => status === 401)).toHaveLength(1);
+  expect(await signedIn(cookiesOf(activated, own))).toBe(true);
+
+  // A device trusted before the refusal existed asks the code again.
+  const hmac = (value: string, encoding: "base64" | "base64url") =>
+    createHmac("sha256", process.env.BETTER_AUTH_SECRET!).update(value).digest(encoding);
+  const user = await t.run((ctx) =>
+    ctx.runQuery(components.betterAuth.adapter.findOne, {
+      model: "user",
+      where: [{ field: "email", value: email }],
+    }),
+  );
+  await t.run((ctx) =>
+    ctx.runMutation(components.betterAuth.adapter.create, {
+      input: {
+        model: "verification",
+        data: {
+          identifier: "trust-device-old",
+          value: user._id,
+          expiresAt: Date.now() + 86_400_000,
+          createdAt: Date.now(),
+          updatedAt: Date.now(),
+        },
+      },
+    }),
+  );
+  const value = `${hmac(`${user._id}!trust-device-old`, "base64url")}!trust-device-old`;
+  const trusted = `__Secure-better-auth.trust_device=${encodeURIComponent(`${value}.${hmac(value, "base64")}`)}`;
+  const again = await request(t, "/sign-in/email", { email, password }, "203.0.113.8", trusted);
+  expect(await again.json()).toMatchObject({ twoFactorRedirect: true });
 });
 
 it("verifies, recovers without account enumeration, and revokes the old password and session", async () => {

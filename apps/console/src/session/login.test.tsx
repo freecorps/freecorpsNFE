@@ -233,6 +233,13 @@ describe("verificação em duas etapas no login", () => {
     fireEvent.click(screen.getByRole("button", { name: "Confirmar e entrar" }));
     await screen.findByText("Código incorreto ou expirado. Confira e tente novamente.");
     expect(vi.mocked(client.twoFactor.verifyTotp)).toHaveBeenCalledWith({ code: "123456" });
+    // A used code ends the pending sign-in: another try there would never pass.
+    vi.mocked(client.twoFactor.verifyTotp).mockResolvedValueOnce({
+      data: null,
+      error: { status: 401, code: "TOTP_CODE_USED" },
+    } as never);
+    fireEvent.click(screen.getByRole("button", { name: "Confirmar e entrar" }));
+    await screen.findByText(/Código já usado ou confirmação vencida\. Comece de novo pela senha/);
     fireEvent.click(screen.getByRole("button", { name: "Usar um código de recuperação" }));
     vi.mocked(client.twoFactor.verifyBackupCode).mockResolvedValueOnce({
       data: {},

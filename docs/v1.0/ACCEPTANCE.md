@@ -95,7 +95,9 @@ A verificação em duas etapas (TOTP e códigos de recuperação) é opcional po
 pessoa. `hostedAuth.test.ts` › "asks an enrolled person for the authenticator
 code or a single-use backup code" prova a ativação confirmada pelo primeiro
 código, o login sem sessão até o código, o código errado, o código de
-recuperação de uso único e a recusa do código por e-mail; `two-factor.test.tsx`,
+recuperação de uso único e a recusa do código por e-mail; "ends the other
+sessions on activation, spends each app code and trusts no device" prova o que o
+nome diz, no mesmo arquivo; `two-factor.test.tsx`,
 `login.test.tsx` e `recent-login.test.tsx` provam as telas. Nenhum aplicativo
 autenticador real foi usado contra o site hospedado.
 

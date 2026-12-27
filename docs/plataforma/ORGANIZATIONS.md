@@ -47,6 +47,13 @@ recente. Código por e-mail não é segundo fator aqui: o servidor recusa
 os códigos de recuperação não recupera a conta sozinho pelo e-mail: a
 recuperação de senha não desliga o segundo fator.
 
+Ativar encerra as outras sessões da conta, abertas só com a senha. Quem já usa
+as duas etapas e desconfia de um acesso encerra as outras ao desativar e ativar
+de novo, ou todas pela recuperação de senha. Cada código do aplicativo abre uma
+sessão só (`TOTP_CODE_USED`), e o servidor recusa `trustDevice`
+(`TRUSTED_DEVICE_UNAVAILABLE`): o console não lista dispositivos confiáveis, e
+ninguém teria como revogar um.
+
 ### Limites de login
 
 As tentativas de senha contam por conta e faixa de endereço (/64 no IPv6) e

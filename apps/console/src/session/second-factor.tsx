@@ -6,7 +6,10 @@ import { FormField, Input, controlProps, useStepFocus } from "../ui/form";
 export const refusedCode = (status: number | undefined) => status === 400 || status === 401;
 
 /** What a refused second-factor code means to the person. */
-export function secondFactorMessage(status: number | undefined) {
+export function secondFactorMessage({ status, code }: { status?: number; code?: string }) {
+  // These end the pending sign-in: no other code works until the password is sent again.
+  if (/^(TOTP_CODE_USED|INVALID_TWO_FACTOR_COOKIE|TOO_MANY_ATTEMPTS)/.test(code ?? ""))
+    return "Código já usado ou confirmação vencida. Comece de novo pela senha, com outro código.";
   if (status === 429)
     return "Muitas tentativas. A verificação fica bloqueada por alguns minutos; aguarde e tente novamente.";
   if (refusedCode(status)) return "Código incorreto ou expirado. Confira e tente novamente.";

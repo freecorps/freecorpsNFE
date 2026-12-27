@@ -13,6 +13,7 @@ import {
   accountInitiationRoutes,
   accountRequestAccepted,
   authRoute,
+  claimTotpCode,
   localPublicKeys,
   localSessionRoute,
   emailOf,
@@ -83,6 +84,13 @@ export function createAuth(ctx: GenericCtx<DataModel>, provision = false) {
             code: "TWO_FACTOR_METHOD_UNAVAILABLE",
             message: "Two-factor method unavailable",
           });
+        // The panel neither offers nor lists trusted devices, so nobody could take one back.
+        // `prepareAuthRequest` drops the cookie of one that already exists.
+        if (path.startsWith("/two-factor/") && body?.trustDevice)
+          throw new APIError("FORBIDDEN", {
+            code: "TRUSTED_DEVICE_UNAVAILABLE",
+            message: "Trusted devices unavailable",
+          });
         for (const values of [body, query]) {
           for (const field of [
             "callbackURL",
@@ -113,6 +121,26 @@ export function createAuth(ctx: GenericCtx<DataModel>, provision = false) {
           throw new APIError("FORBIDDEN", { code: "INVALID_ORIGIN", message: "Invalid origin" });
         }
       }),
+      // Turning the second factor on replaces the session it was asked in; the others, opened with
+      // the password alone, end here. A sign-in has no previous session, and a mere renewal keeps
+      // the token.
+      after: createAuthMiddleware(async ({ path, context }) => {
+        const { session, newSession } = context;
+        if (
+          path !== "/two-factor/verify-totp" ||
+          !session ||
+          !newSession ||
+          session.session.token === newSession.session.token
+        )
+          return;
+        await context.adapter.deleteMany({
+          model: "session",
+          where: [
+            { field: "userId", value: newSession.user.id },
+            { field: "token", operator: "ne", value: newSession.session.token },
+          ],
+        });
+      }),
     },
     database: authComponent.adapter(ctx),
     emailAndPassword: {
@@ -131,6 +159,18 @@ export function createAuth(ctx: GenericCtx<DataModel>, provision = false) {
     },
     databaseHooks: {
       session: {
+        create: {
+          // Only an accepted app code reaches this point of the route, and each opens one session
+          // (RFC 6238, 5.2): Better Auth takes it again while its time window lasts.
+          before: async (session, context) => {
+            if (context?.path !== "/two-factor/verify-totp") return;
+            if (!(await claimTotpCode(ctx, session.userId, String(context.body?.code))))
+              throw new APIError("UNAUTHORIZED", {
+                code: "TOTP_CODE_USED",
+                message: "Code already used",
+              });
+          },
+        },
         update: {
           // The daily renewal never carries a session past SESSION_MAX_AGE from its login; a
           // session already past it is not renewed, so Better Auth drops it and asks for login.

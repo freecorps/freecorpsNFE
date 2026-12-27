@@ -193,7 +193,7 @@ export function TwoFactorCard() {
         return setError(
           fields.place(
             refusedCode(result.error.status) ? "two-factor-code" : undefined,
-            secondFactorMessage(result.error.status),
+            secondFactorMessage(result.error),
           ),
         );
       reset({ kind: "codes", backupCodes: stage.backupCodes, after: "enable" });
@@ -299,7 +299,7 @@ export function TwoFactorCard() {
           >
             <div ref={lead} tabIndex={-1}>
               Leia o QR code no aplicativo autenticador ou digite a chave. Depois, informe o código
-              que ele mostrar para concluir.
+              que ele mostrar para concluir. As outras sessões da sua conta são encerradas.
             </div>
             <TotpQr uri={stage.uri} />
             <p>
@@ -353,7 +353,7 @@ export function TwoFactorCard() {
                   reset();
                   setMessage(
                     stage.after === "enable"
-                      ? "Verificação em duas etapas ativa."
+                      ? "Verificação em duas etapas ativa. As outras sessões da sua conta foram encerradas."
                       : "Novos códigos de recuperação gerados. Os anteriores deixaram de valer.",
                   );
                 }}
