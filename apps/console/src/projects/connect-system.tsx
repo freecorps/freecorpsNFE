@@ -377,7 +377,7 @@ function issuanceFirstCall(scopes: Scopes): FirstCall | null {
 }
 /**
  * What a key of the Sandbox that issues or cancels, and does not import, does first; null for any
- * other. The NF-e has no public guide yet, so it goes to the API reference of the call.
+ * other. NFS-e and NF-e have a guide each.
  */
 function sandboxIssuanceFirstCall(scopes: Scopes): FirstCall | null {
   const has = (scope: IntegrationScope) => scopes.includes(scope);
@@ -403,15 +403,15 @@ function sandboxIssuanceFirstCall(scopes: Scopes): FirstCall | null {
         ? [
             guide(
               has("documents:issue") ? "/docs/emitir-nfse" : "/docs/emitir-nfse#cancelar",
-              "Ler o guia da emissão",
+              nfe ? "Ler o guia da NFS-e" : "Ler o guia da emissão",
             ),
           ]
         : []),
       ...(nfe
         ? [
             guide(
-              has("nfe:issue") ? "/docs/api/createnfeissuance" : "/docs/api/cancelnfeissuance",
-              "Ler a referência da NF-e",
+              has("nfe:issue") ? "/docs/emitir-nfe" : "/docs/emitir-nfe#cancelar",
+              nfse ? "Ler o guia da NF-e" : "Ler o guia da emissão",
             ),
           ]
         : []),
@@ -422,11 +422,7 @@ function sandboxIssuanceFirstCall(scopes: Scopes): FirstCall | null {
         ? `Só empresa declarada emite, depois de preencher ${list([has("documents:issue") && "o perfil de emissão", has("nfe:issue") && "o perfil NF-e"])}.`
         : "",
       has("documents:read") ? "Ela também lê os documentos." : "",
-      nfse && nfe
-        ? "Siga o guia da emissão; a NF-e está na referência da API."
-        : nfse
-          ? "Siga o guia da emissão."
-          : "Siga a referência da API.",
+      nfse && nfe ? "Siga o guia de cada nota." : "Siga o guia da emissão.",
     ]
       .filter(Boolean)
       .join(" "),

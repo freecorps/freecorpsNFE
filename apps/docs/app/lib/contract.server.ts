@@ -226,6 +226,10 @@ const errorMeaning: { [K in Code]: [(typeof External.publicErrorStatus)[K], stri
   ],
   NFE_ISSUE_TAX_AMOUNT_MISMATCH: [400, "O valor do tributo não confere com base × alíquota."],
   NFE_ISSUE_TOTAL_MISMATCH: [400, "Os totais não conferem com a soma dos itens."],
+  NFE_ISSUE_PAYMENT_UNSUPPORTED: [
+    400,
+    "Forma de pagamento fora do recorte aceito nesta versão, como cartão e PIX.",
+  ],
   NFE_ISSUE_PAYMENT_MISMATCH: [400, "Os pagamentos não somam o valor da nota."],
   CANCEL_REASON_INVALID: [
     400,

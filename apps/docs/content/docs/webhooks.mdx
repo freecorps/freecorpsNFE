@@ -17,20 +17,20 @@ A URL do destino é HTTPS, na porta 443, sem query, sem credenciais e com um nom
 
 Cada destino assina os eventos que escolher. Cada evento exige um escopo na concessão do projeto.
 
-| Evento                                                                     | Quando                                                                                                         | Escopo             |
-| -------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- | ------------------ |
-| `document.received`                                                        | Primeira versão publicada de um documento                                                                      | `documents:read`   |
-| `document.updated`                                                         | Mudança no resultado público ou na situação fiscal                                                             | `documents:read`   |
-| `document.event_received`                                                  | Evento fiscal novo no histórico do documento, como um cancelamento                                             | `documents:read`   |
-| `import.completed`                                                         | Todos os arquivos de uma reserva terminaram                                                                    | `documents:import` |
-| `issuance.authorized` e `issuance.rejected`                                | A emissão NFS-e foi autorizada ou rejeitada                                                                    | `documents:issue`  |
-| `issuance.cancelled` e `issuance.cancellation_rejected`                    | O cancelamento foi registrado ou rejeitado                                                                     | `documents:cancel` |
-| `nfe_issuance.authorized`, `nfe_issuance.rejected` e `nfe_issuance.denied` | O pedido de nota modelo 55 do sandbox (simulado ou homologação da SEFAZ) foi autorizado, rejeitado ou denegado | `nfe:issue`        |
-| `nfe_issuance.cancelled` e `nfe_issuance.cancellation_rejected`            | O cancelamento da nota modelo 55 do sandbox simulado foi registrado ou rejeitado                               | `nfe:cancel`       |
-| `nfe_issuance.voided` e `nfe_issuance.voiding_rejected`                    | A inutilização do número rejeitado foi homologada ou rejeitada                                                 | `nfe:cancel`       |
-| `connection.attention_required`                                            | Uma captura precisa de atenção                                                                                 | `connections:read` |
-| `connection.release_withdrawn`                                             | A captura de NF-e ou de NFS-e da empresa foi retirada                                                          | `connections:read` |
-| `connection.history_limited`                                               | O Proprietário aceitou a perda de um trecho da fila                                                            | `connections:read` |
+| Evento                                                                     | Quando                                                                                                                | Escopo             |
+| -------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- | ------------------ |
+| `document.received`                                                        | Primeira versão publicada de um documento                                                                             | `documents:read`   |
+| `document.updated`                                                         | Mudança no resultado público ou na situação fiscal                                                                    | `documents:read`   |
+| `document.event_received`                                                  | Evento fiscal novo no histórico do documento, como um cancelamento                                                    | `documents:read`   |
+| `import.completed`                                                         | Todos os arquivos de uma reserva terminaram                                                                           | `documents:import` |
+| `issuance.authorized` e `issuance.rejected`                                | A emissão NFS-e foi autorizada ou rejeitada                                                                           | `documents:issue`  |
+| `issuance.cancelled` e `issuance.cancellation_rejected`                    | O cancelamento foi registrado ou rejeitado                                                                            | `documents:cancel` |
+| `nfe_issuance.authorized`, `nfe_issuance.rejected` e `nfe_issuance.denied` | O pedido de [nota modelo 55 do sandbox](/docs/emitir-nfe), sem validade fiscal, foi autorizado, rejeitado ou denegado | `nfe:issue`        |
+| `nfe_issuance.cancelled` e `nfe_issuance.cancellation_rejected`            | O cancelamento dessa nota foi registrado ou rejeitado ([Emitir NF-e no sandbox](/docs/emitir-nfe#cancelar))           | `nfe:cancel`       |
+| `nfe_issuance.voided` e `nfe_issuance.voiding_rejected`                    | A [inutilização](/docs/emitir-nfe#inutilizar) do número rejeitado foi homologada ou rejeitada                         | `nfe:cancel`       |
+| `connection.attention_required`                                            | Uma captura precisa de atenção                                                                                        | `connections:read` |
+| `connection.release_withdrawn`                                             | A captura de NF-e ou de NFS-e da empresa foi retirada                                                                 | `connections:read` |
+| `connection.history_limited`                                               | O Proprietário aceitou a perda de um trecho da fila                                                                   | `connections:read` |
 
 `connection.release_withdrawn` é o último evento de uma captura em Produção: sai quando a liberação dessa captura é retirada, pela empresa no painel ou pela Freecorps, e chega mesmo depois da retirada. Retirar a captura de NF-e encerra os outros eventos de Produção, se a empresa não tiver a captura de NFS-e liberada nem tiver ativado a emissão real; retirar a de NFS-e mantém os eventos `document.*` das notas já capturadas. A captura fica pausada; os documentos já capturados continuam disponíveis para leitura.
 
@@ -372,4 +372,4 @@ Ao terminar, desative o destino de teste, encerre túnel e receptor com <kbd>Ctr
 
 - Erros, idempotência e limites das rotas de webhook estão no [contrato da API](/docs/contrato).
 - Faça o receptor e as chamadas em TypeScript com o [SDK](/docs/sdk).
-- Gere eventos de emissão no sandbox em [Emitir NFS-e](/docs/emitir-nfse).
+- Gere eventos de emissão no sandbox em [Emitir NFS-e](/docs/emitir-nfse) e [Emitir NF-e no sandbox](/docs/emitir-nfe).

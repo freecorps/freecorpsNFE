@@ -368,9 +368,10 @@ OpenAPI (`scripts/lib/sdk-resources.mjs`) e `bun run contracts:check` confere:
   query e todo o resto para o body. Nenhuma rota tem o mesmo nome nos dois, e
   a geração recusa uma rota que tenha: a saída é renomear o campo no contrato.
 - **Downloads binários.** `documents.downloadOriginal`,
-  `documents.downloadDanfe` e `issuances.downloadArtifact` chamam
-  `downloadOriginal`, `downloadDanfe` e `downloadIssuanceArtifact` do cliente,
-  com uma tentativa só, e aceitam apenas `signal` nas opções. O upload de bytes
+  `documents.downloadDanfe`, `issuances.downloadArtifact` e
+  `nfes.downloadIssuanceArtifact` chamam `downloadOriginal`, `downloadDanfe`,
+  `downloadIssuanceArtifact` e `downloadNfeIssuanceArtifact` do cliente, com
+  uma tentativa só, e aceitam apenas `signal` nas opções. O upload de bytes
   continua em `client.upload(ticket, bytes)`, e as partes de uma exportação, por
   ticket, saem de `client.downloadExport` ([fluxos prontos](#fluxos-prontos)).
 - **Paginação.** Cada lista com cursor entra em `paginatedRoutes`, gerado em

@@ -44,7 +44,7 @@ Algumas ações pedem a senha de novo quando o último login por senha tem mais 
 
 Cada chave pertence a um único ambiente, `sandbox` ou `production`, e toda chamada repete o ambiente no header `X-Environment`. Um header diferente do ambiente da chave recebe `ENVIRONMENT_DENIED`.
 
-O sandbox do produto, a homologação do fisco e a produção fiscal são coisas diferentes. No ambiente hospedado, a importação roda só em `sandbox`, e a emissão em `sandbox` usa transporte simulado. `production` existe para uma empresa depois que ela ativa no painel uma destas opções:
+O sandbox do produto, a homologação do fisco e a produção fiscal são coisas diferentes. No ambiente hospedado, a importação roda só em `sandbox`, e a emissão em `sandbox` usa transporte simulado (na NF-e, a Freecorps pode ligar uma empresa à [homologação da Sefaz](/docs/emitir-nfe), também sem validade fiscal). `production` existe para uma empresa depois que ela ativa no painel uma destas opções:
 
 - a [captura de NF-e](/docs/captura-nfe#ativar), que serve à própria captura, aos documentos, à exportação e aos webhooks da empresa;
 - a [emissão real](/docs/emitir-nfse#producao), que emite e cancela NFS-e na Sefin Nacional e serve à consulta e à exportação dessas notas e aos webhooks.
@@ -60,20 +60,20 @@ Para uma empresa que nunca fez a ativação, a recusa de uma chave de `productio
 
 Os escopos da chave precisam caber na concessão do projeto para a empresa.
 
-| Escopo              | Libera                                                                                        |
-| ------------------- | --------------------------------------------------------------------------------------------- |
-| `documents:import`  | Importar XML e reprocessar importações; com `documents:read`, reprocessar documentos          |
-| `documents:read`    | Consultar documentos, itens, eventos, arquivos e exportações                                  |
-| `documents:issue`   | Emitir NFS-e e consultar emissões                                                             |
-| `documents:cancel`  | Cancelar NFS-e e consultar emissões                                                           |
-| `nfe:issue`         | Pedir a nota modelo 55 no sandbox, sem validade fiscal, e consultar os pedidos                |
-| `nfe:cancel`        | Cancelar a nota modelo 55 do sandbox, inutilizar o número rejeitado e consultar os pedidos    |
-| `webhooks:manage`   | Criar, editar, testar e rotacionar destinos de webhook; cada evento pede também o seu escopo  |
-| `connections:read`  | Consultar as capturas de NF-e e de NFS-e e, no sandbox, a de CT-e                             |
-| `connections:write` | Ativar, sincronizar, pausar e retomar as capturas de NF-e e de NFS-e e, no sandbox, a de CT-e |
-| `companies:read`    | Listar e consultar empresas                                                                   |
-| `references:read`   | Consultar municípios do IBGE, NCM, CFOP e tabelas do IBS/CBS                                  |
-| `registry:read`     | Consultar o cadastro de um CNPJ                                                               |
+| Escopo              | Libera                                                                                                                  |
+| ------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `documents:import`  | Importar XML e reprocessar importações; com `documents:read`, reprocessar documentos                                    |
+| `documents:read`    | Consultar documentos, itens, eventos, arquivos e exportações                                                            |
+| `documents:issue`   | Emitir NFS-e e consultar emissões                                                                                       |
+| `documents:cancel`  | Cancelar NFS-e e consultar emissões                                                                                     |
+| `nfe:issue`         | [Pedir a nota modelo 55 no sandbox](/docs/emitir-nfe), sem validade fiscal, e consultar os pedidos                      |
+| `nfe:cancel`        | [Cancelar a nota modelo 55 do sandbox](/docs/emitir-nfe#cancelar), inutilizar o número rejeitado e consultar os pedidos |
+| `webhooks:manage`   | Criar, editar, testar e rotacionar destinos de webhook; cada evento pede também o seu escopo                            |
+| `connections:read`  | Consultar as capturas de NF-e e de NFS-e e, no sandbox, a de CT-e                                                       |
+| `connections:write` | Ativar, sincronizar, pausar e retomar as capturas de NF-e e de NFS-e e, no sandbox, a de CT-e                           |
+| `companies:read`    | Listar e consultar empresas                                                                                             |
+| `references:read`   | Consultar municípios do IBGE, NCM, CFOP e tabelas do IBS/CBS                                                            |
+| `registry:read`     | Consultar o cadastro de um CNPJ                                                                                         |
 
 `companies:write`, `certificates:read` e `certificates:write` existem para operações feitas pelo painel e ainda não têm rota REST. A tabela completa, rota por rota, está em [Operações da API](/docs/contrato#operacoes).
 

@@ -95,6 +95,7 @@ export const publicErrorStatus = {
   NFE_ISSUE_ITEM_TOTAL_MISMATCH: 400,
   NFE_ISSUE_TAX_AMOUNT_MISMATCH: 400,
   NFE_ISSUE_TOTAL_MISMATCH: 400,
+  NFE_ISSUE_PAYMENT_UNSUPPORTED: 400,
   NFE_ISSUE_PAYMENT_MISMATCH: 400,
   // NF-e cancellation and voiding (#595). Justification and range: 400; state of the invoice: 409.
   NFE_JUSTIFICATION_INVALID: 400,

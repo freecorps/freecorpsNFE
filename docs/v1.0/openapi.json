@@ -19609,7 +19609,7 @@
                 "recipient": {
                   "cnpj": "11444777000161",
                   "name": "DESTINATARIO EXEMPLO S/A",
-                  "stateRegistration": "244000000110",
+                  "stateRegistration": "244000008113",
                   "address": {
                     "street": "Rua dos Exemplos",
                     "number": "100",
@@ -19750,7 +19750,7 @@
             }
           },
           "400": {
-            "description": "Pedido inválido; `error.reason` e `error.field` dizem a causa e o campo. Códigos: `INVALID_REQUEST`, `ISSUANCE_DEMONSTRATION_DENIED`, `NFE_ISSUE_FIELD_INVALID`, `NFE_ISSUE_TEXT_INVALID`, `NFE_ISSUE_VALUE_INVALID`, `NFE_ISSUE_CNPJ_INVALID`, `NFE_ISSUE_STATE_INVALID`, `NFE_ISSUE_CITY_STATE_MISMATCH`, `NFE_ISSUE_GTIN_INVALID`, `NFE_ISSUE_OPERATION_UNSUPPORTED`, `NFE_ISSUE_GROUP_UNSUPPORTED`, `NFE_ISSUE_ITEM_TOTAL_MISMATCH`, `NFE_ISSUE_TAX_AMOUNT_MISMATCH`, `NFE_ISSUE_TOTAL_MISMATCH`, `NFE_ISSUE_PAYMENT_MISMATCH`.",
+            "description": "Pedido inválido; `error.reason` e `error.field` dizem a causa e o campo. Códigos: `INVALID_REQUEST`, `ISSUANCE_DEMONSTRATION_DENIED`, `NFE_ISSUE_FIELD_INVALID`, `NFE_ISSUE_TEXT_INVALID`, `NFE_ISSUE_VALUE_INVALID`, `NFE_ISSUE_CNPJ_INVALID`, `NFE_ISSUE_STATE_INVALID`, `NFE_ISSUE_CITY_STATE_MISMATCH`, `NFE_ISSUE_GTIN_INVALID`, `NFE_ISSUE_OPERATION_UNSUPPORTED`, `NFE_ISSUE_GROUP_UNSUPPORTED`, `NFE_ISSUE_ITEM_TOTAL_MISMATCH`, `NFE_ISSUE_TAX_AMOUNT_MISMATCH`, `NFE_ISSUE_TOTAL_MISMATCH`, `NFE_ISSUE_PAYMENT_UNSUPPORTED`, `NFE_ISSUE_PAYMENT_MISMATCH`.",
             "headers": {
               "X-Request-Id": {
                 "schema": {
@@ -23821,6 +23821,7 @@
                   "NFE_ISSUE_ITEM_TOTAL_MISMATCH",
                   "NFE_ISSUE_TAX_AMOUNT_MISMATCH",
                   "NFE_ISSUE_TOTAL_MISMATCH",
+                  "NFE_ISSUE_PAYMENT_UNSUPPORTED",
                   "NFE_ISSUE_PAYMENT_MISMATCH",
                   "NFE_JUSTIFICATION_INVALID",
                   "NFE_ISSUANCE_NOT_CANCELLABLE",

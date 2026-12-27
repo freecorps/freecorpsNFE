@@ -16,6 +16,7 @@
     "exportar-documentos",
     "webhooks",
     "emitir-nfse",
+    "emitir-nfe",
     "testar-falhas-no-sandbox",
     "cobertura-nfse",
     "captura-nfe",

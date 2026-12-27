@@ -223,6 +223,7 @@ export const operationErrors: Record<OperationId, ErrorSpec> = {
       "NFE_ISSUE_ITEM_TOTAL_MISMATCH",
       "NFE_ISSUE_TAX_AMOUNT_MISMATCH",
       "NFE_ISSUE_TOTAL_MISMATCH",
+      "NFE_ISSUE_PAYMENT_UNSUPPORTED",
       "NFE_ISSUE_PAYMENT_MISMATCH",
       "IDEMPOTENCY_CONFLICT",
     ],

@@ -1,4 +1,4 @@
-import { accessKeyStates } from "@freecorps/fiscal-core";
+import { accessKeyStates, normalizeCnpj } from "@freecorps/fiscal-core";
 import type { NfeIssueRequest, NfeIssuer } from "@freecorps/fiscal-nfe/issuance-request";
 import { ConvexError } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
@@ -306,9 +306,18 @@ export function nfeIssuerOf(company: Doc<"companies">, profile: Doc<"nfeProfiles
   };
 }
 
-/** The whole request the core checks and builds: the integrator's input plus the issuer. */
+/**
+ * The whole request the core checks and builds: the integrator's input plus the issuer. The
+ * contract accepts the recipient's CNPJ with punctuation; an invalid one goes on as sent, for the
+ * core to refuse.
+ */
 export function nfeRequestOf(input: NfeIssuanceInput, issuer: NfeIssuer): NfeIssueRequest {
-  return { ...(input as unknown as Omit<NfeIssueRequest, "issuer">), issuer };
+  const cnpj = normalizeCnpj(input.recipient.cnpj) ?? input.recipient.cnpj;
+  return {
+    ...(input as unknown as Omit<NfeIssueRequest, "issuer">),
+    recipient: { ...input.recipient, cnpj },
+    issuer,
+  };
 }
 
 // ---------------------------------------------------------------------------------------------
