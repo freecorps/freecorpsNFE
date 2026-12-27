@@ -12,7 +12,7 @@
       "assets/landing-below.css": 28591,
       "total": 1039767,
       "/login": 207291,
-      "/app/:org": 242900,
+      "/app/:org": 243200,
       "/app/:org/documents": 265138,
       "/app/:org/companies": 250838,
       "/app/:org/developer/projects": 245245,
