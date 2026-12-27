@@ -594,6 +594,54 @@ function homeTasks(overrides: Record<string, unknown> = {}) {
     ...overrides,
   };
 }
+describe("tarefa concluída no Início (#1154)", () => {
+  const done = homeTask(true);
+  const show = (role: "owner" | "viewer", tasks: Record<string, unknown>) => {
+    cleanup();
+    state.search = { tarefa: "importar" };
+    setHome({
+      environment: "sandbox",
+      companies: { count: 1, truncated: false },
+      month: null,
+      pending: [],
+      tasks: homeTasks({ import: { ...done, demonstrationCompanyId: "demo" }, ...tasks }),
+    });
+    render(<OrganizationStart org={org(role)} contextKey="k" />);
+    const card = screen.queryByRole("region", { name: "Sua tarefa" });
+    return (
+      card && [
+        within(card).getByRole("heading", { level: 3 }).textContent,
+        within(card)
+          .queryAllByRole<HTMLInputElement>("radio")
+          .map((radio) => [radio.value, radio.checked]),
+      ]
+    );
+  };
+  it("o cartão passa para a próxima aberta, e sai quando todas terminam", () => {
+    expect(show("owner", {})).toEqual([
+      "Emitir NFS-e (simulada)",
+      [
+        ["emitir", true],
+        ["capturar", false],
+        ["integrar", false],
+      ],
+    ]);
+    expect(show("owner", { issue: done, capture: done })).toEqual(["Integrar meu sistema", []]);
+    expect(show("owner", { issue: done, capture: done, integrate: done })).toBeNull();
+  });
+  it("a que a pessoa não pode avançar não segura o cartão; a que espera o plano, sim", () => {
+    const role = homeTask(false, ["project", "blocked", null, "role"]);
+    const start = (reason: string) => homeTask(false, ["start", "blocked", "c1", reason]);
+    const unavailable = homeTask(false, ["company", "unavailable", null, "deployment"]);
+    expect(
+      show("viewer", { issue: unavailable, capture: start("role"), integrate: role }),
+    ).toBeNull();
+    expect(show("owner", { issue: done, capture: start("plan"), integrate: done })).toEqual([
+      "Capturar NF-e",
+      [],
+    ]);
+  });
+});
 describe("tarefa pelo cadastro (#510)", () => {
   it("leva adiante só uma tarefa conhecida, nunca o resto da consulta", () => {
     expect(taskSearch("importar")).toEqual({ tarefa: "importar" });
