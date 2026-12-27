@@ -1,7 +1,7 @@
 import { v, type Infer } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
-import { activeTerm, termsEnd } from "./planTerms";
+import { activeTerm, rescindedAt, termsEnd } from "./planTerms";
 import { planFor } from "./usageCore";
 import { planEnded, planInForce } from "./usageValues";
 
@@ -42,8 +42,9 @@ export const delinquencyStanding = v.union(
 );
 
 /**
- * The standing of an organization not closed, or null without an open delinquency. The caller
- * proved the active membership and read the closure.
+ * The standing of an organization not closed, or null without an open delinquency, or with one its
+ * next check ends because the plan was rescinded (#1375). The caller proved the active membership
+ * and read the closure.
  */
 export async function delinquencyStandingOf(
   ctx: QueryCtx,
@@ -57,7 +58,7 @@ export async function delinquencyStandingOf(
     )
     .order("desc")
     .first();
-  if (!row) return null;
+  if (!row || (await rescindedAt(ctx, organizationId, row.dueAt))) return null;
   const covered = await coverage(ctx, organizationId, row.dueAt);
   return role === "owner" || role === "admin"
     ? { canAct: true, dueAt: row.dueAt, closeAt: row.closeAt, covered }

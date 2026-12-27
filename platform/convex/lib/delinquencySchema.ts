@@ -5,6 +5,7 @@ import { noticeMail } from "./coldArchiveSchema";
 export const delinquencyState = v.union(
   v.literal("open"),
   v.literal("recovered"),
+  v.literal("rescinded"),
   v.literal("closed"),
 );
 
@@ -28,7 +29,7 @@ export const delinquencyTables = {
     /** Fences `delinquency:check`: every new schedule and the end bump it. */
     generation: v.number(),
     scheduledId: v.optional(v.id("_scheduled_functions")),
-    /** When a plan in force, a paid term or the end of the organization ended it. */
+    /** When a plan in force, a paid term, a rescission or the end of the organization ended it. */
     endedAt: v.optional(v.number()),
     closureId: v.optional(v.id("organizationClosures")),
     updatedAt: v.number(),

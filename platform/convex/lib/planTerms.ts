@@ -324,3 +324,25 @@ export async function rescindedSubscription(
     .take(100);
   return rescinded.some((term) => term.stripeSubscriptionId === subscriptionId);
 }
+
+/**
+ * Whether a rescission left nothing due at `dueAt`, the end of a plan: the plan ended there because
+ * its term was rescinded, or the year that would follow it was paid and then rescinded. It looks at
+ * that instant, never at the organization: a plan contracted later ends at another one, and may
+ * fall delinquent.
+ */
+export async function rescindedAt(
+  ctx: QueryCtx,
+  organizationId: Id<"organizations">,
+  dueAt: number,
+) {
+  const rescinded = await ctx.db
+    .query("platformPlanTerms")
+    .withIndex("by_organizationId_and_state_and_endsAt", (q) =>
+      q.eq("organizationId", organizationId).eq("state", "rescinded").gte("endsAt", dueAt),
+    )
+    .take(100);
+  return rescinded.some(
+    (term) => term.rescission?.accessEndsAt === dueAt || term.firstPeriod === dueAt,
+  );
+}

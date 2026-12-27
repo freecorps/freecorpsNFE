@@ -1,0 +1,1 @@
+- Quem rescinde o plano anual não recebe mais aviso de plano vencido sem pagamento, nem tem a organização encerrada por isso, quando o Stripe demora a cancelar a assinatura; o aviso já aberto por esse motivo some do painel (#1375).

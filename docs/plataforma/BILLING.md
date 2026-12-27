@@ -578,8 +578,10 @@ upgrade aberto e agenda `billing:stopTermRenewal`, que cancela a assinatura que
 comprou o termo. Esgotadas as retentativas, o termo aparece com
 `SUBSCRIPTION_STOP_FAILED`, e o operador repete com
 `bunx convex run billing:stopTermRenewal` e `organizationId`, `subscriptionId` e
-`attempt: 0`. Se a assinatura ainda cobrar, a fatura fica `blocked` com
-`ANNUAL_TERM_RESCINDED`.
+`attempt: 0`. Enquanto isso, a assinatura ativa não torna a organização
+[inadimplente](ORGANIZATIONS.md#inadimplência) (#1375). Se ela ainda cobrar, a
+fatura fica `blocked` com `ANNUAL_TERM_RESCINDED`, como
+[pagamento retido](#pagamento-retido-e-encerramento), à espera do reembolso.
 
 **Estoque.** A reserva da organização não muda na rescisão, no upgrade
 desfeito nem no fim do plano: `allocateOffer` só aumenta a reserva, e só o
