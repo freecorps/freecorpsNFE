@@ -110,8 +110,7 @@ export const stripeCancellation = v.object({
     v.null(),
   ),
   code: v.union(v.string(), v.null()),
-  /** Absent for who does not read the issuance: the message is of the tax authority (#1353). */
-  rejections: v.union(v.array(rejectionItem), v.null()),
+  rejections: v.array(rejectionItem),
 });
 export type StripeCancellation = Infer<typeof stripeCancellation>;
 

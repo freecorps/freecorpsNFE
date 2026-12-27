@@ -3056,7 +3056,7 @@ describe("conexão Stripe", () => {
         connectionId: id,
         paginationOpts: { numItems: 5, cursor: null },
       });
-      expect(page[0]!.cancellation).toMatchObject({ code: "ADN_REJECTED", rejections: null });
+      expect(page[0]!.cancellation).toMatchObject({ code: "ADN_REJECTED", rejections: [] });
       const member = await person(f.t, f.scope.organizationId, "owner");
       await member.mutation(api.issuanceConsole.cancel, {
         organizationId: f.where.organizationId,

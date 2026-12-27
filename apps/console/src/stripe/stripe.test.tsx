@@ -323,9 +323,14 @@ describe("Configuração salva (#1353)", () => {
   });
 
   it("não confirma a versão que outra pessoa salvou depois, nem volta com a tela", async () => {
-    await save();
-    cleanup();
-    page([], org, later(4));
+    const first = await save();
+    const other = { ...connection, id: "c2", name: "Outra loja" } as unknown as Connection;
+    state.connections = [later(4), other];
+    first.rerender(element(org, grants));
+    expect(saved()).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Outra loja" }));
+    expect(saved()).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: later(4).name }));
     expect(saved()).toBeNull();
     cleanup();
     const view = await save();
@@ -680,6 +685,7 @@ describe("eventos recebidos", () => {
       expect(Boolean(screen.queryByText(/modo leitura.*Operador, Administrador/))).toBe(!acts);
       expect(screen.queryAllByRole("link", { name: /^DPS/ }).length).toBe(reads ? 2 : 0);
       expect(document.body.textContent).toContain("DPS 1-7");
+      expect(document.body.textContent!.includes("use “Tentar")).toBe(acts);
     });
 
     it("cobrança devolvida não se corrige", () => {
@@ -828,6 +834,10 @@ describe("eventos recebidos", () => {
       const shown = row(null, org, { code: "ISSUANCE_REJECTED", issuance: unsent });
       expect(shown).toContain("foi rejeitada: não há nota a cancelar");
       expect(shown).not.toMatch(/fisco rejeitou/);
+      const simulated = { ...unsent, code: "ADN_REJECTED" };
+      expect(row(null, org, { code: "ISSUANCE_REJECTED", issuance: simulated })).not.toMatch(
+        /pelo fisco|ADN_REJECTED/,
+      );
     });
 
     it("o pedido recusado deixa de mandar cancelar depois que a nota foi cancelada", () => {

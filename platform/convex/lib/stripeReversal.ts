@@ -56,7 +56,10 @@ export async function cancellationOutcome(
   ctx: QueryCtx,
   event: Doc<"stripeEvents">,
   issuance: Doc<"issuances"> | null,
-  /** The tax authority's messages go only to who reads the issuance (#1353). */
+  /**
+   * The tax authority's messages go only to who reads the issuance (#1353). An empty list, not
+   * `null`: an open tab of before reads its length.
+   */
   readsIssuances: boolean,
 ): Promise<StripeCancellation | null> {
   const asked = event.code === "CANCEL_REQUESTED" || event.refundAction === "requested";
@@ -80,7 +83,7 @@ export async function cancellationOutcome(
         }
       : null,
     code: last.code ?? null,
-    rejections: readsIssuances ? (last.rejections ?? []) : null,
+    rejections: readsIssuances ? (last.rejections ?? []) : [],
   };
 }
 

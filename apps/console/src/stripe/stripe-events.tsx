@@ -91,7 +91,7 @@ function badgeOf<K extends string>(map: Record<K, [Tone, string]>, value: string
 }
 const eventCodes: Record<string, string> = {
   COMPANY_ARCHIVED:
-    "A cobrança chegou com a empresa arquivada. Com a empresa reativada e a conexão confirmada, use “Tentar novamente”.",
+    "A cobrança chegou com a empresa arquivada. Com a empresa reativada e a conexão confirmada, “Tentar novamente” pede a nota.",
   ZERO_AMOUNT:
     "Nada foi pago nesta cobrança, por ser de valor zero ou toda coberta pelo saldo de crédito do cliente: não há nota.",
   NOT_PAID: "A sessão de checkout ainda não estava paga. A nota sai com o pagamento confirmado.",
@@ -102,9 +102,9 @@ const eventCodes: Record<string, string> = {
   OUT_OF_SCOPE:
     "As linhas desta fatura são de produtos fora da lista da conexão: a cobrança é de outra aplicação.",
   STRIPE_SCOPE_MIXED:
-    "A fatura tem linhas de produtos da conexão e de outros produtos: a emissão automática parou. Se a cobrança inteira é desta aplicação, use “Tentar novamente”.",
+    "A fatura tem linhas de produtos da conexão e de outros produtos: a emissão automática parou. Se a cobrança inteira é desta aplicação, “Tentar novamente” pede a nota.",
   STRIPE_SCOPE_UNKNOWN:
-    "O evento não diz o produto de todas as linhas (checkout avulso, linha sem produto ou fatura com muitas linhas): a emissão automática parou. Se a cobrança é desta aplicação, use “Tentar novamente”.",
+    "O evento não diz o produto de todas as linhas (checkout avulso, linha sem produto ou fatura com muitas linhas): a emissão automática parou. Se a cobrança é desta aplicação, “Tentar novamente” pede a nota.",
   LIVEMODE_MISMATCH: "Evento de teste numa conexão de Produção: só eventos reais emitem.",
   TRIGGER_DISABLED: "A modalidade escolhida não inclui este tipo de cobrança.",
   SUBSCRIPTION_REQUIRED:
@@ -116,10 +116,10 @@ const eventCodes: Record<string, string> = {
     "Outro pedido, da sua API ou de outra conexão do projeto, já usou a chave desta cobrança com dados diferentes. Confira a nota dele em Emissões: tentar de novo aqui só funciona se ela for desta empresa e ambiente e tiver sido rejeitada.",
   CONNECTION_DISABLED: "A conexão estava desativada quando o evento chegou.",
   STRIPE_SECRET_CHANGED:
-    "O evento veio assinado com o segredo anterior, logo depois da troca, e não emitiu nem cancelou nada. Confira o pagamento no Stripe; se a cobrança é desta conexão, use “Tentar novamente”.",
+    "O evento veio assinado com o segredo anterior, logo depois da troca, e não emitiu nem cancelou nada. Confira o pagamento no Stripe; se a cobrança é desta conexão, “Tentar novamente” pede a nota.",
   EVENT_MALFORMED: "O evento veio sem os campos esperados e não pôde ser lido.",
   NOT_FOUND:
-    "A conexão perdeu a autorização: a concessão do projeto para a empresa foi revogada ou alterada, ou o projeto foi desativado, depois que ela foi salva. Um proprietário ou administrador restabelece a concessão ou reativa o projeto e salva a conexão de novo; numa cobrança, use “Tentar novamente” em seguida.",
+    "A conexão perdeu a autorização: a concessão do projeto para a empresa foi revogada ou alterada, ou o projeto foi desativado, depois que ela foi salva. Um proprietário ou administrador restabelece a concessão ou reativa o projeto e salva a conexão de novo; numa cobrança, “Tentar novamente” pede a nota em seguida.",
   STRIPE_ACTIVITY_MISSING: "A conexão não tem atividade para o mercado deste cliente.",
   STRIPE_CURRENCY_UNSUPPORTED:
     "Moeda não suportada para o mercado: nacional em BRL; exterior em USD, CAD, EUR ou GBP.",
@@ -213,7 +213,7 @@ function CancellationOutcome({
             : "O pedido de cancelamento foi encerrado sem ir ao fisco."
         }
       >
-        <RejectionReason code={code} items={outcome.rejections ?? []} />
+        <RejectionReason code={code} items={outcome.rejections} />
         <p>
           A nota segue válida. Resolvido o motivo,{" "}
           {operateDocuments ? CANCEL_BY_HAND : ASK_TO_CANCEL}
@@ -506,7 +506,8 @@ function EventRow({
               : badgeOf(issuanceStates, e.issuance.state)[1]}
           </StatusBadge>
           {connection.environment === "sandbox" ? " · Sem validade fiscal" : null}
-          {e.issuance.code && !refused ? (
+          {/* "Rejeitada" already says it, and in the Sandbox it was not the tax authority. */}
+          {e.issuance.code && !refused && e.issuance.code !== "ADN_REJECTED" ? (
             <> · {nfseCodeText(e.issuance.code) ?? eventCodeText(e.issuance.code)}</>
           ) : null}
         </p>
