@@ -209,9 +209,10 @@ sequência (`exportParts.format`):
   quantidades e somas exatas por situação e moeda e o veredito do lote.
 
 O relatório vai para fora do Painel, em geral ao contador, e por isso se explica
-sozinho (#1514). A nota e o cancelamento cuja operação parou saem como em
-Emissões ("Pausada", "Sem desfecho"), separados do que está com o fisco: não
-andam sem uma pessoa. No sandbox, o nome dos arquivos, a coluna `ambiente` e o
+sozinho (#1514). A nota cuja operação parou sai como em Emissões ("Pausada",
+"Sem desfecho"), separada das que estão com o fisco: ela não anda sem uma
+pessoa. O cancelamento parado fica na observação da nota, que segue autorizada,
+e no resumo. No sandbox, o nome dos arquivos, a coluna `ambiente` e o
 resumo dizem que o conteúdo não tem validade fiscal; em produção os nomes não
 mudam. Coluna nova entra no fim, porque há quem leia o CSV por posição.
 

@@ -335,6 +335,9 @@ describe("lote de XMLs das NFS-e por competência", () => {
       return found;
     });
     const note = header.indexOf("observacao");
+    expect(new Set(rows.map((cells) => cells.at(-1)))).toEqual(
+      new Set(["Sandbox: sem validade fiscal"]),
+    );
     expect(row.waiting![0]).toBe("Aguardando o fisco");
     for (const [name, operationState] of [
       ["paused", "paused"],
