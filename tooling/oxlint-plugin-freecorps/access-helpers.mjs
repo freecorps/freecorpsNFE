@@ -114,7 +114,7 @@ export const utilities = {
     "summarizeKey",
     "isConsoleProject",
   ],
-  "lib/stripeAccess": ["awaitsConfirmation"],
+  "lib/stripeAccess": ["awaitsConfirmation", "connectionsOn", "holdConnections"],
   "lib/webhookAccess": ["listedPurpose", "validateEndpoint", "endpointUrl", "subscribedTasks"],
 };
 
