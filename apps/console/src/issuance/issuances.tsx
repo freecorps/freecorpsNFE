@@ -316,7 +316,9 @@ export function Issuances({ org, contextKey }: { org: Organization; contextKey: 
         org={org}
         contextKey={contextKey}
         selected={search.company ?? ""}
-        onSelect={(company) => change(scopeSearch({ companyId: company, environment }))}
+        onSelect={(company) =>
+          change(scopeSearch({ companyId: company, environment: other ?? environment }))
+        }
         id="issuances-company"
         label="Empresa prestadora"
         picker={!detail}

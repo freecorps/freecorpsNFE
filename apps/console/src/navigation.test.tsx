@@ -416,6 +416,7 @@ describe("o ambiente no endereço, com a lateral e o histórico do navegador (#1
       "deployment:current": { environment: "sandbox" },
       "deployment:environments": ["sandbox", "production"],
       "consoleCompany:context": { ...company, canRead: true, archived: false },
+      "documents:served": true,
       "issuanceConsole:context": {
         companyId: "c1",
         company: { name: company.name, cnpj: company.cnpj, demonstration: false },
@@ -490,20 +491,23 @@ describe("o ambiente no endereço, com a lateral e o histórico do navegador (#1
   }, 60_000);
 
   it.each([
-    ["Sandbox", "sandbox", "Produção", "production"],
-    ["Produção", "production", "Sandbox", "sandbox"],
+    ["issuances", "Situação", "state", "Sandbox", "sandbox", "Produção", "production"],
+    ["issuances", "Situação", "state", "Produção", "production", "Sandbox", "sandbox"],
+    ["documents", "Situação fiscal", "status", "Sandbox", "sandbox", "Produção", "production"],
+    ["documents", "Situação fiscal", "status", "Produção", "production", "Sandbox", "sandbox"],
   ] as const)(
-    "Emissões: de %s para o outro e de volta, o aviso não prende e o filtro fica",
-    async (from, env, to, other) => {
+    "%s (%s, %s): de %s para o outro e de volta, o aviso não prende e o filtro fica",
+    async (section, label, filter, from, env, to, other) => {
       sessionStorage.setItem("fnfe:console-env:org", env);
-      const filtered = `/app/equipe/issuances?company=c1&env=${env}&state=rejected`;
+      const root = `/app/equipe/${section}`;
+      const filtered = `${root}?company=c1&env=${env}&${filter}=cancelled`;
       render(<RouterProvider router={router} />);
-      await go("/app/equipe/issuances");
+      await go(root);
       await go(filtered);
-      await screen.findByLabelText("Situação");
+      await screen.findByLabelText(label);
       await choose(to);
       // The section starts over, without the notice of the environment just left.
-      expect(address()).toBe("/app/equipe/issuances");
+      expect(address()).toBe(root);
       expect(screen.queryByText(`Endereço de ${from}`)).toBeNull();
       await back();
       expect(address()).toBe(filtered);
@@ -513,15 +517,15 @@ describe("o ambiente no endereço, com a lateral e o histórico do navegador (#1
       await choose(from);
       expect(address()).toBe(filtered);
       expect(screen.queryByText(`Endereço de ${from}`)).toBeNull();
-      expect(screen.getByLabelText<HTMLSelectElement>("Situação").value).toBe("rejected");
+      expect(screen.getByLabelText<HTMLSelectElement>(label).value).toBe("cancelled");
       await forward();
-      expect(address()).toBe("/app/equipe/issuances");
+      expect(address()).toBe(root);
       expect(screen.queryByText(/^Endereço de /)).toBeNull();
       // The notice's own button does the same.
-      await go(`/app/equipe/issuances?company=c1&env=${other}&state=rejected`);
+      await go(`${root}?company=c1&env=${other}&${filter}=cancelled`);
       await press(screen.getByRole("button", { name: `Trocar para ${to}` }));
-      expect(search()).toEqual({ company: "c1", env: other, state: "rejected" });
-      expect(screen.getByLabelText<HTMLSelectElement>("Situação").value).toBe("rejected");
+      expect(search()).toEqual({ company: "c1", env: other, [filter]: "cancelled" });
+      expect(screen.getByLabelText<HTMLSelectElement>(label).value).toBe("cancelled");
     },
     60_000,
   );
@@ -536,12 +540,29 @@ describe("o ambiente no endereço, com a lateral e o histórico do navegador (#1
       state.rows["companies:list"] = [{ ...company, id: "c2", name: "Outra Sintética" }];
       render(<RouterProvider router={router} />);
       await go(`/app/equipe/${section}?company=c1&env=production`);
-      await press(await screen.findByRole("combobox", { name: label }));
-      await press(screen.getByRole("option", { name: /Outra Sintética/ }));
+      const pick = async () => {
+        await press(await screen.findByRole("combobox", { name: label }));
+        await press(screen.getByRole("option", { name: /Outra Sintética/ }));
+      };
+      await pick();
       expect(search()).toEqual({ company: "c2", env: "production" });
+      // The Início links to the list of an environment without a company: the choice keeps it.
+      await choose("Sandbox");
+      await go(`/app/equipe/${section}?env=production`);
+      await pick();
+      expect(search()).toEqual({ company: "c2", env: "production" });
+      expect(screen.getByText("Endereço de Produção")).toBeTruthy();
     },
     60_000,
   );
+
+  it("Documentos: voltar à lista a partir do aviso fica no ambiente do documento", async () => {
+    render(<RouterProvider router={router} />);
+    await go("/app/equipe/documents?company=c1&env=production&status=cancelled&document=d1");
+    expect(await screen.findByText("Endereço de Produção")).toBeTruthy();
+    await press(screen.getByRole("button", { name: "Voltar à lista de documentos" }));
+    expect(search()).toEqual({ company: "c1", env: "production", status: "cancelled" });
+  }, 60_000);
 
   it("Webhooks: o endereço de um destino abre só no ambiente dele, e a empresa trocada o mantém", async () => {
     const grant = {

@@ -544,10 +544,11 @@ arquivo escolhido, sem atalho no servidor ([IMPORTS.md](../plataforma/IMPORTS.md
 Documentos, Emissões NFS-e e Webhooks mostram o ambiente escolhido na lateral.
 Todo endereço que a tela grava (filtro, página, registro, empresa) leva `env=`;
 um endereço com o outro ambiente não troca o console sozinho: diz de qual
-ambiente é e oferece a troca (`useOtherEnvironment` e `OtherEnvironment`). O link para o registro de outra tela sai de `scopeSearch`,
-com a empresa e o ambiente. O servidor confere o ambiente em cada
-consulta. O link para uma emissão segue a mesma regra (#1353): sem `env=`, a DPS
-de produção não abre numa aba nova, que começa no Sandbox. As pendências do sino
+ambiente é e oferece a troca (`useOtherEnvironment` e `OtherEnvironment`). O link
+para o registro de outra tela sai de `scopeSearch`, com a empresa e o ambiente. O
+servidor confere o ambiente em cada consulta. O link para uma emissão segue a
+mesma regra (#1353): sem `env=`, a DPS de produção não abre numa aba nova, que
+começa no Sandbox. As pendências do sino
 e do Início levam o ambiente do item, que `consoleHome.alerts` devolve (#1356).
 "Recentes", no Início, segue o ambiente da lateral, como Documentos; as importações
 só aparecem no ambiente do deployment, o único em que existem.
