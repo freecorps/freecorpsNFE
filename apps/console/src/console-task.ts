@@ -162,6 +162,14 @@ export function destinationEntryHref(destination: ConsoleDestination) {
   return `/signup?${new URLSearchParams({ redirect: `/console?destino=${destination}` })}`;
 }
 
+/**
+ * The public entry of a paid plan, monthly: the signup opens with the plan chosen and ends in its
+ * contracting step (`organizationEntry`), where the cycle can still change. Permanent once public.
+ */
+export function planEntryHref(plan: EntryPlan) {
+  return `/signup?${new URLSearchParams({ redirect: `/console?plano=${plan}&ciclo=mensal` })}`;
+}
+
 /** The tasks the role works on: a developer reads the fiscal work through integrations. */
 export const roleTasks = (role: MembershipRole): readonly ConsoleTask[] =>
   role === "developer" ? ["integrar"] : consoleTasks;

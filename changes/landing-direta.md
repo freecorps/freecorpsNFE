@@ -1,0 +1,1 @@
+- A página inicial ficou menor e direta: a captura de NF-e e a emissão de NFS-e, com o que cada empresa recebe, do que precisa e o que fica de fora, seguidas do código, da ativação, dos preços e dos limites. Cada plano tem o seu botão "Contratar", que abre o cadastro com ele escolhido. A importação de XML, que no site roda só no sandbox, deixou de ser anunciada como produto.

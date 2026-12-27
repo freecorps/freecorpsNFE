@@ -1,15 +1,9 @@
 /* Pricing (#planos): one board split by hairlines, not three floating cards,
-   so it reads apart from the infrastructure comparison. The board itself is not
-   lit; the call to the console's Uso e plano is the one bright mark. */
+   with each plan's own call beside its price. No plan is recommended: none is lit. */
 .pricing {
   max-width: var(--max);
   margin: 0 auto;
-  padding: 140px var(--pad) 120px;
-  content-visibility: auto;
-  contain-intrinsic-size: auto 1100px;
-}
-.pricing .section-head > .btn {
-  justify-self: start;
+  padding: 104px var(--pad);
 }
 .price-board {
   display: grid;
@@ -27,10 +21,6 @@
 }
 .price-plan + .price-plan {
   border-left: 1px solid var(--line);
-}
-/* The middle plan sits on a lifted surface: the rhythm of the board, not a badge. */
-.price-intermediario {
-  background: linear-gradient(180deg, var(--surface-2), var(--surface) 70%);
 }
 .price-top {
   display: grid;
@@ -62,8 +52,12 @@
   font-size: 15px;
 }
 .price-annual {
-  color: var(--faint);
-  font: 13px/1.5 var(--font-mono);
+  color: var(--muted);
+  font-size: 15px;
+}
+.price-top .btn {
+  justify-self: start;
+  margin-top: 12px;
 }
 .price-specs {
   display: grid;
@@ -77,7 +71,7 @@
   gap: 2px;
 }
 .price-specs dt {
-  color: var(--faint);
+  color: var(--muted);
   font-size: 13.5px;
 }
 .price-specs dd {
@@ -123,6 +117,9 @@
   position: relative;
   padding-left: 20px;
 }
+.price-terms a {
+  color: inherit;
+}
 .price-terms li::before {
   content: "";
   position: absolute;
@@ -133,13 +130,10 @@
   background: var(--faint);
 }
 
-/* Phones: the board stacks, and each plan's specs pair label and value on one row. */
+/* Phones: the board stacks, and each plan's specs sit in two columns. */
 @media (max-width: 760px) {
   .pricing {
-    padding-block: 96px 88px;
-    /* The stacked board's content height (#705, as in below.css): 1880px from
-       641 to 760px, 2140px at 375px, set under 640px at the end. */
-    contain-intrinsic-size: auto 1880px;
+    padding-block: 72px;
   }
   .price-board {
     grid-template-columns: minmax(0, 1fr);
@@ -149,29 +143,15 @@
     border-top: 1px solid var(--line);
   }
   .price-specs {
-    gap: 12px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px 16px;
   }
-  /* Label and value share a row while both fit; a long value ("100, somando
-     as capturas da empresa") drops under its label instead of covering it. */
+  /* A label of two lines keeps the value level with its neighbour's. */
   .price-specs > div {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: 2px 16px;
-  }
-  .price-specs dd {
-    margin-left: auto;
-    font-size: 15.5px;
-    text-align: right;
+    align-content: end;
   }
   .price-foot {
     grid-template-columns: minmax(0, 1fr);
     gap: 24px;
-  }
-}
-@media (max-width: 640px) {
-  .pricing {
-    contain-intrinsic-size: auto 2140px;
   }
 }

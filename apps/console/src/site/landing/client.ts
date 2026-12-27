@@ -1,8 +1,7 @@
-import { restartLoops } from "./figures/loops.ts";
 import { scenes } from "./shader-scenes.ts";
 
 // Progressive enhancement for the next landing. The static page already reads
-// in its lit end state; this adds the demos, the coverage wave and, when the
+// in its lit end state; this adds the code tabs, the replay and, when the
 // browser has WebGPU and the reader allows motion, the shader backgrounds.
 
 const root = document.querySelector<HTMLElement>("[data-landing]");
@@ -18,11 +17,9 @@ if (root) {
   root.classList.add("js");
   menu();
   tabs();
+  copy();
   replay();
-  stripe();
-  coverageWave();
   figures();
-  pipeline();
   // The shader engine is large (about 300 KB gzipped, even trimmed to the
   // effects the scenes use), so it waits for an idle moment after load instead
   // of competing with the first paint.
@@ -34,7 +31,7 @@ if (root) {
 }
 
 function figures() {
-  // Animations run only while their figure (or the map) is on screen: offscreen
+  // Animations run only while their figure is on screen: offscreen
   // they would still cost style and paint every frame.
   const live = new IntersectionObserver(
     (entries) => {
@@ -42,7 +39,7 @@ function figures() {
     },
     { rootMargin: "120px 0px" },
   );
-  for (const svg of root!.querySelectorAll<SVGSVGElement>("svg.iso, svg.map")) live.observe(svg);
+  for (const svg of root!.querySelectorAll<SVGSVGElement>("svg.iso")) live.observe(svg);
   // --hair is one CSS pixel in viewBox units. Parts that move by transform draw
   // their hairlines with it, because a non-scaling-stroke under a transform
   // animation takes it off the compositor in Chrome (#695). Each figure's CSS
@@ -167,8 +164,27 @@ function tabs() {
   });
 }
 
+// Copies the example on screen. Browsers without the clipboard API never see the button.
+function copy() {
+  const panel = root!.querySelector<HTMLElement>("[data-tabs]");
+  const button = panel?.querySelector<HTMLButtonElement>("[data-copy-button]");
+  if (!panel || !button || !navigator.clipboard) return;
+  button.hidden = false;
+  let back = 0;
+  button.addEventListener("click", async () => {
+    const code = panel.querySelector("pre:not([hidden]) code")?.textContent ?? "";
+    const done = await navigator.clipboard.writeText(code).then(
+      () => true,
+      () => false,
+    );
+    button.textContent = done ? "Copiado" : "Não copiou";
+    clearTimeout(back);
+    back = window.setTimeout(() => (button.textContent = "Copiar"), 2000);
+  });
+}
+
 // Each press repeats the same request with the same key. The answer is always
-// the first reservation: the request count grows, the batch count never does.
+// the first issuance: the request count grows, the note count never does.
 function replay() {
   const box = root!.querySelector<HTMLElement>("[data-replay]");
   const button = box?.querySelector<HTMLButtonElement>("[data-replay-button]");
@@ -189,193 +205,8 @@ function replay() {
       void row.offsetWidth;
       row.classList.add("fresh");
     }
-    status.textContent = `Envio ${sent}: 200, reused: true, o mesmo lote 7Hk2Qm. Nenhuma reserva nova.`;
+    status.textContent = `Envio ${sent}: 202, reused: true, a mesma nota 42. Nenhuma nota nova.`;
   });
-}
-
-function stripe() {
-  const scene = root!.querySelector<HTMLElement>("[data-stripe]");
-  const button = scene?.querySelector<HTMLButtonElement>("[data-stripe-pay]");
-  if (!scene || !button) return;
-  button.hidden = false;
-  button.addEventListener("click", () => {
-    scene.classList.remove("paid");
-    // Restart the CSS sequence on every click.
-    void scene.offsetWidth;
-    scene.classList.add("paid");
-  });
-}
-
-// The pinned pipeline (below.css) walks four stations as you scroll. This
-// marks the current one, so only its figure plays and restarts as it lights
-// up, marks the rail stops already reached, and makes each stop jump to its
-// station. The walk itself runs in CSS; this only flips classes when the
-// current station changes, reading the section's position once per frame.
-// Where the section is not pinned the track is swiped sideways instead, and
-// the same rail follows and drives the track's own scroll.
-function pipeline() {
-  const section = root!.querySelector<HTMLElement>(".pipeline");
-  if (!section) return;
-  const stations = [...section.querySelectorAll<HTMLElement>(".station")];
-  const stops = [...section.querySelectorAll<HTMLButtonElement>("[data-station]")];
-  const railList = section.querySelector<HTMLElement>(".pipeline-rail");
-  const rail = [...section.querySelectorAll<HTMLElement>(".pipeline-rail li")];
-  // Mirrors the condition that pins the section in below.css.
-  const pinned = window.matchMedia(
-    "(prefers-reduced-motion: no-preference) and (min-width: 821px)",
-  );
-  const walks = () => pinned.matches && CSS.supports("animation-timeline: view()");
-  // The middle of each move of the walk keyframes, where the next station takes over.
-  const moves = [0.19, 0.49, 0.79];
-  // The middle of each hold, where a rail stop lands.
-  const holds = [0.04, 0.34, 0.64, 0.95];
-  const progress = () => {
-    const box = section.getBoundingClientRect();
-    return Math.min(1, Math.max(0, -box.top / (box.height - window.innerHeight)));
-  };
-  // Not pinned (phones, or no scroll timelines), the track scrolls sideways and
-  // the current station is the one closest to its left edge.
-  const track = section.querySelector<HTMLElement>(".pipeline-track");
-  const swiped = () => {
-    if (!track) return 0;
-    const left = track.getBoundingClientRect().left;
-    let nearest = 0;
-    let distance = Infinity;
-    stations.forEach((station, i) => {
-      const gap = Math.abs(station.getBoundingClientRect().left - left);
-      if (gap < distance) {
-        distance = gap;
-        nearest = i;
-      }
-    });
-    // The last station cannot reach the left edge on a wide track.
-    const end = track.scrollLeft + track.clientWidth >= track.scrollWidth - 2;
-    return end ? stations.length - 1 : nearest;
-  };
-  let current = -1;
-  // The station that just lit up, whose figure restarts on the next update.
-  let restart = -1;
-  const update = () => {
-    let next: number;
-    if (walks()) {
-      const at = progress();
-      next = moves.filter((move) => at >= move).length;
-    } else next = swiped();
-    // A frame after the change and after this frame's geometry read (#751).
-    // Read at the change, the animations would restyle the figure that just
-    // left inside this callback; restarted before the read, they would make
-    // the read restyle. A station already leaving is not restarted.
-    if (restart >= 0) {
-      const figure = restart === next ? stations[restart]?.querySelector("svg.iso") : null;
-      if (figure) restartLoops(figure);
-      restart = -1;
-    }
-    if (next === current) return;
-    current = next;
-    // On the rail, the only reader. A custom property inherits, so set on the
-    // section it would restyle every part of every figure (#751).
-    railList?.style.setProperty("--reached", String(current));
-    stations.forEach((station, i) => {
-      const on = i === current;
-      if (on && !station.classList.contains("is-current")) {
-        restart = i;
-        schedule();
-      }
-      station.classList.toggle("is-current", on);
-    });
-    stops.forEach((stop, i) => {
-      if (i === current) stop.setAttribute("aria-current", "step");
-      else stop.removeAttribute("aria-current");
-    });
-    rail.forEach((stop, i) => stop.classList.toggle("is-reached", i <= current));
-  };
-  let queued = false;
-  const schedule = () => {
-    if (queued) return;
-    queued = true;
-    requestAnimationFrame(() => {
-      queued = false;
-      update();
-    });
-  };
-  // Away from the section the current station cannot change, so the rest of
-  // the page scrolls without reading its geometry. Leaving it schedules one
-  // last update, which settles on the first or the last station.
-  let near = true;
-  new IntersectionObserver((entries) => {
-    // One callback can carry both crossings of a fast scroll; the last one counts.
-    near = entries.at(-1)!.isIntersecting;
-    schedule();
-  }).observe(section);
-  window.addEventListener("scroll", () => near && schedule(), { passive: true });
-  track?.addEventListener("scroll", schedule, { passive: true });
-  window.addEventListener("resize", schedule);
-  pinned.addEventListener("change", () => {
-    schedule();
-    drawAhead();
-  });
-  update();
-  // The walk ends right on the documents grid. Skipped until then
-  // (content-visibility in below.css), the grid would style and lay out all
-  // its figures for the first time in one frame of the scroll, 130 to 220 ms
-  // with CPU 4x (#751). Pinned, it is drawn for one frame while the page is
-  // idle and then skipped again: the browser keeps its style and layout, and
-  // the page does not paint it on every frame of the walk.
-  const documents = root!.querySelector<HTMLElement>(".documents");
-  let drawn = false;
-  function drawAhead() {
-    if (!documents || drawn || !walks()) return;
-    drawn = true;
-    const draw = () => {
-      documents.classList.add("is-drawing");
-      // The first frame draws it, the next one lets it be skipped again.
-      requestAnimationFrame(() =>
-        requestAnimationFrame(() => documents.classList.remove("is-drawing")),
-      );
-    };
-    if ("requestIdleCallback" in window) window.requestIdleCallback(draw, { timeout: 2500 });
-    else setTimeout(draw, 1200);
-  }
-  drawAhead();
-  for (const stop of stops)
-    stop.addEventListener("click", () => {
-      if (!walks()) {
-        const station = stations[Number(stop.dataset.station)];
-        if (!track || !station) return;
-        const left = track.scrollLeft + station.getBoundingClientRect().left;
-        track.scrollTo({
-          left:
-            left -
-            track.getBoundingClientRect().left -
-            parseFloat(getComputedStyle(track).paddingLeft),
-          behavior: reducedMotion.matches ? "auto" : "smooth",
-        });
-        return;
-      }
-      const box = section.getBoundingClientRect();
-      const travel = box.height - window.innerHeight;
-      const top = window.scrollY + box.top + holds[Number(stop.dataset.station)]! * travel;
-      window.scrollTo({ top, behavior: "smooth" });
-    });
-}
-
-// The map replays its waves (sections/coverage.css) once it is in view.
-function coverageWave() {
-  const section = root!.querySelector<HTMLElement>(".coverage");
-  if (!section) return;
-  if (reducedMotion.matches || !("IntersectionObserver" in window)) {
-    section.classList.add("seen");
-    return;
-  }
-  const observer = new IntersectionObserver(
-    (entries) => {
-      if (!entries.some((entry) => entry.isIntersecting)) return;
-      observer.disconnect();
-      section.classList.add("seen");
-    },
-    { threshold: 0.35 },
-  );
-  observer.observe(section);
 }
 
 // Each scene is created when its canvas comes within a screen of the viewport,

@@ -25,7 +25,7 @@ const siteName = "Freecorps Fiscal";
 // index.html is written by hand, so a bare `&` and any `"` are escaped here, and
 // entities already in place stay as they are.
 function pageSummary(html: string, path: string) {
-  // Only the head: the landing's map draws SVG <title>s in the body.
+  // Only the head: an SVG in the body may have a <title> of its own.
   const end = html.indexOf("</head>");
   if (end < 0) throw new Error(`Página pública sem </head>: ${path}`);
   const head = html.slice(0, end);
@@ -53,7 +53,7 @@ export const sharePreview = {
   path: "/landing/share-preview.png",
   width: 1200,
   height: 630,
-  alt: "Freecorps Fiscal: emissão de NFS-e e importação de NF-e por API, com API REST, SDK TypeScript e painel.",
+  alt: "Freecorps Fiscal: receba NF-e, emita NFS-e por API, com API REST, SDK TypeScript e painel.",
 };
 
 // The candidate checks the summary too, so a guide without description fails every
@@ -140,7 +140,7 @@ export function structuredData(origin: string) {
       url: `${origin}/`,
       inLanguage: "pt-BR",
       description:
-        "Emissão de NFS-e no padrão nacional e importação de XML de NF-e modelo 55 pelo painel, pela API REST e pelo SDK TypeScript, com o original preservado, itens e valores normalizados e webhooks assinados.",
+        "Captura de NF-e por empresa e emissão de NFS-e no padrão nacional pela API REST, pelo SDK TypeScript e pelo painel, com o XML original preservado, itens e valores em JSON e webhooks assinados.",
       publisher: { "@id": organization },
       offers: planOffers(origin),
     },
@@ -327,12 +327,11 @@ export function indexableHeaders(
 
 // The landing's stylesheets, in two files (#575). landing.css blocks the first paint, so it
 // holds only what the header and the hero need: the fonts shared with the panel and the
-// guides (src/ui/fonts.css), the shared rules and the hero's figure. landing-below.css
-// carries the rest: below.css, one file per section (src/site/landing/sections/*.css) and
+// guides (src/ui/fonts.css) and the shared rules. landing-below.css carries the rest:
+// the figures' vocabulary (figures.css), below.css, one file per section (src/site/landing/sections/*.css) and
 // per figure (src/site/landing/figures/*.css). The page links it right after the hero
 // (home.tsx), where it holds only what follows. Dev serves each at /<name>; the build at
 // landingStylesheets().
-const heroFigure = "figures/plant.css";
 const landingDir = new URL("./src/site/landing/", import.meta.url);
 const landingFile = (name: string) => {
   const css = readFileSync(new URL(name, landingDir), "utf8");
@@ -347,14 +346,10 @@ export const landingSheets = {
   "landing.css": () =>
     [
       readFileSync(new URL("./src/ui/fonts.css", import.meta.url), "utf8"),
-      ...["landing.css", heroFigure].map(landingFile),
+      landingFile("landing.css"),
     ].join("\n"),
   "landing-below.css": () =>
-    [
-      "below.css",
-      ...landingFolder("sections"),
-      ...landingFolder("figures").filter((name) => name !== heroFigure),
-    ]
+    ["figures.css", "below.css", ...landingFolder("sections"), ...landingFolder("figures")]
       .map(landingFile)
       .join("\n"),
 };

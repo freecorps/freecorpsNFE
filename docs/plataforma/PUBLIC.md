@@ -18,8 +18,8 @@ com `renderToStaticMarkup`, e `apps/console/site-plugin.ts` injeta o resultado
 em `index.html`. A landing não é hidratada.
 
 Os links de criar conta da landing e dos guias usam o endereço de entrada da
-tarefa ou do destino (`taskEntryHref` e `destinationEntryHref`, em
-`apps/console/src/console-task.ts`). Cada endereço (`importar`, `emitir`,
+tarefa, do destino ou do plano (`taskEntryHref`, `destinationEntryHref` e
+`planEntryHref`, em `apps/console/src/console-task.ts`). Cada endereço (`importar`, `emitir`,
 `capturar`, `integrar`, `plano`) é permanente depois de publicado, usa só o
 `?redirect=` que o login já tinha e nunca leva id de organização ou empresa;
 `scripts/console/prove-public-site.mjs` recusa outra query string nos links
@@ -227,9 +227,8 @@ animação sem recalcular o estilo da página (#695, #884). Armadilhas
 encontradas: um filtro num ancestral de uma parte animada devolve a animação à
 main thread, então o brilho fica num grupo parado; `vector-effect:
 non-scaling-stroke` recalcula o layout a cada quadro, e as partes que se movem
-usam a variável `--hair`; uma propriedade herdada gravada na seção, como
-`--reached`, recalculava o estilo de todas as peças, e por isso fica no trilho
-(#751). As seções abaixo da dobra usam `content-visibility: auto` com altura
+usam a variável `--hair`; uma propriedade herdada gravada na seção
+recalcula o estilo de todas as peças (#751). As seções abaixo da dobra usam `content-visibility: auto` com altura
 reservada perto da real, para a página não crescer na rolagem (#705). Toda
 animação colapsa sob `prefers-reduced-motion`.
 
@@ -252,10 +251,9 @@ desenvolvimento.
 ### Captura de NF-e no site (#427)
 
 Em 26/10/2026 o mantenedor aprovou a formulação pública da captura: "captura
-fiscal real por empresa, com ativação pelo dono e sem manifestação". Na
-landing, a lista "Na nuvem da Freecorps" diz "Captura de NF-e em produção para
-a empresa que a ativa" e, desde 08/12/2026, "Emissão de NFS-e em produção
-para a empresa que a ativa".
+fiscal real por empresa, com ativação pelo dono e sem manifestação". A
+landing vende dois serviços, a captura de NF-e e a emissão de NFS-e, e diz em
+cada um o que a empresa recebe, do que precisa e o que fica de fora.
 
 A landing e os guias dizem só o que está provado, em tom factual: a captura
 real de NF-e existe por empresa, em produção, desde 22/10/2026 (empresa piloto,
@@ -268,7 +266,7 @@ linguagem de lançamento nem promessa de disponibilidade geral. A captura no
 site segue a [ADR 0007](../adr/0007-captura-fiscal-no-site.md), e o guia segue
 a decisão da #442: só o Proprietário aceita a perda de uma lacuna, com motivo.
 
-O teste da landing exige os dois itens aprovados, que toda frase sobre captura
+O teste da landing exige que toda frase sobre captura
 nomeie a empresa, que "produção" só apareça junto da captura ou da emissão e
 que a página diga "sem manifestação"; recusa "disponibilidade geral",
 "lançamento", manifestação automática e captura de outros modelos. O teste dos
@@ -282,11 +280,13 @@ console, e que o sandbox simula o fisco ([ISSUANCE.md](ISSUANCE.md)). Os dois
 testes recusam a emissão de NF-e, NFC-e ou CT-e, a emissão aberta a todos e a
 emissão pelos sistemas próprios das prefeituras.
 
-A landing segue o que vale na produção (#702, #708): a importação de NF-e 55,
-NFC-e 65, CT-e 57 e CT-e OS 67 ([IMPORTS.md](IMPORTS.md)), com o MDF-e como
-único modelo previsto, e os planos pagos lidos de `PLATFORM_PLANS`, com o
-Sandbox no texto como o teste sem custo que não inclui a Produção
-([BILLING.md](BILLING.md)). O exemplo de `x-fnfe-signature` sai de
+A landing só vende o que funciona na produção hospedada (#702, #708), por
+decisão do mantenedor de 27/12/2026. A importação de XML roda só no sandbox
+desse perfil, então aparece como limite, e não como produto, até a #1565. Acima
+de 10 empresas, a venda é por orçamento, sem plano novo na tabela. Modelo previsto, conexão Stripe e instalação própria ficam nos
+guias. Os planos são lidos de `PLATFORM_PLANS`, e cada um abre o cadastro com
+ele escolhido ([BILLING.md](BILLING.md)). Os exemplos de código emitem no
+sandbox. O exemplo de `x-fnfe-signature` sai de
 `signWebhook`, e o teste o passa por `verifyWebhook`.
 
 ### Ajuda e condições de acesso (#519)
@@ -458,8 +458,7 @@ garantido, histórico ilimitado, SLA, toda a stack como FOSS, backup como
 garantia ou tempo de integração medido por piloto externo. A conexão Stripe,
 sem evento real do Stripe, aparece só como em construção. A captura de NF-e
 segue a formulação da seção [Captura de NF-e no site](#captura-de-nf-e-no-site-427),
-sem prometê-la a toda empresa. Exemplos são sintéticos e usam a importação no
-sandbox.
+sem prometê-la a toda empresa. Exemplos são sintéticos e usam o sandbox.
 
 O repositório `freecorps/freecorpsNFE` é público desde 03/11/2026, sem o
 histórico anterior, e `@freecorps/sdk`, `@freecorps/fiscal-core`,

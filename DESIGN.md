@@ -83,8 +83,9 @@ caber no círculo seguro dos ícones adaptáveis do Android. O nome sob o ícone
   acesso, rótulos técnicos e o "eyebrow" das seções. As duas fontes são servidas
   do próprio domínio (`apps/console/public/fonts/`, OFL), sem requisição externa.
 - Títulos em peso 600, apertados: `letter-spacing` entre `-0.04em` e `-0.05em`,
-  `line-height` perto de 1, `text-wrap: balance`. O h1 da home vai até 82px e o
-  h2 até 56px, ambos com `clamp()`.
+  `line-height` perto de 1, `text-wrap: balance`. O h1 da home vai até 58px e o
+  h2 até 48px, ambos com `clamp()`: o título divide a primeira tela com a tela
+  real do painel.
 - Texto corrido em 16 a 20px, `line-height` 1.5 a 1.6, largura de 32 a 58
   caracteres.
 - O eyebrow é mono, 13px, em fósforo: diz em poucas palavras de que trata a
