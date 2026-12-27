@@ -3,7 +3,6 @@ import { v } from "convex/values";
 import { internalMutation, type MutationCtx } from "./_generated/server";
 import { recordAudit } from "./lib/operationalAudit";
 import { internal } from "./_generated/api";
-import schema from "./schema";
 import { deny } from "./lib/organizationAccess";
 import { keyAccess, projectAccess } from "./lib/operationAccess";
 import { findCompany } from "./lib/companyAccess";
@@ -17,6 +16,7 @@ import {
 import { DOCUMENT_CONTENT_MIME } from "./lib/documentValues";
 import { cleanupState } from "./lib/importCore";
 import { CHAIN_LIMITS, logChainError } from "./lib/chainGuard";
+import { uploadRefusalWait } from "./lib/restLimits";
 
 async function tokenFile(ctx: MutationCtx, tokenHash: string) {
   const file = await ctx.db
@@ -55,10 +55,16 @@ async function tokenFile(ctx: MutationCtx, tokenHash: string) {
   await reserveCapacity(ctx, batch.organizationId, "filesBytes", `import:${file._id}`, file.size);
   return file;
 }
+/** What the upload checks the body against, and the seconds its issuer waits before sending. */
 export const inspect = internalMutation({
   args: { tokenHash: v.string() },
-  returns: schema.doc("importFiles"),
-  handler: (ctx, args) => tokenFile(ctx, args.tokenHash),
+  returns: v.object({ size: v.number(), sha256: v.string(), issuer: v.string(), wait: v.number() }),
+  handler: async (ctx, args) => {
+    const file = await tokenFile(ctx, args.tokenHash);
+    const issuer = file.tokenKeyId ? `key:${file.tokenKeyId}` : `member:${file.tokenMembershipId}`;
+    const wait = await uploadRefusalWait(ctx, issuer);
+    return { size: file.size, sha256: file.sha256, issuer, wait };
+  },
 });
 export const attach = internalMutation({
   args: { tokenHash: v.string(), storageId: v.id("_storage"), requestId: v.optional(v.string()) },

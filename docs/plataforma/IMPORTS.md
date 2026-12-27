@@ -21,8 +21,10 @@ de cada arquivo com um ticket (`/upload` e `POST /v1/import-upload`) e
 confirmar (`/confirm`), que aceita uma operação assíncrona. Rotas, corpos e
 limites estão na [referência REST](../v1.0/API-REFERENCE.md). Reserva
 divergente com a mesma chave recebe 409. O envio confere tamanho e SHA-256
-antes de armazenar e revalida o acesso ao vincular; recusas contam no limite
-por endereço das rotas de ticket ([DOCUMENTS.md](DOCUMENTS.md)).
+antes de armazenar e revalida o acesso ao vincular. O ticket desconhecido ou
+expirado conta no limite por endereço das rotas de ticket
+([DOCUMENTS.md](DOCUMENTS.md)); o corpo recusado, no limite de quem emitiu o
+ticket ([USAGE.md](USAGE.md#proteção-das-requisições-rest)).
 
 Perder a resposta de qualquer passo não duplica efeito, e o estado persistido
 decide o próximo: perder a resposta do upload permite recuperar `uploaded` e

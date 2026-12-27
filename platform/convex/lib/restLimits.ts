@@ -78,22 +78,34 @@ const missesPerMinute = {
 };
 /** The two budgets are apart: a wrong key never blocks the downloads of the same address. */
 export type MissBudget = keyof typeof missesPerMinute;
-const misses = (budget: MissBudget, ip: string) => ({
-  key: ipBucket(ip),
-  config: {
-    kind: "fixed window" as const,
-    rate: missesPerMinute[budget],
-    capacity: missesPerMinute[budget],
-    period: 60_000,
-    start: 0,
-  },
+const perMinute = (key: string, rate: number) => ({
+  key,
+  config: { kind: "fixed window" as const, rate, capacity: rate, period: 60_000, start: 0 },
 });
+const misses = (budget: MissBudget, ip: string) => perMinute(ipBucket(ip), missesPerMinute[budget]);
+const waitSeconds = (result: { ok: boolean; retryAfter?: number }) =>
+  result.ok ? 0 : Math.max(1, Math.ceil((result.retryAfter ?? 0) / 1000));
 /** Seconds the address waits because it spent its misses, or 0; reads without spending. */
 export async function missWait(ctx: ActionCtx, budget: MissBudget, ip: string) {
-  const result = await limiter.check(ctx, budget, misses(budget, ip));
-  return result.ok ? 0 : Math.max(1, Math.ceil(result.retryAfter / 1000));
+  return waitSeconds(await limiter.check(ctx, budget, misses(budget, ip)));
 }
 /** Counts one unknown ticket or key for the address. Valid ones never come here. */
 export async function countMiss(ctx: ActionCtx, budget: MissBudget, ip: string) {
   await limiter.limit(ctx, budget, misses(budget, ip));
+}
+
+/**
+ * Refused sends one ticket issuer (API key or member) may make per minute (#1393). Only refusals
+ * count, so an honest batch spends nothing, and another ticket never opens another budget.
+ */
+export const UPLOAD_REFUSALS_PER_MINUTE = 30;
+/** Seconds the issuer waits because of its refused sends, or 0; reads without spending. */
+export async function uploadRefusalWait(ctx: MutationCtx, issuer: string) {
+  return waitSeconds(
+    await limiter.check(ctx, "upload-refused", perMinute(issuer, UPLOAD_REFUSALS_PER_MINUTE)),
+  );
+}
+/** Counts one send whose body was read and refused. */
+export async function countUploadRefusal(ctx: ActionCtx, issuer: string) {
+  await limiter.limit(ctx, "upload-refused", perMinute(issuer, UPLOAD_REFUSALS_PER_MINUTE));
 }
