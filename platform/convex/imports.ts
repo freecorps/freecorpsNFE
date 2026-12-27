@@ -174,7 +174,7 @@ export async function reserveImport(
     environment: args.environment,
     key: args.key,
     requestHash,
-    marksRefusals: true,
+    marksRefusals: "company",
     createdAt: Date.now(),
   });
   const fileIds = [];
@@ -191,6 +191,8 @@ export async function reserveImport(
       await ctx.db.insert("importFiles", {
         ...file,
         importId,
+        companyId: args.companyId,
+        environment: args.environment,
         position,
         state: "reserved",
         expiresAt: Date.now() + RESERVATION_TTL,

@@ -5,7 +5,12 @@ import {
   integrationTodo,
   stopMessage,
 } from "../../../../platform/convex/lib/captureMessages";
+import { environmentNames } from "../lib/deployment";
 import type { Pending } from "./pending-items";
+
+/** What was issued and where: a rejection in Produção is not one of the Sandbox (#1356). */
+const issuance = ({ model, environment }: Pending, state: string) =>
+  `Emissão de ${model ? "NF-e" : "NFS-e"} (${environmentNames[environment ?? "sandbox"]}) ${state}`;
 
 /** O título, a explicação e a ação de cada tipo de pendência, no Início e no sino. */
 export const pendingText: Record<
@@ -13,17 +18,17 @@ export const pendingText: Record<
   (item: Pending) => { title: string; note: string; action: string }
 > = {
   "issuance-rejected": (item) => ({
-    title: "Emissão rejeitada",
+    title: issuance(item, "rejeitada"),
     note: `${item.companyName} · ${formatDateTime(item.at)}. Confira o motivo antes de emitir de novo.`,
     action: "Ver rejeição",
   }),
   "issuance-reconciling": (item) => ({
-    title: "Emissão em reconciliação",
+    title: issuance(item, "em reconciliação"),
     note: `${item.companyName} · a resposta do fisco não chegou. A plataforma consulta antes de reenviar; não emita de novo.`,
     action: "Acompanhar",
   }),
   "issuance-paused": (item) => ({
-    title: "Emissão pausada",
+    title: issuance(item, "pausada"),
     note: `${item.companyName} · as tentativas foram suspensas. A emissão diz quem pode retomar.`,
     action: "Ver emissão",
   }),

@@ -1,6 +1,6 @@
 import { companyCapabilities, organizationCapabilities } from "@freecorps/contracts";
 import { v, type Infer } from "convex/values";
-import type { Doc } from "./_generated/dataModel";
+import type { Doc, Id } from "./_generated/dataModel";
 import { query, type QueryCtx } from "./_generated/server";
 import { requirePlatformEnvironment } from "./environment";
 import { baseEnvironment, environmentServed } from "./lib/environmentAccess";
@@ -22,6 +22,8 @@ import { importFileState } from "./lib/importCore";
 import { importFileOutcome, needsAttention } from "./lib/importOutcome";
 import { MAX_IMPORT_FILES } from "./lib/importValues";
 import { transportModeFor } from "./lib/issuanceCore";
+import { issuanceReleaseState } from "./lib/issuanceRelease";
+import { nfeIssueTask } from "./lib/nfeIssuanceValues";
 import { nfseCaptureReleaseState } from "./lib/nfseCaptureRelease";
 import { nfseProfileOf } from "./lib/nfseProfile";
 import {
@@ -46,17 +48,24 @@ import { canManageProject } from "./lib/projectAccess";
  *
  * `summary` reads no import file, no operation and no capture stream in attention: the files of a
  * running import change at every step, and only `alerts` needs them. Both are bounded: at most
- * MAX_COMPANIES companies and, per company, the newest MAX_ROWS issuances and documents of the
- * month and MAX_IMPORTS imports. A count that reached its limit comes with `partial`, so the
- * screen says "ou mais" instead of a wrong number. The clock comes from the client (`monthStart`,
- * `asOf`): a query does not read the time.
+ * MAX_COMPANIES companies and, per company, the newest MAX_ROWS issuances and received documents of
+ * the month. `alerts` looks for each problem in an index that holds only problems, so good work never
+ * hides one (#1356). An answer that reached a limit comes with `partial`: the screen says "ou mais"
+ * instead of a wrong number, and never that everything was checked. The clock comes from the client
+ * (`monthStart`, `asOf`): a query does not read the time.
  */
 const MAX_COMPANIES = 10;
 const MAX_ROWS = 100;
-const MAX_IMPORTS = 5;
-/** Paused and failed import operations listed per state before each file's own is read. */
-const MAX_STOPPED_IMPORTS = 20;
+/** The month's newest batches whose refusals no company index holds (`marksRefusals`). */
+const MAX_UNINDEXED_IMPORTS = 5;
+/** Paused and failed import operations of a company read to find their batches. */
+const MAX_STOPPED_IMPORTS = 40;
 const MAX_PENDING = 10;
+/**
+ * Bytes of snapshots of NF-e issuances one run of the bell reads: each has up to 256 KiB, so rows
+ * alone would not bound it (`nfeIssuance.NFE_PAGE_BYTES`, for the lists).
+ */
+const NFE_PENDING_BYTES = 1024 * 1024;
 /** Projects read before the filter by state and manager, and the ones checked after it. */
 const MAX_SCANNED_PROJECTS = 200;
 const MAX_PROJECTS = 20;
@@ -90,6 +99,9 @@ const pendingItemValue = v.object({
   /** Issuance, import or capture stream id for the direct link; `null` for a certificate. */
   recordId: v.union(v.string(), v.null()),
   at: v.number(),
+  /** Of an issuance: where it was issued, and `nfe` for the NF-e 55; absent, the NFS-e (#1356). */
+  environment: v.optional(v.union(v.literal("sandbox"), v.literal("production"))),
+  model: v.optional(v.literal("nfe")),
   /** What a capture in attention reads; absent, the NF-e (ADR 0018). */
   service: v.optional(captureService),
   /** Why a production capture is in attention, so the Início says it (#432). */
@@ -108,6 +120,12 @@ const pendingItemValue = v.object({
   origin: v.optional(recordOrigin),
 });
 type PendingItem = Infer<typeof pendingItemValue>;
+const issuanceCounts = v.object({
+  authorized: v.number(),
+  processing: v.number(),
+  rejected: v.number(),
+  cancelled: v.number(),
+});
 const summaryValue = v.object({
   environment: v.union(v.literal("sandbox"), v.literal("production")),
   /** Active companies the member reaches, up to the limit. */
@@ -116,18 +134,17 @@ const summaryValue = v.object({
   month: v.union(
     v.null(),
     v.object({
-      issuances: v.object({
-        authorized: v.number(),
-        processing: v.number(),
-        rejected: v.number(),
-        cancelled: v.number(),
-      }),
+      issuances: issuanceCounts,
       received: v.number(),
       /**
-       * Documents received this month in production, for the companies whose fiscal capture was
-       * released (ADR 0007); `null` when no company the member reaches has production.
+       * The month in production, for the companies a release opened it to: the documents received
+       * (ADR 0007) and the NFS-e issued, `null` when none ever released its issuance (ADR 0013).
+       * `null` when no company the member reaches has production.
        */
-      production: v.union(v.null(), v.object({ received: v.number() })),
+      production: v.union(
+        v.null(),
+        v.object({ received: v.number(), issuances: v.union(v.null(), issuanceCounts) }),
+      ),
       partial: v.boolean(),
     }),
   ),
@@ -235,7 +252,9 @@ export const summary = query({
     if (!READ_ROLES.includes(membership.role))
       return { ...base, month: null, tasks: consoleTasks(facts) };
 
-    const issuances = { authorized: 0, processing: 0, rejected: 0, cancelled: 0 };
+    const noIssuances = () => ({ authorized: 0, processing: 0, rejected: 0, cancelled: 0 });
+    const issuances = noIssuances();
+    let productionIssuances: ReturnType<typeof noIssuances> | null = null;
     let received = 0,
       partial = truncated;
     let production = false,
@@ -251,35 +270,31 @@ export const summary = query({
           environment,
           monthStart,
         );
-        const documents = await ctx.db
-          .query("fiscalDocuments")
-          .withIndex("by_companyId_environment_listedAt", (q) =>
-            q
-              .eq("companyId", company._id)
-              .eq("environment", environment)
-              .gte("listedAt", monthStart),
-          )
-          .take(MAX_ROWS + 1);
+        const documents = await monthReceivedOf(ctx, company._id, environment, monthStart);
         // One read of the release answers the three questions below (#569); a production
         // deployment serves no other environment and offers no release.
         const release = environment !== "production" ? await captureRelease(ctx, company) : null;
+        const issuing =
+          environment !== "production" ? await issuanceReleaseState(ctx, company) : "none";
         let captured: Doc<"fiscalDocuments">[] | null = null,
+          issued: Awaited<ReturnType<typeof monthIssuancesOf>> | null = null,
           released = false,
           started = false;
         if (
           environment !== "production" &&
-          (await environmentServed(ctx, company, "production", "documents:read", release))
+          (await environmentServed(ctx, company, "production", "documents:read", release, issuing))
         ) {
           // Released or withdrawn: what was captured in production stays readable (ADR 0007).
-          captured = await ctx.db
-            .query("fiscalDocuments")
-            .withIndex("by_companyId_environment_listedAt", (q) =>
-              q
-                .eq("companyId", company._id)
-                .eq("environment", "production")
-                .gte("listedAt", monthStart),
-            )
-            .take(MAX_ROWS + 1);
+          captured = await monthReceivedOf(ctx, company._id, "production", monthStart);
+          // So does what was issued there, by the issuance's own release (ADR 0013).
+          if (issuing !== "none")
+            issued = await monthIssuancesOf(
+              ctx,
+              organizationId,
+              company._id,
+              "production",
+              monthStart,
+            );
           if (captureReleaseStateOf(release) === "released") {
             released = true;
             started = (await captureStarted(ctx, organizationId, company._id)) !== null;
@@ -301,19 +316,14 @@ export const summary = query({
             started,
           };
         }
-        return { company, month, documents, captured, declared };
+        return { company, month, documents, captured, issued, declared };
       }),
     );
 
-    // Received in the month: the organization's documents, without the company's own emitted ones.
     const receivedOf = (documents: Doc<"fiscalDocuments">[]) =>
-      documents
-        .slice(0, MAX_ROWS)
-        .filter(
-          (document) =>
-            document.organizationId === organizationId && document.direction !== "emitted",
-        ).length;
-    for (const { company, month, documents, captured, declared } of perCompany) {
+      documents.slice(0, MAX_ROWS).filter((document) => document.organizationId === organizationId)
+        .length;
+    for (const { company, month, documents, captured, issued, declared } of perCompany) {
       if (month.partial) partial = true;
       for (const issuance of month.rows) issuances[issuance.state] += 1;
       if (documents.length > MAX_ROWS) partial = true;
@@ -322,6 +332,11 @@ export const summary = query({
         if (captured.length > MAX_ROWS) partial = true;
         production = true;
         productionReceived += receivedOf(captured);
+      }
+      if (issued) {
+        if (issued.partial) partial = true;
+        productionIssuances ??= noIssuances();
+        for (const issuance of issued.rows) productionIssuances[issuance.state] += 1;
       }
       if (declared) facts.declared.push(declared);
 
@@ -332,13 +347,9 @@ export const summary = query({
       const importable = environment === "sandbox" || company.kind !== "demonstration";
       if (!importable || facts.documentCompanyId) continue;
       if (
+        // The same rows the index query below reads: an NFS-e the site issued is in neither.
         documents.some(
-          // The same rows the index query below reads: an NFS-e the site issued is not a first
-          // received document, published or not.
-          (document) =>
-            document.organizationId === organizationId &&
-            document.direction !== "emitted" &&
-            document.completeness >= 0,
+          (document) => document.organizationId === organizationId && document.completeness >= 0,
         )
       )
         facts.documentCompanyId = company._id;
@@ -363,7 +374,9 @@ export const summary = query({
       month: {
         issuances,
         received,
-        production: production ? { received: productionReceived } : null,
+        production: production
+          ? { received: productionReceived, issuances: productionIssuances }
+          : null,
         partial,
       },
       tasks: consoleTasks(facts),
@@ -401,6 +414,28 @@ async function monthIssuancesOf(
 }
 
 /**
+ * The month's newest documents of a company, without the notes it issued here, up to one more than
+ * MAX_ROWS (#1356).
+ */
+const monthReceivedOf = (
+  ctx: QueryCtx,
+  companyId: Doc<"companies">["_id"],
+  environment: BaseEnvironment,
+  monthStart: number,
+) =>
+  ctx.db
+    .query("fiscalDocuments")
+    .withIndex("by_companyId_environment_direction_listedAt", (q) =>
+      q
+        .eq("companyId", companyId)
+        .eq("environment", environment)
+        .eq("direction", undefined)
+        .gte("listedAt", monthStart),
+    )
+    .order("desc")
+    .take(MAX_ROWS + 1);
+
+/**
  * The company's newest `limit` operations of `workload` in `state` created since `since`. The
  * range holds only stopped work, so an operation that advances never runs the bell again (#1015).
  * `_creationTime` bounds it: a rehydrated row is newer than its `createdAt`, never older, so the
@@ -430,16 +465,19 @@ function stoppedOperations(
 }
 
 /**
- * The month's issuances whose operation is paused or reconciling, and the rejected ones, up to
- * MAX_ROWS together: a row carries its frozen snapshot, and three full lists of ten companies
- * would not fit a query. An authorized issuance, or one still advancing, is never read.
+ * The month's issuances, NFS-e and NF-e 55, whose operation is paused or reconciling, and the
+ * rejected ones, up to MAX_ROWS together for all of `environments`, in their order: a row carries
+ * its frozen snapshot, and full lists of ten companies would not fit a query. An authorized
+ * issuance, or one still advancing, is never read. `nfe.bytes` is what is left of
+ * NFE_PENDING_BYTES, for all the companies.
  */
 async function issuancePending(
   ctx: QueryCtx,
   organizationId: Doc<"organizations">["_id"],
-  environment: BaseEnvironment,
+  environments: BaseEnvironment[],
   monthStart: number,
   at: CompanyAt,
+  nfe: { bytes: number },
 ) {
   const { companyId } = at;
   let left = MAX_ROWS,
@@ -452,45 +490,101 @@ async function issuancePending(
     return kept;
   };
   const items: PendingItem[] = [];
-  const add = (kind: PendingKind, issuance: Doc<"issuances">) => {
-    if (issuance.organizationId === organizationId)
-      items.push({ ...at, kind, recordId: issuance._id, at: issuance.updatedAt });
+  const add = (kind: PendingKind, issuance: Doc<"issuances"> | Doc<"nfeIssuances">) => {
+    const isNfe = "summary" in issuance;
+    if (isNfe) nfe.bytes -= issuance.snapshot.length;
+    if (issuance.organizationId === organizationId && issuance.createdAt >= monthStart)
+      items.push({
+        ...at,
+        kind,
+        recordId: issuance._id,
+        at: issuance.updatedAt,
+        environment: issuance.environment,
+        ...(isNfe ? { model: "nfe" as const } : {}),
+      });
   };
-  for (const [state, kind] of [
-    ["paused", "issuance-paused"],
-    ["reconciling", "issuance-reconciling"],
-  ] as const) {
-    const operations = within(
-      await stoppedOperations(ctx, companyId, environment, "issuance", state, monthStart, left + 1),
-    );
-    // Cancellations share the workload: no issuance has their operation.
-    const issuances = await Promise.all(
-      operations.map((operation) =>
-        ctx.db
-          .query("issuances")
+  for (const environment of environments) {
+    for (const [state, kind] of [
+      ["paused", "issuance-paused"],
+      ["reconciling", "issuance-reconciling"],
+    ] as const) {
+      const operations = within(
+        await stoppedOperations(
+          ctx,
+          companyId,
+          environment,
+          "issuance",
+          state,
+          monthStart,
+          left + 1,
+        ),
+      );
+      // Cancellations share the workload: no issuance has their operation.
+      const issuances = await Promise.all(
+        operations
+          .filter((operation) => !operation.task.name.startsWith("nfe."))
+          .map((operation) =>
+            ctx.db
+              .query("issuances")
+              .withIndex("by_operationId", (q) => q.eq("operationId", operation._id))
+              .first(),
+          ),
+      );
+      for (const issuance of issuances) if (issuance?.state === "processing") add(kind, issuance);
+      // One at a time: only the row says how much it weighs.
+      for (const operation of operations) {
+        if (operation.task.name !== nfeIssueTask.name) continue;
+        if (nfe.bytes <= 0) {
+          partial = true;
+          break;
+        }
+        const issuance = await ctx.db
+          .query("nfeIssuances")
           .withIndex("by_operationId", (q) => q.eq("operationId", operation._id))
-          .first(),
-      ),
-    );
-    for (const issuance of issuances)
-      if (issuance?.state === "processing" && issuance.createdAt >= monthStart) add(kind, issuance);
+          .first();
+        if (issuance?.state === "processing") add(kind, issuance);
+      }
+    }
+    const rejected = await ctx.db
+      .query("issuances")
+      .withIndex("by_companyId_and_environment_and_state_and_createdAt", (q) =>
+        q
+          .eq("companyId", companyId)
+          .eq("environment", environment)
+          .eq("state", "rejected")
+          .gte("createdAt", monthStart),
+      )
+      .order("desc")
+      .take(left + 1);
+    for (const issuance of within(rejected)) add("issuance-rejected", issuance);
+    // The NF-e is issued only in the Sandbox (ADR 0016, §7).
+    if (environment !== "sandbox") continue;
+    for await (const issuance of ctx.db
+      .query("nfeIssuances")
+      .withIndex("by_companyId_and_environment_and_state_and_createdAt", (q) =>
+        q
+          .eq("companyId", companyId)
+          .eq("environment", environment)
+          .eq("state", "rejected")
+          .gte("createdAt", monthStart),
+      )
+      .order("desc")) {
+      if (left <= 0 || nfe.bytes <= 0) {
+        partial = true;
+        break;
+      }
+      left--;
+      add("issuance-rejected", issuance);
+    }
   }
-  const rejected = await ctx.db
-    .query("issuances")
-    .withIndex("by_companyId_and_environment_and_state_and_createdAt", (q) =>
-      q
-        .eq("companyId", companyId)
-        .eq("environment", environment)
-        .eq("state", "rejected")
-        .gte("createdAt", monthStart),
-    )
-    .order("desc")
-    .take(left + 1);
-  for (const issuance of within(rejected)) add("issuance-rejected", issuance);
   return { items, partial };
 }
 
-/** The month's import batches with a file that needs attention, newest MAX_IMPORTS. */
+/**
+ * The month's import batches with a file that needs attention (`needsAttention`), up to MAX_PENDING
+ * per company. They come from the problem, never from the list of batches, so no number of good ones
+ * hides a bad one (#1356): the company's refused files, and its paused and failed operations.
+ */
 async function failedImportsOf(
   ctx: QueryCtx,
   organizationId: Doc<"organizations">["_id"],
@@ -499,75 +593,120 @@ async function failedImportsOf(
   monthStart: number,
   at: CompanyAt,
 ) {
-  const imports = await ctx.db
-    .query("imports")
-    .withIndex("by_organizationId_and_companyId_and_environment", (q) =>
-      q
-        .eq("organizationId", organizationId)
-        .eq("companyId", companyId)
-        .eq("environment", environment),
-    )
-    .order("desc")
-    .take(MAX_IMPORTS + 1);
-  const monthImports = imports.filter((batch) => batch.createdAt >= monthStart);
-  const batches = monthImports.slice(0, MAX_IMPORTS);
-  // The operations of a file are created after its batch.
-  const since = Math.min(
-    ...batches.filter((batch) => batch.marksRefusals).map((batch) => batch.createdAt),
-  );
-  const stopped = Number.isFinite(since)
-    ? await Promise.all(
-        (["paused", "failed"] as const).map((state) =>
-          stoppedOperations(
-            ctx,
-            companyId,
-            environment,
-            "import",
-            state,
-            since,
-            MAX_STOPPED_IMPORTS + 1,
-          ),
-        ),
-      )
-    : [];
-  // Over the limit the list may miss a file's operation: a batch it does not settle reads its own.
-  const complete = stopped.every((operations) => operations.length <= MAX_STOPPED_IMPORTS);
-  const stoppedIds = new Set(stopped.flat().map((operation) => operation._id));
-  const results = await Promise.all(
-    batches.map(async (batch): Promise<PendingItem | null> => {
-      const item = {
+  const failed = new Map<Id<"imports">, PendingItem>();
+  let partial = false;
+  const add = (batch: Doc<"imports"> | null) => {
+    if (batch?.organizationId === organizationId && batch.createdAt >= monthStart)
+      failed.set(batch._id, {
         ...at,
-        kind: "import-failed" as const,
+        kind: "import-failed",
         recordId: batch._id,
         at: batch.createdAt,
-      };
-      // Only an accepted file has an operation; the others were not sent or still wait.
-      const files = await ctx.db
-        .query("importFiles")
-        .withIndex("by_importId_and_state", (q) =>
-          q.eq("importId", batch._id).eq("state", "accepted"),
-        )
-        .take(MAX_IMPORT_FILES);
-      if (batch.marksRefusals) {
-        const pending = files.some((file) => {
-          const operationId = file.processingOperationId ?? file.operationId;
-          return file.refused || (operationId !== undefined && stoppedIds.has(operationId));
-        });
-        if (pending) return item;
-        if (complete) return null;
-      }
-      // Lotes independentes. Em cada um, pare no primeiro XML que pede atenção,
-      // inclusive uma recusa com operação concluída (#507).
-      for (const file of files)
-        if (needsAttention(importFileOutcome(await importFileState(ctx, file)))) return item;
-      return null;
-    }),
-  );
-  return {
-    items: results.filter((item) => item !== null),
-    partial: monthImports.length > MAX_IMPORTS,
+      });
   };
+  const batches = () =>
+    ctx.db
+      .query("imports")
+      .withIndex("by_organizationId_and_companyId_and_environment", (q) =>
+        q
+          .eq("organizationId", organizationId)
+          .eq("companyId", companyId)
+          .eq("environment", environment)
+          .gte("_creationTime", monthStart),
+      );
+  const oldest = await batches().first();
+  if (!oldest) return { items: [], partial };
+
+  const refused = await ctx.db
+    .query("importFiles")
+    .withIndex("by_companyId_and_environment_and_refused", (q) =>
+      q
+        .eq("companyId", companyId)
+        .eq("environment", environment)
+        .eq("refused", true)
+        .gte("_creationTime", monthStart),
+    )
+    .order("desc")
+    .take(MAX_ROWS + 1);
+  const refusedIds = [...new Set(refused.map((file) => file.importId))];
+  if (refused.length > MAX_ROWS || refusedIds.length > MAX_PENDING) partial = true;
+  for (const batch of await Promise.all(
+    refusedIds.slice(0, MAX_PENDING).map((importId) => ctx.db.get("imports", importId)),
+  ))
+    add(batch);
+
+  let left = MAX_STOPPED_IMPORTS;
+  /** Operations of the batches already read: one batch of many failed files is read once. */
+  const settled = new Set<Id<"operations"> | undefined>();
+  for (const state of ["paused", "failed"] as const) {
+    const operations = await stoppedOperations(
+      ctx,
+      companyId,
+      environment,
+      "import",
+      state,
+      monthStart,
+      left + 1,
+    );
+    if (operations.length > left) partial = true;
+    for (const { _id } of operations.slice(0, left)) {
+      if (settled.has(_id)) continue;
+      if (failed.size >= MAX_PENDING) {
+        partial = true;
+        break;
+      }
+      const file =
+        (await ctx.db
+          .query("importFiles")
+          .withIndex("by_operationId", (q) => q.eq("operationId", _id))
+          .first()) ??
+        (await ctx.db
+          .query("importFiles")
+          .withIndex("by_processingOperationId", (q) => q.eq("processingOperationId", _id))
+          .first());
+      // A reprocessing took its place, or it never was an import's: a document published here.
+      if (!file || currentOperation(file) !== _id) continue;
+      for (const sibling of await ctx.db
+        .query("importFiles")
+        .withIndex("by_importId", (q) => q.eq("importId", file.importId))
+        .take(MAX_IMPORT_FILES))
+        settled.add(currentOperation(sibling));
+      if (!failed.has(file.importId)) add(await ctx.db.get("imports", file.importId));
+    }
+    left -= Math.min(operations.length, left);
+  }
+
+  // Batches are admitted in order: with the month's oldest one in the index, every one is. The rest
+  // goes when no month holds a batch from before the index.
+  if (oldest.marksRefusals !== "company") {
+    const newest = await batches()
+      .order("desc")
+      .take(MAX_UNINDEXED_IMPORTS + 1);
+    if (newest.length > MAX_UNINDEXED_IMPORTS) partial = true;
+    await Promise.all(
+      newest.slice(0, MAX_UNINDEXED_IMPORTS).map(async (batch) => {
+        if (batch.marksRefusals === "company" || failed.has(batch._id)) return;
+        // Only an accepted file has an operation; the others were not sent or still wait.
+        const files = await ctx.db
+          .query("importFiles")
+          .withIndex("by_importId_and_state", (q) =>
+            q.eq("importId", batch._id).eq("state", "accepted"),
+          )
+          .take(MAX_IMPORT_FILES);
+        for (const file of files)
+          if (
+            batch.marksRefusals
+              ? file.refused
+              : needsAttention(importFileOutcome(await importFileState(ctx, file)))
+          )
+            return add(batch);
+      }),
+    );
+  }
+  return { items: [...failed.values()], partial };
 }
+const currentOperation = (file: Doc<"importFiles">) =>
+  file.processingOperationId ?? file.operationId;
 
 /** The organization's production capture stream of the company, or `null`. */
 async function productionStream(
@@ -696,7 +835,7 @@ const validClock = (monthStart: number, asOf: number) =>
  * terms (`overdueTerms`), whose operation the gate only postpones, once an hour.
  * `total` counts every item found, `pending` keeps the first MAX_PENDING; `failedImports` counts
  * the month's batches that need attention, for the Início's month; `partial` says a company,
- * issuance or import limit was reached.
+ * issuance or import limit was reached, so an empty `pending` is not "nothing pending" (#1356).
  */
 export const alerts = query({
   args: {
@@ -739,11 +878,22 @@ export const alerts = query({
           at,
         );
         items.push(...failed.items);
+        // The real issuance first: with its own release, held or withdrawn (ADR 0013).
+        const environments: BaseEnvironment[] = [environment];
         if (environment !== "production") {
+          const issuing = await issuanceReleaseState(ctx, company);
+          if (issuing !== "none") environments.unshift("production");
           // One read of the release for the access check and the state (#569).
           const release = await captureRelease(ctx, company);
           if (
-            (await environmentServed(ctx, company, "production", "documents:read", release)) &&
+            (await environmentServed(
+              ctx,
+              company,
+              "production",
+              "documents:read",
+              release,
+              issuing,
+            )) &&
             captureReleaseStateOf(release) === "released"
           ) {
             const item = await capturePending(
@@ -780,18 +930,21 @@ export const alerts = query({
         return {
           at,
           items,
+          environments,
           failed: failed.items.length,
           partial: failed.partial,
         };
       }),
     );
+    const nfe = { bytes: NFE_PENDING_BYTES };
     for (const company of perCompany) {
       const issuances = await issuancePending(
         ctx,
         organizationId,
-        environment,
+        company.environments,
         monthStart,
         company.at,
+        nfe,
       );
       if (company.partial || issuances.partial) partial = true;
       failedImports += company.failed;

@@ -54,7 +54,11 @@ vi.mock("@tanstack/react-router", () => ({
   }) => <a href={`${to}?${new URLSearchParams(search ?? {}).toString()}`}>{children}</a>,
 }));
 
-const org = { id: "org", slug: "equipe" } as unknown as Organization;
+const org = {
+  id: "org",
+  slug: "equipe",
+  capabilities: { manageOrganization: true },
+} as unknown as Organization;
 const scope = { organizationId: "org", companyId: "company" } as unknown as NfeScope;
 const profile = {
   stateRegistration: "123456789",
@@ -721,7 +725,12 @@ it("avisa quando a emissão tem mais pedidos de cancelamento do que a tela lista
   render(<NfeIssuanceDetail org={org} scope={scope} issuanceId="nfe-1" showHeld={showHeld} />);
   expect(screen.getByText(/mais pedidos de cancelamento/)).toBeTruthy();
 });
-const withRole = (role: string) => ({ ...org, role }) as unknown as Organization;
+const withRole = (role: string) =>
+  ({
+    ...org,
+    role,
+    capabilities: { manageOrganization: role === "owner" || role === "admin" },
+  }) as unknown as Organization;
 const fill = (label: RegExp | string, value: string) =>
   fireEvent.change(screen.getByLabelText(label), { target: { value } });
 /** Review in the form, then confirm in the dialog, past the instant it ignores the opening click. */
@@ -1266,6 +1275,10 @@ it("o cancelamento retido não diz que aguarda o registro; em andamento e encerr
     expect(screen.queryByText("Em andamento")).toBeNull();
     expect(screen.queryByText(/aguarda o registro do evento/)).toBeNull();
     expect(!!screen.queryByRole("button", { name: "Encerrar a retenção" })).toBe(role === "owner");
+    // A página recusa os outros papéis (#1356).
+    expect(!!screen.queryByRole("link", { name: "Abrir em Operação e suporte" })).toBe(
+      role === "owner",
+    );
     expect(screen.queryByRole("button", { name: "Cancelar esta NF-e" })).toBeNull();
   }
 

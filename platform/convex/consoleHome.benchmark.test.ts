@@ -54,6 +54,7 @@ beforeEach(() => {
     BETTER_AUTH_SECRET: "synthetic-home-secret",
     // Only the `production` shape has releases; the others read no production at all.
     FNFE_CAPTURE_FISCAL: "enabled",
+    FNFE_ISSUANCE_FISCAL: "enabled",
   }))
     vi.stubEnv(key, value);
 });
@@ -80,6 +81,16 @@ type Shape = {
    * month and a production stream in attention, a pending item of the Início.
    */
   production?: boolean;
+  /**
+   * Every company's real issuance released, with 101 issuances of the month in production, rejected:
+   * the month counts them and the bell lists them (#1356).
+   */
+  issuer?: boolean;
+  /**
+   * The month's volume (#1356): 300 batches of one good file per company, after one with a failed
+   * operation and one with a refused file.
+   */
+  volume?: boolean;
 };
 
 const summaryArgs = {
@@ -251,28 +262,45 @@ async function scenario(shape: Shape) {
         latestId: certificateId,
         activeId: certificateId,
       });
-      if (shape.issuances) {
+      if (shape.issuer)
+        await ctx.db.insert("issuanceGates", {
+          organizationId: where.organizationId,
+          companyId,
+          production: true,
+          releasedBefore: true,
+          actor: "member:synthetic",
+          reason: "Liberação sintética",
+          version: 1,
+          updatedAt: NOW,
+        });
+      for (const environment of [
+        ...(shape.issuances ? (["sandbox"] as const) : []),
+        ...(shape.issuer ? (["production"] as const) : []),
+      ]) {
+        const production = environment === "production";
         const snapshot = buildSnapshot({
           request,
           company: { ...company, _id: companyId },
           profile,
-          environment: "sandbox",
-          transport: "simulated",
+          environment,
+          transport: production ? "producao" : "simulated",
           now: NOW,
         });
         for (let n = 1; n <= ROWS; n++) {
           const operationId = await ctx.db.insert("operations", {
             ...strip(importOperation),
             ...where,
+            environment,
             task: {
-              name: "nfse.issue",
+              name: "documents.issue",
               workload: "issuance",
               scope: "documents:issue",
               executor: "issuance",
             },
             request: JSON.stringify(request),
-            state:
-              shape.issuances === "processing"
+            state: production
+              ? "succeeded"
+              : shape.issuances === "processing"
                 ? "running"
                 : shape.issuances === "paused"
                   ? "paused"
@@ -282,9 +310,14 @@ async function scenario(shape: Shape) {
           const frozen = JSON.stringify({ ...snapshot, series: "1", number: n, dpsId });
           await ctx.db.insert("issuances", {
             ...where,
+            environment,
             operationId,
-            state: shape.issuances === "authorized" ? "authorized" : "processing",
-            transport: "simulated",
+            state: production
+              ? "rejected"
+              : shape.issuances === "authorized"
+                ? "authorized"
+                : "processing",
+            transport: production ? "producao" : "simulated",
             target: snapshot.target,
             series: "1",
             number: n,
@@ -359,6 +392,30 @@ async function scenario(shape: Shape) {
             listedAt: NOW - n * 60_000,
           });
       }
+      if (shape.volume)
+        for (let n = 0; n < 302; n++) {
+          const createdAt = NOW - (400 - n) * 60_000;
+          const importId = await ctx.db.insert("imports", {
+            ...strip(batch),
+            companyId,
+            key: `volume-${c}-${n}`,
+            createdAt,
+          });
+          const operationId = await ctx.db.insert("operations", {
+            ...strip(importOperation),
+            ...where,
+            state: n === 0 ? "failed" : "succeeded",
+          });
+          await ctx.db.insert("importFiles", {
+            ...strip(file),
+            importId,
+            companyId,
+            position: 0,
+            operationId,
+            processingOperationId: undefined,
+            ...(n === 1 ? { refused: true as const } : {}),
+          });
+        }
       if (shape.imports)
         for (let n = 0; n < IMPORTS; n++) {
           const importId =
@@ -379,6 +436,7 @@ async function scenario(shape: Shape) {
             await ctx.db.insert("importFiles", {
               ...strip(file),
               importId,
+              companyId,
               position,
               operationId,
               processingOperationId: operationId,
@@ -410,13 +468,17 @@ async function scenario(shape: Shape) {
   }
   const median = (name: "summary" | "alerts") =>
     Math.round(runs.map((run) => run[name].ms).sort((a, b) => a - b)[2]!);
-  // Five imports per company are counted; the sixth only marks the month partial.
-  expect(alerts!.failedImports).toBe(shape.imports === "failed" ? 50 : 0);
+  // 40 failed operations per company are read, two batches of 20; the rest marks it partial.
+  expect(alerts!.failedImports).toBe(shape.imports === "failed" ? 20 : shape.volume ? 20 : 0);
   expect(summary!.companies).toEqual({ count: 10, truncated: true });
   if (shape.production) {
     // 100 counted per company, the 101st only marks the month partial.
-    expect(summary!.month?.production).toEqual({ received: 1000 });
+    expect(summary!.month?.production).toEqual({ received: 1000, issuances: null });
     expect(alerts!.pending.filter((item) => item.kind === "capture-attention")).toHaveLength(10);
+  } else if (shape.issuer) {
+    expect(summary!.month?.production?.issuances?.rejected).toBe(1000);
+    // The limit is the company's, for both environments together.
+    expect(alerts!.total).toBe(1000);
   } else expect(summary!.month?.production).toBeNull();
   const s = { ...runs[0]!.summary, ms: median("summary") };
   const a = { ...runs[0]!.alerts, ms: median("alerts") };
@@ -442,7 +504,9 @@ it("measures the Início summary at the limits it allows", async () => {
     "documentos recebidos": await scenario({ documents: true }),
     importações: await scenario({ imports: "succeeded" }),
     "importações com falha": await scenario({ imports: "failed" }),
+    "muitos lotes": await scenario({ volume: true }),
     "captura em Produção": await scenario({ production: true }),
+    "emissão real rejeitada": await scenario({ issuances: "paused", issuer: true }),
     "tudo no limite": await scenario({
       issuances: "processing",
       documents: true,
@@ -457,7 +521,11 @@ it("measures the Início summary at the limits it allows", async () => {
   const { summary, alerts } = results["tudo no limite"]!;
   // Nenhuma operação em andamento ou concluída é lida pelo sino (#1015).
   expect(alerts.operationReadGroups).toBe(0);
-  expect(results["importações com falha"]!.alerts.operationReadGroups).toBe(1);
+  expect(results["importações com falha"]!.alerts.operationReadGroups).toBe(0);
+  // The good batches of the month cost nothing: only the two bad ones of each company are read.
+  expect(results["muitos lotes"]!.alerts.documentsRead).toBeLessThan(
+    results["só a preparação"]!.alerts.documentsRead + 10 * 10,
+  );
   expect(summary.bytesRead).toBeLessThan(LIMITS.bytesRead);
   expect(summary.documentsRead).toBeLessThan(LIMITS.documentsRead);
   expect(summary.databaseQueries).toBeLessThan(LIMITS.databaseQueries);

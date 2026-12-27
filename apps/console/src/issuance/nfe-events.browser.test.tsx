@@ -312,7 +312,14 @@ function companyScreen(convex: FakeConvex, canManage = false) {
     const { history } = useRouter();
     return (
       <NfeIssuanceWork
-        org={{ ...org, id: "org", slug: "equipe" } as unknown as Organization}
+        org={
+          {
+            ...org,
+            id: "org",
+            slug: "equipe",
+            capabilities: { manageOrganization: true },
+          } as unknown as Organization
+        }
         company={{ name: "Empresa Fictícia", kind: "declared", canManage }}
         scope={scope}
         search={search}

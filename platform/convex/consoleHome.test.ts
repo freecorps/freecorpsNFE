@@ -989,7 +989,7 @@ describe("captura em Produção no Início", () => {
     await stream(s, s.a.second, { environment: "sandbox", state: "attention" });
     const summary = await s.owner.client.query(api.consoleHome.summary, args(s.a.organizationId));
     expect(summary.month?.received).toBe(4);
-    expect(summary.month?.production).toEqual({ received: 2 });
+    expect(summary.month?.production).toEqual({ received: 2, issuances: null });
     const alerts = await alertsOf(s.owner, s.a.organizationId);
     expect(pending(alerts)).toEqual([
       expect.objectContaining({
@@ -1125,7 +1125,7 @@ describe("captura em Produção no Início", () => {
     for (const actor of [s.operator, s.viewer]) {
       const summary = await actor.client.query(api.consoleHome.summary, args(s.a.organizationId));
       // Granted only the first company: its documents, not the other's attention.
-      expect(summary.month?.production).toEqual({ received: 2 });
+      expect(summary.month?.production).toEqual({ received: 2, issuances: null });
       expect(pending(await alertsOf(actor, s.a.organizationId))).toEqual([]);
     }
     const outsider = await s.outsider.client.query(
@@ -1160,7 +1160,7 @@ describe("captura em Produção no Início", () => {
       lastSuccessAt: NOW - 40 * DAY,
     });
     const summary = await s.owner.client.query(api.consoleHome.summary, args(s.a.organizationId));
-    expect(summary.month?.production).toEqual({ received: 2 });
+    expect(summary.month?.production).toEqual({ received: 2, issuances: null });
     expect(pending(await alertsOf(s.owner, s.a.organizationId))).toEqual([]);
     // Without the deployment switch every release reads as withdrawn: nothing pending either.
     vi.stubEnv("FNFE_CAPTURE_FISCAL", undefined);
@@ -1529,5 +1529,283 @@ describe("empresa arquivada no Início (#1040)", () => {
         })
       ).companies,
     ).toEqual({ count: 2, truncated: false });
+  });
+});
+
+/**
+ * #1356: "Tudo em dia" only when what it promises was checked, and the month counted from its newest
+ * records. What needs a person comes from its own index, however many good records came after it.
+ */
+describe("recortes do Início (#1356)", () => {
+  type Setup = Awaited<ReturnType<typeof setup>>;
+  const alertsOf = (actor: Actor, organizationId: Id<"organizations">) =>
+    actor.client.query(api.consoleHome.alerts, args(organizationId));
+  const monthOf = async (actor: Actor, organizationId: Id<"organizations">) =>
+    (await actor.client.query(api.consoleHome.summary, args(organizationId))).month!;
+  /** The scope of the console's project, as `work` created it. */
+  const scopeOf = (s: Setup, companyId: Id<"companies">) =>
+    s.t.run(async (ctx) => {
+      const project = (await ctx.db
+        .query("projects")
+        .withIndex("by_organizationId", (q) => q.eq("organizationId", s.a.organizationId))
+        .first())!;
+      return { organizationId: s.a.organizationId, projectId: project._id, companyId };
+    });
+  /** The company's real issuance, released, or withdrawn after it (ADR 0013). */
+  async function issuer(s: Setup, companyId: Id<"companies">, production = true) {
+    vi.stubEnv("FNFE_ISSUANCE_FISCAL", "enabled");
+    await s.t.run((ctx) =>
+      ctx.db.insert("issuanceGates", {
+        organizationId: s.a.organizationId,
+        companyId,
+        production,
+        releasedBefore: true,
+        actor: "member:synthetic",
+        reason: "Liberação sintética",
+        version: 1,
+        updatedAt: NOW,
+      }),
+    );
+  }
+  async function issuances(
+    s: Setup,
+    companyId: Id<"companies">,
+    environment: "sandbox" | "production",
+    state: "authorized" | "rejected" | "processing",
+    dates: number[],
+    operationState: "succeeded" | "reconciling" | "paused" = "succeeded",
+  ) {
+    const scope = { ...(await scopeOf(s, companyId)), environment };
+    return s.t.run(async (ctx) => {
+      const { _id, _creationTime, ...operation } = (await ctx.db.get(
+        "operations",
+        (await ctx.db.get("issuances", s.records.reconciling))!.operationId,
+      ))!;
+      void [_id, _creationTime];
+      const ids: Id<"issuances">[] = [];
+      for (const [n, createdAt] of dates.entries())
+        ids.push(
+          await ctx.db.insert("issuances", {
+            ...scope,
+            operationId: await ctx.db.insert("operations", {
+              ...operation,
+              ...scope,
+              state: operationState,
+            }),
+            state,
+            transport: environment === "production" ? "producao" : "simulated",
+            target: "sefin-nacional",
+            series: "1",
+            number: 1000 + n,
+            dpsId: `DPS${String(1000 + n).padStart(42, "0")}`,
+            snapshot: "{}",
+            snapshotSha256: "synthetic",
+            submissions: 1,
+            version: 1,
+            createdAt,
+            updatedAt: createdAt,
+          }),
+        );
+      return ids;
+    });
+  }
+  /** Batches of one file each, all processed without a problem, newer than the ones of `work`. */
+  async function goodBatches(s: Setup, companyId: Id<"companies">, count: number) {
+    const scope = { ...(await scopeOf(s, companyId)), environment: "sandbox" as const };
+    await s.t.run(async (ctx) => {
+      const { _id, _creationTime, ...operation } = (await ctx.db.get(
+        "operations",
+        (await ctx.db.get("issuances", s.records.reconciling))!.operationId,
+      ))!;
+      void [_id, _creationTime];
+      for (let n = 0; n < count; n++) {
+        const importId = await ctx.db.insert("imports", {
+          ...scope,
+          key: `good-${n}`,
+          requestHash: "synthetic",
+          marksRefusals: true,
+          createdAt: NOW - 60_000 + n,
+        });
+        await ctx.db.insert("importFiles", {
+          importId,
+          position: 0,
+          name: "nota.xml",
+          size: 10,
+          sha256: "synthetic",
+          state: "accepted",
+          expiresAt: NOW + DAY,
+          operationId: await ctx.db.insert("operations", {
+            ...operation,
+            ...scope,
+            task: { ...operation.task, name: "documents.import", workload: "import" },
+            state: "succeeded",
+            response: JSON.stringify({ code: "IMPORTED" }),
+          }),
+        });
+      }
+    });
+  }
+
+  it("acha o lote com falha antes de qualquer número de lotes sem falha", async () => {
+    const s = await setup();
+    await goodBatches(s, s.a.first, 6);
+    const alerts = await alertsOf(s.operator, s.a.organizationId);
+    expect(alerts.pending.filter((item) => item.kind === "import-failed")).toEqual([
+      expect.objectContaining({ companyId: s.a.first, recordId: s.records.importId }),
+    ]);
+    expect(alerts.failedImports).toBe(1);
+  });
+
+  it("lista a emissão real rejeitada com o ambiente dela, e separa os totais do mês", async () => {
+    const s = await setup();
+    await issuer(s, s.a.first);
+    const [rejected] = await issuances(s, s.a.first, "production", "rejected", [NOW - DAY]);
+    const [stuck] = await issuances(
+      s,
+      s.a.first,
+      "production",
+      "processing",
+      [NOW - DAY],
+      "reconciling",
+    );
+    await issuances(s, s.a.first, "production", "authorized", [NOW - DAY, MONTH_START - DAY]);
+    // Another company of the organization never released its issuance: production is not read.
+    await issuances(s, s.a.second, "production", "rejected", [NOW - DAY]);
+    const production = async (actor: Actor) =>
+      (await alertsOf(actor, s.a.organizationId)).pending
+        .filter((item) => item.environment === "production")
+        .map((item) => [item.kind, item.recordId]);
+    const both = [
+      ["issuance-reconciling", stuck],
+      ["issuance-rejected", rejected],
+    ];
+    // Every role that reads the company, Leitura included.
+    for (const actor of [s.owner, s.operator, s.viewer]) {
+      const found = await production(actor);
+      expect(found).toHaveLength(2);
+      expect(found).toEqual(expect.arrayContaining(both));
+    }
+    // No company granted, no fiscal reading, another organization: nothing of it.
+    expect(await production(s.outsider)).toEqual([]);
+    expect(await production(s.developer)).toEqual([]);
+    expect(await code(alertsOf(s.otherOwner, s.a.organizationId))).toBe("ACCESS_DENIED");
+    const elsewhere = await member(s.t, s.a.organizationId, "operator", [s.a.second]);
+    expect(await production(elsewhere)).toEqual([]);
+    expect((await monthOf(elsewhere, s.a.organizationId)).production).toBeNull();
+
+    const month = await monthOf(s.operator, s.a.organizationId);
+    expect(month.issuances).toEqual({ authorized: 1, processing: 1, rejected: 1, cancelled: 0 });
+    expect(month.production?.issuances).toEqual({
+      authorized: 1,
+      processing: 1,
+      rejected: 1,
+      cancelled: 0,
+    });
+  });
+
+  it("retirada a emissão real, a rejeição continua à vista", async () => {
+    const s = await setup();
+    await issuer(s, s.a.first, false);
+    const [rejected] = await issuances(s, s.a.first, "production", "rejected", [NOW - DAY]);
+    const { pending } = await alertsOf(s.viewer, s.a.organizationId);
+    expect(pending.find((item) => item.recordId === rejected)?.environment).toBe("production");
+  });
+
+  it("lista a NF-e 55 rejeitada, pausada ou em reconciliação, e diz quando não leu todas", async () => {
+    const s = await setup();
+    const scope = { ...(await scopeOf(s, s.a.first)), environment: "sandbox" as const };
+    const nfe = (
+      state: "rejected" | "processing" | "authorized",
+      operationState: "succeeded" | "paused" | "reconciling",
+      createdAt = NOW - DAY,
+      snapshot = "{}",
+    ) =>
+      s.t.run(async (ctx) => {
+        const { _id, _creationTime, ...operation } = (await ctx.db.get(
+          "operations",
+          (await ctx.db.get("issuances", s.records.reconciling))!.operationId,
+        ))!;
+        void [_id, _creationTime];
+        return ctx.db.insert("nfeIssuances", {
+          ...scope,
+          operationId: await ctx.db.insert("operations", {
+            ...operation,
+            task: { ...operation.task, name: "nfe.issue", scope: "nfe:issue" },
+            state: operationState,
+          }),
+          state,
+          transport: "simulated",
+          series: "1",
+          number: 1,
+          snapshot,
+          snapshotSha256: "synthetic",
+          summary: {
+            issuedAt: "2026-10-14T09:00:00-03:00",
+            recipientCnpj: "11222333000181",
+            recipientName: "DESTINATARIO SINTETICO",
+            invoiceAmount: "100.00",
+          },
+          submissions: 1,
+          version: 1,
+          createdAt,
+          updatedAt: createdAt,
+        });
+      });
+    const expected = [
+      ["issuance-rejected", await nfe("rejected", "succeeded")],
+      ["issuance-paused", await nfe("processing", "paused")],
+      ["issuance-reconciling", await nfe("processing", "reconciling")],
+    ];
+    await nfe("authorized", "succeeded");
+    await nfe("rejected", "succeeded", MONTH_START - DAY);
+    const found = async (actor: Actor) => {
+      const alerts = await alertsOf(actor, s.a.organizationId);
+      const items = alerts.pending.filter((item) => item.model === "nfe");
+      for (const item of items) expect(item.environment).toBe("sandbox");
+      return { items: items.map((item) => [item.kind, item.recordId]), partial: alerts.partial };
+    };
+    const viewer = await found(s.viewer);
+    expect(viewer.partial).toBe(false);
+    expect(viewer.items).toHaveLength(3);
+    expect(viewer.items).toEqual(expect.arrayContaining(expected));
+    for (const actor of [s.outsider, s.developer])
+      expect(await found(actor)).toEqual({ items: [], partial: false });
+
+    // Each snapshot may have 256 KiB: past 1 MiB of them the reading stops, and says so.
+    for (let n = 0; n < 6; n++)
+      await nfe("rejected", "succeeded", NOW - n, JSON.stringify("x".repeat(250 * 1024)));
+    const alerts = await alertsOf(s.viewer, s.a.organizationId);
+    expect(alerts.partial).toBe(true);
+    expect(alerts.pending.filter((item) => item.model === "nfe").length).toBeLessThan(8);
+  });
+
+  it("conta os recebidos a partir dos mais recentes, sem as notas emitidas no caminho", async () => {
+    const s = await setup();
+    const document = (fiscalKey: string, listedAt: number, emitted: boolean) =>
+      s.t.run((ctx) =>
+        ctx.db.insert("fiscalDocuments", {
+          organizationId: s.a.organizationId,
+          companyId: s.a.first,
+          environment: "sandbox",
+          model: emitted ? "nfse" : "55",
+          ...(emitted ? { direction: "emitted" as const } : {}),
+          fiscalKey,
+          listedAt,
+          completeness: 1,
+          createdAt: listedAt,
+        }),
+      );
+    for (let n = 0; n < 101; n++) await document(`e${n}`, MONTH_START + n, true);
+    await document("r", NOW - 1, false);
+    // Two of `work` and this one.
+    expect(await monthOf(s.operator, s.a.organizationId)).toMatchObject({
+      received: 3,
+      partial: false,
+    });
+    for (let n = 0; n < 98; n++) await document(`v${n}`, MONTH_START + n, false);
+    expect(await monthOf(s.operator, s.a.organizationId)).toMatchObject({
+      received: 100,
+      partial: true,
+    });
   });
 });

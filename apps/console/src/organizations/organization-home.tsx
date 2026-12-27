@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { formatMonth } from "../lib/format";
+import { formatMonth, todayInBrasilia } from "../lib/format";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { useQuery } from "../lib/convex-query";
 import type { FunctionReturnType } from "convex/server";
@@ -20,7 +20,6 @@ import {
 import type { Organization } from "./organizations";
 import { useOrganizationScope } from "./organization-scope";
 import { HomeRecent, usePrewarmRecent } from "./home-recent";
-import { useDeployment } from "../lib/deployment";
 import { alertsArgs, homeSummaryArgs } from "../lib/page-queries";
 import { pendingTarget, useHourClock, useKept, type Pending } from "./pending-items";
 import { pendingText } from "./pending-text";
@@ -58,9 +57,8 @@ function useHome(org: Organization, contextKey: string) {
 const actionClass = buttonClass({ size: "sm" });
 function PendingLink({ org, item }: { org: Organization; item: Pending }) {
   const text = pendingText[item.kind](item);
-  const { environment } = useDeployment();
   return (
-    <Link className={actionClass} {...pendingTarget(org, item, environment)}>
+    <Link className={actionClass} {...pendingTarget(org, item)}>
       {text.action} <span aria-hidden="true">→</span>
     </Link>
   );
@@ -423,24 +421,35 @@ const urgentPending = (item: Pending) =>
 /**
  * What needs someone now, first. Certificates and captures stop the work, so they carry the
  * warning mark; the month's issuances and imports, the neutral one. When nothing does, one slim
- * line says so, with what was checked one click away.
+ * line says so, with what was checked one click away; after a check that reached a limit
+ * (`partial`), the line says that instead, never that everything is fine (#1356).
  */
-function Pendings({ org, pending }: { org: Organization; pending: Pending[] }) {
+function Pendings({
+  org,
+  alerts: { pending, total, partial },
+}: {
+  org: Organization;
+  alerts: Alerts;
+}) {
   if (!pending.length)
     return (
       <Card label="Pendências" className="home-clear">
-        <span className="home-mark home-mark--success" aria-hidden="true">
-          <Icon name="check" />
+        <span className={partial ? "home-mark" : "home-mark home-mark--success"} aria-hidden="true">
+          <Icon name={partial ? "info" : "check"} />
         </span>
         <div className="home-clear__text">
-          <h2 className="home-item__title">Tudo em dia</h2>
-          <p className="home-item__note">Nenhuma pendência nas empresas que você acessa.</p>
+          <h2 className="home-item__title">{partial ? "Conferência parcial" : "Tudo em dia"}</h2>
+          <p className="home-item__note">
+            {partial
+              ? "Nenhuma pendência no que conferimos: até 10 empresas e os registros mais recentes de cada uma. Confira o restante na tela de cada empresa."
+              : "Nenhuma pendência nas empresas que você acessa."}
+          </p>
         </div>
         <Disclosure summary="O que conferimos" className="home-quiet home-clear__details">
           <p className="home-item__note">
-            Nenhuma emissão rejeitada ou em reconciliação neste mês, nenhuma importação com falha,
-            nenhuma captura de Produção em atenção e nenhum certificado vencendo nos próximos 30
-            dias.
+            Neste mês, no Sandbox e em Produção: emissões de NFS-e e NF-e rejeitadas, pausadas ou em
+            reconciliação, e importações com falha. Hoje: capturas de Produção em atenção e
+            certificados vencidos ou que vencem em 30 dias.
           </p>
         </Disclosure>
       </Card>
@@ -449,11 +458,9 @@ function Pendings({ org, pending }: { org: Organization; pending: Pending[] }) {
     <Card
       flush
       title="Pendências"
-      description={
-        pending.length === 1
-          ? "1 item precisa de atenção."
-          : `${pending.length} itens precisam de atenção.`
-      }
+      description={`${partial ? "Pelo menos " : ""}${
+        total === 1 ? "1 item precisa" : `${total} itens precisam`
+      } de atenção.${total > pending.length ? ` Aqui, os ${pending.length} primeiros.` : ""}`}
     >
       <ul className="home-pending">
         {pending.map((item) => {
@@ -482,6 +489,37 @@ function Pendings({ org, pending }: { org: Organization; pending: Pending[] }) {
 
 type Month = NonNullable<Summary["month"]>;
 /**
+ * The way to the list behind a panel, from the month's first day, so the list shows what the panel
+ * counts (#1356). With Produção in the panel, one link for each environment, as the numbers are.
+ */
+function ListLinks({
+  org,
+  to,
+  label,
+  month,
+  monthStart,
+}: {
+  org: Organization;
+  to: "/app/$organizationSlug/documents" | "/app/$organizationSlug/issuances";
+  label: string;
+  month: Month;
+  monthStart: number;
+}) {
+  return (month.production ? (["sandbox", "production"] as const) : [undefined]).map((env) => (
+    <Link
+      key={env ?? ""}
+      className="home-kpi__link"
+      to={to}
+      params={{ organizationSlug: org.slug }}
+      search={{ env, from: todayInBrasilia(monthStart) }}
+    >
+      {label}
+      {env ? (env === "sandbox" ? " no Sandbox" : " em Produção") : null}{" "}
+      <span aria-hidden="true">→</span>
+    </Link>
+  ));
+}
+/**
  * The month in three panels of the same size: documents, issuances and imports. Each has one
  * number that answers its question, the details below it and the way to its list.
  */
@@ -490,17 +528,19 @@ function MonthCounts({
   month,
   alerts,
   monthStart,
-  companies,
+  companies: { count, truncated },
 }: {
   org: Organization;
   month: Month;
   alerts: Alerts;
   monthStart: number;
-  companies: number;
+  companies: Summary["companies"];
 }) {
   const params = { organizationSlug: org.slug };
   // The failed imports come with the pending items, and their limit with them.
   const partial = month.partial || alerts.partial;
+  const real = month.production?.issuances;
+  const list = { org, month, monthStart };
   return (
     <section className="ui-section" aria-labelledby="home-month-title">
       <div className="ui-section__header">
@@ -510,10 +550,10 @@ function MonthCounts({
           </h2>
           <p className="ui-section__description">
             {`${formatMonth(monthStart)}, ${
-              companies === 1
+              count === 1
                 ? "na empresa que você acessa"
-                : `nas ${companies} empresas que você acessa`
-            }.`}
+                : `nas ${count}${truncated ? " primeiras" : ""} empresas que você acessa`
+            }. Cada lista abre uma empresa por vez; a de documentos inclui as NFS-e emitidas aqui.`}
           </p>
         </div>
       </div>
@@ -538,16 +578,18 @@ function MonthCounts({
               />
             </dl>
           ) : null}
-          <Link className="home-kpi__link" to="/app/$organizationSlug/documents" params={params}>
-            Ver documentos <span aria-hidden="true">→</span>
-          </Link>
+          <ListLinks {...list} to="/app/$organizationSlug/documents" label="Ver documentos" />
         </section>
         <section className="ui-card home-kpi" aria-labelledby="home-month-issuances">
           <h3 id="home-month-issuances" className="home-kpi__title">
             <Icon name="receipt" /> Emissões NFS-e
           </h3>
           <dl className="home-kpi__main">
-            <Count label="Autorizadas" value={month.issuances.authorized} partial={partial} />
+            <Count
+              label={real ? "Autorizadas no sandbox" : "Autorizadas"}
+              value={month.issuances.authorized}
+              partial={partial}
+            />
           </dl>
           <dl className="home-kpi__facts">
             <Fact label="Em processamento" value={month.issuances.processing} partial={partial} />
@@ -559,9 +601,24 @@ function MonthCounts({
             />
             <Fact label="Canceladas" value={month.issuances.cancelled} partial={partial} />
           </dl>
-          <Link className="home-kpi__link" to="/app/$organizationSlug/issuances" params={params}>
-            Ver emissões <span aria-hidden="true">→</span>
-          </Link>
+          {real ? (
+            <dl className="home-kpi__facts">
+              <Fact label="Autorizadas em Produção" value={real.authorized} partial={partial} />
+              <Fact
+                label="Em processamento em Produção"
+                value={real.processing}
+                partial={partial}
+              />
+              <Fact
+                label="Rejeitadas em Produção"
+                value={real.rejected}
+                partial={partial}
+                tone="danger"
+              />
+              <Fact label="Canceladas em Produção" value={real.cancelled} partial={partial} />
+            </dl>
+          ) : null}
+          <ListLinks {...list} to="/app/$organizationSlug/issuances" label="Ver emissões" />
         </section>
         <section className="ui-card home-kpi" aria-labelledby="home-month-imports">
           <h3 id="home-month-imports" className="home-kpi__title">
@@ -584,8 +641,8 @@ function MonthCounts({
       </div>
       {partial && (
         <p className="home-stats__note">
-          Contagem parcial (+): o resumo considera até 10 empresas e os 100 registros mais recentes
-          de cada uma. A lista de cada tela tem o total.
+          Contagem parcial (+): o resumo considera até 10 empresas e os registros mais recentes de
+          cada uma. A lista de cada tela tem o total.
         </p>
       )}
     </section>
@@ -619,7 +676,7 @@ function HomeSections({
   const month = summary.companies.count > 0 && alerts ? summary.month : null;
   return (
     <>
-      {month && alerts ? <Pendings org={org} pending={alerts.pending} /> : null}
+      {month && alerts ? <Pendings org={org} alerts={alerts} /> : null}
       <TaskReadiness org={org} summary={summary} task={task} onChoose={onChoose} />
       {month && alerts ? (
         <>
@@ -628,7 +685,7 @@ function HomeSections({
             month={month}
             alerts={alerts}
             monthStart={monthStart}
-            companies={summary.companies.count}
+            companies={summary.companies}
           />
           <HomeRecent
             org={org}

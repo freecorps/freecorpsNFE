@@ -4,7 +4,7 @@ import type { QueryCtx } from "../_generated/server";
 import { requirePlatformEnvironment } from "../environment";
 import { captureReleaseState, captureReleaseStateOf } from "./fiscalCaptureRelease";
 import { nfseCaptureReleaseState } from "./nfseCaptureRelease";
-import { issuanceReleaseState } from "./issuanceRelease";
+import { issuanceReleaseState, type IssuanceReleaseState } from "./issuanceRelease";
 
 export type ProductEnvironment = "sandbox" | "production";
 /**
@@ -119,6 +119,8 @@ export async function environmentServed(
    * to the release between the read and this check: a stale row would answer for the old state.
    */
   captureReleaseRow?: Doc<"captureReleases"> | null,
+  /** The same for the state of the company's issuance release (`issuanceReleaseState`). */
+  issuanceState?: IssuanceReleaseState,
 ): Promise<boolean> {
   if (company.kind === "demonstration" && environment !== "sandbox") return false;
   // The NF-e issuance has no production in any deployment yet (ADR 0016, §7): its own gate comes
@@ -127,7 +129,10 @@ export async function environmentServed(
   const base = baseEnvironment();
   if (environment === base) return true;
   if (base === "production") return false;
-  if (issuancePurposes.has(purpose) && (await issuanceReleaseState(ctx, company)) !== "none")
+  if (
+    issuancePurposes.has(purpose) &&
+    (issuanceState ?? (await issuanceReleaseState(ctx, company))) !== "none"
+  )
     return true;
   if (releasedPurposes.has(purpose)) {
     // A row of another company is never taken for this one's: it is read again.

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { Link } from "@tanstack/react-router";
 import { commonMessages, errorCode } from "./errors";
-import { usageMessages } from "../billing/usage-messages";
+import { usageMessages, type UsageOrg } from "../billing/usage-messages";
 import { Button } from "../ui/button";
 import { Callout, StatusBadge } from "../ui/layout";
 import { todayInBrasilia } from "./format";
@@ -453,4 +454,24 @@ export function DownloadFeedback({
       </Callout>
     );
   return null;
+}
+
+/** The way to Operação e suporte, only for who opens it: the route refuses the other roles (#1356). */
+export function SupportLink({
+  org,
+  reference,
+}: {
+  org?: UsageOrg;
+  reference?: string | undefined;
+}) {
+  return org?.capabilities.manageOrganization ? (
+    <Link
+      className="ui-link ui-link--action"
+      to="/app/$organizationSlug/operations"
+      params={{ organizationSlug: org.slug }}
+      search={{ ref: reference }}
+    >
+      Abrir em Operação e suporte
+    </Link>
+  ) : null;
 }

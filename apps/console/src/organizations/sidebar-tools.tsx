@@ -5,7 +5,7 @@ import { api } from "../../../../platform/convex/_generated/api";
 import { Icon, type IconName } from "../ui/icons";
 import { Menu, MenuHeader, MenuItem, MenuSeparator } from "../ui/menu";
 import type { Organization } from "./organizations";
-import { useDeployment } from "../lib/deployment";
+import { plural } from "../lib/format";
 import { alertsArgs } from "../lib/page-queries";
 import { pendingTarget, useHourClock, type Pending } from "./pending-items";
 
@@ -88,8 +88,11 @@ function NewMenu({ org }: { org: Organization }) {
 
 const urgent = (item: Pending) =>
   item.kind.startsWith("certificate") || item.kind.startsWith("capture");
-const countLabel = (count: number) =>
-  count === 0 ? "nada pede ação" : count === 1 ? "1 pendência" : `${count} pendências`;
+/** A check that reached a limit never says that nothing asks for action (#1356). */
+const countLabel = (count: number, partial: boolean) =>
+  count === 0
+    ? `nada pede ação${partial ? " no que foi conferido" : ""}`
+    : `${count} ${plural(count, "pendência", "pendências")}${partial ? " ou mais" : ""}`;
 
 /**
  * O sino, no topo da lateral ao lado da organização: as pendências da organização (`consoleHome.alerts`), as mesmas do Início, em
@@ -99,7 +102,6 @@ const countLabel = (count: number) =>
  */
 export function AlertsBell({ org, contextKey }: { org: Organization; contextKey: string }) {
   const navigate = useNavigate();
-  const { environment } = useDeployment();
   const alerts = useQuery(api.consoleHome.alerts, alertsArgs({ org, contextKey }, useHourClock()));
   const total = alerts?.total ?? 0;
   const more = alerts ? total - alerts.pending.length : 0;
@@ -113,9 +115,7 @@ export function AlertsBell({ org, contextKey }: { org: Organization; contextKey:
     <Menu
       placement="bottom-end"
       triggerClassName="app-bell"
-      triggerLabel={
-        alerts ? `Alertas: ${countLabel(total)}${alerts.partial ? " ou mais" : ""}` : "Alertas"
-      }
+      triggerLabel={alerts ? `Alertas: ${countLabel(total, alerts.partial)}` : "Alertas"}
       trigger={
         <>
           <Icon name="bell" />
@@ -134,10 +134,12 @@ export function AlertsBell({ org, contextKey }: { org: Organization; contextKey:
             {!alerts
               ? "Conferindo…"
               : total === 0
-                ? "Nada pede ação agora."
+                ? alerts.partial
+                  ? "Nada pede ação no que foi conferido. O Início diz o limite."
+                  : "Nada pede ação agora."
                 : more > 0
-                  ? `${countLabel(total)}${alerts.partial ? " ou mais" : ""}; aqui as ${alerts.pending.length} mais urgentes.`
-                  : `${countLabel(total)}${alerts.partial ? " ou mais" : ""}, as urgentes primeiro.`}
+                  ? `${countLabel(total, alerts.partial)}; aqui as ${alerts.pending.length} mais urgentes.`
+                  : `${countLabel(total, alerts.partial)}, as urgentes primeiro.`}
           </span>
         </MenuHeader>
       }
@@ -146,7 +148,7 @@ export function AlertsBell({ org, contextKey }: { org: Organization; contextKey:
         <Suspense fallback={null}>
           <BellItems
             pending={alerts.pending}
-            onPick={(item) => void navigate(pendingTarget(org, item, environment))}
+            onPick={(item) => void navigate(pendingTarget(org, item))}
           />
         </Suspense>
       )}
