@@ -80,6 +80,9 @@ const viewer = {
 /** A fictitious NF-e key with a valid digit: SP, 06/2026, CNPJ 11.222.333/0001-81, model 55. */
 const base = "3526061122233300018155001000000123112345678";
 const KEY = `${base}${accessKeyDigit(base)}`;
+/** The key of another invoice of the same issuer. */
+const otherBase = base.replace("000000123", "000000124");
+const OTHER = `${otherBase}${accessKeyDigit(otherBase)}`;
 /** The same key as printed on a DANFE, in groups, with a dot copied along. */
 const PRINTED = `${KEY.replace(/(.{4})(?=.)/g, "$1 ")}.`;
 
@@ -203,6 +206,20 @@ describe("a chave", () => {
     expect(second).toBe(first);
     await ask(KEY);
     expect((state.mutate.mock.calls[2]![1] as { key: string }).key).not.toBe(first);
+  });
+
+  it("pedir outra nota no meio não troca a identidade do pedido sem resposta", async () => {
+    state.mutate.mockRejectedValueOnce(new Error("conexão caiu"));
+    page();
+    await ask(KEY);
+    state.mutate.mockResolvedValue({ operationId: "op2", reused: false });
+    await ask(OTHER);
+    await ask(KEY);
+    const [first, other, again] = state.mutate.mock.calls.map(
+      ([, args]) => (args as { key: string }).key,
+    );
+    expect(other).not.toBe(first);
+    expect(again).toBe(first);
   });
 });
 
