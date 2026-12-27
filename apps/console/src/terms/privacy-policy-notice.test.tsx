@@ -29,29 +29,41 @@ const notice = () =>
 const at = (local: string) => Date.parse(`${local}-03:00`);
 
 describe("Aviso da política de privacidade no painel (#788)", () => {
-  it("antes da vigência, diz cada versão e o dia em que passa a valer, com o link", () => {
+  it("com várias versões pendentes, anuncia só a última e diz que há outras antes, com o link (#1155)", () => {
     render(<PrivacyPolicyNotice now={at("2026-12-14T10:00:00")} archive={archive} />);
     expect(notice()).toContain(
-      "a versão de 11/12/2026 passa a valer em 10/01/2027 e a de 13/12/2026, em 12/01/2027",
+      "A versão de 13/12/2026 passa a valer em 12/01/2027. Outras mudanças passam a valer antes; as datas estão na página da política.",
     );
+    expect(notice()).not.toContain("10/01/2027");
     expect(screen.getByRole("link", { name: "Ler a política de privacidade" })).toHaveProperty(
       "pathname",
       "/privacidade",
     );
   });
 
-  it("no dia em que a primeira vale, sobra só a outra; a partir da última, some", () => {
+  it("no dia em que a penúltima vale, só a última está pendente; a partir da última, some", () => {
     // 23h de 09/01 em Brasília já é 10/01 em UTC: a data é a de Brasília.
     render(<PrivacyPolicyNotice now={at("2027-01-09T23:30:00")} archive={archive} />);
-    expect(notice()).toContain("Até a primeira dessas datas");
+    expect(notice()).toContain("Outras mudanças passam a valer antes");
     cleanup();
     render(<PrivacyPolicyNotice now={at("2027-01-10T00:00:00")} archive={archive} />);
     expect(notice()).toContain(
-      "a versão de 13/12/2026 passa a valer em 12/01/2027. Até lá, vale a versão em vigor hoje.",
+      "A versão de 13/12/2026 passa a valer em 12/01/2027. Até lá, vale a versão em vigor hoje.",
     );
     cleanup();
     render(<PrivacyPolicyNotice now={at("2027-01-12T00:00:00")} archive={archive} />);
     expect(screen.queryByText("Nova política de privacidade")).toBeNull();
+  });
+
+  it("com duas versões para o mesmo dia, a mais nova é a única mudança anunciada", () => {
+    const sameDay = {
+      ...archive,
+      "politica-de-privacidade-2026-12-11": { since: "2026-12-11", effective: "2027-01-12" },
+    };
+    render(<PrivacyPolicyNotice now={at("2026-12-14T10:00:00")} archive={sameDay} />);
+    expect(notice()).toContain(
+      "A versão de 13/12/2026 passa a valer em 12/01/2027. Até lá, vale a versão em vigor hoje.",
+    );
   });
 
   it("fechado, não volta para a mesma versão; volta quando sai outra mais nova", () => {

@@ -270,9 +270,11 @@ condições dos termos.
 Uma versão nova que mude o tratamento exige o aviso de 30 dias da seção 9,
 por e-mail e no painel; o fluxo está em [Publicar uma versão nova da
 política](#publicar-uma-versão-nova-da-política). No painel, desde a #788, as
-páginas da organização mostram a todo membro cada versão publicada que ainda
-não vale e o dia em que passa a valer, com o link para `/privacidade`, até a
-vigência da última (`apps/console/src/terms/privacy-policy-notice.tsx`).
+páginas da organização mostram a todo membro, também a quem entrou depois da
+publicação, a última versão que ainda não vale e o dia em que passa a valer,
+com o link para `/privacidade`, até essa vigência
+(`apps/console/src/terms/privacy-policy-notice.tsx`). Havendo outras pendentes
+antes dela, o aviso diz que existem, e as datas ficam em `/privacidade` (#1155).
 Ninguém aceita a política, então o aviso não pede nada e pode ser fechado;
 fechado, fica assim no navegador até sair uma versão mais nova.
 

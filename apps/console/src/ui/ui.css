@@ -757,6 +757,7 @@
     grid-template-columns: auto minmax(0, 1fr) auto;
   }
   .ui-callout__dismiss {
+    align-self: start;
     margin: calc(var(--space-1) * -1) calc(var(--space-2) * -1) 0 0;
   }
   .ui-callout > .ui-icon {
