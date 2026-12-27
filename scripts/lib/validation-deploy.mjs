@@ -175,8 +175,16 @@ export async function publishRevision(sha, operations, record) {
   try {
     await operations.preflight();
     // Optional: a revision that changes nothing published ends here, before any build or write.
+    // The served revision goes through the final checks again: a green run closes the deploy
+    // alert, and the publication of that revision may be the one that failed them (#1388).
     const unchanged = await operations.unchanged?.();
     if (unchanged?.skip) {
+      receipt.phase = "smoke";
+      save();
+      await operations.smoke(unchanged.published);
+      receipt.phase = "persistence";
+      save();
+      probeHash(await operations.probe());
       Object.assign(receipt, {
         state: "unchanged",
         phase: "complete",

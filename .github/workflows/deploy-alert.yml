@@ -1,9 +1,9 @@
 name: Deploy alert
 
 # Opens an issue with the `deploy-alert` label, assigned to the owner, when a run of Deploy
-# production on main ends in failure, and comments on it and closes it when the run of main's tip
-# ends green (#682, scripts/triage/deploy-alert.mjs, docs/operacao/monitoramento.md). Without it a
-# red deploy
+# production on main ends in failure or is interrupted while publishing, and comments on it and
+# closes it when the run of main's tip ends green (#682, scripts/triage/deploy-alert.mjs,
+# docs/operacao/monitoramento.md). Without it a red deploy
 # reaches only GitHub's default e-mail to whoever pushed. workflow_run runs main's code with the
 # base repository's token; it checks out no code of the run it reads, has no secret, only reads
 # the run's jobs and main's tip and writes issues. A run that did not start (startup_failure) is
@@ -16,9 +16,12 @@ on:
 permissions:
   contents: read
 
+# Every run waits its turn: by default a newer one drops the one pending, and the alert of a
+# failed deploy would be lost to the run of a deploy cancelled in the queue.
 concurrency:
   group: deploy-alert
   cancel-in-progress: false
+  queue: max
 
 jobs:
   alert:

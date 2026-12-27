@@ -149,24 +149,36 @@ it("skips only a descendant of the published revision whose changes are never pu
   );
 });
 
-it("ends an unchanged release after the preflight, before any build or write", async () => {
+it("ends an unchanged release after the smoke of the served revision, before any build or write", async () => {
   const operations = {
     preflight: vi.fn(async () => {}),
     unchanged: vi.fn(async () => ({ skip: true, published, files: 2 })),
     build: vi.fn(),
-    probe: vi.fn(),
+    probe: vi.fn(async (): Promise<unknown> => ({ key: "persistence-v1", nonce: "synthetic" })),
     eligible: vi.fn(),
     backend: vi.fn(),
     frontend: vi.fn(),
-    smoke: vi.fn(),
+    smoke: vi.fn(async (_revision?: string) => {}),
   };
   const record = vi.fn();
   const receipt = await publishRevision(sha, operations, record);
   expect(receipt).toMatchObject({ state: "unchanged", phase: "complete", publishedSha: published });
   expect(operations.preflight).toHaveBeenCalledOnce();
-  for (const step of ["build", "probe", "eligible", "backend", "frontend", "smoke"] as const)
+  for (const step of ["build", "eligible", "backend", "frontend"] as const)
     expect(operations[step]).not.toHaveBeenCalled();
+  expect(operations.smoke).toHaveBeenCalledExactlyOnceWith(published);
   expect(record.mock.lastCall?.[0]).toMatchObject({ state: "unchanged" });
+
+  // A smoke that still fails keeps the run red, and the deploy alert open (#1388).
+  operations.smoke.mockRejectedValueOnce(new Error("private provider response"));
+  await expect(publishRevision(sha, operations, record)).rejects.toThrow("failed in smoke");
+  expect(record.mock.lastCall?.[0]).toMatchObject({
+    state: "failed-before-publication",
+    phase: "smoke",
+  });
+  operations.probe.mockResolvedValueOnce(null);
+  await expect(publishRevision(sha, operations, record)).rejects.toThrow("failed in persistence");
+  expect(operations.backend).not.toHaveBeenCalled();
 });
 
 it("gives the publication the history it compares against", () => {
