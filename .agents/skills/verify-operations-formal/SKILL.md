@@ -171,6 +171,7 @@ consulta mantendo a deduplicação e confere a regra da consulta em si.
 | `LeaseExpire` | o relógio passando de `leaseUntil` |
 | `Recover` | `recover`, por `recoverOne`, `recoverBatch` (varredura) e `onComplete` |
 | `Pause`, `Resume` | `controlOperation` (pausa e retomada, inclusive a reconciliação manual além do limite) e as pausas por acesso, certificado ou gate (`pauseOperation`) |
+| `CanResume`, `Exhausted` | `resumeDenial`, com `spentCode` e `attemptsExhausted`: a recusa que `controlOperation` aplica e o Painel consulta (#1519); o acesso e a empresa arquivada ficam fora do modelo, como dito acima |
 | `RetryOp`, `PauseOp` | `retryOperation`, `pauseOperation` |
 | `Active` | `activeClaim` |
 

@@ -1,5 +1,5 @@
 {
-  "reviewedCommit": "7e3d843cc06a4b758a1f67f28de7bb2880e134f3",
+  "reviewedCommit": "61702bc3a3ad287a9242f7357fe578b53503d831",
   "functions": [
     {
       "file": "platform/convex/operations.ts",
@@ -65,7 +65,25 @@
       "file": "platform/convex/operations.ts",
       "name": "controlOperation",
       "actions": ["Pause", "Resume"],
-      "sha256": "1816ef2348895c81d903ef4953dfdd9f47c159769e4c261f6a34a1521c05d9d2"
+      "sha256": "85b7c1cb36752371e7c19bb9699dad21aae4077a81c190e03a498243d904e86c"
+    },
+    {
+      "file": "platform/convex/lib/operationCore.ts",
+      "name": "resumeDenial",
+      "actions": ["CanResume"],
+      "sha256": "e16432b62d998a02a9bf74c3e72226d0ac1c9cb787b8365631d6bc5a007d129f"
+    },
+    {
+      "file": "platform/convex/lib/operationCore.ts",
+      "name": "spentCode",
+      "actions": ["CanResume"],
+      "sha256": "0b949ff2bcf1bac8ba7594dac5fe12a89da2a1b3e4975955f123d28f6727714a"
+    },
+    {
+      "file": "platform/convex/lib/operationCore.ts",
+      "name": "attemptsExhausted",
+      "actions": ["Exhausted"],
+      "sha256": "eed2c70fe1b9b3450ea42c13a42f83d071866225c0450363c23f82e3bca8a478"
     },
     {
       "file": "platform/convex/lib/operationCore.ts",
