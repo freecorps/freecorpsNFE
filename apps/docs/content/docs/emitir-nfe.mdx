@@ -39,7 +39,7 @@ Esta versão emite a venda de mercadoria a outra empresa, dentro do mesmo estado
 
 No regime normal, cada item leva o grupo `ibsCbs`. No Simples Nacional, o pedido omite o grupo e envia os totais dele como `"0.00"`.
 
-A plataforma não calcula imposto. Seu sistema envia base, alíquota e valor, e o pedido é recusado quando a conta não fecha. Os campos, um a um, estão em <Op id="createNfeIssuance" />.
+A plataforma não calcula imposto. Seu sistema envia base, alíquota e valor, e o pedido é recusado quando a conta não fecha. Os campos, um a um, estão na [referência da emissão](/docs/api/createnfeissuance).
 
 ## Pedir a emissão [#pedir]
 
@@ -166,7 +166,7 @@ O número não volta para a fila, nem quando a nota é rejeitada. Um número rej
 
 ## Acompanhar o estado [#estado]
 
-Consulte <Op id="getNfeIssuance" />, com `companyId` na query, ou receba os [webhooks](/docs/webhooks#eventos) `nfe_issuance.*`.
+Consulte <Op id="getNfeIssuance" /> ([referência](/docs/api/getnfeissuance)), com `companyId` na query, ou receba os [webhooks](/docs/webhooks#eventos) `nfe_issuance.*`.
 
 | Estado       | Significado                                                                     | O que fazer                                                              |
 | ------------ | ------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
@@ -185,7 +185,7 @@ Depois do aceite, a dúvida é da plataforma, não sua. Se a resposta do autoriz
 
 ## Baixar os arquivos [#arquivos]
 
-`issuance.artifacts` lista os XMLs guardados. Baixe cada um por <Op id="downloadNfeIssuanceArtifact" />.
+`issuance.artifacts` lista os XMLs guardados. Baixe cada um por <Op id="downloadNfeIssuanceArtifact" /> ([referência](/docs/api/downloadnfeissuanceartifact)).
 
 | `kind`         | Conteúdo                                     |
 | -------------- | -------------------------------------------- |
@@ -202,8 +202,8 @@ Pouco depois da autorização, a nota vira um documento, e a emissão passa a tr
 
 ## Cancelar [#cancelar]
 
-<Op id="cancelNfeIssuance" />, com `Idempotency-Key` própria e uma justificativa de 15 a 255
-caracteres:
+<Op id="cancelNfeIssuance" /> ([referência](/docs/api/cancelnfeissuance)), com `Idempotency-Key`
+própria e uma justificativa de 15 a 255 caracteres:
 
 ```json title="Corpo do cancelamento e da inutilização"
 {
@@ -218,7 +218,7 @@ A nota continua `authorized` até o registro. Acompanhe o pedido em `cancellatio
 
 ## Inutilizar o número [#inutilizar]
 
-Inutilizar avisa o fisco de que um número não será usado. <Op id="voidNfeIssuance" /> recebe o mesmo corpo e vale só para uma emissão `rejected` do próprio projeto; as outras recebem `NFE_VOIDING_NUMBER_NOT_VOIDABLE`.
+Inutilizar avisa o fisco de que um número não será usado. <Op id="voidNfeIssuance" /> ([referência](/docs/api/voidnfeissuance)) recebe o mesmo corpo, com chave própria, e vale só para uma emissão `rejected` do próprio projeto; as outras recebem `NFE_VOIDING_NUMBER_NOT_VOIDABLE`.
 
 A emissão mostra `voiding.state` como `processing` e passa a `voided` com o protocolo. Se a inutilização for rejeitada, a emissão volta a mostrar `rejected`, com `voiding` nulo, e o número pode ser pedido de novo. Os webhooks são `nfe_issuance.voided` e `nfe_issuance.voiding_rejected`.
 
