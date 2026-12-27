@@ -270,7 +270,8 @@ async function scan(
         }),
     );
   // Only the files still holding a reservation: of the four states, "reserved" and "uploaded"
-  // sort after "expired". The files of a batch share its job.
+  // sort after "expired". The files of a batch share its job, so
+  // `inspect` counts files where `recover` counts batches.
   const result = await ctx.db
     .query("importFiles")
     .withIndex("by_state", (q) => q.gt("state", "expired"))

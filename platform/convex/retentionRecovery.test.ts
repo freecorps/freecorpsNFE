@@ -274,6 +274,7 @@ it("depois de um restore, rearma a reserva da importação não concluída e nã
       importId: Id<"imports">,
       state: "reserved" | "uploaded" | "accepted" | "expired",
       expiresAt: number,
+      storageId?: Id<"_storage">,
     ) =>
       ctx.db.insert("importFiles", {
         importId,
@@ -283,13 +284,18 @@ it("depois de um restore, rearma a reserva da importação não concluída e nã
         sha256: "0".repeat(64),
         state,
         expiresAt,
+        ...(storageId ? { storageId } : {}),
       });
+    const blob = () => ctx.storage.store(new Blob(["synthetic"]));
+    const [sent, kept] = [await blob(), await blob()];
     const past = await batch("vencida");
     const ahead = await batch("no-prazo");
     return {
+      sent,
+      kept,
       reserved: await file(past, "reserved", NOW - HOUR),
-      uploaded: await file(past, "uploaded", NOW - HOUR),
-      accepted: await file(past, "accepted", NOW - HOUR),
+      uploaded: await file(past, "uploaded", NOW - HOUR, sent),
+      accepted: await file(past, "accepted", NOW - HOUR, kept),
       ahead: await file(ahead, "reserved", NOW + HOUR),
       expired: await file(ahead, "expired", NOW - HOUR),
     };
@@ -302,6 +308,9 @@ it("depois de um restore, rearma a reserva da importação não concluída e nã
   const kept = { [ids.accepted]: "accepted", [ids.expired]: "expired" };
   const released = { [ids.reserved]: "expired", [ids.uploaded]: "expired" };
   expect(await states()).toEqual({ ...kept, ...released, [ids.ahead]: "reserved" });
+  const stored = (id: Id<"_storage">) => f.t.run((ctx) => ctx.db.system.get("_storage", id));
+  expect(await stored(ids.sent)).toBeNull();
+  expect(await stored(ids.kept)).not.toBeNull();
   await f.recover();
   expect((await f.jobs()).filter((name) => name === "imports:expire")).toHaveLength(1);
   await f.settle(HOUR);

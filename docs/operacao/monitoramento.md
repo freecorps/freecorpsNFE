@@ -163,7 +163,7 @@ terminou no prazo (`purgeBy`). Quem vê é a
 que não faz parte da cadeia do expurgo. O e-mail não diz de quem é, e cada
 encerramento tem o próprio aviso, com um e-mail só. A varredura avisa os dez
 mais atrasados; numa falha que pare mais de dez, os outros só avisam quando
-esses terminam, e o total está em `closures` de `operatorSummary:stopped`. O
+esses terminam, e a lista completa é a do passo 1. O
 vigia não apaga nem retoma nada.
 
 1. `organizationClosure:decisions` lista os encerramentos, com ids, estado e
@@ -177,7 +177,7 @@ vigia não apaga nem retoma nada.
    do Convex e corrija a causa numa PR. Só então rode
    `retentionRecovery:recover` com `{"phase":0,"cursor":null}`, que a retoma.
 4. O aviso cessa quando o expurgo termina: `closures` de
-   `operatorSummary:stopped` deixa de contar o encerramento, e a linha de
+   `operatorSummary:stopped` (todos os ainda não expurgados, também os no prazo) deixa de contar o encerramento, e a linha de
    `platformErrors` para de somar e sai em 30 dias.
 
 ## Site fora do ar

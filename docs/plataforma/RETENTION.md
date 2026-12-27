@@ -359,9 +359,13 @@ Depois de um restore, antes de liberar o acesso:
    manual: `plans:activateScheduledTerm` para cada termo `scheduled` cujo
    início passou, depois de conferir no Stripe que ele não foi rescindido.
    O vencimento de um plano pago também não volta, porque abre a inadimplência,
-   que termina em encerramento: no vencimento de cada plano que não foi
-   renovado, conferido no Stripe, rode `plans:refreshExpiry` com
-   `organizationId` e a `version` atual do plano.
+   que termina em encerramento: primeiro `billing:sync` com
+   `organizationId`, que lê no Stripe a renovação posterior ao backup; para o
+   plano que continua vencido, também o que venceu nas seis horas antes do
+   backup, `plans:refreshExpiry` com `organizationId` e a `version` atual. Rode
+   no próprio vencimento: o prazo de encerramento conta dele, não da execução,
+   e um comando muito atrasado deixa a organização quase sem aviso. Nesse caso,
+   leve ao dono antes.
    Uma decisão cujo próprio prazo já venceu responde
    `absent` e não volta ao banco.
 5. Para cada `account.deleted` do registro restrito, `account:reapplyDeletion`
