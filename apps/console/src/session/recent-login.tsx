@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
-import { authClient } from "./auth";
+import { authClient, createSideLogin } from "./auth";
 import { errorCode } from "../lib/errors";
 import { ConfirmDialog } from "../ui/dialog";
 import { FormField, Input, focusField } from "../ui/form";
@@ -27,6 +27,7 @@ export function useRecentLogin() {
   const [step, setStep] = useState<"password" | "code">("password");
   const [code, setCode] = useState("");
   const [backup, setBackup] = useState(false);
+  const login = useRef<ReturnType<typeof createSideLogin> | null>(null);
   const keepOpen = useRef(false);
   const answer = useRef<((confirmed: boolean) => void) | null>(null);
   const switched = useRef<{ from: string | null; resolve: () => void } | null>(null);
@@ -76,19 +77,21 @@ export function useRecentLogin() {
       setTimeout(resolve, SESSION_SWITCH_MS);
     });
     try {
-      if (step === "code") {
-        const refusal = await verifySecondFactor(code, backup);
+      if (step === "code" && login.current) {
+        const refusal = await verifySecondFactor(code, backup, login.current.client);
         if (refusal) {
           switched.current = null;
           return secondFactorMessage(refusal.status);
         }
+        login.current.adopt();
         await switchedSession;
         setPassword("");
         setCode("");
         settle(true);
         return "";
       }
-      const result = await authClient.signIn.email({ email, password });
+      login.current = createSideLogin();
+      const result = await login.current.client.signIn.email({ email, password });
       if (!result.error && result.data && "twoFactorRedirect" in result.data) {
         switched.current = null;
         keepOpen.current = true;
@@ -103,6 +106,7 @@ export function useRecentLogin() {
           return "Senha incorreta. Confira e tente novamente.";
         return "Não foi possível confirmar agora. Tente novamente em instantes.";
       }
+      login.current.adopt();
     } catch {
       switched.current = null;
       return "Não foi possível conectar. Verifique sua conexão e tente novamente.";
