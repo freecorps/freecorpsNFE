@@ -8,6 +8,7 @@ import { NfseProfile } from "../issuance/nfse-profile";
 import type { Organization } from "../organizations/organizations";
 import { Projects } from "../projects/projects";
 import { storageKey } from "./page-queries";
+import { FixedProductEnvironment } from "./product-environment";
 
 /**
  * How many round trips to the server a page takes to fill, with `FakeConvex({ roundTrips: true })`:
@@ -127,6 +128,27 @@ describe("primeiras consultas na mesma ida (#564)", () => {
       path: "/app/equipe",
     });
     expect(await roundTripsUntil(screen, shows(screen, "NF-e 4821"))).toBe(2);
+  });
+
+  it("o Início em Produção só pede a lista depois de o servidor dizer que a empresa a tem", async () => {
+    localStorage.setItem(storageKey(owner.id), company.id);
+    const convex = server();
+    convex.answer(api.consoleHome.summary, summary);
+    convex.answer(api.consoleHome.alerts, alerts);
+    convex.answer(api.documents.served, true);
+    convex.answer(api.documents.list, page([document]));
+    await using screen = await render(
+      <FixedProductEnvironment environment="production">
+        <OrganizationStart org={owner} contextKey="k" />
+      </FixedProductEnvironment>,
+      { convex, path: "/app/equipe" },
+    );
+    expect(await roundTripsUntil(screen, shows(screen, "NF-e 4821"))).toBe(2);
+    const asked = convex.prewarms.map((entry) => entry.name);
+    expect(asked).toContain("documents:served");
+    // The server refuses both ahead of that answer, and the imports always.
+    expect(asked).not.toContain("documents:list");
+    expect(asked).not.toContain("imports:recent");
   });
 
   it("Emissões com a empresa da URL mostra a lista na primeira ida", async () => {

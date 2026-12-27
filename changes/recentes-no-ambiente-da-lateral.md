@@ -1,0 +1,1 @@
+- No Início, "Recentes" mostra os documentos do ambiente escolhido na lateral, o mesmo que "Ver todos" abre, e diz qual é. Antes mostrava sempre os do Sandbox, mesmo com o painel em Produção.

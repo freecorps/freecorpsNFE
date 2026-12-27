@@ -630,7 +630,11 @@ function HomeSections({
             monthStart={monthStart}
             companies={summary.companies.count}
           />
-          <HomeRecent org={org} contextKey={contextKey} environment={summary.environment} />
+          <HomeRecent
+            org={org}
+            contextKey={contextKey}
+            deploymentEnvironment={summary.environment}
+          />
         </>
       ) : null}
     </>
