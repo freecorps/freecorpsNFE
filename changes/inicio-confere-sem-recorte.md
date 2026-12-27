@@ -1,0 +1,3 @@
+- No Início e no sino, a importação com falha aparece mesmo com muitos lotes bons depois dela, e as emissões reais rejeitadas, pausadas ou em reconciliação entram nas pendências, com o ambiente no título e o link no ambiente certo. "Tudo em dia" só aparece quando a conferência foi inteira; se um limite foi atingido, a tela diz que ela foi parcial (#1356).
+- Os totais de NFS-e do mês aparecem separados por ambiente quando a emissão real está ligada, "Documentos recebidos" conta a partir dos mais recentes sem as notas emitidas, e "Ver documentos" e "Ver emissões" abrem no ambiente e no mês contados (#1356).
+- O link "Abrir em Operação e suporte", nas emissões e nas recusas de importação, só aparece para Proprietário e Administrador, que abrem essa página (#1356).

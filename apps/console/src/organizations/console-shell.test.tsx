@@ -108,7 +108,6 @@ import {
   safeRedirect,
   takePendingInvitation,
 } from "../session/session-handoff";
-import { todayInBrasilia } from "../lib/format";
 import { OrganizationStart } from "./organization-home";
 import { FixedProductEnvironment } from "../lib/product-environment";
 import { AccountForm } from "../session/account-forms";
@@ -339,8 +338,7 @@ describe("Início", () => {
   });
   it("separa o mês por ambiente, e cada lista abre nele a partir do dia 1 (#1356)", () => {
     vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 9, 15, 12) });
-    // The month is the browser's and the list's day is Brasília's: both start at the same instant.
-    const from = todayInBrasilia(new Date(2026, 9, 1).getTime());
+    const from = "2026-10-01";
     const show = (production: unknown) => {
       cleanup();
       setHome({ ...summary, month: { ...summary.month, production } });
@@ -353,7 +351,11 @@ describe("Início", () => {
         rejected: within(card).queryByText("Rejeitadas em Produção")?.nextSibling?.textContent,
       };
     };
-    expect(show(null)).toEqual({ links: [`/app/equipe/issuances?from=${from}`] });
+    expect(show(null)).toEqual({ links: [`/app/equipe/issuances?env=sandbox&from=${from}`] });
+    // Só a captura liberada: nenhuma emissão real a abrir.
+    expect(show({ received: 4, issuances: null })).toEqual({
+      links: [`/app/equipe/issuances?env=sandbox&from=${from}`],
+    });
     const issuances = { authorized: 5, processing: 0, rejected: 2, cancelled: 0 };
     expect(show({ received: 4, issuances })).toEqual({
       links: ["sandbox", "production"].map(

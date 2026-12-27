@@ -56,7 +56,10 @@ import { canManageProject } from "./lib/projectAccess";
  */
 const MAX_COMPANIES = 10;
 const MAX_ROWS = 100;
-/** The month's newest batches whose refusals no company index holds (`marksRefusals`). */
+/**
+ * The month's newest batches, read one by one while it has one whose refusals no company index holds
+ * (`marksRefusals`).
+ */
 const MAX_UNINDEXED_IMPORTS = 5;
 /** Paused and failed import operations of a company read to find their batches. */
 const MAX_STOPPED_IMPORTS = 40;
@@ -387,9 +390,14 @@ export const summary = query({
 type CompanyAt = { companyId: Doc<"companies">["_id"]; companyName: string };
 type BaseEnvironment = "sandbox" | "production";
 
-/** Certificates and captures first (they stop issuing and capturing), then the newest work. */
+/**
+ * Certificates and captures first (they stop issuing and capturing), then the real issuances, which
+ * test ones never push out of the list, then the newest work.
+ */
+const rank = (item: PendingItem) =>
+  urgent(item.kind) ? 0 : item.environment === "production" ? 1 : 2;
 const sortPending = (items: PendingItem[]) =>
-  items.sort((a, b) => (urgent(a.kind) === urgent(b.kind) ? b.at - a.at : urgent(a.kind) ? -1 : 1));
+  items.sort((a, b) => rank(a) - rank(b) || b.at - a.at);
 
 /** The month's newest issuances of a company, up to MAX_ROWS. */
 async function monthIssuancesOf(

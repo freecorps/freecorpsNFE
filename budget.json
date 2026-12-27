@@ -40,7 +40,9 @@
       "alertsBytesRead": 33000,
       "alertsDocumentsRead": 83,
       "alertsDatabaseQueries": 184,
-      "pausedAlertsBytesRead": 3685000
+      "pausedAlertsBytesRead": 3685000,
+      "issuerBytesRead": 4195000,
+      "issuerAlertsBytesRead": 2120000
     },
     "issuanceLists": {
       "nfseDocumentsRead": 51,

@@ -1654,6 +1654,27 @@ describe("recortes do Início (#1356)", () => {
       expect.objectContaining({ companyId: s.a.first, recordId: s.records.importId }),
     ]);
     expect(alerts.failedImports).toBe(1);
+    // Batches from before the index, more than the bell reads: the check was not whole.
+    expect(alerts.partial).toBe(true);
+  });
+
+  it("dez rejeições de teste mais novas não tiram da lista a rejeição real", async () => {
+    const s = await setup();
+    await issuer(s, s.a.first);
+    const [real] = await issuances(s, s.a.first, "production", "rejected", [NOW - DAY]);
+    await issuances(
+      s,
+      s.a.first,
+      "sandbox",
+      "rejected",
+      Array.from({ length: 10 }, (_, n) => NOW - n - 1),
+    );
+    const { pending, total } = await alertsOf(s.operator, s.a.organizationId);
+    expect(total).toBeGreaterThan(pending.length);
+    expect(pending.find((item) => item.kind === "issuance-rejected")).toMatchObject({
+      recordId: real,
+      environment: "production",
+    });
   });
 
   it("lista a emissão real rejeitada com o ambiente dela, e separa os totais do mês", async () => {

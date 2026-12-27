@@ -38,6 +38,8 @@ const LIMITS = benchmarkLimits("consoleHome", [
   "alertsDocumentsRead",
   "alertsDatabaseQueries",
   "pausedAlertsBytesRead",
+  "issuerBytesRead",
+  "issuerAlertsBytesRead",
 ] as const);
 
 beforeEach(() => {
@@ -534,4 +536,7 @@ it("measures the Início summary at the limits it allows", async () => {
   expect(alerts.documentsRead).toBeLessThan(LIMITS.alertsDocumentsRead);
   expect(alerts.databaseQueries).toBeLessThan(LIMITS.alertsDatabaseQueries);
   expect(results["emissões pausadas"]!.alerts.bytesRead).toBeLessThan(LIMITS.pausedAlertsBytesRead);
+  const issuer = results["emissão real rejeitada"]!;
+  expect(issuer.summary.bytesRead).toBeLessThan(LIMITS.issuerBytesRead);
+  expect(issuer.alerts.bytesRead).toBeLessThan(LIMITS.issuerAlertsBytesRead);
 });

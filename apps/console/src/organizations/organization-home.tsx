@@ -489,32 +489,37 @@ function Pendings({
 
 type Month = NonNullable<Summary["month"]>;
 /**
- * The way to the list behind a panel, from the month's first day, so the list shows what the panel
- * counts (#1356). With Produção in the panel, one link for each environment, as the numbers are.
+ * The way to the list behind a panel, in the environment it counted and from the month's first day
+ * (#1356). With Produção in the panel, one link for each environment, as the numbers are.
  */
 function ListLinks({
   org,
   to,
   label,
-  month,
+  environment,
+  production,
   monthStart,
 }: {
   org: Organization;
   to: "/app/$organizationSlug/documents" | "/app/$organizationSlug/issuances";
   label: string;
-  month: Month;
+  environment: Summary["environment"];
+  /** The panel has Produção's numbers beside the Sandbox's. */
+  production: boolean;
   monthStart: number;
 }) {
-  return (month.production ? (["sandbox", "production"] as const) : [undefined]).map((env) => (
+  // Half a day in, the month's first day is Brasília's too, whatever the browser's time zone.
+  const from = todayInBrasilia(monthStart + 43_200_000);
+  return (production ? (["sandbox", "production"] as const) : [environment]).map((env) => (
     <Link
-      key={env ?? ""}
+      key={env}
       className="home-kpi__link"
       to={to}
       params={{ organizationSlug: org.slug }}
-      search={{ env, from: todayInBrasilia(monthStart) }}
+      search={{ env, from }}
     >
       {label}
-      {env ? (env === "sandbox" ? " no Sandbox" : " em Produção") : null}{" "}
+      {production ? (env === "sandbox" ? " no Sandbox" : " em Produção") : null}{" "}
       <span aria-hidden="true">→</span>
     </Link>
   ));
@@ -528,9 +533,11 @@ function MonthCounts({
   month,
   alerts,
   monthStart,
+  environment,
   companies: { count, truncated },
 }: {
   org: Organization;
+  environment: Summary["environment"];
   month: Month;
   alerts: Alerts;
   monthStart: number;
@@ -540,7 +547,7 @@ function MonthCounts({
   // The failed imports come with the pending items, and their limit with them.
   const partial = month.partial || alerts.partial;
   const real = month.production?.issuances;
-  const list = { org, month, monthStart };
+  const list = { org, environment, monthStart };
   return (
     <section className="ui-section" aria-labelledby="home-month-title">
       <div className="ui-section__header">
@@ -578,7 +585,12 @@ function MonthCounts({
               />
             </dl>
           ) : null}
-          <ListLinks {...list} to="/app/$organizationSlug/documents" label="Ver documentos" />
+          <ListLinks
+            {...list}
+            production={!!month.production}
+            to="/app/$organizationSlug/documents"
+            label="Ver documentos"
+          />
         </section>
         <section className="ui-card home-kpi" aria-labelledby="home-month-issuances">
           <h3 id="home-month-issuances" className="home-kpi__title">
@@ -618,7 +630,12 @@ function MonthCounts({
               <Fact label="Canceladas em Produção" value={real.cancelled} partial={partial} />
             </dl>
           ) : null}
-          <ListLinks {...list} to="/app/$organizationSlug/issuances" label="Ver emissões" />
+          <ListLinks
+            {...list}
+            production={!!real}
+            to="/app/$organizationSlug/issuances"
+            label="Ver emissões"
+          />
         </section>
         <section className="ui-card home-kpi" aria-labelledby="home-month-imports">
           <h3 id="home-month-imports" className="home-kpi__title">
@@ -682,6 +699,7 @@ function HomeSections({
         <>
           <MonthCounts
             org={org}
+            environment={summary.environment}
             month={month}
             alerts={alerts}
             monthStart={monthStart}
