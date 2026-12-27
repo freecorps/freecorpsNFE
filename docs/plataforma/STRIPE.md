@@ -35,8 +35,11 @@ emite sozinha. Antes:
 
 Passos no console (Projeto → Stripe):
 
-1. Criar a conexão: empresa, ambiente, para quem o software vende (nacional,
-   exterior ou os dois) e a atividade de cada mercado.
+1. Criar a conexão: empresa, para quem o software vende (nacional, exterior ou
+   os dois) e a atividade de cada mercado. A conexão nasce no ambiente escolhido
+   na lateral, como a chave de API, e o formulário só oferece as empresas
+   concedidas ao projeto nele (#1516). A lista mostra as conexões dos dois
+   ambientes, e nenhuma muda de ambiente depois de criada.
 2. No Stripe, em Developers → Webhooks → Add endpoint, colar a URL
    `https://api.nfe.freecorps.com.br/v1/stripe/connections/{id}/events` e
    selecionar os eventos que o Painel lista para a modalidade:
@@ -59,8 +62,8 @@ Passos no console (Projeto → Stripe):
 4. No Sandbox, pagar uma cobrança de teste da modalidade escolhida e conferir
    a DPS em **Eventos recebidos**. “Simulação autorizada” indica sucesso sem
    validade fiscal.
-5. Para operar em Produção, criar outra conexão, conferir empresa, início,
-   modalidade e produtos e usar o endpoint e o segredo do modo real. Eventos
+5. Para operar em Produção, escolher Produção na lateral, criar outra conexão,
+   conferir empresa, início, modalidade e produtos e usar o endpoint e o segredo do modo real. Eventos
    de teste são ignorados. Acompanhar a autorização da primeira venda real
    pela DPS. A confirmação que o Painel pede ao ativar uma conexão de Produção
    é só do formulário: as condições de emissão da empresa valem no servidor.
@@ -581,7 +584,7 @@ conta de teste ao backend local do worktree. Use só conta ou sandbox de teste.
 1. Instale o CLI e entre na conta de teste com `stripe login`.
 2. Suba a plataforma com `bun run dev` e anote a URL do site do Convex local
    (`VITE_CONVEX_SITE_URL`, um endereço `http://127.0.0.1:…`).
-3. No console, crie a conexão Stripe no ambiente Sandbox e copie o id dela da
+3. No console, com o Sandbox na lateral, crie a conexão Stripe e copie o id dela da
    URL do endpoint mostrada no guia.
 4. Pegue o segredo da escuta e cole-o como Signing secret da conexão. O segredo
    é o mesmo enquanto a conta e a máquina forem as mesmas:

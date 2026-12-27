@@ -4951,6 +4951,42 @@ describe("conexão Stripe", () => {
     expect((await save(4, true)).active).toBe(true);
   });
 
+  it("o ambiente pedido não vale sem concessão nele nem sem papel de gestão (#1516)", async () => {
+    const f = await fixture();
+    const create = (who: Pick<typeof f.owner, "mutation">, environment: "sandbox" | "production") =>
+      code(
+        who.mutation(api.stripe.createConnection, {
+          ...f.where,
+          environment,
+          name: "Loja",
+          config: config(),
+        }),
+      );
+    const grantOnly = (environment: "sandbox" | "production") =>
+      f.t.run(async (ctx) => {
+        const grant = (await ctx.db
+          .query("projectCompanies")
+          .withIndex("by_projectId_and_companyId", (q) =>
+            q.eq("projectId", f.scope.projectId).eq("companyId", f.scope.companyId),
+          )
+          .unique())!;
+        await ctx.db.patch("projectCompanies", grant._id, { environments: [environment] });
+      });
+    const admin = await person(f.t, f.scope.organizationId, "admin");
+    const others = await Promise.all(
+      (["developer", "operator", "viewer"] as const).map((role) =>
+        person(f.t, f.scope.organizationId, role, { companyId: f.scope.companyId }),
+      ),
+    );
+    await grantOnly("production");
+    expect(await create(f.owner, "sandbox")).toBe("NOT_FOUND");
+    await grantOnly("sandbox");
+    expect(await create(f.owner, "production")).not.toBe("OK");
+    for (const who of others) expect(await create(who, "sandbox")).not.toBe("OK");
+    expect(await connections(f)).toEqual([]);
+    expect(await create(admin, "sandbox")).toBe("OK");
+  });
+
   it("em produção, só aceita evento livemode", async () => {
     const f = await fixture();
     const id = await connect(f);

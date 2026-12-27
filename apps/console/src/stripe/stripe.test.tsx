@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { getFunctionName } from "convex/server";
 import { ConvexError } from "convex/values";
+import { FixedProductEnvironment } from "../lib/product-environment";
 import { StripeConnections } from "./stripe";
 import { EventList, eventCodeText } from "./stripe-events";
 import { SetupGuide } from "./stripe-setup";
@@ -156,6 +157,112 @@ describe("lista de conexões", () => {
     page([], org, null);
     expect(state.loadMore).toHaveBeenCalledTimes(2);
     expect(screen.queryByText("Nenhuma conexão Stripe neste projeto")).toBeNull();
+  });
+});
+
+describe("ambiente da conexão nova (#1516)", () => {
+  const granted = (id: string, environments: string[], extra: object = {}) => ({
+    ...grants[0],
+    companyId: id,
+    name: `Empresa ${id}`,
+    environments,
+    ...extra,
+  });
+  function open(
+    environment: "sandbox" | "production",
+    companies: unknown[],
+    { release = "released", base = "sandbox" } = {},
+  ) {
+    state.queries = {
+      "nfseProfiles:get": profile,
+      "deployment:current": { environment: base },
+      "issuanceFiscal:status": { state: release },
+    };
+    state.mutate.mockResolvedValue({ id: "conn2" });
+    render(
+      <FixedProductEnvironment environment={environment}>
+        {element(org, companies as Props["grants"])}
+      </FixedProductEnvironment>,
+    );
+    const button = screen.getByRole<HTMLButtonElement>("button", { name: "Nova conexão" });
+    fireEvent.click(button);
+    return button;
+  }
+  const offered = () =>
+    within(screen.getByLabelText("Empresa que emite"))
+      .getAllByRole("option")
+      .map((option) => option.textContent);
+  async function create() {
+    fireEvent.change(screen.getByLabelText("Atividade das vendas nacionais"), {
+      target: { value: "licenca" },
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Criar conexão" }));
+    });
+  }
+  const companies = [
+    granted("teste", ["sandbox"]),
+    granted("real", ["sandbox", "production"]),
+    granted("arquivada", ["sandbox", "production"], { archived: true }),
+    granted("exemplo", ["sandbox"], { kind: "demonstration" }),
+  ];
+
+  it.each([
+    ["sandbox", ["Empresa teste", "Empresa real"], "teste", /simulada, sem validade fiscal/],
+    ["production", ["Empresa real"], "real", /pode gerar sozinha uma NFS-e com validade fiscal/],
+  ] as const)(
+    "nasce no ambiente da lateral, sem campo, só com as empresas dele: %s",
+    async (environment, names, companyId, notice) => {
+      open(environment, companies);
+      expect(screen.queryByLabelText("Ambiente")).toBeNull();
+      expect(offered()).toEqual(names);
+      expect(screen.getByText(notice)).toBeTruthy();
+      await create();
+      expect(state.mutate).toHaveBeenCalledExactlyOnceWith(
+        "stripe:createConnection",
+        expect.objectContaining({ companyId, environment }),
+      );
+    },
+  );
+
+  it("sem empresa concedida em Produção, não abre e diz o que falta", () => {
+    const button = open("production", [granted("teste", ["sandbox"])]);
+    expect(button.disabled).toBe(true);
+    expect(
+      screen.getByText(/\(documents:issue\) em Produção\..*emissão real ativada/),
+    ).toBeTruthy();
+    expect(screen.queryByLabelText("Empresa que emite")).toBeNull();
+  });
+
+  it.each(["none", "withdrawn", "cut"])(
+    "em Produção com a emissão real %s, explica e não promete nota",
+    (release) => {
+      open("production", companies, { release });
+      expect(screen.getByText(/A emissão real não está liberada para esta empresa/)).toBeTruthy();
+      expect(screen.queryByText(/com validade fiscal/)).toBeNull();
+      expect(screen.queryByRole("button", { name: "Criar conexão" })).toBeNull();
+    },
+  );
+
+  it("num deployment de produção, é Produção, sem depender da liberação do site", async () => {
+    open("sandbox", companies, { release: "none", base: "production" });
+    expect(offered()).toEqual(["Empresa real"]);
+    await create();
+    expect(state.mutate).toHaveBeenCalledWith(
+      "stripe:createConnection",
+      expect.objectContaining({ environment: "production" }),
+    );
+  });
+
+  it("a lista segue com as conexões dos dois ambientes, cada uma com o seu", () => {
+    state.connections = [
+      connection,
+      { ...connection, id: "conn2", name: "Loja real", environment: "production" },
+    ];
+    open("sandbox", [granted("teste", ["sandbox"])]);
+    const rows = within(screen.getByRole("table", { name: "Conexões Stripe" }));
+    expect(rows.getByText("Loja real").closest("tr")!.textContent).toContain("Produção");
+    expect(rows.getByText(connection.name).closest("tr")!.textContent).toContain("Sandbox");
   });
 });
 
