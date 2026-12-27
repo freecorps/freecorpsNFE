@@ -16,8 +16,16 @@ const state = vi.hoisted(() => ({
 }));
 vi.mock("@tanstack/react-router", () => ({
   useNavigate: () => state.navigate,
-  Link: (props: { to: string; params?: Record<string, string>; children: React.ReactNode }) => (
-    <a href={props.to.replace(/\$(\w+)/g, (_, name: string) => props.params![name]!)}>
+  Link: (props: {
+    to: string;
+    params?: Record<string, string>;
+    onClick?: () => void;
+    children: React.ReactNode;
+  }) => (
+    <a
+      href={props.to.replace(/\$(\w+)/g, (_, name: string) => props.params![name]!)}
+      onClick={props.onClick}
+    >
       {props.children}
     </a>
   ),
@@ -44,7 +52,12 @@ vi.mock("convex/react", () => ({
 }));
 
 import { AccountSettings } from "./account-settings";
-import { rememberOrganization, rememberedOrganization } from "./session-handoff";
+import {
+  rememberEmail,
+  rememberOrganization,
+  rememberedEmail,
+  rememberedOrganization,
+} from "./session-handoff";
 
 afterEach(() => {
   cleanup();
@@ -79,6 +92,22 @@ it("substitui a edição pelo novo nome salvo quando a sessão muda", () => {
   rerender(<AccountSettings />);
   expect(screen.getByRole<HTMLInputElement>("textbox", { name: "Nome" }).value).toBe("Ana Silva");
   expect(save().disabled).toBe(true);
+});
+
+it("trocar a senha leva à recuperação com o e-mail da conta, só onde ela existe (#1156)", () => {
+  state.capabilities = { emailRecovery: true };
+  rememberEmail("outra@exemplo.invalid");
+  const { rerender } = render(<AccountSettings />);
+  expect(screen.getByText(/encerra todas as sessões abertas, inclusive esta/)).toBeTruthy();
+  const link = screen.getByRole("link", { name: "Trocar senha" });
+  expect(link.getAttribute("href")).toBe("/forgot-password");
+  fireEvent.click(link);
+  expect(rememberedEmail()).toBe("ana@exemplo.invalid");
+
+  state.capabilities = { emailRecovery: false };
+  rerender(<AccountSettings />);
+  expect(screen.queryByRole("link", { name: "Trocar senha" })).toBeNull();
+  expect(screen.getByText("Este painel não troca a senha")).toBeTruthy();
 });
 
 it("com organizações, a exclusão dá lugar à lista do que falta resolver em cada uma", () => {

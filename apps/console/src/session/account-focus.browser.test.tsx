@@ -17,6 +17,8 @@ const auth = vi.hoisted(() => ({
   signUp: vi.fn(),
   verifyEmail: vi.fn(),
   signIn: vi.fn(),
+  resetPassword: vi.fn(),
+  notify: vi.fn(),
 }));
 vi.mock("./auth", () => ({
   authClient: {
@@ -28,7 +30,8 @@ vi.mock("./auth", () => ({
     }),
     signUp: { email: auth.signUp },
     signIn: { email: auth.signIn },
-    emailOtp: { verifyEmail: auth.verifyEmail },
+    emailOtp: { verifyEmail: auth.verifyEmail, resetPassword: auth.resetPassword },
+    $store: { notify: auth.notify },
     twoFactor: { enable: auth.enable, disable: auth.disable, verifyTotp: auth.verifyTotp },
   },
 }));
@@ -224,6 +227,18 @@ describe("cadastro e recuperação", () => {
     await expect.element(screen.getByLabelText("Código de oito dígitos")).toHaveFocus();
     await userEvent.keyboard("12345678{Enter}");
     await expect.element(screen.getByText(/^E-mail verificado\./)).toHaveFocus();
+  });
+
+  it("a senha nova faz o navegador conferir a sessão que o servidor encerrou (#1156)", async () => {
+    auth.resetPassword.mockResolvedValue({ data: {}, error: null });
+    await using screen = await render(<AccountForm mode="reset-password" />, { convex: server() });
+    await screen.getByLabelText("E-mail").fill("ana@exemplo.invalid");
+    await screen.getByLabelText("Código de oito dígitos").fill("12345678");
+    await screen.getByLabelText("Nova senha").fill(typed);
+    expect(auth.notify).not.toHaveBeenCalled();
+    await userEvent.keyboard("{Enter}");
+    await expect.element(screen.getByText(/^Senha atualizada\./)).toBeVisible();
+    expect(auth.notify.mock.calls).toEqual([["$sessionSignal"]]);
   });
 
   it("Solicitar novo código guarda o convite, e só aceita destino interno", async () => {

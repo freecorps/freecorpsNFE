@@ -156,8 +156,9 @@ await withLocalBrowser(root, "foundation", async () => {
     const oldPage = await oldContext.newPage();
     await login(oldPage, password);
     await oldPage.getByRole("heading", { name: "Organizações", exact: true }).waitFor();
-    await page.goto(`${site}/forgot-password`);
-    await page.getByLabel("E-mail", { exact: true }).fill(email);
+    await page.goto(`${site}/account`);
+    await page.getByRole("link", { name: "Trocar senha" }).click();
+    // The account e-mail comes filled: an empty field would stop here.
     await page.getByRole("button", { name: "Solicitar código", exact: true }).click();
     await page.getByRole("link", { name: "Informar código de recuperação" }).click();
     await page.getByLabel("E-mail", { exact: true }).fill(email);
@@ -169,7 +170,10 @@ await withLocalBrowser(root, "foundation", async () => {
       .waitFor();
     await oldPage.reload();
     await oldPage.getByRole("heading", { name: "Entre para continuar" }).waitFor();
-    await login(page, password);
+    // Without a reload: this tab was signed in, and its ended session must not skip the login.
+    await page.getByRole("link", { name: "Entrar", exact: true }).click();
+    await page.getByLabel("Senha", { exact: true }).fill(password);
+    await page.getByRole("button", { name: "Entrar no painel" }).click();
     await page.getByRole("alert").filter({ hasText: "Confira seu e-mail e senha" }).waitFor();
     await page.getByLabel("Senha", { exact: true }).fill(newPassword);
     await page.getByRole("button", { name: "Entrar no painel" }).click();

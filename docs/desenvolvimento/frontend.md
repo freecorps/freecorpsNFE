@@ -233,7 +233,8 @@ O que depende de e-mail de conta segue `account.capabilities`: sem
 `invitationEmail`, "Aceitar convite" sai da lateral, do menu e da paleta, e o
 convite em Membros troca o formulário por um aviso (a rota
 `/accept-invitation` continua aberta para convites já enviados); sem
-`emailChange`, Minha conta mostra o e-mail atual sem os formulários da troca;
+`emailChange`, Minha conta mostra o e-mail atual sem os formulários da troca, e
+sem `emailRecovery`, a seção Senha diz que o painel não a troca;
 sem `registration`, o login diz que o painel não aceita novas contas nem
 recupera a senha por e-mail; só com `openRegistration` falso o login e o
 cadastro falam em e-mail autorizado ([email.md](../operacao/email.md)).
