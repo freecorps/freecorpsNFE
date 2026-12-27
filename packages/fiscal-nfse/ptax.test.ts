@@ -82,6 +82,8 @@ describe("conversão PTAX", () => {
     expect(() => convertToBrl("49", "5.1234567")).toThrow(/6 casas/);
     expect(() => convertToBrl("0", "5")).toThrow(/positivos/);
     expect(() => convertToBrl("10", "0.000000")).toThrow(/positivos/);
+    expect(() => convertToBrl("-0", "5")).toThrow(/positivos/);
+    expect(() => convertToBrl("10", "-0.00")).toThrow(/positivos/);
     expect(() => convertToBrl("-1", "5")).toThrow(/decimal não negativo/);
     expect(() => convertToBrl("1e2", "5")).toThrow(/decimal não negativo/);
   });
@@ -128,6 +130,21 @@ describe("boletins", () => {
     expect(() => parsePtaxBulletins('{"x":1}')).toThrow(/lista/);
     expect(() => parsePtaxBulletins('{"value":[{"cotacaoVenda":"5.1"}]}')).toThrow(/ilegível/);
     expect(() => parsePtaxBulletins('{"value":[{"cotacaoVenda":1e-7}]}')).toThrow(/ilegível/);
+  });
+
+  it.each([
+    ["só um item nulo", "[null]"],
+    ["item nulo depois da cotação", '[{"cotacaoVenda":5.1,"tipoBoletim":"Fechamento"},null]'],
+    ["item que não é objeto", '[0,{"cotacaoVenda":5.1}]'],
+  ])("boletim malformado (%s) é erro e não recua de data", async (_, value) => {
+    const { transport, calls } = fakeOlinda({
+      "2026-08-30": `{"value":${value}}`,
+      "2026-08-28": cadFixture,
+    });
+    await expect(ptaxForReference("CAD", "2026-08-31", "sale", transport)).rejects.toMatchObject({
+      code: "PTAX_RESPONSE_INVALID",
+    });
+    expect(calls).toEqual(["2026-08-30"]);
   });
 
   it("fetchPtax recusa HTTP diferente de 200", async () => {
