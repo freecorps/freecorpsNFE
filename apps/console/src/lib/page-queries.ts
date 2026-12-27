@@ -45,6 +45,14 @@ export function rememberedCompany(organizationId: string) {
     return "";
   }
 }
+export function rememberCompany(organizationId: string, companyId: string | null) {
+  try {
+    if (companyId) globalThis.localStorage?.setItem(storageKey(organizationId), companyId);
+    else globalThis.localStorage?.removeItem(storageKey(organizationId));
+  } catch {
+    // Private mode or a full storage: the URL still carries the choice.
+  }
+}
 /** `consoleCompany.context`: the company chosen by the URL, the screen or this browser. */
 export const companyContextArgs = ({ org, contextKey }: Scope, company: string) => ({
   organizationId: org.id,

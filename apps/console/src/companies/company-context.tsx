@@ -24,9 +24,9 @@ import {
   companiesListArgs,
   companyContextArgs,
   companyScope,
+  rememberCompany,
   rememberedCompany,
   soleCompanyArgs,
-  storageKey,
 } from "../lib/page-queries";
 
 /**
@@ -41,14 +41,6 @@ export type CompanyScope = {
 };
 
 export { rememberedCompany };
-function remember(organizationId: string, companyId: string | null) {
-  try {
-    if (companyId) globalThis.localStorage?.setItem(storageKey(organizationId), companyId);
-    else globalThis.localStorage?.removeItem(storageKey(organizationId));
-  } catch {
-    // Private mode or a full storage: the URL still carries the choice.
-  }
-}
 
 /**
  * The console reads every record of the company but changes only what was created in it; a
@@ -88,11 +80,41 @@ export function RoleNotice({
   );
 }
 
+/** On a screen that issues: the demonstration company does not, and the way to the one that does. */
+export function DemonstrationNotice({
+  document,
+  onlyDeclared,
+  onSelect,
+}: {
+  document: "NFS-e" | "NF-e";
+  onlyDeclared: CompanyChoice["onlyDeclared"];
+  onSelect: (companyId: Id<"companies">) => void;
+}) {
+  return (
+    <div role="note">
+      <Callout
+        tone="warning"
+        actions={
+          onlyDeclared ? (
+            <Button onClick={() => onSelect(onlyDeclared.id)}>Abrir {onlyDeclared.name}</Button>
+          ) : undefined
+        }
+      >
+        <p>
+          A empresa de demonstração não emite {document}.
+          {onlyDeclared ? null : " Escolha uma empresa declarada."}
+        </p>
+      </Callout>
+    </div>
+  );
+}
+
 /**
  * Company picker shared by the console's fiscal screens. The choice lives in the URL when the
  * screen has one (`selected`/`onSelect`) and is remembered per organization in `localStorage`,
- * so the next screen opens on the same company; with a single company it is selected. Explains
- * what is missing: no company, no access to the chosen one, or a role that cannot read.
+ * so the next screen opens on the same company (the company's own page is remembered too); with a
+ * single company it is selected. Explains what is missing: no company, no access to the chosen
+ * one, or a role that cannot read.
  */
 /**
  * The company the screen works on: the one in the URL or in the screen's state, else the one
@@ -108,8 +130,16 @@ export function RoleNotice({
  *
  * An archived company (#1040) opens by its URL and is never the default: the remembered one is
  * forgotten once archived, and the one from the URL is not remembered.
+ *
+ * `issuer`: the screen issues, and the demonstration company does not. With a single declared
+ * company, it opens there whatever was remembered, unless the URL says otherwise (#1158).
  */
-export function useCompanyChoice(org: Organization, contextKey: string, selected: string) {
+export function useCompanyChoice(
+  org: Organization,
+  contextKey: string,
+  selected: string,
+  { issuer = false }: { issuer?: boolean } = {},
+) {
   const scope = { org, contextKey };
   const pages = usePaginatedQuery(api.companies.list, companiesListArgs(scope), {
     initialNumItems: COMPANIES_PAGE_SIZE,
@@ -139,7 +169,12 @@ export function useCompanyChoice(org: Organization, contextKey: string, selected
     companies.status === "Exhausted" && companies.results.length === 1
       ? companies.results[0]!.id
       : "";
-  const candidate = selected || remembered || sole?.id || only;
+  const declared =
+    companies.status === "Exhausted"
+      ? companies.results.filter((company) => company.kind === "declared")
+      : [];
+  const onlyDeclared = declared.length === 1 ? declared[0]! : null;
+  const candidate = selected || (issuer && onlyDeclared?.id) || remembered || sole?.id || only;
   const confirmed = useQuery(
     api.consoleCompany.context,
     candidate ? companyContextArgs(scope, candidate) : "skip",
@@ -159,7 +194,7 @@ export function useCompanyChoice(org: Organization, contextKey: string, selected
           ? ""
           : null;
     if (next === null) return;
-    remember(org.id, next || null);
+    rememberCompany(org.id, next || null);
     setMemory((current) =>
       current.org === org.id && current.company === next
         ? current
@@ -172,7 +207,14 @@ export function useCompanyChoice(org: Organization, contextKey: string, selected
   const loading =
     (candidate ? pages : companies).status === "LoadingFirstPage" ||
     (!!candidate && company === undefined);
-  return { companies, candidate, company: candidate ? company : null, fromUrl, loading };
+  return {
+    companies,
+    candidate,
+    company: candidate ? company : null,
+    onlyDeclared,
+    fromUrl,
+    loading,
+  };
 }
 export type CompanyChoice = ReturnType<typeof useCompanyChoice>;
 /**

@@ -13,7 +13,7 @@
       "total": 1039767,
       "/login": 207291,
       "/app/:org": 245643,
-      "/app/:org/documents": 265138,
+      "/app/:org/documents": 268122,
       "/app/:org/companies": 250838,
       "/app/:org/developer/projects": 245245,
       "/docs/primeira-chamada": 211292,

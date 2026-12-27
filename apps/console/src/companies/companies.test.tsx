@@ -5,6 +5,7 @@ import { getFunctionName } from "convex/server";
 import { ConvexError } from "convex/values";
 import { Companies } from "./companies";
 import { discardDrafts } from "../lib/form-drafts";
+import { rememberedCompany } from "../lib/page-queries";
 
 const state = vi.hoisted(() => ({
   navigate: vi.fn(),
@@ -168,7 +169,19 @@ afterEach(() => {
   cleanup();
   // Unsaved edits stay in this tab's memory across remounts; each test starts without them.
   discardDrafts();
+  localStorage.clear();
   vi.resetAllMocks();
+});
+
+it("a empresa aberta é a que as telas fiscais do menu abrem depois; a arquivada não (#1158)", () => {
+  localStorage.setItem("fnfe:console-company:org", "demo");
+  state.company = { ...declared(), archived: true };
+  renderCompany();
+  expect(rememberedCompany("org")).toBe("demo");
+  cleanup();
+  state.company = declared();
+  renderCompany();
+  expect(rememberedCompany("org")).toBe("c1");
 });
 
 describe("abas da empresa", () => {
@@ -177,7 +190,7 @@ describe("abas da empresa", () => {
       screen.getByText("Emissão real").nextElementSibling?.textContent?.replace(/\s+/g, " ");
     state.release = { available: true, state: "none" };
     const view = renderCompany();
-    expect(line()).toBe("Não ativadaAtive em Emissão NFS-e, no ambiente Produção.");
+    expect(line()).toBe("Não ativadaAtive em Emissões NFS-e, no ambiente Produção.");
     for (const [release, text] of [
       [
         { available: false, state: "none" },

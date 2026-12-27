@@ -149,7 +149,7 @@ sem informar a existência em outra organização.
 
 O perfil de emissão guarda os dados fiscais que a emissão usa; salvá-lo não
 emite, não reserva número de DPS e não envia nada ao fisco. A emissão em
-sandbox, com o provedor simulado, fica na tela Emissão NFS-e do console;
+sandbox, com o provedor simulado, fica na tela Emissões NFS-e do console;
 produção fica atrás de um gate por empresa ([ISSUANCE.md](ISSUANCE.md)). Não há
 REST nem SDK para o perfil nesta fase.
 

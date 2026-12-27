@@ -492,7 +492,10 @@ jornada `apps/console/e2e/connection.mjs` prova a queda no navegador
 
 As telas fiscais usam `company-context.tsx`. A escolha fica na URL
 (`?company=`) quando a rota a tem e é lembrada por organização em
-`localStorage`, só o id opaco, nunca nomes, documentos ou segredos. Com uma
+`localStorage`, só o id opaco, nunca nomes, documentos ou segredos. A página da
+empresa também a lembra. A empresa de demonstração não emite: nas telas de
+Emissões (`issuer`), a única declarada vence a lembrada, e só a URL abre a
+demonstração. Com uma
 única empresa disponível, ela já vem selecionada: `consoleCompany.sole`
 responde a única empresa que o membro abre, com a mesma verificação de acesso
 (`findCompany`) de `consoleCompany.context`. Uma empresa lembrada que deixou de

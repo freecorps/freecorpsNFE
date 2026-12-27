@@ -1067,7 +1067,7 @@ export function NfseProfile(props: { org: Organization; company: Company; contex
           <Callout tone="info" title="Salvar o perfil não emite nada">
             Este perfil guarda os dados fiscais que a emissão usa; salvar não emite nem envia nada
             ao fisco. A emissão em sandbox, com o simulador no lugar do fisco e sem validade fiscal,
-            fica na tela Emissão NFS-e do menu. Produção fica desligada até a emissão real ser
+            fica na tela Emissões NFS-e do menu. Produção fica desligada até a emissão real ser
             ativada para a empresa.
           </Callout>
         </div>

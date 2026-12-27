@@ -17,7 +17,9 @@ import { scopeSearch } from "../lib/page-queries";
 import { focusLost, pageHeading, useRecordTitle } from "../lib/screen";
 import {
   CompanyContext,
+  DemonstrationNotice,
   useCompanyChoice,
+  type CompanyChoice,
   type ConsoleCompany,
 } from "../companies/company-context";
 import type { Organization } from "../organizations/organizations";
@@ -125,7 +127,7 @@ export function NfeIssuances({ org, contextKey }: { org: Organization; contextKe
       ...options,
     });
   const detail = !!search.issuance;
-  const choice = useCompanyChoice(org, contextKey, search.company ?? "");
+  const choice = useCompanyChoice(org, contextKey, search.company ?? "", { issuer: true });
   return (
     <Page>
       {detail ? null : (
@@ -150,6 +152,7 @@ export function NfeIssuances({ org, contextKey }: { org: Organization; contextKe
             key={`${contextKey}:${company.id}`}
             org={org}
             company={company}
+            onlyDeclared={choice.onlyDeclared}
             scope={{ organizationId: scope.organizationId, companyId: scope.companyId }}
             search={search}
             change={change}
@@ -220,12 +223,14 @@ function Boundary({
 export function NfeIssuanceWork({
   org,
   company,
+  onlyDeclared = null,
   scope,
   search,
   change,
 }: {
   org: Organization;
   company: Pick<ConsoleCompany, "name" | "kind" | "canManage" | "archived">;
+  onlyDeclared?: CompanyChoice["onlyDeclared"];
   scope: NfeScope;
   search: NfeIssuanceSearch;
   change: (search: NfeIssuanceSearch, options?: { resetScroll?: boolean }) => void;
@@ -332,11 +337,11 @@ export function NfeIssuanceWork({
           <div className="fiscal-stack fiscal-stack--loose">
             <SandboxNotice />
             {demonstration ? (
-              <div role="note">
-                <Callout tone="warning">
-                  <p>A empresa de demonstração não emite NF-e. Escolha uma empresa declarada.</p>
-                </Callout>
-              </div>
+              <DemonstrationNotice
+                document="NF-e"
+                onlyDeclared={onlyDeclared}
+                onSelect={(company) => change({ company })}
+              />
             ) : null}
             {setupFirst ? setup : null}
             <Boundary resetKey={resetKey}>
