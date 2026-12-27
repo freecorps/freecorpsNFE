@@ -157,7 +157,9 @@ export function HomeRecent({
       {company === null && !choice.loading ? (
         <Card>
           <p className="home-item__note">
-            Escolha uma empresa para ver os documentos e as importações mais recentes dela.
+            {showImports
+              ? "Escolha uma empresa para ver os documentos e as importações mais recentes dela."
+              : "Escolha uma empresa para ver os documentos mais recentes dela."}
           </p>
         </Card>
       ) : company && !readable ? (
