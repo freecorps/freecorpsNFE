@@ -333,7 +333,8 @@ comuns da implementação:
   transporte confere o formato da chave (prova:
   `platform/convex/restTransport.test.ts` › "recusa chave ausente ou
   malformada antes de ler o corpo"), lê o corpo uma vez dentro do limite da
-  rota (16 KiB; webhooks 8 KiB e reprocessamento 1 KiB respondem `413`),
+  rota (16 KiB, ou 256 KiB na emissão de NF-e, com `400`; webhooks 8 KiB e
+  reprocessamento de documento 1 KiB, com `413`),
   recusa UTF-8 ou JSON inválido (prova: `platform/convex/restTransport.test.ts`
   › "limita o corpo JSON por rota e recusa UTF-8 inválido e JSON malformado"),
   valida a entrada pelo contrato e entrega ao domínio a rota e a entrada
