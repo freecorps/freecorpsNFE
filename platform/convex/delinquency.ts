@@ -21,6 +21,7 @@ import { recovered } from "./lib/delinquencyCore";
 import { DAY } from "./lib/operationalAudit";
 import { closureOf } from "./lib/organizationClosure";
 import { renews } from "./lib/billingCore";
+import { rescindedAt, rescindedSubscription } from "./lib/planTerms";
 import { planFor } from "./lib/usageCore";
 import { planEnded } from "./lib/usageValues";
 
@@ -34,9 +35,10 @@ import { planEnded } from "./lib/usageValues";
  *
  * Only a renewal that was due and is not paid opens it: a card subscription still set to renew
  * when the plan ended. Cancelling, not renewing or rescinding ends the plan without closing the
- * organization (terms of use 1.5, section 5A). It starts by itself `DUE_MAIL_DELAY` after the
- * plan ends (`plans:refreshExpiry`), and each step runs again from the stored state: repeating or
- * delaying a step changes nothing.
+ * organization (terms of use 1.5, section 5A), a rescission even while Stripe has not cancelled the
+ * subscription (#1375). It starts by itself `DUE_MAIL_DELAY` after the plan ends
+ * (`plans:refreshExpiry`), and each step runs again from the stored state: repeating or delaying a
+ * step changes nothing.
  */
 
 /** Days from the due date to the closure: 10 days unpaid plus 60 to export (ADR 0014, §2). */
@@ -77,14 +79,21 @@ const waitReason = {
 } as const;
 
 /**
- * How the delinquency ended, or null while it holds: the organization closed or gone, or a plan
- * in force or a paid term that covers now.
+ * How the delinquency of the plan that ended at `dueAt` ended, or null while it holds: the
+ * organization closed or gone, a plan in force or a paid term that covers now, or a rescission
+ * that left nothing due.
  */
-async function delinquencyEnd(ctx: QueryCtx, organizationId: Id<"organizations">, now: number) {
+async function delinquencyEnd(
+  ctx: QueryCtx,
+  organizationId: Id<"organizations">,
+  dueAt: number,
+  now: number,
+) {
   const closure = await closureOf(ctx, organizationId);
   if (closure) return { state: "closed" as const, closureId: closure._id };
   if (!(await ctx.db.get("organizations", organizationId))) return { state: "closed" as const };
-  return (await recovered(ctx, organizationId, now)) ? { state: "recovered" as const } : null;
+  if (await recovered(ctx, organizationId, now)) return { state: "recovered" as const };
+  return (await rescindedAt(ctx, organizationId, dueAt)) ? { state: "rescinded" as const } : null;
 }
 
 async function arm(ctx: MutationCtx, row: Doc<"delinquencies">, at: number) {
@@ -101,7 +110,7 @@ async function arm(ctx: MutationCtx, row: Doc<"delinquencies">, at: number) {
 async function end(
   ctx: MutationCtx,
   row: Doc<"delinquencies">,
-  how: { state: "recovered" | "closed"; closureId?: Id<"organizationClosures"> },
+  how: { state: "recovered" | "rescinded" | "closed"; closureId?: Id<"organizationClosures"> },
 ) {
   const now = Date.now();
   await ctx.db.patch("delinquencies", row._id, {
@@ -127,7 +136,8 @@ async function end(
  * `plans:refreshExpiry` for `DUE_MAIL_DELAY` after the plan ends, with the version that ended.
  * Idempotent by the organization and the due date. An older one still open ends `recovered`: a
  * later plan was paid past it. Assigned, custom and Sandbox plans never open one, nor a plan whose
- * subscription was cancelled or set not to renew.
+ * term was rescinded or whose subscription was cancelled or set not to renew. The subscription of
+ * a rescinded term, which Stripe may still have active, renews no plan.
  */
 export const open = internalMutation({
   args: { organizationId: v.id("organizations"), version: v.number() },
@@ -138,13 +148,19 @@ export const open = internalMutation({
     if (plan?.version !== version) return null;
     if (!plan.catalogTier || !PAID_TIERS.has(plan.catalogTier) || !planEnded(plan, now))
       return null;
-    if (await delinquencyEnd(ctx, organizationId, now)) return null;
+    if (await delinquencyEnd(ctx, organizationId, plan.endsAt!, now)) return null;
     const accounts = await ctx.db
       .query("billingAccounts")
       .withIndex("by_organizationId_and_livemode", (q) => q.eq("organizationId", organizationId))
       .take(2);
-    if (!accounts.some(renews)) return null;
-    await openFor(ctx, organizationId, plan.endsAt!, now);
+    for (const account of accounts)
+      if (
+        renews(account) &&
+        !(await rescindedSubscription(ctx, organizationId, account.subscription!.id))
+      ) {
+        await openFor(ctx, organizationId, plan.endsAt!, now);
+        break;
+      }
     return null;
   },
 });
@@ -207,7 +223,7 @@ export const check = internalMutation({
     const row = await ctx.db.get("delinquencies", args.delinquencyId);
     if (!row || row.state !== "open" || row.generation !== args.generation) return null;
     const now = Date.now();
-    const ended = await delinquencyEnd(ctx, row.organizationId, now);
+    const ended = await delinquencyEnd(ctx, row.organizationId, row.dueAt, now);
     if (ended) {
       await end(ctx, row, ended);
       return null;
@@ -286,7 +302,7 @@ export const claim = internalMutation({
       row.state !== "open" ||
       !organization ||
       (await closureOf(ctx, row.organizationId)) ||
-      (await delinquencyEnd(ctx, row.organizationId, Date.now()))
+      (await delinquencyEnd(ctx, row.organizationId, row.dueAt, Date.now()))
     ) {
       await ctx.db.patch("delinquencies", row._id, {
         [field]: { ...row[field], state: "skipped", finishedAt: Date.now() },

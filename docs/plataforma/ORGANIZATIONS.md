@@ -412,15 +412,22 @@ termos de uso 1.5, seção 5A). Não há carência:
   fim do plano) e `closeAt` (70 dias depois, nunca antes de 08/01/2027).
   Cancelar, "Não renovar" ou rescindir não abrem a linha: cancelar o plano
   não encerra a organização (termos 1.5, seção 5A), que fica sem plano em
-  vigor. Plano Sandbox, personalizado, atribuído sem tier ou coberto por um
-  termo anual pago também não abrem.
+  vigor. A rescisão vale mesmo com a assinatura ainda ativa no Stripe, à espera
+  do cancelamento (#1375; prova: `platform/convex/delinquency.test.ts` ›
+  "desistiu em 7 dias e o Stripe falhou em todas as repetições: nada abre, a
+  equipe é avisada e a organização fica"). Ela vale para o plano que terminou
+  nela: outro, contratado depois e não pago, abre a linha. Plano Sandbox,
+  personalizado, atribuído sem tier ou coberto por um termo anual pago também
+  não abrem.
 - **Avisos.** Na abertura, e de novo perto de `closeAt`, sai um e-mail a cada
   owner e admin ativo: o vencimento, a data do fim, o que é apagado, que a
   guarda dos XML é obrigação do cliente e o caminho de volta. Cada e-mail sai
   uma vez (`dueMail` e `reminderMail`).
 - **Recuperação.** Até `closeAt`, um plano em vigor ou um termo anual pago
   encerram a linha como `recovered`, sem encerrar a organização. Um novo
-  vencimento depois disso abre outra linha e conta 70 dias de novo.
+  vencimento depois disso abre outra linha e conta 70 dias de novo. A linha de
+  um plano rescindido termina como `rescinded` na verificação seguinte e some
+  da tela na hora.
 - **Encerramento.** Em `closeAt`, `delinquency:check` confere de novo, na
   mesma transação, que nada disso mudou e abre o encerramento comum, com
   `requestedBy` `freecorps:delinquency`. Os 70 dias foram a janela de

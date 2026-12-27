@@ -8,6 +8,8 @@ import { requireActivePlan } from "./lib/usageCore";
 import { planInForce } from "./lib/usageValues";
 import { termEndsAt } from "./lib/annualTerms";
 import { insertTerm } from "./lib/planTerms";
+import { annualCardSuite } from "../../tests/helpers/billingAnnualCard";
+import { fixture, useStripeKeys } from "../../tests/helpers/billing";
 import {
   person,
   platformTest,
@@ -502,6 +504,231 @@ describe("Inadimplência de plano pago", () => {
     expect(await closure(t, organizationId)).toMatchObject({
       requestedBy: DELINQUENCY_CLOSURE_REQUESTER,
     });
+  });
+});
+
+/**
+ * Rescinding ends the plan without closing the organization (terms of use 1.5, section 5A), even
+ * while Stripe has not cancelled the subscription yet (#1375).
+ */
+describe("Plano cujo termo foi rescindido (#1375)", () => {
+  /**
+   * An annual term rescinded by the support, bought by the subscription of the account, which
+   * Stripe did not cancel. It ended the plan, in an hour, unless it is the `renewal` of the plan:
+   * then the plan is the one of the year before, and the access it gave ended two days later.
+   */
+  async function rescinded(t: PlatformTest, { renewal = false } = {}) {
+    const organizationId = await organization(t);
+    const now = Date.now();
+    await t.run(async (ctx) => {
+      const account = (await ctx.db
+        .query("billingAccounts")
+        .withIndex("by_organizationId_and_livemode", (q) => q.eq("organizationId", organizationId))
+        .first())!;
+      const plan = (await ctx.db
+        .query("usagePlans")
+        .withIndex("by_organizationId", (q) => q.eq("organizationId", organizationId))
+        .unique())!;
+      const firstPeriod = renewal ? plan.endsAt! : now - 30 * DAY;
+      const termId = await insertTerm(ctx, {
+        organizationId,
+        tier: "intermediate",
+        firstPeriod,
+        endsAt: termEndsAt(firstPeriod),
+        source: "stripe",
+        references: ["in_synthetic_rescinded"],
+        stripeSubscriptionId: account.subscription!.id,
+        paidCents: 149000,
+        purchasedAt: now - 30 * DAY,
+        segments: [],
+        state: "rescinded",
+        rescission: {
+          key: "synthetic-rescission",
+          actor: "operador-sintetico",
+          reason: "Cliente pediu ao suporte por escrito",
+          at: now,
+          withdrawal: false,
+          usedMonths: 1,
+          usedCents: 14900,
+          refundCents: 134100,
+          accessEndsAt: plan.endsAt! + (renewal ? 2 * DAY : 0),
+        },
+      });
+      if (!renewal) await ctx.db.patch("usagePlans", plan._id, { termId });
+    });
+    return organizationId;
+  }
+  /** The row the rule before #1375 opened, with its first check scheduled a week later. */
+  async function openedBefore(t: PlatformTest, organizationId: Id<"organizations">, dueAt: number) {
+    const mail = { state: "pending" as const, recipients: 0, confirmed: 0, withheld: 0 };
+    return t.run(async (ctx) => {
+      const delinquencyId = await ctx.db.insert("delinquencies", {
+        organizationId,
+        dueAt,
+        closeAt: dueAt + 70 * DAY,
+        state: "open",
+        dueMail: { ...mail, state: "sent" },
+        reminderMail: mail,
+        generation: 1,
+        updatedAt: Date.now(),
+      });
+      await ctx.scheduler.runAt(Date.now() + 7 * DAY, internal.delinquency.check, {
+        delinquencyId,
+        generation: 1,
+      });
+      return delinquencyId;
+    });
+  }
+  /** Another plan is contracted: a monthly renewed by a subscription of its own. */
+  async function contract(t: PlatformTest, organizationId: Id<"organizations">, endsAt: number) {
+    await t.run(async (ctx) => {
+      const plan = (await ctx.db
+        .query("usagePlans")
+        .withIndex("by_organizationId", (q) => q.eq("organizationId", organizationId))
+        .unique())!;
+      const { _id, _creationTime, termId: _, ...fields } = plan;
+      await ctx.db.replace("usagePlans", _id, {
+        ...fields,
+        startsAt: Date.now(),
+        endsAt,
+        version: plan.version + 1,
+      });
+      const account = (await ctx.db
+        .query("billingAccounts")
+        .withIndex("by_organizationId_and_livemode", (q) => q.eq("organizationId", organizationId))
+        .first())!;
+      await ctx.db.patch("billingAccounts", account._id, {
+        subscription: { ...account.subscription!, id: "sub_synthetic_new", status: "active" },
+      });
+    });
+  }
+
+  describe("com o Stripe sintético", () => {
+    useStripeKeys();
+    const MINUTE = 60_000;
+
+    it("desistiu em 7 dias e o Stripe falhou em todas as repetições: nada abre, a equipe é avisada e a organização fica", async () => {
+      vi.setSystemTime(Date.UTC(2026, 9, 10, 12));
+      const f = await fixture();
+      const card = annualCardSuite();
+      const sub = await card.annualCard(f);
+      card.annualStart(f, sub.id);
+      await card.sync(f);
+      const [term] = await card.terms(f);
+      vi.setSystemTime(Date.now() + 3 * DAY);
+      f.fake.state.failPaths = [`/v1/subscriptions/${sub.id}`];
+      await card.rescind(f, term!._id);
+      const dueAt = (await f.plan())!.endsAt!;
+      for (let i = 0; i < 8 * 12; i++) {
+        vi.advanceTimersByTime(5 * MINUTE);
+        await f.t.finishInProgressScheduledFunctions();
+      }
+      expect(Date.now()).toBeGreaterThan(dueAt + DUE_MAIL_DELAY);
+      // The retries ran out: Stripe may still charge, flagged and told to the operator.
+      expect(sub.status).toBe("active");
+      expect((await card.terms(f))[0]!.rescission!.renewalStopFailed).toBeDefined();
+      expect(
+        await f.t.run(async (ctx) =>
+          (await ctx.db.query("platformErrors").collect()).map((row) => [row.kind, row.where]),
+        ),
+      ).toContainEqual(["BillingStopFailed", "billing:stopTermRenewal"]);
+      expect(await rows(f.t, f.organizationId)).toEqual([]);
+      expect(await mailbox(f.t)).toEqual([]);
+      await pass(f.t, 80 * DAY);
+      expect(await rows(f.t, f.organizationId)).toEqual([]);
+      expect(await closure(f.t, f.organizationId)).toBeNull();
+    });
+  });
+
+  it("a que já estava aberta sai da tela na hora e termina sozinha na próxima verificação, sem e-mail nem encerramento", async () => {
+    const t = platformTest();
+    const organizationId = await rescinded(t);
+    const owner = await person(t, organizationId, "owner");
+    const dueAt = await expire(t, organizationId);
+    const delinquencyId = await openedBefore(t, organizationId, dueAt);
+    const slug = await t.run(
+      async (ctx) => (await ctx.db.get("organizations", organizationId))!.slug,
+    );
+    expect(
+      (await owner.query(api.organizations.context, { slug, contextKey: "k" }))?.delinquency,
+    ).toBeNull();
+    // An e-mail already on its way when the correction arrived is not sent.
+    await t.action(internal.delinquency.deliver, { delinquencyId, mail: "reminder" });
+    expect((await rows(t, organizationId))[0]!.reminderMail.state).toBe("skipped");
+    // Cancelled at Stripe later or not, the end does not depend on it.
+    await subscription(t, organizationId, "canceled");
+    await pass(t, 7 * DAY + HOUR);
+    expect(await rows(t, organizationId)).toMatchObject([{ state: "rescinded", dueAt }]);
+    await pass(t, 75 * DAY);
+    expect(await mailbox(t)).toEqual([]);
+    expect(await closure(t, organizationId)).toBeNull();
+  });
+
+  it("a assinatura nova ainda sem pagamento não deixa devendo o plano rescindido", async () => {
+    const t = platformTest();
+    const organizationId = await rescinded(t);
+    await expire(t, organizationId);
+    await t.run(async (ctx) => {
+      const account = (await ctx.db
+        .query("billingAccounts")
+        .withIndex("by_organizationId_and_livemode", (q) => q.eq("organizationId", organizationId))
+        .first())!;
+      await ctx.db.patch("billingAccounts", account._id, {
+        subscription: {
+          ...account.subscription!,
+          id: "sub_synthetic_unpaid",
+          status: "incomplete",
+        },
+      });
+    });
+    await pass(t, DUE_MAIL_DELAY);
+    expect(await rows(t, organizationId)).toEqual([]);
+  });
+
+  it("a renovação paga e rescindida não deixa devendo o ano que ela seguia", async () => {
+    const t = platformTest();
+    const organizationId = await rescinded(t, { renewal: true });
+    const dueAt = await expire(t, organizationId);
+    await openedBefore(t, organizationId, dueAt);
+    await pass(t, 7 * DAY + HOUR);
+    expect(await rows(t, organizationId)).toMatchObject([{ state: "rescinded" }]);
+  });
+
+  it("outro plano contratado depois da rescisão e não pago abre a inadimplência, e ela encerra", async () => {
+    const t = platformTest();
+    const organizationId = await rescinded(t);
+    await expire(t, organizationId);
+    await pass(t, DUE_MAIL_DELAY);
+    expect(await rows(t, organizationId)).toEqual([]);
+    await contract(t, organizationId, Date.now() + 30 * DAY);
+    await person(t, organizationId, "owner");
+    const dueAt = await due(t, organizationId, 2);
+    expect(await rows(t, organizationId)).toMatchObject([{ state: "open", dueAt }]);
+    expect((await mailbox(t)).map((m) => m.mail)).toEqual(["due"]);
+    await subscription(t, organizationId, "canceled");
+    await pass(t, dueAt + 70 * DAY + HOUR - Date.now());
+    expect(await closure(t, organizationId)).toMatchObject({
+      requestedBy: DELINQUENCY_CLOSURE_REQUESTER,
+    });
+  });
+
+  it("a assinatura do termo rescindido, ainda ativa, não deixa devendo outro plano que só acabou", async () => {
+    const t = platformTest();
+    const organizationId = await rescinded(t);
+    await t.run(async (ctx) => {
+      const plan = (await ctx.db
+        .query("usagePlans")
+        .withIndex("by_organizationId", (q) => q.eq("organizationId", organizationId))
+        .unique())!;
+      const { _id, _creationTime, termId: _, ...fields } = plan;
+      await ctx.db.replace("usagePlans", _id, {
+        ...fields,
+        endsAt: plan.endsAt! + DAY,
+        version: 2,
+      });
+    });
+    await due(t, organizationId, 2);
+    expect(await rows(t, organizationId)).toEqual([]);
   });
 });
 
