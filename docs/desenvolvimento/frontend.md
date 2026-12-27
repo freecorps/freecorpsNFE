@@ -345,20 +345,20 @@ A tarefa (#510) é uma lista fechada em `console-task.ts`. Vale `?tarefa=`, a
 nunca acesso: a prontidão (`tasks`) vem do servidor, calculada nas mesmas
 empresas e papéis (`lib/consoleTasks.ts`), e cada função confere o acesso de
 novo. A tela mostra o primeiro `todo`; `blocked` diz por quê (papel, falta de
-empresa, bloqueio da Freecorps ou etapa anterior) e `unavailable` diz que o
-deployment não oferece a tarefa. A etapa da chave de API segue a regra da REST
+empresa, bloqueio da Freecorps, captura pausada de uma integração ou etapa
+anterior) e `unavailable` diz que o deployment não oferece a tarefa. A etapa da chave de API segue a regra da REST
 (`keyReachesCompany`, #1011), não os campos gravados: uma chave sem concessão
 vigente de empresa, de uma época anterior do projeto ou vencida não a conclui.
 Uma tarefa concluída sai do Início, e a
 escolha oferece só as que ainda têm etapa, para que escolher uma nunca esconda
 o cartão. A emissão aparece sempre como sandbox simulado, sem validade fiscal.
+Autorizar e iniciar a captura só se concluem em Produção, então o atalho leva
+`env=production`: no Sandbox, a aba Captura diz isso e oferece a troca, em vez da
+captura de teste, que não conclui a etapa (#1510).
 
 Limites conhecidos da tarefa de captura: como em `captureRelease.status`, a
 organização encerrada não aparece em autorizar nem em iniciar, e a parada geral
-da captura (`captureFiscalHalts`, #424) não aparece em iniciar. Um stream
-pausado que uma integração da mesma organização iniciou deixa iniciar em
-`todo`, mas retomá-lo pelo console é recusado com `INTEGRATION_RECORD`; e
-iniciar é recusado com `STREAM_CONFLICT` quando o CNPJ já é capturado por outra
+da captura (`captureFiscalHalts`, #424) não aparece em iniciar; e iniciar é recusado com `STREAM_CONFLICT` quando o CNPJ já é capturado por outra
 organização. A tarefa de integração fica sempre incompleta para operator e
 viewer, por desenho.
 
@@ -543,9 +543,9 @@ só para o Proprietário e com motivo. Mensagens de cota seguem o papel
 O XML de exemplo da empresa de demonstração passa pelo mesmo `submit` de um
 arquivo escolhido, sem atalho no servidor ([IMPORTS.md](../plataforma/IMPORTS.md)).
 
-Documentos, Emissões NFS-e e Webhooks mostram o ambiente escolhido na lateral.
-Todo endereço que a tela grava (filtro, página, registro, empresa) leva `env=`;
-um endereço com o outro ambiente não troca o console sozinho: diz de qual
+Documentos, Emissões NFS-e, Webhooks e a aba Captura da empresa mostram o
+ambiente escolhido na lateral. Todo endereço que as três primeiras gravam
+(filtro, página, registro, empresa) leva `env=`; um endereço com o outro ambiente não troca o console sozinho: diz de qual
 ambiente é e oferece a troca (`useOtherEnvironment` e `OtherEnvironment`). O link
 para o registro de outra tela sai de `scopeSearch`, com a empresa e o ambiente. O
 servidor confere o ambiente em cada consulta. O link para uma emissão segue a

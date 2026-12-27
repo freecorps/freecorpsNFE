@@ -115,6 +115,37 @@ describe("captura em produção", () => {
       screen.queryByRole("heading", { name: "Captura de NF-e de teste (Sandbox)" }),
     ).toBeNull();
   });
+  it("no Sandbox, a captura de Produção ativada e nunca iniciada é dita, com quem a inicia (#1510)", () => {
+    const title = "A captura de NF-e em Produção foi ativada e ainda não foi iniciada";
+    const who = /Operador, Administrador ou Proprietário inicia a captura/;
+    state.environment = "sandbox";
+    state.queries["captures:get:sandbox"] = null;
+    state.queries["captures:get:production"] = null;
+    state.queries["captureRelease:status"] = release("released");
+    render(<Captures org={org} companyId={"company" as never} />);
+    expect(screen.getByRole("heading", { name: title })).toBeTruthy();
+    expect(screen.queryByText(who)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Trocar para Produção" }));
+    expect(state.choose).toHaveBeenCalledWith("production");
+    expect(state.mutate).not.toHaveBeenCalled();
+    cleanup();
+    const viewer = { ...org, role: "viewer", capabilities: {} } as unknown as typeof org;
+    render(<Captures org={viewer} companyId={"company" as never} />);
+    expect(screen.getByText(who)).toBeTruthy();
+    cleanup();
+    render(<Captures org={org} companyId={"company" as never} archived />);
+    expect(screen.queryByText(title)).toBeNull();
+    cleanup();
+    // Started, even if paused later, or turned off: nothing was left behind in Produção.
+    state.queries["captures:get:production"] = { id: "stream", state: "paused" };
+    render(<Captures org={org} companyId={"company" as never} />);
+    expect(screen.queryByText(title)).toBeNull();
+    cleanup();
+    state.queries["captures:get:production"] = null;
+    state.queries["captureRelease:status"] = release("withdrawn");
+    render(<Captures org={org} companyId={"company" as never} />);
+    expect(screen.queryByText(title)).toBeNull();
+  });
   it.each([
     ["owner", true],
     ["operator", true],
@@ -192,6 +223,7 @@ describe("captura em produção", () => {
     });
     state.environment = "sandbox";
     state.queries["captures:get:sandbox"] = null;
+    state.queries["captures:get:production"] = null;
     state.queries["captureRelease:status"] = update(Date.now() + 1_000);
     render(<Captures org={org} companyId={"company" as never} />);
     const title = "A captura de NF-e em Produção espera o aceite dos novos termos";

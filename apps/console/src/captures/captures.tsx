@@ -1514,8 +1514,8 @@ export function ProductionPendings({
 
 /**
  * The capture tab (#432), in the environment chosen in the shell (ADR 0007, §1). Sandbox: the test
- * capture, and, while the company never used Produção but the deployment offers it, the card
- * that releases it; releasing moves the console to Produção. Produção: the company's release and
+ * capture, and the way to Produção while its capture was not released or, released, never
+ * started (#1510): both are done there. Produção: the company's release and
  * capture, and what it kept without a recognized document; a company that never had it says so.
  */
 export function Captures({
@@ -1550,6 +1550,7 @@ export function Captures({
   // release there is no production stream, and the server does not serve that environment.
   const production = !!release && (release.available || release.state !== "none");
   const used = !!release && release.state !== "none";
+  const released = release?.state === "released";
   const [justEnabled, setJustEnabled] = useState(false);
   const { offered, choose } = useProductEnvironment();
   const { environment, own } = useScreenEnvironment();
@@ -1563,10 +1564,10 @@ export function Captures({
   const productionStream = useStreamClock(
     useQuery(
       api.captures.get,
-      canRead && used && inProduction ? { ...ids, environment: "production" } : "skip",
+      // The Sandbox asks only whether a released capture was ever started.
+      canRead && (inProduction ? used : released) ? { ...ids, environment: "production" } : "skip",
     ),
   );
-  // Each environment reads only its own stream.
   const sandboxStream = useStreamClock(
     useQuery(
       api.captures.get,
@@ -1597,7 +1598,7 @@ export function Captures({
   if (
     release === undefined ||
     (!inProduction && sandboxStream === undefined) ||
-    (inProduction && used && productionStream === undefined)
+    ((inProduction ? used : released) && productionStream === undefined)
   )
     return (
       <Card title="Captura de NF-e">
@@ -1680,6 +1681,24 @@ export function Captures({
         >
           Em Produção, a captura de NF-e lê na Receita as notas reais da empresa, e é lá que ela é
           ativada. Esta página mostra só o Sandbox.
+        </Callout>
+      ) : null}
+      {released &&
+      productionStream === null &&
+      !termsOverdue &&
+      !archived &&
+      offered?.includes("production") ? (
+        <Callout
+          tone="info"
+          title="A captura de NF-e em Produção foi ativada e ainda não foi iniciada"
+          headingLevel={3}
+          actions={<Button onClick={() => choose("production")}>Trocar para Produção</Button>}
+        >
+          Iniciar a captura de teste, nesta página, não inicia a de Produção, que lê na Receita as
+          notas reais da empresa.
+          {org.capabilities.operateDocuments
+            ? null
+            : " Operador, Administrador ou Proprietário inicia a captura."}
         </Callout>
       ) : null}
       {termsOverdue && !archived && offered?.includes("production") ? (

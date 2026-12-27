@@ -1,6 +1,7 @@
 import type { FunctionReturnType } from "convex/server";
 import type { MembershipRole } from "@freecorps/contracts/organizations";
 import type { api } from "../../../platform/convex/_generated/api";
+import { scopeSearch } from "./lib/page-queries";
 import type { Organization } from "./organizations/organizations";
 
 /**
@@ -201,7 +202,11 @@ export type Destination =
   | {
       to: "/app/$organizationSlug/companies/$companyId";
       params: Params & { companyId: string };
-      search: { aba: "certificado" | "fiscal" | "captura" };
+      search: {
+        aba: "certificado" | "fiscal" | "captura";
+        company?: string;
+        env?: "sandbox" | "production";
+      };
     }
   | { to: "/app/$organizationSlug/imports"; params: Params; search: { company?: string } }
   | { to: "/app/$organizationSlug/documents"; params: Params; search: { company?: string } }
@@ -224,12 +229,18 @@ export function stepAction(
   demo: string | null,
 ): StepAction | null {
   const params = { organizationSlug: org.slug };
+  // Only the capture has an environment here: its steps are done in Produção (#1510), and the
+  // Sandbox's test capture, the same tab, completes neither. The certificate and the profile are the
+  // company's, the import page keeps itself in the Sandbox and a key of either environment counts.
   const company = (aba: "certificado" | "fiscal" | "captura", label: string): StepAction =>
     step.companyId
       ? {
           to: "/app/$organizationSlug/companies/$companyId",
           params: { ...params, companyId: step.companyId },
-          search: { aba },
+          search:
+            aba === "captura"
+              ? scopeSearch({ companyId: step.companyId, environment: "production" }, { aba })
+              : { aba },
           label,
         }
       : { to: "/app/$organizationSlug/companies", params, label };

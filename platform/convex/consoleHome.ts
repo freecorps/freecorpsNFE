@@ -283,8 +283,7 @@ export const summary = query({
         const documents =
           own || production ? await monthReceivedOf(ctx, company._id, counted, monthStart) : [];
         const released = production && captureReleaseStateOf(release) === "released";
-        const started =
-          released && (await captureStarted(ctx, organizationId, company._id)) !== null;
+        const stream = released ? await productionStream(ctx, organizationId, company._id) : null;
         let declared: DeclaredFacts | null = null;
         if (company.kind === "declared") {
           const certificate = await activeCertificate(ctx, company._id);
@@ -298,7 +297,10 @@ export const summary = query({
             released,
             // A Freecorps block makes `captureRelease.enable` refuse the release.
             releaseBlocked: facts.captureAvailable && !released && !!release?.blocked,
-            started,
+            started: !!stream && stream.state !== "paused",
+            // The console never resumes an integration's capture (`requireConsoleRecord`).
+            integrationPaused:
+              stream?.state === "paused" && (await originOf(ctx, stream)).kind === "integration",
           };
         }
         return { company, month, documents, declared };
@@ -710,16 +712,6 @@ async function productionStream(
     )
     .first();
   return stream?.organizationId === organizationId ? stream : null;
-}
-
-/** The production capture that runs (not paused), for the capture task; `null` when none. */
-async function captureStarted(
-  ctx: QueryCtx,
-  organizationId: Doc<"organizations">["_id"],
-  companyId: Doc<"companies">["_id"],
-) {
-  const stream = await productionStream(ctx, organizationId, companyId);
-  return stream && stream.state !== "paused" ? stream : null;
 }
 
 /**
