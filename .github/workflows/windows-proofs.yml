@@ -1,0 +1,46 @@
+name: Provas do Windows
+
+# Testes que o grafo do CI, em Linux, pula ou não consegue reprovar: permissões do estado
+# privado, troca de arquivo aberto por outro processo e chamada do npm sem shell
+# (docs/desenvolvimento/ci.md). Um `skipIf` novo para fora do Windows entra aqui também.
+on:
+  schedule:
+    - cron: "41 8 * * 1"
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/windows-proofs.yml
+      - scripts/lib/private-run-state.mjs
+      - scripts/lib/worktree/exec.mjs
+      - scripts/lib/npm-cli.mjs
+      - scripts/distribution/publish-packages.mjs
+      - scripts/proofs/private-run-state.test.ts
+      - scripts/worktree/worktree-replace-file.test.ts
+      - scripts/distribution/publish-packages.test.ts
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-proofs-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  windows:
+    name: Provas do Windows
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: voidzero-dev/setup-vp@cab1ab9eaff52d4857875f4f2c016e36af8f2c76 # v1.22.0
+        with:
+          version-file: package.json
+          node-version: "24.22.1"
+          run-install: false
+          cache: false
+      - name: Install locked dependencies
+        run: vp install --frozen-lockfile
+      - name: Rodar as provas
+        run: vp test run scripts/proofs/private-run-state.test.ts scripts/worktree/worktree-replace-file.test.ts scripts/distribution/publish-packages.test.ts

@@ -59,7 +59,10 @@ $mode = [Environment]::GetEnvironmentVariable('FNFE_PRIVATE_STATE_MODE')
 $create = $mode -eq 'create'
 [Console]::InputEncoding = [Text.UTF8Encoding]::new($false)
 [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
-$sid = [Security.Principal.WindowsIdentity]::GetCurrent().User
+$identity = [Security.Principal.WindowsIdentity]::GetCurrent()
+$sid = $identity.User
+# Files an elevated token creates may belong to Administrators, its default owner.
+$owners = @($sid.Value, $identity.Owner.Value)
 $acl = New-Object Security.AccessControl.FileSecurity
 $acl.SetAccessRuleProtection($true, $false)
 $rule = New-Object Security.AccessControl.FileSystemAccessRule($sid, 'FullControl', 'Allow')
@@ -75,7 +78,7 @@ if ($create) {
 try {
 [PrivateStateHandle]::Validate($stream.SafeFileHandle)
 $actual = $stream.GetAccessControl()
-if ($actual.GetOwner([Security.Principal.SecurityIdentifier]).Value -ne $sid.Value) { throw 'Foreign owner' }
+if ($owners -notcontains $actual.GetOwner([Security.Principal.SecurityIdentifier]).Value) { throw 'Foreign owner' }
 if (-not $create) {
   $actual.SetAccessRuleProtection($true, $false)
   foreach ($entry in $actual.GetAccessRules($true, $false, [Security.Principal.SecurityIdentifier])) {

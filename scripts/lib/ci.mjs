@@ -91,7 +91,7 @@ export const pendingBudget = {
   tooling: {
     max: 3,
     reason:
-      "Provas só do Windows: scripts/proofs/private-run-state.test.ts (1) e scripts/worktree/worktree-replace-file.test.ts (2)",
+      "Provas só do Windows: scripts/proofs/private-run-state.test.ts (1) e scripts/worktree/worktree-replace-file.test.ts (2), que rodam em windows-proofs.yml",
   },
   repository: {
     max: 2,

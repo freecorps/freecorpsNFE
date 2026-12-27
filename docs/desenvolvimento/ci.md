@@ -64,6 +64,12 @@ repetir num worktree com `bun run dev` ativo, rode `vp run docs:build` e
 `bun run bench:navigation` com `BENCH_PROFILES=0`, `BENCH_RUNS=1` e
 `BENCH_WARMUP=0`.
 
+`windows-proofs.yml` roda num runner Windows, toda semana e nas PRs que alteram
+o que ele prova, os testes que o grafo pula ou não consegue reprovar no Linux.
+O job não é check obrigatório. Um teste novo que só vale no Windows entra na
+lista desse workflow, além do teto de `pendingBudget`
+([Cache do grafo](#cache-do-grafo)).
+
 ### Produção sem nova validação
 
 O `Validate` da PR é a validação da plataforma. O merge na `main` publica pelo
@@ -1125,8 +1131,9 @@ reprovado, confirme que cada apontamento foi respondido.
 
 ## Runners e custo
 
-Todos os jobs rodam no runner padrão do GitHub, `ubuntu-24.04`, em VM efêmera,
-gratuito e sem limite de minutos em repositório público. Nenhum workflow usa
+Todos os jobs rodam no runner padrão do GitHub, em VM efêmera, gratuito e sem
+limite de minutos em repositório público: `ubuntu-24.04`, menos as provas do
+Windows (`windows-proofs.yml`), em `windows-2025`. Nenhum workflow usa
 runner próprio nem a Blacksmith, onde os jobs rodaram antes de o repositório
 ser público.
 

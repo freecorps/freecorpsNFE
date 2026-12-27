@@ -6,10 +6,10 @@
 // same bytes and stops on a published version with different bytes.
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
+import { npmRunner } from "../lib/npm-cli.mjs";
 
 const [acceptedPath] = process.argv.slice(2).filter((arg) => !arg.startsWith("--"));
 const dryRun = process.argv.includes("--dry-run");
@@ -21,15 +21,8 @@ assert.equal(proof.dirty, false, "A prova não veio de um checkout limpo");
 assert.equal(proof.codeSha, accepted.codeSha, "Os tarballs não são da revisão aceita");
 
 // npm refuses to run inside the repository (devEngines asks for Bun), so it runs elsewhere.
-const npm = (args, inherit = false) => {
-  const run = spawnSync("npm", args, {
-    cwd: tmpdir(),
-    encoding: "utf8",
-    shell: process.platform === "win32",
-    stdio: inherit ? "inherit" : "pipe",
-  });
-  return { status: run.status, stdout: run.stdout ?? "", stderr: run.stderr ?? "" };
-};
+const runNpm = npmRunner();
+const npm = (args, stdio = "pipe") => runNpm(args, tmpdir(), process.env, stdio);
 
 // fiscal-core first: fiscal-nfe and fiscal-nfse depend on it. contracts stays private.
 const order = [
@@ -55,9 +48,12 @@ for (const name of order.filter((name) => names.includes(name))) {
   assert.equal(createHash("sha256").update(bytes).digest("hex"), sha256, `Hash difere: ${name}`);
   const integrity = "sha512-" + createHash("sha512").update(bytes).digest("base64");
   const spec = `${name}@${version}`;
-  const view = npm(["view", spec, "dist.integrity"]);
-  const published = view.status === 0 ? view.stdout.trim() : "";
-  if (view.status !== 0 && !/E404/.test(view.stderr)) throw new Error(view.stderr);
+  let published = "";
+  try {
+    published = npm(["view", spec, "dist.integrity"]).trim();
+  } catch (error) {
+    if (!/E404/.test(error.stderr)) throw error;
+  }
   if (published) {
     assert.equal(published, integrity, `${spec} já publicado com outros bytes`);
     console.log(`${spec} já publicado com os bytes aceitos.`);
@@ -65,8 +61,7 @@ for (const name of order.filter((name) => names.includes(name))) {
   }
   console.log(`${dryRun ? "Simulando" : "Publicando"} ${spec} (${sha256})`);
   const args = ["publish", tarball, "--access", "public", "--tag", "latest"];
-  const run = npm(dryRun ? [...args, "--dry-run"] : args, true);
-  if (run.status !== 0) throw new Error(`npm publish falhou para ${spec}`);
+  npm(dryRun ? [...args, "--dry-run"] : args, "inherit");
 }
 console.log(
   dryRun
