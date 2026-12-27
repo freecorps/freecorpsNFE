@@ -3,7 +3,7 @@ import { internalQuery, type QueryCtx } from "./_generated/server";
 import type { Doc } from "./_generated/dataModel";
 import { exportAllowed } from "./lib/exportAccess";
 import { deny } from "./lib/organizationAccess";
-import type { IssuanceSnapshot } from "./lib/issuanceCore";
+import { operationStateOf, type IssuanceSnapshot } from "./lib/issuanceCore";
 import { competenceStart, nfseEntry, nfsePath, type NfseEntry } from "./lib/nfseExport";
 import { stepArgs } from "./exports";
 
@@ -82,6 +82,13 @@ async function entryOf(
   const cancellation = issuance.cancellationId
     ? await ctx.db.get("issuanceCancellations", issuance.cancellationId)
     : null;
+  const pending =
+    issuance.state === "processing"
+      ? issuance.operationId
+      : issuance.state === "authorized" && cancellation?.state === "processing"
+        ? cancellation.operationId
+        : null;
+  const operationState = pending && operationStateOf(await ctx.db.get("operations", pending));
   // The charge row that asked for the issuance; a duplicate of the same payment under another
   // id is `ignored` and a refund row is `refund`, as in `stripe.ts`.
   const events = await ctx.db
@@ -113,6 +120,7 @@ async function entryOf(
     state: issuance.state,
     cancellation:
       cancellation && cancellation.issuanceId === issuance._id ? cancellation.state : null,
+    stopped: operationState === "paused" || operationState === "failed" ? operationState : null,
     ...entry,
     nfseNumber: issuance.nfseNumber ?? null,
     competence: snapshot.competence,

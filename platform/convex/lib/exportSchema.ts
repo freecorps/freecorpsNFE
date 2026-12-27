@@ -29,8 +29,15 @@ export const nfseConference = v.object({
   cancelled: v.number(),
   processing: v.number(),
   rejected: v.number(),
-  /** Authorized notes with a cancellation still waiting for the tax authority. */
+  /** Authorized notes with a cancellation without an outcome. */
   cancellationPending: v.number(),
+  /**
+   * The part of `processing` and of `cancellationPending` whose operation stopped and needs a
+   * person (#1514). Absent in exports that started before these counts.
+   */
+  paused: v.optional(v.number()),
+  failed: v.optional(v.number()),
+  cancellationStopped: v.optional(v.number()),
   /** Notes whose preserved XML was missing or failed its size or SHA-256. */
   unavailable: v.number(),
   /** No pending note, pending cancellation nor unavailable file. */

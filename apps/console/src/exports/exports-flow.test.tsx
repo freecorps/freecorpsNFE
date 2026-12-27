@@ -309,3 +309,41 @@ it("o retorno do pedido lê só a exportação pedida, pelo id", async () => {
     "Exportação de setembro de 2026: não está mais disponível.",
   );
 });
+
+it("o resumo do lote separa o que parou na plataforma; o de antes segue como foi gerado (#1514)", () => {
+  const conference = {
+    notes: 4,
+    authorized: 1,
+    cancelled: 0,
+    processing: 3,
+    rejected: 0,
+    cancellationPending: 1,
+    unavailable: 0,
+    complete: false,
+    totals: [],
+  };
+  const lot = (extra: Record<string, number>) =>
+    job({
+      state: "succeeded",
+      parts: 2,
+      selection: { kind: "nfse-competence", companyId: "empresa", competence: "2026-10" },
+      conference: { ...conference, ...extra },
+    });
+  state.results = [lot({ paused: 1, failed: 1, cancellationStopped: 1 })];
+  const view = render(<Exports org={org(true)} />);
+  const value = (term: string) => screen.getByText(term).nextElementSibling?.textContent;
+  expect(value("Aguardando o fisco")).toBe("1");
+  expect(value("Pausadas")).toBe("1");
+  expect(value("Sem desfecho")).toBe("1");
+  expect(value("Cancelamentos parados na plataforma")).toBe("1");
+  expect(screen.queryByText("Cancelamentos aguardando o fisco")).toBeNull();
+  expect(screen.getByText(/^Lote incompleto:/).textContent).toContain(
+    "1 nota aguarda o fisco; 1 nota pausada precisa de uma pessoa para seguir; 1 nota terminou sem desfecho; 1 cancelamento parou na plataforma.",
+  );
+
+  state.results = [lot({})];
+  view.rerender(<Exports org={org(true)} />);
+  expect(value("Aguardando o fisco")).toBe("3");
+  expect(value("Cancelamentos aguardando o fisco")).toBe("1");
+  expect(screen.queryByText("Pausadas")).toBeNull();
+});

@@ -1,5 +1,6 @@
 import { v, type Infer } from "convex/values";
 import { add, decimal } from "@freecorps/fiscal-core";
+import type { ProductEnvironment } from "./environmentAccess";
 import type { nfseConference } from "./exportSchema";
 
 /**
@@ -27,6 +28,9 @@ export function initialNfseCheckpoint(): NfseCheckpoint {
       processing: 0,
       rejected: 0,
       cancellationPending: 0,
+      paused: 0,
+      failed: 0,
+      cancellationStopped: 0,
       unavailable: 0,
       complete: true,
       totals: [],
@@ -61,6 +65,8 @@ export const nfseEntry = v.object({
     v.literal("rejected"),
     v.null(),
   ),
+  /** The pending request, issuance or cancellation, whose operation stopped: it needs a person. */
+  stopped: v.union(v.literal("paused"), v.literal("failed"), v.null()),
   series: v.string(),
   number: v.number(),
   nfseNumber: v.union(v.string(), v.null()),
@@ -105,11 +111,22 @@ export function nfsePath(
     : `${cancelled ? "canceladas" : "autorizadas"}/${name}.xml`;
 }
 
-const situations: Record<NfseEntry["state"], string> = {
+/**
+ * The report's names. A stopped issuance reads as in the console's Emissões (`issuanceStatus`);
+ * `exportNfse.test.ts` compares the two.
+ */
+const situations: Record<NfseEntry["state"] | "paused" | "failed", string> = {
   authorized: "Autorizada",
   cancelled: "Cancelada",
   processing: "Aguardando o fisco",
+  paused: "Pausada",
+  failed: "Sem desfecho",
   rejected: "Rejeitada",
+};
+/** The file leaves the console for someone else: it says by itself that it has no fiscal value. */
+const environments: Record<ProductEnvironment, string> = {
+  sandbox: "Sandbox: sem validade fiscal",
+  production: "Produção",
 };
 /** Decimal text with a comma, as spreadsheets in pt-BR read it; never through a float. */
 const brDecimal = (value: string | null) => (value === null ? "" : value.replace(".", ","));
@@ -140,6 +157,8 @@ export const REPORT_COLUMNS = [
   "arquivo_xml",
   "evento_cancelamento",
   "observacao",
+  // New columns go last: whoever reads the file by position keeps the others.
+  "ambiente",
 ];
 /** The report's first line, after a BOM so spreadsheets read UTF-8. */
 export const reportHeader = () => `﻿${line(REPORT_COLUMNS)}`;
@@ -147,10 +166,23 @@ export const reportHeader = () => `﻿${line(REPORT_COLUMNS)}`;
 function notes(entry: NfseEntry, available: boolean) {
   const out: string[] = [];
   if (entry.state === "authorized" && entry.cancellation === "processing")
-    out.push("Cancelamento aguardando o fisco");
+    out.push(
+      entry.stopped === "paused"
+        ? "Cancelamento pausado na plataforma"
+        : entry.stopped === "failed"
+          ? "Cancelamento sem desfecho"
+          : "Cancelamento aguardando o fisco",
+    );
   if (entry.state === "authorized" && entry.cancellation === "rejected")
     out.push("Cancelamento rejeitado pelo fisco");
-  if (entry.state === "processing") out.push("Aguardando autorização: sem XML no lote");
+  if (entry.state === "processing")
+    out.push(
+      entry.stopped === "paused"
+        ? "Parada na plataforma até uma pessoa retomar: sem XML no lote"
+        : entry.stopped === "failed"
+          ? "Sem resposta registrada do fisco, procure o suporte antes de emitir de novo: sem XML no lote"
+          : "Aguardando autorização: sem XML no lote",
+    );
   if (entry.state === "rejected")
     out.push(`DPS rejeitada${entry.code ? ` (${entry.code})` : ""}: sem XML no lote`);
   if (!available) out.push("XML indisponível: confira as colunas dos arquivos");
@@ -158,11 +190,16 @@ function notes(entry: NfseEntry, available: boolean) {
 }
 /** The note's report line. `available`: its XMLs were read and checked and are in the ZIP. */
 /** `zipped`: the paths this note put in the ZIP; a missing or differing file leaves a blank. */
-export function reportRow(entry: NfseEntry, available: boolean, zipped: string[]) {
+export function reportRow(
+  entry: NfseEntry,
+  available: boolean,
+  zipped: string[],
+  environment: ProductEnvironment,
+) {
   const cancelled = entry.state === "cancelled";
   const listed = (path: string) => (zipped.includes(path) ? path : "");
   return line([
-    situations[entry.state],
+    situations[entry.state === "processing" && entry.stopped ? entry.stopped : entry.state],
     entry.series,
     String(entry.number),
     entry.nfseNumber ?? "",
@@ -176,6 +213,7 @@ export function reportRow(entry: NfseEntry, available: boolean, zipped: string[]
     listed(nfsePath(entry, "nfse", cancelled)),
     cancelled ? listed(nfsePath(entry, "cancel-event", true)) : "",
     notes(entry, available),
+    environments[environment],
   ]);
 }
 
@@ -187,8 +225,13 @@ export function accumulate(
 ): NfseConference {
   const next = { ...conference, notes: conference.notes + 1 };
   next[entry.state] += 1;
-  if (entry.state === "authorized" && entry.cancellation === "processing")
+  // Absent in the checkpoint of an export that started before these counts (#1514).
+  if (entry.state === "processing" && entry.stopped)
+    next[entry.stopped] = (next[entry.stopped] ?? 0) + 1;
+  if (entry.state === "authorized" && entry.cancellation === "processing") {
     next.cancellationPending += 1;
+    if (entry.stopped) next.cancellationStopped = (next.cancellationStopped ?? 0) + 1;
+  }
   const expectsFiles = entry.state === "authorized" || entry.state === "cancelled";
   if (expectsFiles && !available) next.unavailable += 1;
   if (entry.state === "authorized" || entry.state === "cancelled") {
@@ -218,7 +261,7 @@ export function accumulate(
   }
   return next;
 }
-/** Complete: no note waiting for the tax authority and every expected XML in the ZIP. */
+/** Complete: no pending note or cancellation and every expected XML in the ZIP. */
 export function finishConference(conference: NfseConference): NfseConference {
   return {
     ...conference,
@@ -229,7 +272,8 @@ export function finishConference(conference: NfseConference): NfseConference {
   };
 }
 /** The summary closing the report: counts, sums per situation and currency, and the verdict. */
-export function reportSummary(conference: NfseConference) {
+export function reportSummary(conference: NfseConference, environment: ProductEnvironment) {
+  const { paused = 0, failed = 0, cancellationStopped = 0 } = conference;
   const totals = [...conference.totals].sort(
     (a, b) => a.situation.localeCompare(b.situation) || a.currency.localeCompare(b.currency),
   );
@@ -239,10 +283,20 @@ export function reportSummary(conference: NfseConference) {
     line(["Notas na competência", String(conference.notes), "", "", ""]),
     line(["Autorizadas", String(conference.authorized), "", "", ""]),
     line(["Canceladas", String(conference.cancelled), "", "", ""]),
-    line(["Aguardando o fisco", String(conference.processing), "", "", ""]),
+    line(["Aguardando o fisco", String(conference.processing - paused - failed), "", "", ""]),
     line(["Rejeitadas", String(conference.rejected), "", "", ""]),
-    line(["Cancelamentos aguardando o fisco", String(conference.cancellationPending), "", "", ""]),
+    line([
+      "Cancelamentos aguardando o fisco",
+      String(conference.cancellationPending - cancellationStopped),
+      "",
+      "",
+      "",
+    ]),
     line(["XML indisponível", String(conference.unavailable), "", "", ""]),
+    line(["Pausadas", String(paused), "", "", ""]),
+    line(["Sem desfecho", String(failed), "", "", ""]),
+    line(["Cancelamentos parados na plataforma", String(cancellationStopped), "", "", ""]),
+    line(["Ambiente", environments[environment], "", "", ""]),
     ...totals.map((row) =>
       line([
         `Total ${row.situation === "authorized" ? "autorizadas" : "canceladas"}`,
