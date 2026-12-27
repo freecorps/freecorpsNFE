@@ -379,9 +379,17 @@ export const overview = query({
     return { monitors, alerts, notifications, archivedCompanies, defaults: defaultThresholds };
   },
 });
+/**
+ * Creates the monitor of a scope, or edits `monitorId`. An edit takes the project, the company and
+ * the environment from the stored monitor, never from the caller: the same company and project may
+ * have a monitor per environment, often with the same generation, and a page showing the other
+ * environment would change the wrong one (#1508). A scope that already has a monitor is a conflict
+ * without `monitorId`, also for a page opened before that argument existed.
+ */
 export const configure = mutation({
   args: {
     ...scopeFields,
+    monitorId: v.optional(v.id("operationalMonitors")),
     ownerMembershipId: v.id("memberships"),
     enabled: v.boolean(),
     notify: v.boolean(),
@@ -389,9 +397,20 @@ export const configure = mutation({
     expectedGeneration: v.number(),
   },
   returns: v.id("operationalMonitors"),
-  handler: async (ctx, a) => {
-    const { user } = await manager(ctx, a.organizationId);
-    await limitOrganizationAction(ctx, "monitor-configure", a.organizationId);
+  handler: async (ctx, { monitorId, ...args }) => {
+    const { user } = await manager(ctx, args.organizationId);
+    await limitOrganizationAction(ctx, "monitor-configure", args.organizationId);
+    const edited = monitorId ? await ctx.db.get("operationalMonitors", monitorId) : null;
+    // Removed meanwhile, or of another organization: the same answer for both.
+    if (monitorId && edited?.organizationId !== args.organizationId) deny("OPERATION_CONFLICT");
+    const a = edited
+      ? {
+          ...args,
+          projectId: edited.projectId,
+          companyId: edited.companyId,
+          environment: edited.environment,
+        }
+      : args;
     const [owner, project, company, grant, existing] = await Promise.all([
       ctx.db.get("memberships", a.ownerMembershipId),
       ctx.db.get("projects", a.projectId),
@@ -441,7 +460,8 @@ export const configure = mutation({
       ].some((n) => n > 365 * DAY)
     )
       deny("INVALID_REQUEST");
-    if ((existing?.generation ?? 0) !== a.expectedGeneration) deny("OPERATION_CONFLICT");
+    if (existing?._id !== monitorId || (existing?.generation ?? 0) !== a.expectedGeneration)
+      deny("OPERATION_CONFLICT");
     if (
       !existing &&
       (

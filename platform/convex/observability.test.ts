@@ -123,6 +123,7 @@ it("limita amostras ao limiar, mantém alertas com contagem truncada e reavalia 
     enabled: true,
     notify: true,
     thresholds: { ...defaultThresholds, lease: 100, source: 100 },
+    monitorId: id,
     expectedGeneration: row.generation,
   });
   await evaluate(f, id);
@@ -904,6 +905,7 @@ it("remoção de monitor pausado libera o escopo e preserva auditoria com autori
     enabled: false,
     notify: true,
     thresholds: defaultThresholds,
+    monitorId: id,
     expectedGeneration: 1,
   });
   await expect(
@@ -1043,6 +1045,7 @@ it("métricas estáveis não regravam monitor nem alerta; a cadeia segue com um 
     enabled: false,
     notify: true,
     thresholds: defaultThresholds,
+    monitorId: recovered.monitor._id,
     expectedGeneration: recovered.monitor.generation,
   });
   expect(

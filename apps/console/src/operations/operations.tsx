@@ -1,4 +1,5 @@
-import { environmentNames, useBaseEnvironment } from "../lib/deployment";
+import { environmentNames, type ProductEnvironment } from "../lib/deployment";
+import { useScreenEnvironment } from "../lib/screen-environment";
 import { useEffect, useEffectEvent, useRef, useState, type FormEvent } from "react";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { useMutation } from "convex/react";
@@ -9,7 +10,7 @@ import { api } from "../../../../platform/convex/_generated/api";
 import type { Doc, Id } from "../../../../platform/convex/_generated/dataModel";
 import type { Organization } from "../organizations/organizations";
 import { integrationRecordMessage } from "../companies/company-context";
-import { formatDateTime, formatInteger, todayInBrasilia } from "../lib/format";
+import { formatDateTime, formatInteger, plural, todayInBrasilia } from "../lib/format";
 import { useMinute } from "../lib/product-components";
 import { sampleValue } from "./metric-value";
 import {
@@ -170,8 +171,8 @@ function useNames(
 type AuditRow = Doc<"operationalAudit">;
 export type AuditGroup = { first: AuditRow; last: AuditRow; count: number };
 /**
- * Junta registros idênticos seguidos da mesma operação ou alvo (mesma ação, ator, código e
- * status), como retentativas que repetem `operation.TRANSPORT_UNCERTAIN`, mesmo quando eventos
+ * Junta registros idênticos seguidos da mesma operação ou alvo (mesma ação, ator, código, ambiente
+ * e status), como retentativas que repetem `operation.TRANSPORT_UNCERTAIN`, mesmo quando eventos
  * de outras operações aparecem no meio. Um registro diferente da mesma operação encerra o
  * grupo, para não esconder a sequência dela. O grupo fica na posição do primeiro registro.
  */
@@ -182,6 +183,7 @@ export function groupAuditRows(rows: AuditRow[]): AuditGroup[] {
     a.action === b.action &&
     a.actor === b.actor &&
     stepCode(a.action, a.code) === stepCode(b.action, b.code) &&
+    a.environment === b.environment &&
     a.status === b.status;
   for (const row of rows) {
     const subject = row.operationId ?? row.target;
@@ -278,7 +280,7 @@ function ReferenceForm({
   );
 }
 export function Operations({ org, contextKey }: { org: Organization; contextKey: string }) {
-  const { environment } = useBaseEnvironment();
+  const { environment, confirmed } = useScreenEnvironment();
   const overview = useQuery(
     api.observability.overview,
     operationsOverviewArgs({ org, contextKey }),
@@ -293,7 +295,12 @@ export function Operations({ org, contextKey }: { org: Organization; contextKey:
   const monitorList = useRef<HTMLDivElement>(null);
   const navigate = useNavigate();
   // A new object on each click: the button of a form already open takes the focus back to it.
-  const [editing, setEditing] = useState<{ existing?: Doc<"operationalMonitors"> } | null>(null);
+  const [editing, setEditing] = useState<{
+    environment: ProductEnvironment;
+    existing?: Doc<"operationalMonitors">;
+  } | null>(null);
+  // An open form belongs to the environment it was opened in: switching in the sidebar closes it.
+  if (editing && editing.environment !== environment) setEditing(null);
   // The company and the project of a saved monitor do not change: its first field is the owner.
   useOpenForm(
     editing,
@@ -321,7 +328,7 @@ export function Operations({ org, contextKey }: { org: Organization; contextKey:
       description="Investigue uma ocorrência, acompanhe os alertas e consulte a trilha de ações."
     />
   );
-  if (overview === undefined)
+  if (overview === undefined || !confirmed)
     return (
       <Page>
         {header}
@@ -332,7 +339,10 @@ export function Operations({ org, contextKey }: { org: Organization; contextKey:
     names.company(m.companyId) ?? "Empresa sem nome disponível";
   const monitorAbout = (m: Doc<"operationalMonitors">) =>
     `de ${monitorName(m)} no projeto ${names.project(m.projectId) ?? "sem nome disponível"}`;
-  // The same company and project may have a monitor per environment, which the card does not show.
+  // The cards are the screen's environment; the limit and the notifications cover both.
+  const shown = monitors.filter((m) => m.environment === environment);
+  const elsewhere = monitors.length - shown.length;
+  const elsewhereName = environmentNames[environment === "production" ? "sandbox" : "production"];
   const monitorRow = (m: Doc<"operationalMonitors">) =>
     `${monitorAbout(m)}, ${environmentNames[m.environment]}`;
   return (
@@ -354,7 +364,7 @@ export function Operations({ org, contextKey }: { org: Organization; contextKey:
           title="Monitoramento e alertas"
           description="Até 20 escopos por organização. Avaliação a cada minuto enquanto o monitor estiver ativo."
           actions={
-            <Button variant="primary" icon="plus" onClick={() => setEditing({})}>
+            <Button variant="primary" icon="plus" onClick={() => setEditing({ environment })}>
               Configurar monitoramento
             </Button>
           }
@@ -369,21 +379,27 @@ export function Operations({ org, contextKey }: { org: Organization; contextKey:
                 }
                 org={org}
                 contextKey={contextKey}
+                environment={editing.environment}
                 existing={editing.existing}
                 archivedCompanies={overview.archivedCompanies}
                 defaults={overview.defaults}
                 onClose={() => setEditing(null)}
               />
             ) : null}
-            {!overview.monitors.length ? (
+            {!shown.length ? (
               <EmptyState
                 icon="gauge"
                 headingLevel={3}
-                title="Nenhum monitor configurado"
+                title={`Nenhum monitor em ${environmentNames[environment]}`}
                 description="Escolha a empresa, o projeto e o responsável."
               />
             ) : null}
-            {overview.monitors.map((m) => (
+            {elsewhere ? (
+              <p className="ui-help">
+                {`Há também ${elsewhere} ${plural(elsewhere, "monitor", "monitores")} em ${elsewhereName}, no mesmo limite de 20. Troque o ambiente na lateral para ver.`}
+              </p>
+            ) : null}
+            {shown.map((m) => (
               <Card
                 key={m._id}
                 flat
@@ -401,7 +417,7 @@ export function Operations({ org, contextKey }: { org: Organization; contextKey:
                     <StatusBadge tone={m.enabled ? "success" : "neutral"}>
                       {m.enabled ? "Monitor ativo" : "Monitor pausado"}
                     </StatusBadge>
-                    <Button size="sm" onClick={() => setEditing({ existing: m })}>
+                    <Button size="sm" onClick={() => setEditing({ environment, existing: m })}>
                       {"Editar monitor "}
                       <span className="ui-visually-hidden">{monitorRow(m)}</span>
                     </Button>
@@ -542,8 +558,10 @@ export function Operations({ org, contextKey }: { org: Organization; contextKey:
                     </p>
                     <p className="gestao-meta">
                       <span className="gestao-time">{formatDateTime(n.createdAt)}</span> ·{" "}
-                      {monitor ? monitorName(monitor) : "monitor removido"} · alerta{" "}
-                      <code>{n.alertId}</code>
+                      {monitor
+                        ? `${monitorName(monitor)}, ${environmentNames[monitor.environment]}`
+                        : "monitor removido"}{" "}
+                      · alerta <code>{n.alertId}</code>
                     </p>
                   </li>
                 );
@@ -578,7 +596,8 @@ function Investigation({
     reference,
     contextKey,
   });
-  const operationId = rows?.find((r) => r.operationId)?.operationId;
+  const operation = rows?.find((r) => r.operationId);
+  const operationId = operation?.operationId;
   const heading = useRef<HTMLHeadingElement>(null);
   // Aberta por link ou pela busca, a investigação recebe o foco para leitores de tela.
   useEffect(() => heading.current?.focus(), []);
@@ -602,7 +621,11 @@ function Investigation({
       <div className="gestao-stack">
         <Copy text={reference} />
         {operationId ? (
-          <OperationControl operationId={operationId} organizationId={org.id} />
+          <OperationControl
+            operationId={operationId}
+            organizationId={org.id}
+            environment={operation?.environment}
+          />
         ) : null}
         {rows === undefined ? (
           <SkeletonBlock label="Buscando ocorrência…" />
@@ -631,9 +654,11 @@ const operationStates: Record<string, [Tone, string]> = {
 function OperationControl({
   operationId,
   organizationId,
+  environment,
 }: {
   operationId: Id<"operations">;
   organizationId: Id<"organizations">;
+  environment: ProductEnvironment | undefined;
 }) {
   const op = useQuery(api.observability.operation, { operationId, organizationId });
   const control = useMutation(api.operations.control);
@@ -651,6 +676,7 @@ function OperationControl({
       <div className="ui-stack">
         <DescriptionList
           items={[
+            ...(environment ? [{ term: "Ambiente", value: environmentNames[environment] }] : []),
             { term: "Tentativas", value: op.attempts },
             {
               term: "Próxima tentativa",
@@ -794,9 +820,7 @@ function AuditItem({
           Por {names.actor(last.actor)}
           {company ? <> · Empresa: {company}</> : null}
           {project ? <> · Projeto: {project}</> : null}
-          {last.environment === "production" ? (
-            <> · Ambiente: {environmentNames.production}</>
-          ) : null}
+          {last.environment ? <> · Ambiente: {environmentNames[last.environment]}</> : null}
           {codeText && title !== codeText ? <> · {codeText}</> : null}
           {last.status && !codeText?.includes(`HTTP ${last.status}`) ? (
             <> · HTTP {last.status}</>
@@ -1174,6 +1198,7 @@ const largestLimit = (kind: keyof typeof metricLabels) =>
 function MonitorForm({
   org,
   contextKey,
+  environment,
   existing,
   archivedCompanies,
   defaults,
@@ -1181,12 +1206,13 @@ function MonitorForm({
 }: {
   org: Organization;
   contextKey: string;
+  /** The environment it saves in: the screen's, which is also that of the monitor being edited. */
+  environment: ProductEnvironment;
   existing?: Doc<"operationalMonitors">;
   archivedCompanies: Id<"companies">[];
   defaults: Doc<"operationalMonitors">["thresholds"];
   onClose: () => void;
 }) {
-  const { environment, confirmed } = useBaseEnvironment();
   const projects = usePaginatedQuery(
     api.projects.list,
     { organizationId: org.id, contextKey },
@@ -1230,14 +1256,14 @@ function MonitorForm({
       missing[`monitor-${kind}`] =
         `Informe um número inteiro de 1 a ${formatInteger(largestLimit(kind))}.`;
     if (fields.refuse(invalidFields(e.currentTarget, missing))) return;
-    // The environment of the monitor is the deployment's, never the build's hint.
-    if (!projectId || !companyId || !confirmed) return;
+    if (!projectId || !companyId) return;
     setBusy(true);
     setError("");
     const data = new FormData(e.currentTarget);
     try {
       await configure({
         organizationId: org.id,
+        ...(existing ? { monitorId: existing._id } : {}),
         projectId,
         companyId,
         environment,
@@ -1266,12 +1292,16 @@ function MonitorForm({
       <form
         className="ui-form"
         aria-labelledby="monitor-config-title"
+        aria-describedby="monitor-config-environment"
         onSubmit={submit}
         {...fields.props}
       >
         <h3 id="monitor-config-title" className="ui-card__title">
           Configuração do monitor
         </h3>
+        <p id="monitor-config-environment" className="ui-help">
+          O monitor é salvo em {environmentNames[environment]} e acompanha só esse ambiente.
+        </p>
         {error ? (
           <Callout tone="danger" role="alert">
             {error}

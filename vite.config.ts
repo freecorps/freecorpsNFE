@@ -700,7 +700,6 @@ export default defineConfig({
           // Importar XML só existe no ambiente base.
           "apps/console/src/imports/imports.tsx",
           // Defeitos a corrigir; a correção tira a linha.
-          "apps/console/src/operations/operations.tsx", // #1508
           "apps/console/src/organizations/organization-home.tsx", // #1511
           "apps/console/src/issuance/nfe-issuances.tsx", // #1513
         ],

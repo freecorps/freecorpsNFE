@@ -1,7 +1,8 @@
 /// <reference types="vite/client" />
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
-import type { Doc } from "./_generated/dataModel";
+import type { Doc, Id } from "./_generated/dataModel";
 import { executionAllowed } from "./lib/operationCore";
+import { defaultThresholds } from "./lib/operationalMetrics";
 import { productionRequestAllowed } from "./lib/issuanceCore";
 import {
   baseEnvironment,
@@ -1235,6 +1236,14 @@ describe("workers and exports", () => {
     const job = await owner.client.mutation(api.exports.create, { ...organization, key: "org" });
     expect(job.environment).toBe("production");
     expect((await f.finish(job.id)).state).toBe("succeeded");
+    // The organization's trail shows both environments: each export's line says which (#1508).
+    const trail = await f.t.run((ctx) => ctx.db.query("operationalAudit").collect());
+    expect(
+      trail.flatMap((row) => (row.target === job.id ? [[row.action, row.environment]] : [])),
+    ).toEqual([
+      ["export.requested", "production"],
+      ["export.succeeded", "production"],
+    ]);
     const content = await f.t.run(async (ctx) => {
       const parts = await ctx.db
         .query("exportParts")
@@ -1260,6 +1269,106 @@ describe("workers and exports", () => {
     const { id } = await f.create();
     await f.t.run((ctx) => ctx.db.patch("documentExports", id, { environment: "production" }));
     await expect(f.finish(id)).rejects.toThrow("ENVIRONMENT_DENIED");
+  });
+});
+
+describe("editar um monitor (#1508)", () => {
+  /** The same company and project monitored in both environments, both at the first generation. */
+  async function monitors() {
+    const f = await fixture();
+    await release(f, true);
+    await productionKey(f);
+    const owner = await person(f.t, f.scope.organizationId, "owner");
+    const args = {
+      organizationId: f.scope.organizationId,
+      projectId: f.scope.projectId,
+      companyId: f.scope.companyId,
+      ownerMembershipId: owner.membershipId,
+      enabled: true,
+      notify: true,
+      thresholds: defaultThresholds,
+      expectedGeneration: 0,
+    };
+    const create = (environment: "sandbox" | "production") =>
+      owner.mutation(api.observability.configure, { ...args, environment });
+    const ids = { sandbox: await create("sandbox"), production: await create("production") };
+    const row = (id: Id<"operationalMonitors">) =>
+      f.t.run(async (ctx) => (await ctx.db.get("operationalMonitors", id))!);
+    const change = {
+      ...args,
+      notify: false,
+      thresholds: { ...defaultThresholds, lease: 7 },
+      expectedGeneration: 1,
+    };
+    return { f, owner, ids, row, change };
+  }
+
+  it.each([
+    ["production", "sandbox"],
+    ["sandbox", "production"],
+  ] as const)(
+    "o de %s grava nele, também com a tela em %s e gerações iguais",
+    async (edited, other) => {
+      const { f, owner, ids, row, change } = await monitors();
+      const untouched = await row(ids[other]);
+      expect([untouched.generation, (await row(ids[edited])).generation]).toEqual([1, 1]);
+      // The caller names the other environment: the monitor's own prevails.
+      const saved = await owner.mutation(api.observability.configure, {
+        ...change,
+        monitorId: ids[edited],
+        environment: other,
+      });
+      expect(saved).toBe(ids[edited]);
+      expect(await row(ids[edited])).toMatchObject({
+        environment: edited,
+        generation: 2,
+        notify: false,
+        thresholds: { lease: 7 },
+      });
+      expect(await row(ids[other])).toEqual(untouched);
+      const trail = await f.t.run((ctx) => ctx.db.query("operationalAudit").order("desc").first());
+      expect(trail).toMatchObject({
+        action: "monitor.configured",
+        target: ids[edited],
+        environment: edited,
+      });
+    },
+  );
+
+  it("sem dizer qual monitor, ou com o de outra organização, nada muda", async () => {
+    const { f, owner, ids, row, change } = await monitors();
+    const before = [await row(ids.sandbox), await row(ids.production)];
+    for (const environment of ["sandbox", "production"] as const)
+      for (const expectedGeneration of [0, 1])
+        await expect(
+          owner.mutation(api.observability.configure, {
+            ...change,
+            environment,
+            expectedGeneration,
+          }),
+        ).rejects.toThrow("OPERATION_CONFLICT");
+    const foreign = await f.t.run(async (ctx) => {
+      const { _id, _creationTime, ...organization } = (await ctx.db.get(
+        "organizations",
+        f.scope.organizationId,
+      ))!;
+      const { _id: _monitor, _creationTime: _created, ...monitor } = before[0]!;
+      const organizationId = await ctx.db.insert("organizations", {
+        ...organization,
+        slug: "outra-organizacao",
+      });
+      return ctx.db.insert("operationalMonitors", { ...monitor, organizationId });
+    });
+    const theirs = await row(foreign);
+    await expect(
+      owner.mutation(api.observability.configure, {
+        ...change,
+        monitorId: foreign,
+        environment: "sandbox",
+      }),
+    ).rejects.toThrow("OPERATION_CONFLICT");
+    expect(await row(foreign)).toEqual(theirs);
+    expect([await row(ids.sandbox), await row(ids.production)]).toEqual(before);
   });
 });
 

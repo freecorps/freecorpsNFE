@@ -236,6 +236,7 @@ await withLocalBrowser(root, "operations", async () => {
       enabled: false,
       notify: true,
       thresholds: beforeEdit.thresholds,
+      monitorId: beforeEdit._id,
       expectedGeneration: beforeEdit.generation,
     });
     await page.getByText("Monitor pausado", { exact: true }).waitFor();
@@ -291,6 +292,7 @@ await withLocalBrowser(root, "operations", async () => {
       enabled: false,
       notify: m.notify,
       thresholds: m.thresholds,
+      monitorId: m._id,
       expectedGeneration: m.generation,
     });
     await rpc("mutation", "testing/operationProof:retire", { keyId: scope.keyId });

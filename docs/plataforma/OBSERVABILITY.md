@@ -142,8 +142,12 @@ genérico. O isolamento está em `platform/convex/observability.test.ts`.
 
 Cada monitor pertence a organização, projeto, empresa e ambiente, com um só
 monitor por combinação e um número limitado por organização; o responsável
-deve ser owner/admin ativo da mesma organização. Configuração usa geração
-esperada para recusar edição concorrente. Monitores pausados podem ser
+deve ser owner/admin ativo da mesma organização. A tela mostra e configura os
+monitores do ambiente escolhido na lateral; as notificações, a investigação e a
+auditoria cobrem os dois e dizem o de cada linha. Editar exige o id do monitor,
+e projeto, empresa e ambiente vêm dele, não do pedido: a mesma empresa pode ter
+um monitor em cada ambiente com a mesma geração (#1508). Configuração usa
+geração esperada para recusar edição concorrente. Monitores pausados podem ser
 removidos por owner/admin, liberando a cota; a auditoria e as notificações
 anteriores conservam seu prazo de retenção.
 
