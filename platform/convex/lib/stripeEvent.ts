@@ -564,7 +564,7 @@ export function planIssuance(args: {
         address: {
           country: c.country!,
           city: c.city!,
-          postalCode: c.postalCode!.slice(0, 11),
+          postalCode: cutText(c.postalCode!, 11),
           state: cutText(c.state ?? "N/A", 60),
           street,
           number,

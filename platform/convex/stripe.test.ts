@@ -486,11 +486,19 @@ describe("leitura do evento do Stripe", () => {
     expect(descriptionOf("{itens}", lines(`${"b".repeat(298)}😀`))).toBe(`${"b".repeat(298)}😀`);
     expect(descriptionOf("{itens}", lines(" \n\u0000 "))).toBe("Serviço");
     const foreign = readCharge(
-      envelope(invoicePaid({ customer_address: { ...address, state: `${"c".repeat(59)}😀` } })),
+      envelope(
+        invoicePaid({
+          customer_address: {
+            ...address,
+            state: `${"c".repeat(59)}😀`,
+            postal_code: `${"1".repeat(10)}😀`,
+          },
+        }),
+      ),
     );
     if (foreign.kind !== "charge") throw new Error(foreign.kind);
     expect(planIssuance({ config: config(), charge: foreign.charge })).toMatchObject({
-      input: { taker: { address: { state: "c".repeat(59) } } },
+      input: { taker: { address: { state: "c".repeat(59), postalCode: "1".repeat(10) } } },
     });
     const { charge } = foreign;
     expect(
