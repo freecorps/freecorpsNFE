@@ -85,6 +85,7 @@ const connection = {
   active: true,
   state: "active",
   reactivated: false,
+  releasedAgain: false,
   cancelRefused: false,
   config: {
     market: "domestic",
@@ -925,11 +926,36 @@ describe("empresa reativada, conexão à espera de confirmação (#1040)", () =>
     expect(screen.getByRole("button", { name: /Tentar novamente/ })).toBeTruthy();
   });
 
-  it("arquivada de novo, editar não a desliga nem a confirma", () => {
-    page([], org, { ...held, environment: "production", secretSet: true }, archivedGrants);
-    const active = screen.getByLabelText<HTMLInputElement>(/Conexão ativa/);
-    expect([active.checked, active.disabled]).toEqual([true, false]);
-    expect(screen.queryByLabelText(/Entendo que reativar/)).toBeNull();
+  it("arquivada de novo, editar não a desliga nem a confirma, qualquer que seja o motivo", () => {
+    for (const reactivated of [true, false]) {
+      const waiting = { ...held, reactivated, releasedAgain: !reactivated };
+      page([], org, { ...waiting, environment: "production", secretSet: true }, archivedGrants);
+      const active = screen.getByLabelText<HTMLInputElement>(/Conexão ativa/);
+      expect([active.checked, active.disabled]).toEqual([true, false]);
+      expect(screen.queryByLabelText(/Entendo que reativar/)).toBeNull();
+      cleanup();
+    }
+  });
+
+  it("parada pela emissão real ativada de novo: diz o motivo, o destino das cobranças e a quem pedir (#1355)", () => {
+    const waiting = {
+      ...held,
+      environment: "production" as const,
+      secretSet: true,
+      reactivated: false,
+      releasedAgain: true,
+    };
+    const text = () => screen.getByText("Conexão parada").closest(".ui-callout")!.textContent;
+    page([failed], org, waiting);
+    expect(text()).toMatch(
+      /emissão real foi ativada de novo.*não saem sozinhos.*libera cada um.*nota já enviada.*diz como retomar.*você conferir/,
+    );
+    expect(screen.getByLabelText(/Entendo que reativar/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Tentar novamente/ })).toBeNull();
+    cleanup();
+    page([failed], { ...org, role: "operator" } as typeof org, waiting);
+    expect(text()).toMatch(/até um proprietário ou administrador conferir/);
+    expect(screen.queryByRole("button", { name: "Salvar configuração" })).toBeNull();
   });
 });
 

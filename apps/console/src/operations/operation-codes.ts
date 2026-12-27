@@ -21,7 +21,8 @@ export const codes: Record<string, string> = {
   EXECUTION_LOST: "Execução interrompida; será recuperada",
   ACCESS_REVOKED: "Interrompida por perda de acesso",
   FISCAL_TRANSPORT_DISABLED: "Transporte fiscal desligado neste ambiente",
-  ISSUANCE_TRANSPORT_DISABLED: "Emissão sem transporte fiscal liberado",
+  ISSUANCE_TRANSPORT_DISABLED:
+    "Emissão sem transporte fiscal liberado, ou pedida antes da liberação atual",
   CERTIFICATE_UNAVAILABLE: "Certificado indisponível",
   CERTIFICATE_CHANGED: "Certificado renovado; nova tentativa em instantes",
   CERTIFICATE_TIMEOUT: "Serviço do fisco sem resposta a tempo",

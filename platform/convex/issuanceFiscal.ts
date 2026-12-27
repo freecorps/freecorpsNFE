@@ -32,6 +32,8 @@ import {
   type CustodyOption,
 } from "./lib/organizationAccess";
 import { closureOf } from "./lib/organizationClosure";
+import { awaitsConfirmation, connectionsOn, holdConnections } from "./lib/stripeAccess";
+import { integrationStateOf } from "./lib/operationAccess";
 import { requireActivePlan } from "./lib/usageCore";
 import { clockOf } from "./lib/clock";
 
@@ -198,11 +200,32 @@ async function memberCompany(
   args: { organizationId: Id<"organizations">; companyId: Id<"companies"> },
   options: CustodyOption = {},
 ) {
-  const { membership } = await requireMembership(ctx, args.organizationId, options);
+  const { user, membership } = await requireMembership(ctx, args.organizationId, options);
   const access = await findCompany(ctx, membership, args.companyId);
   if (!access) return deny("NOT_FOUND");
   const company = (await ctx.db.get("companies", args.companyId))!;
-  return { membership, company };
+  return { user, membership, company };
+}
+
+/**
+ * The company's production Stripe connections that are on, for the release screen: turning the
+ * issuance on leaves them waiting for a person (#1355). The projects are named only to owners and
+ * admins, who confirm there; `awaiting` first, so the link opens one that waits. One whose project
+ * lost the company is left out: nobody can save it, and it does not issue.
+ */
+async function productionConnections(ctx: QueryCtx, company: Doc<"companies">, withNames: boolean) {
+  const on: Doc<"stripeConnections">[] = [];
+  for (const each of await connectionsOn(ctx, company._id, "production"))
+    if ((await integrationStateOf(ctx, each, "documents:issue")) !== "access_revoked")
+      on.push(each);
+  const awaiting = on.filter(awaitsConfirmation);
+  const projects: { id: Id<"projects">; name: string }[] = [];
+  if (withNames)
+    for (const id of new Set((awaiting.length ? awaiting : on).map((each) => each.projectId))) {
+      const project = await ctx.db.get("projects", id);
+      if (project) projects.push({ id, name: project.name });
+    }
+  return { on: on.length, awaiting: awaiting.length, projects };
 }
 
 /**
@@ -265,6 +288,12 @@ export const status = query({
       }),
       v.null(),
     ),
+    /** Production Stripe connections that are on, and how many of them wait for a person (#1355). */
+    stripe: v.object({
+      on: v.number(),
+      awaiting: v.number(),
+      projects: v.array(v.object({ id: v.id("projects"), name: v.string() })),
+    }),
   }),
   handler: async (ctx, args) => {
     const { membership, company } = await memberCompany(ctx, args, { archived: "allowed" });
@@ -287,6 +316,7 @@ export const status = query({
         state === "released"
           ? await acceptedTerms(ctx, company, release, manager(membership))
           : null,
+      stripe: await productionConnections(ctx, company, manager(membership)),
     };
   },
 });
@@ -295,14 +325,15 @@ export const status = query({
  * The company's owner or admin releases its real NFS-e issuance in the console (ADR 0013).
  * Requires the site's switch (`FNFE_ISSUANCE_FISCAL=enabled`), a declared company of an open
  * organization with an active plan, its own active A1, its NFS-e profile, the current terms and
- * no Freecorps block. Records the terms version and the SHA-256 of their archived text, and
- * revokes the company's production keys that carry an issuance scope.
+ * no Freecorps block. Records the terms version and the SHA-256 of their archived text, revokes
+ * the company's production keys that carry an issuance scope and leaves its production Stripe
+ * connections waiting for confirmation (#1355): nothing set up before issues by this release.
  */
 export const enable = mutation({
   args: { ...scope, terms: v.string() },
   returns: v.object({ version: v.number(), revokedKeys: v.number() }),
   handler: async (ctx, args) => {
-    const { membership, company } = await memberCompany(ctx, args);
+    const { user, membership, company } = await memberCompany(ctx, args);
     if (!manager(membership)) return deny("SCOPE_DENIED");
     await requireRecentLogin(ctx);
     refuseArchived(company);
@@ -320,6 +351,8 @@ export const enable = mutation({
     if (!(await nfseProfileOf(ctx, company._id))) return deny("NFSE_PROFILE_REQUIRED");
     await requireActivePlan(ctx, args.organizationId);
     const revokedKeys = await revokeIssuanceKeys(ctx, company, Date.now());
+    const connections = await connectionsOn(ctx, company._id, "production");
+    await holdConnections(ctx, connections, user._id, "release");
     const version = await record(ctx, company, current, {
       kind: "console_release",
       production: true,

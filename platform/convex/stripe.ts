@@ -266,7 +266,8 @@ async function confirmNifExceptions(
 
 /**
  * The listing also says whether each connection issues now (`integrationStateOf`, #1008), and
- * whether what stops it is only the confirmation after its company was reactivated (#1040). Newest
+ * whether what stops it is only the confirmation after its company was reactivated (#1040) or its
+ * real issuance released again (#1355), one or the other. Newest
  * first, so one just created is on the first page. The page leaves out, after being read, the
  * connections of companies the member does not reach: it may come short, or empty with more to read.
  */
@@ -281,6 +282,7 @@ export const listConnections = query({
       ...connectionView.fields,
       state: integrationState,
       reactivated: v.boolean(),
+      releasedAgain: v.boolean(),
       /** A refund is set to cancel, and the grant lost `documents:cancel` (#1059). */
       cancelRefused: v.boolean(),
     }),
@@ -302,11 +304,13 @@ export const listConnections = query({
         (await findCompany(ctx, membership, c.companyId))
       ) {
         const state = await integrationStateOf(ctx, c, ISSUE_SCOPE);
-        const reactivated = state === "active" && awaitsConfirmation(c);
+        const waits = state === "active" && awaitsConfirmation(c);
+        const releasedAgain = waits && c.awaitingConfirmationCause === "release";
         visible.push({
           ...view(c),
-          state: reactivated ? ("needs_confirmation" as const) : state,
-          reactivated,
+          state: waits ? ("needs_confirmation" as const) : state,
+          reactivated: waits && !releasedAgain,
+          releasedAgain,
           cancelRefused:
             state === "active" &&
             c.config.refundPolicy === "cancel" &&
@@ -319,8 +323,8 @@ export const listConnections = query({
 
 /**
  * A production connection on the site only turns on with the company's issuance released now (ADR
- * 0013): one created or reactivated while withdrawn or blocked would start issuing at the next
- * release. Called after the access check, so only whoever manages the connection learns the state.
+ * 0013): whoever turns it on says it may issue now. Left on through a withdrawal, it waits for that
+ * confirmation at the next release (#1355). Called after the access check, so only whoever manages the connection learns the state.
  */
 async function requireIssuanceReleased(
   ctx: MutationCtx,
@@ -486,7 +490,9 @@ export const updateConnection = mutation({
       ...fields,
       nifGrants: await confirmNifExceptions(ctx, project, user._id, connection, fields.config),
       active: args.active,
-      awaitingConfirmationAt: args.active && on ? connection.awaitingConfirmationAt : undefined,
+      ...(args.active && on
+        ? {}
+        : { awaitingConfirmationAt: undefined, awaitingConfirmationCause: undefined }),
       projectEpoch: project.accessEpoch,
       grantEpoch: grant.accessEpoch,
       version: connection.version + 1,

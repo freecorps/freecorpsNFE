@@ -95,7 +95,7 @@ e o que continua está em
   para os monitores; reativar não religa nenhum deles, nem com a volta de uma
   chave geral. As conexões Stripe nunca são desligadas, para registrar
   pagamentos e reembolsos; depois de reativar, só emitem quando alguém confirma
-  cada uma ([STRIPE.md](STRIPE.md#empresa-arquivada)). O diálogo lista o que
+  cada uma ([STRIPE.md](STRIPE.md#à-espera-de-confirmação)). O diálogo lista o que
   está ligado, e o aviso depois de reativar diz onde ligar ou confirmar.
 - **O aviso lê o histórico das liberações.** Um bloqueio da Freecorps durante o
   arquivamento regrava o motivo da liberação, e só os eventos dizem o que o
