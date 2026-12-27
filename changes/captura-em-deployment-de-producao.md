@@ -1,0 +1,1 @@
+- Num deployment dedicado de produção, a aba Captura mostra e opera a captura de NF-e de Produção, em vez de consultar o Sandbox e receber recusa (#1387).
