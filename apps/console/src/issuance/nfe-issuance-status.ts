@@ -90,7 +90,7 @@ export function nfeIssuanceStatus(
       return {
         label: "Processando · pausada",
         tone: "danger",
-        note: "As tentativas foram suspensas. Um administrador pode retomar em Operação e suporte; a retomada consulta antes de reenviar.",
+        note: "As tentativas foram suspensas. Quem cuida da integração retoma pela API; a retomada consulta antes de reenviar.",
       };
     case "failed":
       return {

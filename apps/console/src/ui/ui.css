@@ -408,6 +408,10 @@
   .ui-card__body > :first-child {
     margin-top: 0;
   }
+  /* A confirmation kept outside the form, which remounts with the version saved (#1353). */
+  .ui-card__body > .ui-form + [role="status"]:not(:empty) {
+    margin-top: var(--space-4);
+  }
   /* Ajuste em duas colunas: o que é, à esquerda; o controle, à direita (Configurações, Membros). */
   @media (min-width: 900px) {
     .ui-card--split:not(.ui-card--flush) {

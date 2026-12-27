@@ -765,6 +765,7 @@ const issuancesRoute = createRoute({
     company?: string;
     project?: string;
     issuance?: string;
+    env?: "sandbox" | "production";
     view?: string;
     state?: string;
     from?: string;
@@ -773,6 +774,7 @@ const issuancesRoute = createRoute({
     company: typeof search.company === "string" ? search.company : undefined,
     project: typeof search.project === "string" ? search.project : undefined,
     issuance: typeof search.issuance === "string" ? search.issuance : undefined,
+    env: search.env === "production" || search.env === "sandbox" ? search.env : undefined,
     view: search.view === "new" ? "new" : undefined,
     // The list's filters (`filtersFrom` drops a state it does not know).
     state: typeof search.state === "string" ? search.state : undefined,

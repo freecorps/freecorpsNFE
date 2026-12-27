@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { getFunctionName } from "convex/server";
 import type { IssuanceScope } from "./municipality";
 import type { Organization } from "../organizations/organizations";
-import { IssuanceWork } from "./issuances";
+import { Issuances, IssuanceWork } from "./issuances";
+import { FixedProductEnvironment } from "../lib/product-environment";
 
 /**
  * Emissões follows the environment chosen in the shell (ADR 0013): in Produção on the site, the
@@ -14,6 +15,7 @@ import { IssuanceWork } from "./issuances";
 const state = vi.hoisted(() => ({
   queries: {} as Record<string, unknown>,
   asked: [] as { name: string; args: unknown }[],
+  search: {} as Record<string, string>,
 }));
 type Fn = Parameters<typeof getFunctionName>[0];
 const lookup = (fn: Fn, args: unknown) => {
@@ -37,6 +39,7 @@ vi.mock("convex/react", () => ({
 vi.mock("@tanstack/react-router", () => ({
   useParams: () => ({ organizationSlug: "equipe" }),
   useNavigate: () => vi.fn(),
+  useSearch: () => state.search,
   Link: ({ children, to }: { children: React.ReactNode; to: string }) => (
     <a href={to}>{children}</a>
   ),
@@ -79,6 +82,52 @@ const work = () =>
       actions={null}
     />,
   ).container;
+
+describe("endereço de uma emissão com o ambiente (#1353)", () => {
+  const address = (chosen: "sandbox" | "production", env?: string) => {
+    state.asked = [];
+    state.search = { company: "company", issuance: "is1", ...(env ? { env } : {}) };
+    state.queries = {
+      "deployment:current": { environment: "sandbox" },
+      "consoleCompany:context": {
+        id: "company",
+        name: "Empresa",
+        cnpj: "11444777000161",
+        kind: "declared",
+        canRead: true,
+      },
+    };
+    const choose = vi.fn();
+    render(
+      <FixedProductEnvironment environment={chosen} onChoose={choose}>
+        <Issuances org={org} contextKey="k" />
+      </FixedProductEnvironment>,
+    );
+    const asked = state.asked.filter(({ name }) => name.startsWith("issuance"));
+    return { choose, asked };
+  };
+
+  it.each([
+    ["sandbox", "production", "Trocar para Produção"],
+    ["production", "sandbox", "Trocar para Sandbox"],
+  ] as const)("com o painel em %s, o de %s oferece a troca e nada lê", (chosen, env, label) => {
+    const { choose, asked } = address(chosen, env);
+    expect(asked).toEqual([]);
+    expect(choose).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: label }));
+    expect(choose).toHaveBeenCalledWith(env);
+  });
+
+  it("no mesmo ambiente, ou sem dizer qual, lê o do painel", () => {
+    for (const env of ["production", undefined]) {
+      expect(address("production", env).asked[0]?.args).toMatchObject({
+        environment: "production",
+      });
+      expect(screen.queryByRole("button", { name: /^Trocar para/ })).toBeNull();
+      cleanup();
+    }
+  });
+});
 
 describe("Emissões em Produção no site", () => {
   it("antes da liberação, só a liberação: nenhuma leitura da lista de Produção", () => {

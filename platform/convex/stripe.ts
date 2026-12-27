@@ -15,11 +15,18 @@ import { issuanceOfKey, requestCancellation, requestIssuance } from "./issuance"
 import { companyArchived, refuseArchived } from "./lib/companyArchive";
 import { normalizeIssuanceInput, productionRequestAllowed } from "./lib/issuanceCore";
 import { hasControl } from "./lib/nfseProfileRules";
-import { CANCEL_SCOPE, ISSUE_SCOPE, issuanceState, issuanceTaker } from "./lib/issuanceValues";
+import {
+  CANCEL_SCOPE,
+  ISSUE_SCOPE,
+  issuanceState,
+  issuanceTaker,
+  rejectionItem,
+} from "./lib/issuanceValues";
 import type { FrozenSnapshot } from "./lib/issuanceDps";
 import { exchangeRuleIn, nfseProfileOf } from "./lib/nfseProfile";
 import { municipalityState } from "./lib/nfseProfileRules";
 import {
+  READ_ROLES,
   humanAccess,
   integrationState,
   integrationStateOf,
@@ -32,6 +39,7 @@ import {
   deny,
   limitOrganizationAction,
   requireInsider,
+  requireMembership,
   requireRecentLogin,
 } from "./lib/organizationAccess";
 import {
@@ -563,6 +571,8 @@ const eventView = v.object({
       number: v.number(),
       nfseNumber: v.union(v.string(), v.null()),
       code: v.union(v.string(), v.null()),
+      /** The tax authority's words, bounded when stored; null to who cannot read the NFS-e. */
+      rejections: v.union(v.array(rejectionItem), v.null()),
     }),
     v.null(),
   ),
@@ -578,7 +588,9 @@ const eventView = v.object({
 
 /** People read the events like the issuances of the company (ADR 0005), whatever the project. */
 async function readAccess(ctx: QueryCtx, connection: Doc<"stripeConnections">) {
-  await humanAccess(ctx, { ...connection, task: { scope: ISSUE_SCOPE } }, false);
+  const member = await requireMembership(ctx, connection.organizationId, { outsider: "NOT_FOUND" });
+  await humanAccess(ctx, { ...connection, task: { scope: ISSUE_SCOPE } }, false, member);
+  return member.membership.role;
 }
 
 /** Idempotency key of the charge's issuance: each rejection opens the next attempt. */
@@ -621,7 +633,8 @@ export const listEvents = query({
     // `humanAccess` answers NOT_FOUND to a member of another organization, not to a caller
     // without a session.
     await requireInsider(ctx, connection.organizationId);
-    await readAccess(ctx, connection);
+    // A developer gets in through the project; the issuance's own query refuses the role.
+    const readsIssuances = READ_ROLES.includes(await readAccess(ctx, connection));
     const base = args.state
       ? ctx.db
           .query("stripeEvents")
@@ -657,11 +670,12 @@ export const listEvents = query({
                   number: issuance.number,
                   nfseNumber: issuance.nfseNumber ?? null,
                   code: issuance.code ?? null,
+                  rejections: readsIssuances ? (issuance.rejections ?? []) : null,
                 }
               : null,
             previous: await previousOf(ctx, e),
             refundAction: e.refundAction ?? null,
-            cancellation: await cancellationOutcome(ctx, e, issuance),
+            cancellation: await cancellationOutcome(ctx, e, issuance, readsIssuances),
             reversed: Boolean(e.charge && e.refundEventId),
             receivedAt: e.receivedAt,
             updatedAt: e.updatedAt,

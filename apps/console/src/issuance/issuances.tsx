@@ -19,11 +19,12 @@ import {
   DownloadFeedback,
   OriginLabel,
   originLabel,
+  projectName,
   ScopeSteps,
   useListPosition,
   useTicketDownload,
 } from "../lib/product-components";
-import { CompanyContext, useCompanyChoice } from "../companies/company-context";
+import { CompanyContext, OtherEnvironment, useCompanyChoice } from "../companies/company-context";
 import { usePrewarm } from "../lib/prewarm";
 import {
   ISSUANCES_PAGE_SIZE,
@@ -92,6 +93,8 @@ import {
 export type IssuanceSearch = {
   company?: string;
   issuance?: string;
+  /** The issuance's environment, in the links to one: another tab opens in the Sandbox. */
+  env?: ProductEnvironment;
   view?: string;
   /** The list's filters: a reload, a shared link or the way back keep them. */
   state?: string;
@@ -148,8 +151,9 @@ const transportShort: Record<Transport, string> = {
 
 /** What the person can do with the issuance now, or why nothing. */
 export function issuanceAction(
-  view: Pick<View, "state" | "operationState" | "cancellation">,
+  view: Pick<View, "state" | "operationState" | "operationId" | "cancellation">,
   canCancel: boolean,
+  origin?: Detail["origin"],
 ): { label: string; cancel: boolean } {
   if (view.state === "authorized") {
     if (view.cancellation?.state === "processing")
@@ -172,8 +176,12 @@ export function issuanceAction(
     };
   if (view.operationState === "paused")
     return {
-      label:
-        "Um administrador retoma em Operação e suporte. Não peça outra emissão com os mesmos dados.",
+      // The console resumes only what it asked for itself (`INTEGRATION_RECORD`).
+      label: `${
+        origin?.kind === "integration"
+          ? `Quem cuida da integração retoma pela API, com uma chave do ${origin.integration ? projectName("projeto", origin.integration) : "projeto"} que possa emitir: POST /v1/operations/${view.operationId}/retry, com o expectedGeneration lido da operação.`
+          : "Um Administrador ou Proprietário retoma em Operação e suporte."
+      } Não peça outra emissão com os mesmos dados.`,
       cancel: false,
     };
   if (view.operationState === "failed")
@@ -239,8 +247,6 @@ export function Issuances({ org, contextKey }: { org: Organization; contextKey: 
       ...options,
     });
   }
-  // An issuance opens on its own page: the list's title, steps and picker give way to it.
-  const detail = !!search.issuance;
   const choice = useCompanyChoice(org, contextKey, search.company ?? "");
   const deployment = useDeployment();
   const chosen = useProductEnvironment().environment;
@@ -248,6 +254,10 @@ export function Issuances({ org, contextKey }: { org: Organization; contextKey: 
   // issuance, released in the console; a production deployment serves only its own.
   const environment: ProductEnvironment =
     deployment.environment === "production" ? "production" : chosen;
+  const other =
+    deployment.environment !== "production" && search.env !== environment ? search.env : undefined;
+  // An issuance opens on its own page: the list's title, steps and picker give way to it.
+  const detail = !!search.issuance && !other;
   // `IssuanceWork` waits for the server to confirm the company, then for the issuance context
   // before the list: each step was one more round trip (#564). Its first queries are asked here,
   // for the company of the URL, this browser or `sole`, so they travel with the confirmation. A
@@ -255,6 +265,7 @@ export function Issuances({ org, contextKey }: { org: Organization; contextKey: 
   // is shown for it, and the server checks access on every query.
   // Not for a company refused (`null`) or that the role cannot read: the page shows no work then.
   const early =
+    !other &&
     deployment.confirmed &&
     choice.candidate &&
     choice.company !== null &&
@@ -309,19 +320,23 @@ export function Issuances({ org, contextKey }: { org: Organization; contextKey: 
         picker={!detail}
         choice={choice}
       >
-        {(company, scope) => (
-          <IssuanceWork
-            // Another company or environment is another context: its list and form start over.
-            key={`${contextKey}:${company.id}:${environment}`}
-            org={org}
-            contextKey={contextKey}
-            scope={{ ...scope, environment }}
-            archived={company.archived}
-            search={search}
-            change={change}
-            actions={actions}
-          />
-        )}
+        {(company, scope) =>
+          other ? (
+            <OtherEnvironment environment={other} what="uma emissão" />
+          ) : (
+            <IssuanceWork
+              // Another company or environment is another context: its list and form start over.
+              key={`${contextKey}:${company.id}:${environment}`}
+              org={org}
+              contextKey={contextKey}
+              scope={{ ...scope, environment }}
+              archived={company.archived}
+              search={search}
+              change={change}
+              actions={actions}
+            />
+          )
+        }
       </CompanyContext>
     </Page>
   );
@@ -446,7 +461,7 @@ export function IssuanceWork({
   const open = (issuance: string) => {
     setCorrection(null);
     list.leave();
-    change({ company: scope.companyId, issuance, ...kept });
+    change({ company: scope.companyId, env: scope.environment, issuance, ...kept });
   };
   const notes = (
     <>
@@ -914,7 +929,7 @@ export function IssuanceDetail({
   const status = issuanceStatus(view);
   const taker = snapshot.taker;
   const simulated = view.transport === "simulated";
-  const action = issuanceAction(view, detail.canCancel);
+  const action = issuanceAction(view, detail.canCancel, detail.origin);
   const correctable = view.state === "rejected" && canIssue && !!onCorrect;
   const sections: Array<[string, string]> = [
     ["issuance-identity-section", "Identificação"],

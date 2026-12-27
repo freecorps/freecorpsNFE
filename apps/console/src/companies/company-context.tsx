@@ -9,7 +9,8 @@ import { companySearchMaxLength } from "@freecorps/contracts/companies";
 import { api } from "../../../../platform/convex/_generated/api";
 import type { Id } from "../../../../platform/convex/_generated/dataModel";
 import type { Organization } from "../organizations/organizations";
-import { useDeployment, type ProductEnvironment } from "../lib/deployment";
+import { environmentNames, useDeployment, type ProductEnvironment } from "../lib/deployment";
+import { useProductEnvironment } from "../lib/product-environment";
 import { projectName } from "../lib/product-components";
 import { formatCnpj, plural } from "../lib/format";
 import { useFilledPage } from "../lib/load-more";
@@ -429,5 +430,27 @@ function CompanySearch({
       listLabel="Empresas"
       toggleLabel="Mostrar empresas"
     />
+  );
+}
+
+/** An address of the environment not chosen (`env=`): it does not switch by itself, it offers to. */
+export function OtherEnvironment({
+  environment,
+  what,
+}: {
+  environment: ProductEnvironment;
+  what: string;
+}) {
+  const { environment: chosen, offered, choose } = useProductEnvironment();
+  const name = environmentNames[environment];
+  return (
+    <Callout tone="info" title={`Endereço de ${name}`} headingLevel={3}>
+      <p>
+        Este endereço abre {what} de {name}, e o painel está em {environmentNames[chosen]}.
+      </p>
+      {offered?.includes(environment) ? (
+        <Button onClick={() => choose(environment)}>Trocar para {name}</Button>
+      ) : null}
+    </Callout>
   );
 }

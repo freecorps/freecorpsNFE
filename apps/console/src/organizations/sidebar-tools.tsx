@@ -5,6 +5,7 @@ import { api } from "../../../../platform/convex/_generated/api";
 import { Icon, type IconName } from "../ui/icons";
 import { Menu, MenuHeader, MenuItem, MenuSeparator } from "../ui/menu";
 import type { Organization } from "./organizations";
+import { useDeployment } from "../lib/deployment";
 import { alertsArgs } from "../lib/page-queries";
 import { pendingTarget, useHourClock, type Pending } from "./pending-items";
 
@@ -98,6 +99,7 @@ const countLabel = (count: number) =>
  */
 export function AlertsBell({ org, contextKey }: { org: Organization; contextKey: string }) {
   const navigate = useNavigate();
+  const { environment } = useDeployment();
   const alerts = useQuery(api.consoleHome.alerts, alertsArgs({ org, contextKey }, useHourClock()));
   const total = alerts?.total ?? 0;
   const more = alerts ? total - alerts.pending.length : 0;
@@ -144,7 +146,7 @@ export function AlertsBell({ org, contextKey }: { org: Organization; contextKey:
         <Suspense fallback={null}>
           <BellItems
             pending={alerts.pending}
-            onPick={(item) => void navigate(pendingTarget(org, item))}
+            onPick={(item) => void navigate(pendingTarget(org, item, environment))}
           />
         </Suspense>
       )}

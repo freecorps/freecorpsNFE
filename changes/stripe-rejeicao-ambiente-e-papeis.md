@@ -1,0 +1,5 @@
+- Em Stripe, a nota rejeitada mostra na linha do evento o código e a mensagem do fisco, com os mesmos rótulos de Emissões. A nota recusada antes do envio deixa de ser contada como rejeição do fisco (#1353).
+- O link da DPS num evento do Stripe leva o ambiente da conexão. Um endereço de emissão do outro ambiente diz de qual é e oferece a troca, em vez de mostrar que a emissão não existe. Os avisos do sino e do Início também abrem a emissão no ambiente dela (#1353).
+- O Desenvolvedor vê os eventos do Stripe em modo leitura, sem botões e links que o servidor recusava, com um texto que diz quem pode agir (#1353).
+- Salvar a configuração da conexão Stripe mostra "Configuração salva.", que some na edição seguinte (#1353).
+- Uma emissão pausada que veio da API diz que a retomada é pela API, e não mais em Operação e suporte, que a recusa (#1353).

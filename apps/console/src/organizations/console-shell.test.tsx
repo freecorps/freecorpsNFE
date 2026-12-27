@@ -286,6 +286,14 @@ describe("Início", () => {
     ],
     tasks: homeTasks(),
   };
+  it("abre a emissão rejeitada no ambiente do deployment (#1353)", () => {
+    state.queries["deployment:current"] = { environment: "sandbox" };
+    setHome(summary);
+    render(<OrganizationStart org={org("owner")} contextKey="k" />);
+    expect(screen.getByRole("link", { name: /Ver rejeição/ }).getAttribute("href")).toBe(
+      "/app/equipe/issuances?company=c1&env=sandbox&issuance=i1",
+    );
+  });
   it("a captura que espera os novos termos diz quem os aceita e leva à aba Captura (#1188)", () => {
     setHome({
       ...summary,

@@ -527,6 +527,14 @@ rejeitadas antes dela são achadas pela chave de idempotência de cada tentativa
 o que também recupera as que perderam a ligação antes da #1352; as 10 últimas
 aparecem no evento, e todas ficam em Emissões.
 
+O motivo da rejeição aparece na linha, com os rótulos de Emissões e o texto do
+fisco literal (#1353). O `developer` abre a tela para configurar a integração,
+mas não lê documento fiscal: não recebe a mensagem do fisco, nem a do
+cancelamento, vê a DPS sem link e não tem ação sobre o evento. A nota leva
+`rejections: null`, que não é a lista vazia de uma recusa sem mensagem (prova:
+`platform/convex/stripe.test.ts` › "a mensagem do fisco vai a quem lê a emissão;
+ao Desenvolvedor do projeto, só o código (#1353)").
+
 Quem não é membro da organização da conexão, ao chamar pelo id de uma conexão
 ou de um evento (editar, trocar o segredo, listar, completar ou liberar),
 recebe `NOT_FOUND`, como para um id inexistente.

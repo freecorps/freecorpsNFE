@@ -24,7 +24,7 @@ export const pendingText: Record<
   }),
   "issuance-paused": (item) => ({
     title: "Emissão pausada",
-    note: `${item.companyName} · as tentativas foram suspensas. Um administrador retoma em Operação e suporte.`,
+    note: `${item.companyName} · as tentativas foram suspensas. A emissão diz quem pode retomar.`,
     action: "Ver emissão",
   }),
   "certificate-expiring": (item) => ({

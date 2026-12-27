@@ -682,6 +682,24 @@ async function fixture(options: { cancelScope?: boolean } = {}) {
 }
 type Fixture = Awaited<ReturnType<typeof fixture>>;
 
+/** After the work that moved the clock. */
+const later = () => Date.now() + 365 * 24 * 3600_000;
+/** A developer of the fixture's project: the only one that sees it is its creator. */
+async function developerOf(f: Fixture) {
+  const { organizationId, companyId, projectId } = f.where;
+  const member = await person(f.t, organizationId, "developer", {
+    companyId,
+    sessionExpiresAt: later(),
+  });
+  await f.t.run((ctx) =>
+    ctx.db.patch("projects", projectId, {
+      creatorMembershipId: member.membershipId,
+      creatorEpoch: 0,
+    }),
+  );
+  return member;
+}
+
 async function connect(
   f: Fixture,
   overrides: Partial<StripeConnectionConfig> = {},
@@ -3031,6 +3049,14 @@ describe("conexão Stripe", () => {
           }),
         ),
       );
+      // The project's developer reads that it was rejected, not the message (#1353).
+      const { page } = await (
+        await developerOf(f)
+      ).query(api.stripe.listEvents, {
+        connectionId: id,
+        paginationOpts: { numItems: 5, cursor: null },
+      });
+      expect(page[0]!.cancellation).toMatchObject({ code: "ADN_REJECTED", rejections: [] });
       const member = await person(f.t, f.scope.organizationId, "owner");
       await member.mutation(api.issuanceConsole.cancel, {
         organizationId: f.where.organizationId,
@@ -4225,6 +4251,44 @@ describe("conexão Stripe", () => {
       ]);
       expect(written.flat().length).toBeGreaterThan(0);
       expect(JSON.stringify(written)).not.toMatch(/Tomador Corrigido|987654321|Example Street/);
+    });
+
+    it("a mensagem do fisco vai a quem lê a emissão; ao Desenvolvedor do projeto, só o código (#1353)", async () => {
+      const { f, id, first, retry } = await rejected();
+      const { organizationId, companyId } = f.where;
+      const seen = async (role: "admin" | "operator" | "viewer" | "developer") => {
+        const member =
+          role === "developer"
+            ? await developerOf(f)
+            : await person(f.t, organizationId, role, { companyId, sessionExpiresAt: later() });
+        const { page } = await member.query(api.stripe.listEvents, {
+          connectionId: id,
+          paginationOpts: { numItems: 5, cursor: null },
+        });
+        const detail = await code(
+          member.query(api.issuanceConsole.detail, {
+            organizationId,
+            companyId,
+            environment: "sandbox",
+            issuanceId: first._id,
+          }),
+        );
+        return { issuance: page[0]!.issuance, detail, member };
+      };
+      for (const role of ["admin", "operator", "viewer"] as const)
+        expect(await seen(role)).toMatchObject({
+          issuance: {
+            code: "ADN_REJECTED",
+            rejections: [{ code: "SIM100", message: expect.stringContaining("Rejeição simulada") }],
+          },
+          detail: "OK",
+        });
+      const developer = await seen("developer");
+      expect(developer).toMatchObject({
+        issuance: { code: "ADN_REJECTED", rejections: null },
+        detail: "SCOPE_DENIED",
+      });
+      expect(await retry(developer.member)).toBe("SCOPE_DENIED");
     });
 
     it.each(["em processamento", "incerta", "autorizada", "em cancelamento", "cancelada"])(

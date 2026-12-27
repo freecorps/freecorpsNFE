@@ -60,6 +60,7 @@ import {
 } from "../lib/product-components";
 import {
   CompanyContext,
+  OtherEnvironment,
   openCompany,
   useCompanyChoice,
   type CompanyScope,
@@ -314,25 +315,12 @@ function DocumentEnvironments(props: {
   environment: ProductEnvironment;
 }) {
   const { company, scope, search, environment, ...rest } = props;
-  const { offered, choose } = useProductEnvironment();
   // The deployment's own environment is always served.
   const own = environment === scope.environment;
   const answer = useQuery(api.documents.served, own ? "skip" : { ...scope, environment });
   const served = own || answer;
   if (search.env && search.env !== environment && scope.environment !== "production")
-    return (
-      <Callout tone="info" title={`Endereço de ${environmentNames[search.env]}`} headingLevel={3}>
-        <p>
-          Este endereço abre documentos de {environmentNames[search.env]}, e o painel está em{" "}
-          {environmentNames[environment]}.
-        </p>
-        {offered?.includes(search.env) ? (
-          <Button onClick={() => choose(search.env!)}>
-            Trocar para {environmentNames[search.env]}
-          </Button>
-        ) : null}
-      </Callout>
-    );
+    return <OtherEnvironment environment={search.env} what="documentos" />;
   // Neither environment is read before the server answers.
   if (served === undefined) return <SkeletonBlock label="Carregando documentos…" lines={4} />;
   if (!served)

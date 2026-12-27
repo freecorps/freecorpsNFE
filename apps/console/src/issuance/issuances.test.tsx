@@ -3,10 +3,11 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { ConvexError } from "convex/values";
 import { getFunctionName } from "convex/server";
+import type { Id } from "../../../../platform/convex/_generated/dataModel";
 import { emptyDraft, inputOf, validateDraft, type Draft } from "./issuance-draft";
 import { IssuanceForm } from "./issuance-form";
 import type { IssuanceScope } from "./municipality";
-import { IssuanceDetail, issuanceStatus } from "./issuances";
+import { IssuanceDetail, issuanceAction, issuanceStatus } from "./issuances";
 
 const state = vi.hoisted(() => ({
   queries: {} as Record<string, unknown>,
@@ -477,6 +478,22 @@ describe("situação e detalhe", () => {
         cancellation: { state: "processing" } as never,
       }).label,
     ).toBe("Cancelamento em andamento");
+  });
+
+  it("pausada, diz a quem cabe retomar: a de uma integração, só pela API (#1353)", () => {
+    const paused = {
+      state: "processing" as const,
+      operationState: "paused" as const,
+      operationId: "op" as Id<"operations">,
+      cancellation: null,
+    };
+    const action = (kind: "console" | "integration") =>
+      issuanceAction(paused, false, { kind, integration: kind === "console" ? null : "Loja" })
+        .label;
+    expect(action("console")).toMatch(/Administrador ou Proprietário retoma em Operação e suporte/);
+    expect(action("integration")).toMatch(/projeto Loja.*POST \/v1\/operations\/op\/retry/);
+    expect(action("integration")).not.toContain("Operação e suporte");
+    expect(issuanceStatus(paused).note).not.toContain("Operação e suporte");
   });
 
   it("mostra reconciliação honesta, PTAX usada e o aviso de simulação", () => {
