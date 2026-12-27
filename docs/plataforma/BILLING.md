@@ -246,6 +246,10 @@ Essencial como entrada paga em Produção:
 - A [empresa arquivada](COMPANIES.md#arquivar-e-reativar) continua ocupando a
   vaga do plano (#1040): conta no limite e no downgrade. Assim não há rodízio de
   empresas a evitar, e reativar nunca esbarra no limite.
+- A empresa de demonstração não ocupa vaga. Ela não emite nem captura e tem CNPJ
+  fixo, um por organização, então não multiplica o plano; contada, ela travava
+  quem a explorava e depois contratava o Essencial, de uma empresa (prova:
+  `platform/convex/plans.test.ts` › "keeps the plan's company slot for a real company after the demonstration one").
 
 ## Janela de admissão
 

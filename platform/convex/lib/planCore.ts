@@ -1,6 +1,6 @@
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
-import { deny } from "./organizationAccess";
+import { denialCode, deny } from "./organizationAccess";
 import { PLATFORM_PLANS, type CatalogTier, type paidTier, type planCapacity } from "./planCatalog";
 import { assertPlanCapacity, capacityPlan, ensureCapacityReady } from "./capacityCore";
 import { planFor } from "./usageCore";
@@ -46,6 +46,19 @@ async function integrationCount(ctx: QueryCtx, organizationId: Id<"organizations
   return rows.length;
 }
 
+/**
+ * The companies that take a plan slot, counted up to `limit`: archived ones included (#1040), the
+ * demonstration one not. It issues and captures nothing, and an organization has at most one (its
+ * CNPJ is fixed), so one row more is enough to skip it.
+ */
+async function companyCount(ctx: QueryCtx, organizationId: Id<"organizations">, limit: number) {
+  const rows = await ctx.db
+    .query("companies")
+    .withIndex("by_organizationId", (q) => q.eq("organizationId", organizationId))
+    .take(limit + 1);
+  return Math.min(rows.filter((company) => company.kind !== "demonstration").length, limit);
+}
+
 /** The annual sale is on only while the catalog is on too (ADR 0010, decision 4.2). */
 export const annualOn = (
   settings: Pick<Doc<"platformPlanSettings">, "enabled" | "annual"> | null,
@@ -72,14 +85,11 @@ export async function assertEntityCapacity(
   const organization = await ctx.db.get("organizations", organizationId);
   if (!organization) deny("NOT_FOUND");
   const [companies, projects] = await Promise.all([
-    ctx.db
-      .query("companies")
-      .withIndex("by_organizationId", (q) => q.eq("organizationId", organizationId))
-      .take(capacity.companies + 1),
+    companyCount(ctx, organizationId, capacity.companies + 1),
     integrationCount(ctx, organizationId, capacity.projects + 1),
   ]);
   if (
-    companies.length > capacity.companies ||
+    companies > capacity.companies ||
     projects > capacity.projects ||
     organization.memberCount > capacity.members
   )
@@ -750,6 +760,61 @@ export async function markTermRenewalStop(
   }
 }
 
+/** The one Sandbox of this person, on whichever organization took it. */
+export const sandboxClaim = (ctx: QueryCtx, authUserId: string) =>
+  ctx.db
+    .query("platformFreeClaims")
+    .withIndex("by_authUserId", (q) => q.eq("authUserId", authUserId))
+    .unique();
+
+/** The Sandbox plan for the organization of this owner, whom the caller has authorized. */
+export async function claimSandbox(
+  ctx: MutationCtx,
+  organizationId: Id<"organizations">,
+  authUserId: string,
+) {
+  await requirePlanAdmissions(ctx);
+  const prior = await sandboxClaim(ctx, authUserId);
+  const plan = await planFor(ctx, organizationId);
+  if (prior?.organizationId === organizationId && plan?.catalogTier === "free") return;
+  if (prior || plan) deny("FREE_PLAN_UNAVAILABLE");
+  const now = Date.now();
+  await activateCatalogPlan(
+    ctx,
+    organizationId,
+    "free",
+    now,
+    null,
+    0,
+    authUserId,
+    "Adesão ao plano Sandbox",
+  );
+  await ctx.db.insert("platformFreeClaims", { authUserId, organizationId, createdAt: now });
+}
+
+/**
+ * The Sandbox plan of an organization just created, so the free test works from the first screen.
+ * Without it the organization still exists, with no plan, as before: the catalog is off, the person
+ * already has a Sandbox, or its budget ran out (each of them denies before it writes a plan).
+ */
+export async function startInSandbox(
+  ctx: MutationCtx,
+  organizationId: Id<"organizations">,
+  authUserId: string,
+) {
+  try {
+    await claimSandbox(ctx, organizationId, authUserId);
+  } catch (error) {
+    const code = denialCode(error);
+    if (
+      code !== "PLANS_DISABLED" &&
+      code !== "PLAN_UNAVAILABLE" &&
+      code !== "FREE_PLAN_UNAVAILABLE"
+    )
+      throw error;
+  }
+}
+
 /** The indexed ranges participate in OCC, so concurrent creates cannot consume the last slot twice. */
 export async function requireEntitySlot(
   ctx: QueryCtx,
@@ -766,12 +831,7 @@ export async function requireEntitySlot(
   }
   const count =
     kind === "companies"
-      ? (
-          await ctx.db
-            .query("companies")
-            .withIndex("by_organizationId", (q) => q.eq("organizationId", organizationId))
-            .take(limit)
-        ).length
+      ? await companyCount(ctx, organizationId, limit)
       : await integrationCount(ctx, organizationId, limit);
   if (count >= limit) deny("QUOTA_EXCEEDED");
 }

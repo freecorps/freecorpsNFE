@@ -16,6 +16,7 @@ import {
   requireUser,
   withdrawMembership,
 } from "./lib/organizationAccess";
+import { startInSandbox } from "./lib/planCore";
 import { delinquencyStanding, delinquencyStandingOf } from "./lib/delinquencyCore";
 import { closureOf, summarizeClosure } from "./lib/organizationClosure";
 import {
@@ -224,6 +225,7 @@ export const create = mutation({
       authUserId: user._id,
       terms: args.termsOfUse,
     });
+    await startInSandbox(ctx, organizationId, user._id);
     return { organizationId, slug };
   },
 });

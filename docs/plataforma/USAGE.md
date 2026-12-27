@@ -231,8 +231,13 @@ O catálogo, com preços e cotas, está em
 [`planCatalog.ts`](../../platform/convex/lib/planCatalog.ts), e suas decisões
 comerciais em [BILLING.md](BILLING.md). O console permite ativar o Sandbox ou
 contratar um plano pago quando o operador habilita admissões com inventário e
-orçamento. Os planos pagos são vendidos só pelo cartão, pelo Stripe. Não há
-atribuição automática no cadastro.
+orçamento. Os planos pagos são vendidos só pelo cartão, pelo Stripe.
+
+A organização nova já nasce no Sandbox (`startInSandbox`), porque sem plano nem
+a demonstração funciona. Ela nasce sem plano, sem falhar, quando o catálogo está
+desligado, o orçamento do Sandbox acabou ou a pessoa já usou o Sandbox dela em
+outra organização; o botão de Uso e plano continua para esses casos (prova:
+`platform/convex/plans.test.ts` › "starts the owner's first organization in the Sandbox, and only that one").
 
 O Checkout não muda o plano atual nem reserva o orçamento global. O servidor
 confere disponibilidade, a mensalidade integral e a diferença de upgrade, e o
@@ -404,7 +409,7 @@ exportações temporárias, e o subsídio do Sandbox. Não há aporte de custód
 por organização ([ADR 0014](../adr/0014-guarda-so-com-a-conta-ativa.md),
 §7). Cada proprietário pode obter uma organização no Sandbox (sem custo); empresas, membros
 e integrações têm limites. O projeto interno do console não consome uma vaga
-de integração.
+de integração, nem a empresa de demonstração uma de empresa.
 
 O [arquivo econômico](../operacao/arquivo-economico.md) tem gate próprio.
 O ensaio real provou restauração isolada, mas o Convex recusa recriar na origem

@@ -2,7 +2,9 @@ import { describe, expect, it, vi } from "vite-plus/test";
 import { api, internal } from "./_generated/api";
 import { platformTest, person, usePlatformEnvironment } from "../../tests/helpers/platform";
 import { PLATFORM_PLANS } from "./lib/planCatalog";
-import { requireEntitySlot } from "./lib/planCore";
+import { assertEntityCapacity, requireEntitySlot } from "./lib/planCore";
+import { planFor } from "./lib/usageCore";
+import type { Id } from "./_generated/dataModel";
 import { consoleProjectFor } from "../../tests/helpers/console";
 
 usePlatformEnvironment({
@@ -37,6 +39,18 @@ async function fixture() {
   return { t, organizationId, owner, configure };
 }
 type Fixture = Awaited<ReturnType<typeof fixture>>;
+const declaredCompany = {
+  name: "Empresa sintética",
+  address: {
+    street: "Rua Exemplo",
+    number: "100",
+    complement: "",
+    district: "Centro",
+    city: "São Paulo",
+    state: "SP",
+    postalCode: "01001000",
+  },
+};
 
 /**
  * A month of Intermediário from now, granted as a paid card invoice grants it (`applyInvoice`):
@@ -149,6 +163,84 @@ it("refuses enrollment without prefunded company cash and rolls back every reser
   ).rejects.toThrow("PLAN_UNAVAILABLE");
   expect(await f.t.run((ctx) => ctx.db.query("usagePlans").collect())).toEqual([]);
   expect(await f.t.run((ctx) => ctx.db.query("platformPlanAllocations").collect())).toEqual([]);
+});
+
+it("starts the owner's first organization in the Sandbox, and only that one", async () => {
+  const f = await fixture();
+  const create = (slug: string) =>
+    f.owner.mutation(api.organizations.create, { name: "Organização nova", slug });
+  const plan = (organizationId: Id<"organizations">) =>
+    f.t.run((ctx) => planFor(ctx, organizationId));
+  // The catalog off: the organization exists, with no plan.
+  const early = await create("antes-do-catalogo");
+  expect(await plan(early.organizationId)).toBeNull();
+  await f.configure();
+  const first = await create("primeira");
+  expect(await plan(first.organizationId)).toMatchObject({ catalogTier: "free", endsAt: null });
+  // The button of Uso e plano, pressed anyway, reserves nothing more.
+  await f.owner.mutation(api.plans.claimFree, { organizationId: first.organizationId });
+  const second = await create("segunda");
+  expect(await plan(second.organizationId)).toBeNull();
+  expect(await f.t.run((ctx) => ctx.db.query("platformFreeClaims").collect())).toHaveLength(1);
+  expect(await f.t.run((ctx) => ctx.db.query("platformPlanSettings").unique())).toMatchObject({
+    allocatedFreeMonthlyCents: 1700,
+  });
+});
+
+it("creates the organization without a plan when the Sandbox budget ran out", async () => {
+  const f = await fixture();
+  await f.configure(1699);
+  const { organizationId } = await f.owner.mutation(api.organizations.create, {
+    name: "Organização nova",
+    slug: "sem-orcamento",
+  });
+  expect(await f.t.run((ctx) => planFor(ctx, organizationId))).toBeNull();
+  expect(await f.t.run((ctx) => ctx.db.query("platformFreeClaims").collect())).toEqual([]);
+  expect(await f.t.run((ctx) => ctx.db.query("platformPlanAllocations").collect())).toEqual([]);
+});
+
+it("keeps the plan's company slot for a real company after the demonstration one", async () => {
+  const f = await fixture();
+  await f.configure();
+  const { organizationId } = await f.owner.mutation(api.organizations.create, {
+    name: "Organização nova",
+    slug: "com-demonstracao",
+  });
+  const demonstration = () =>
+    f.owner.mutation(api.onboarding.start, {
+      organizationId,
+      mode: "demonstration",
+      expectedVersion: 0,
+    });
+  const declare = (cnpj: string) =>
+    f.owner.mutation(api.companies.create, { organizationId, ...declaredCompany, cnpj });
+  await demonstration();
+  await declare("11222333000181");
+  await expect(declare("11444777000161")).rejects.toThrow("QUOTA_EXCEEDED");
+  // The same count decides whether the organization fits a plan of one company.
+  await f.t.run((ctx) =>
+    assertEntityCapacity(ctx, organizationId, PLATFORM_PLANS.essential.capacity),
+  );
+});
+
+it("adds the demonstration company with the plan's only slot taken, but not without a plan", async () => {
+  const f = await fixture();
+  await f.configure();
+  const start = (expectedVersion: number) =>
+    f.owner.mutation(api.onboarding.start, {
+      organizationId: f.organizationId,
+      mode: "demonstration",
+      expectedVersion,
+    });
+  await expect(start(0)).rejects.toThrow("PLAN_REQUIRED");
+  await f.owner.mutation(api.plans.claimFree, { organizationId: f.organizationId });
+  await f.owner.mutation(api.companies.create, {
+    organizationId: f.organizationId,
+    ...declaredCompany,
+    cnpj: "11222333000181",
+  });
+  // Declaring the company chose the manual path, at version 1.
+  expect((await start(1)).companyId).not.toBeNull();
 });
 
 it("enforces entity capacity and cannot disable enforcement to evade quotas", async () => {
