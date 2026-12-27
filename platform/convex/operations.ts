@@ -606,12 +606,31 @@ export const sweep = internalMutation({
         }),
       );
     }
+    // The purges of closed organizations past their deadline (#1365), apart from the chains above.
+    let overdue = true;
+    try {
+      overdue = await ctx.runMutation(
+        internal.chainInspection.closures,
+        {},
+        { transactionLimits: OVERDUE_LIMITS },
+      );
+    } catch (thrown) {
+      console.error(
+        JSON.stringify({
+          type: "chain_inspection_error",
+          chain: "closure_purge",
+          generation,
+          error: redactedError(thrown),
+        }),
+      );
+    }
     // A monitor chain keeps the sweep too (#679): its inspection is the only way back for a
     // monitor whose next evaluation is gone, and a monitor has no request that would re-arm it.
     // So does the cold tier's sweep with its gate on (#1261), for the same reason.
     const pending =
       recovered === null ||
       recovered === RECOVERY_BATCH ||
+      overdue ||
       (await ctx.db
         .query("operations")
         .withIndex("by_recoveryAt", (q) => q.gt("recoveryAt", 0))
@@ -643,6 +662,8 @@ export const sweep = internalMutation({
 const SWEEP_LIMITS = { documentsRead: 4000, documentsWritten: 1000, functionsScheduled: 200 };
 /** What one inspection of the other chains may consume: two pages of 50 and their re-arms. */
 const INSPECTION_LIMITS = { documentsRead: 1000, documentsWritten: 300, functionsScheduled: 110 };
+/** Ten purges, each reported with the ceilings of `platformErrors` read. */
+const OVERDUE_LIMITS = { documentsRead: 1000, documentsWritten: 100, functionsScheduled: 40 };
 export const onComplete = internalMutation({
   args: vOnCompleteArgs(v.object({ operationId: v.id("operations"), generation: v.number() })),
   returns: v.null(),

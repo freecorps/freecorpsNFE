@@ -341,6 +341,19 @@ export const rotateArgs = {
   expectedVersion: v.number(),
   overlapMs: v.number(),
 };
+/** Erases the previous secret at `at`, unless another rotation replaced it before. */
+export async function armSecretExpiry(
+  ctx: MutationCtx,
+  endpointId: Id<"webhookEndpoints">,
+  version: number,
+  at: number,
+) {
+  const previousJobId = await ctx.scheduler.runAt(at, internal.webhookDelivery.expireSecret, {
+    endpointId,
+    version,
+  });
+  await ctx.db.patch("webhookEndpoints", endpointId, { previousJobId });
+}
 export async function rotateEndpoint(
   ctx: MutationCtx,
   args: { [K in keyof typeof rotateArgs]: Infer<(typeof rotateArgs)[K]> },
@@ -367,11 +380,7 @@ export async function rotateEndpoint(
     version: endpoint.version + 1,
     updatedAt: Date.now(),
   });
-  if (args.overlapMs)
-    await ctx.scheduler.runAt(previousUntil, internal.webhookDelivery.expireSecret, {
-      endpointId: endpoint._id,
-      version,
-    });
+  if (args.overlapMs) await armSecretExpiry(ctx, endpoint._id, version, previousUntil);
   await integrationAudit(
     ctx,
     (await ctx.db.get("projects", endpoint.projectId))!,

@@ -1,7 +1,22 @@
 import { internal } from "../_generated/api";
-import type { ActionCtx } from "../_generated/server";
+import type { Id } from "../_generated/dataModel";
+import type { ActionCtx, MutationCtx } from "../_generated/server";
+import { DAY } from "./operationalAudit";
 import { digest } from "../../auth-transport";
 import { errorFingerprintInput, parseErrorReport } from "../../error-report";
+
+/** A row of `platformErrors` leaves this long after its last occurrence. */
+export const ERROR_RETENTION = 30 * DAY;
+/** Schedules the deletion of a row last seen at `lastAt`; one already due runs now. */
+export async function armErrorExpiry(
+  ctx: MutationCtx,
+  errorId: Id<"platformErrors">,
+  lastAt: number,
+) {
+  const at = Math.max(Date.now(), lastAt + ERROR_RETENTION);
+  const expireJobId = await ctx.scheduler.runAt(at, internal.platformErrors.expire, { errorId });
+  await ctx.db.patch("platformErrors", errorId, { expireJobId });
+}
 
 /**
  * Records an error from an action, an HTTP action or a mutation, from the `browser` (relayed by the Worker)

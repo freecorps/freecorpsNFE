@@ -318,7 +318,9 @@ Para restaurar em um deployment novo:
    responde `captureFiscal` e `nfseCaptureFiscal` em `"disabled"`. Qualquer outro valor
    (`enabled`, `halted`) quer dizer que uma das variáveis voltou; volte ao
    passo 3.
-6. Siga o [roteiro de D05](../plataforma/RETENTION.md#prova-de-d05) antes de liberar o acesso.
+6. Siga o [roteiro de D05](../plataforma/RETENTION.md#prova-de-d05) antes de liberar o acesso;
+   os [passos depois do restore](../plataforma/RETENTION.md#encerramento-implementado-d01)
+   rearmam os prazos, inclusive o vencimento dos certificados.
    Um run do arquivo econômico no snapshot segue o
    [arquivo econômico](arquivo-economico.md#backup-e-recuperação-da-plataforma).
 7. Apague o diretório de recuperação.

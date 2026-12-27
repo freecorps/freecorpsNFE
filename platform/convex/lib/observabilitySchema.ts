@@ -230,6 +230,8 @@ export const observabilityTables = {
     lastAt: v.number(),
     /** When the last e-mail of this error was handed over, for the hourly ceiling. */
     alertedAt: v.optional(v.number()),
+    /** The `expire` that deletes the row. */
+    expireJobId: v.optional(v.id("_scheduled_functions")),
     delivery: v.union(
       v.literal("unconfigured"),
       v.literal("pending"),

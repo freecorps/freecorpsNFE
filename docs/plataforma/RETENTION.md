@@ -305,7 +305,10 @@ Durante 30 dias, proprietários e administradores podem pedir e baixar a
 [exportação da organização](EXPORTS.md). Exportações por documento dependem
 de projeto ativo e deixam de funcionar. Ao fim da janela, o expurgo remove em
 lotes as classes `closure` da [guarda implementada](#guarda-implementada-d01),
-até a própria organização, em até 7 dias.
+até a própria organização, em até 7 dias. Se o prazo passa sem o expurgo
+terminar, o operador recebe um
+[aviso](../operacao/monitoramento.md#expurgo-de-encerramento-atrasado); a
+retomada é dele, e o vigia não apaga nem agenda nada.
 
 Ficam conservadas as classes `fiscal`, `commercial` e `access`, cada uma com a
 guarda da tabela acima, salvo numa
@@ -328,13 +331,20 @@ Depois de um restore, antes de liberar o acesso:
    expurgar na hora uma guarda vencida.
 2. `retentionRecovery:recover` com `{"phase":0,"cursor":null}` reagenda os
    prazos de encerramento, guarda, classe `decision`, telemetria, registros
-   de acesso, conversões de anúncio, convites de contas excluídas, cache
-   cadastral e exportações cujo job não voltou com o snapshot. A conversão de
+   de acesso, conversões de anúncio, convites de contas excluídas, cache e
+   consultas cadastrais, exportações, tíquetes de download, erros da
+   plataforma, segredo anterior de webhook e
+   [vencimento dos certificados](CERTIFICATES.md#chaves-auditoria-e-recuperação)
+   cujo job não voltou com o snapshot. O certificado que venceu entre o backup
+   e o restore passa a `expired` na hora. A conversão de
    anúncio pendente encerra sem envio ao Google, com o `gclid` apagado, porque
    a recuperação roda antes de reaplicar as exclusões de conta. A função
    continua sozinha até o fim.
 3. `retentionRecovery:inspect`, página a página, precisa terminar com
-   `missing` igual a zero.
+   `missing` igual a zero. Fora de um restore, um certificado ativo, um erro da
+   plataforma ou um segredo anterior gravado antes da #1365 conta como
+   `missing` até o primeiro `recover`, e um tíquete recém-emitido, pelo minuto
+   que ele dura.
 4. Para cada decisão do registro restrito, `organizationClosure:reapply` com
    `organizationId`, `requestedAt` e `exportUntil` originais e
    `withoutGuard: true` quando a decisão o traz
@@ -345,6 +355,9 @@ Depois de um restore, antes de liberar o acesso:
    repetir não muda nada. A inadimplência ainda aberta no snapshot não é
    reagendada por `retentionRecovery`: `delinquency:overdue` lista as vencidas,
    e o operador roda `delinquency:check` com a `generation` atual de cada uma.
+   O início de um [termo anual agendado](BILLING.md#termo-agendado) também é
+   manual: `plans:activateScheduledTerm` para cada termo `scheduled` cujo
+   início passou, depois de conferir no Stripe que ele não foi rescindido.
    Uma decisão cujo próprio prazo já venceu responde
    `absent` e não volta ao banco.
 5. Para cada `account.deleted` do registro restrito, `account:reapplyDeletion`
@@ -422,8 +435,12 @@ usa as mutations internas, executadas pelo operador no painel do deployment:
   `reviewAt` futuro. A mesma referência só atualiza a revisão. Vale para
   organização ativa ou encerrada, e para toda a parte conservada dela.
 - Enquanto houver retenção ativa, o expurgo não roda. Passada a data de
-  revisão sem liberação, o log recebe `retention.hold-review-due` a cada
-  verificação; a retenção não vence sozinha.
+  revisão sem liberação, a verificação seguinte da organização encerrada, em
+  até 7 dias, grava no log `retention.hold-review-due`, mesmo com a guarda
+  ainda longe do fim. É uma linha por data de revisão: depois de rever, chame
+  `fiscalGuard:hold` com a próxima data, que gera outro aviso. A retenção não
+  vence sozinha (prova: `platform/convex/closureEarlyRemoval.test.ts` › "avisa
+  uma vez a revisão vencida com a guarda ainda longe, sem mudar a agenda nem o que fica guardado (#1365)").
 - `fiscalGuard:release` com `organizationId` e `reference` encerra a
   retenção. Sem outra ativa e com o prazo vencido, o expurgo começa na hora.
 - `fiscalGuard:holds` exporta as retenções para o registro restrito; um

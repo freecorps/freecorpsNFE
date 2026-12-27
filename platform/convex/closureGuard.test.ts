@@ -234,6 +234,7 @@ it("guarda as classes conservadas até o fim do prazo, respeita a retenção leg
     {
       organizationId,
       reviewAt: guardUntil + 60 * DAY,
+      reviewAlerted: guardUntil + 60 * DAY,
       createdAt: expect.any(Number),
       releasedAt,
     },

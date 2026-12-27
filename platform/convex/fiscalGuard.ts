@@ -73,6 +73,29 @@ export async function activeHolds(ctx: QueryCtx, organizationId: Id<"organizatio
     )
     .collect();
 }
+/**
+ * Reports each active hold whose review date passed, once per date: `reviewAlerted` keeps the date
+ * already reported, and `hold` with a new one makes it due again. It only reports; the hold goes on.
+ */
+async function reportDueReviews(
+  ctx: MutationCtx,
+  closure: Doc<"organizationClosures">,
+  holds: Doc<"retentionHolds">[],
+  now: number,
+) {
+  for (const hold of holds) {
+    if (hold.reviewAt > now || hold.reviewAlerted === hold.reviewAt) continue;
+    await ctx.db.patch("retentionHolds", hold._id, { reviewAlerted: hold.reviewAt });
+    console.warn(
+      JSON.stringify({
+        type: "retention.hold-review-due",
+        organizationId: closure.organizationId,
+        reference: hold.reference,
+        reviewAt: hold.reviewAt,
+      }),
+    );
+  }
+}
 /** While a hold is active nothing goes; the next check is the earliest review still ahead. */
 async function waitForHolds(
   ctx: MutationCtx,
@@ -80,16 +103,7 @@ async function waitForHolds(
   holds: Doc<"retentionHolds">[],
   now: number,
 ) {
-  for (const hold of holds)
-    if (hold.reviewAt <= now)
-      console.warn(
-        JSON.stringify({
-          type: "retention.hold-review-due",
-          organizationId: closure.organizationId,
-          reference: hold.reference,
-          reviewAt: hold.reviewAt,
-        }),
-      );
+  await reportDueReviews(ctx, closure, holds, now);
   const next = Math.min(...holds.map((h) => (h.reviewAt > now ? h.reviewAt : Infinity)));
   await armGuard(ctx, closure, next);
 }
@@ -1070,6 +1084,8 @@ export const expire = internalMutation({
           }),
         );
       }
+      // The guard may still last years: a review due meanwhile is reported here (#1365).
+      await reportDueReviews(ctx, closure, await activeHolds(ctx, closure.organizationId), now);
       await armGuard(ctx, closure, done ? guardUntil : now);
       return null;
     }

@@ -6,12 +6,16 @@ import {
   type QueryCtx,
 } from "./_generated/server";
 import { internal } from "./_generated/api";
-import type { Id } from "./_generated/dataModel";
+import type { Doc, Id, TableNames } from "./_generated/dataModel";
 import { armAccountErasure } from "./account";
 import { arm as armAccess } from "./accessRecords";
 import { rearmAdConversion } from "./adConversions";
 import { armPurge } from "./organizationClosure";
 import { armGuard } from "./fiscalGuard";
+import { armCertificate, certificateDeadline } from "./certificates";
+import { armErrorExpiry } from "./lib/platformErrorReport";
+import { armLookup } from "./lib/registryCall";
+import { armSecretExpiry } from "./webhooks";
 
 /**
  * D05: a Convex snapshot restores the control tables but not their scheduled functions. These
@@ -26,8 +30,16 @@ const phases = [
   "accountErasures",
   "registry",
   "exports",
+  "certificates",
+  "webhookSecrets",
+  "platformErrors",
+  "registryLookups",
+  "documentDownloads",
+  "exportTickets",
 ] as const;
 const PAGE = 50;
+/** An encrypted A1 may take 256 KiB (`MAX_PFX_BYTES`). */
+const CERTIFICATE_PAGE = 20;
 
 function phaseAt(index: number) {
   const phase = phases[index];
@@ -48,6 +60,34 @@ async function alive(ctx: QueryCtx, id: Id<"_scheduled_functions"> | undefined) 
 const notBefore = (at: number) => Math.max(Date.now(), at);
 
 type Page = { checked: number; missing: number; isDone: boolean; continueCursor: string };
+type Job = Id<"_scheduled_functions"> | undefined;
+/**
+ * One page of `table`, whose rows keep the id of the job of their only deadline. `jobOf` answers
+ * `null` for a row with no deadline, and `arm` schedules the job again, only under `fix`.
+ */
+async function rearm<T extends TableNames>(
+  ctx: MutationCtx | QueryCtx,
+  table: T,
+  page: { cursor: string | null; numItems: number },
+  fix: MutationCtx | null,
+  jobOf: (row: Doc<T>) => Job | null,
+  arm: (ctx: MutationCtx, row: Doc<T>) => Promise<unknown>,
+): Promise<Page> {
+  const result = await ctx.db.query(table).paginate(page);
+  let missing = 0;
+  for (const row of result.page) {
+    const job = jobOf(row);
+    if (job === null || (await alive(ctx, job))) continue;
+    missing++;
+    if (fix) await arm(fix, row);
+  }
+  return {
+    checked: result.page.length,
+    missing,
+    isDone: result.isDone,
+    continueCursor: result.continueCursor,
+  };
+}
 async function scan(
   ctx: MutationCtx | QueryCtx,
   phase: (typeof phases)[number],
@@ -80,22 +120,23 @@ async function scan(
     }
     return { ...result, checked: result.page.length, missing };
   }
-  if (phase === "telemetry") {
-    const result = await ctx.db.query("operationalRetention").paginate(page);
-    for (const job of result.page) {
-      if (await alive(ctx, job.scheduledId)) continue;
-      missing++;
-      if (!fix) continue;
-      const generation = job.generation + 1;
-      const scheduledId = await fix.scheduler.runAt(
-        notBefore(job.nextAt),
-        internal.telemetryRetention.sweep,
-        { organizationId: job.organizationId, generation },
-      );
-      await fix.db.patch("operationalRetention", job._id, { generation, scheduledId });
-    }
-    return { ...result, checked: result.page.length, missing };
-  }
+  if (phase === "telemetry")
+    return rearm(
+      ctx,
+      "operationalRetention",
+      page,
+      fix,
+      (row) => row.scheduledId,
+      async (fix, row) => {
+        const generation = row.generation + 1;
+        const scheduledId = await fix.scheduler.runAt(
+          notBefore(row.nextAt),
+          internal.telemetryRetention.sweep,
+          { organizationId: row.organizationId, generation },
+        );
+        await fix.db.patch("operationalRetention", row._id, { generation, scheduledId });
+      },
+    );
   if (phase === "access") {
     const job = await ctx.db.query("accessRetention").first();
     const next = await ctx.db.query("accessRecords").withIndex("by_expiresAt").first();
@@ -107,24 +148,17 @@ async function scan(
     }
     return { checked: Number(Boolean(job)), missing, isDone: true, continueCursor: "" };
   }
-  if (phase === "adConversions") {
-    const result = await ctx.db.query("adConversions").paginate(page);
-    for (const row of result.page) {
-      if (await alive(ctx, row.jobId)) continue;
-      missing++;
-      if (fix) await rearmAdConversion(fix, row);
-    }
-    return { ...result, checked: result.page.length, missing };
-  }
-  if (phase === "accountErasures") {
-    const result = await ctx.db.query("accountErasures").paginate(page);
-    for (const row of result.page) {
-      if (await alive(ctx, row.jobId)) continue;
-      missing++;
-      if (fix) await armAccountErasure(fix, row._id);
-    }
-    return { ...result, checked: result.page.length, missing };
-  }
+  if (phase === "adConversions")
+    return rearm(ctx, "adConversions", page, fix, (row) => row.jobId, rearmAdConversion);
+  if (phase === "accountErasures")
+    return rearm(
+      ctx,
+      "accountErasures",
+      page,
+      fix,
+      (row) => row.jobId,
+      (fix, row) => armAccountErasure(fix, row._id),
+    );
   if (phase === "registry") {
     const result = await ctx.db.query("registryCache").paginate(page);
     for (const cache of result.page) {
@@ -152,19 +186,86 @@ async function scan(
     }
     return { ...result, checked: result.page.length, missing };
   }
-  const result = await ctx.db.query("documentExports").paginate(page);
-  for (const job of result.page) {
-    if (await alive(ctx, job.expireJobId)) continue;
-    missing++;
-    if (!fix) continue;
-    const expireJobId = await fix.scheduler.runAt(
-      notBefore(job.expiresAt),
-      internal.exports.expire,
-      { exportId: job._id },
+  if (phase === "exports")
+    return rearm(
+      ctx,
+      "documentExports",
+      page,
+      fix,
+      (row) => row.expireJobId,
+      async (fix, row) => {
+        const expireJobId = await fix.scheduler.runAt(
+          notBefore(row.expiresAt),
+          internal.exports.expire,
+          { exportId: row._id },
+        );
+        await fix.db.patch("documentExports", row._id, { expireJobId });
+      },
     );
-    await fix.db.patch("documentExports", job._id, { expireJobId });
-  }
-  return { ...result, checked: result.page.length, missing };
+  if (phase === "certificates")
+    return rearm(
+      ctx,
+      "certificates",
+      { cursor, numItems: CERTIFICATE_PAGE },
+      fix,
+      // A row from before `jobId` counts as missing until this runs once; its old job, if it still
+      // comes, finds the state already changed and does nothing.
+      (row) => (certificateDeadline(row) === null ? null : row.jobId),
+      (fix, row) => armCertificate(fix, row._id),
+    );
+  if (phase === "webhookSecrets")
+    return rearm(
+      ctx,
+      "webhookEndpoints",
+      page,
+      fix,
+      (row) => (row.previousUntil === undefined ? null : row.previousJobId),
+      (fix, row) =>
+        armSecretExpiry(fix, row._id, row.secretVersion, notBefore(row.previousUntil ?? 0)),
+    );
+  if (phase === "platformErrors")
+    return rearm(
+      ctx,
+      "platformErrors",
+      page,
+      fix,
+      (row) => row.expireJobId,
+      (fix, row) => armErrorExpiry(fix, row._id, row.lastAt),
+    );
+  if (phase === "registryLookups")
+    return rearm(
+      ctx,
+      "registryLookups",
+      page,
+      fix,
+      (row) => row.jobId,
+      (fix, row) => armLookup(fix, row._id, notBefore(row.expiresAt)),
+    );
+  // A ticket lives for a minute and keeps no job id: one still here after a restore lost its job.
+  // On a live deployment, one just issued also counts, and a second `expire` finds nothing.
+  if (phase === "documentDownloads")
+    return rearm(
+      ctx,
+      "documentDownloads",
+      page,
+      fix,
+      () => undefined,
+      (fix, row) =>
+        fix.scheduler.runAt(notBefore(row.expiresAt), internal.documentDownloads.expire, {
+          id: row._id,
+        }),
+    );
+  return rearm(
+    ctx,
+    "exportTickets",
+    page,
+    fix,
+    () => undefined,
+    (fix, row) =>
+      fix.scheduler.runAt(notBefore(row.expiresAt), internal.exportDownloads.expire, {
+        id: row._id,
+      }),
+  );
 }
 
 const progress = {

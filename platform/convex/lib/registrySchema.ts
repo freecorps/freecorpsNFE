@@ -44,6 +44,8 @@ export const registryTables = {
     call: v.optional(v.union(v.literal("dispatched_or_uncertain"), v.literal("responded"))),
     createdAt: v.number(),
     expiresAt: v.number(),
+    /** The `forgetLookup` that deletes the row at `expiresAt`. */
+    jobId: v.optional(v.id("_scheduled_functions")),
   }).index("by_organizationId_and_key", ["organizationId", "key"]),
   registryCalls: defineTable({
     operationId: v.id("operations"),

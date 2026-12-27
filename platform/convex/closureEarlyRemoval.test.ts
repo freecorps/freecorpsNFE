@@ -77,6 +77,67 @@ it("uma retenção legal ativa segura a remoção antecipada, que vem na verific
   expect((await closureOf(f))!.expiredAt).toBeUndefined();
 });
 
+it("avisa uma vez a revisão vencida com a guarda ainda longe, sem mudar a agenda nem o que fica guardado (#1365)", async () => {
+  const f = await fixture(),
+    owner = await actor(f);
+  await seedGuarded(f, "production");
+  await production(f);
+  const organizationId = f.scope.organizationId;
+  const reviewAt = Date.now() + 40 * DAY;
+  const hold = (reviewAt: number) =>
+    f.t.mutation(internal.fiscalGuard.hold, {
+      organizationId,
+      reference: "fiscalizacao-longa",
+      responsible: "operacao-sintetica",
+      reviewAt,
+    });
+  await hold(reviewAt);
+  const warn = vi.spyOn(console, "warn");
+  const alerts = () =>
+    warn.mock.calls
+      .map(([line]) => JSON.parse(String(line)) as Record<string, unknown>)
+      .filter((line) => line.type === "retention.hold-review-due");
+  await closeAndPurge(f, owner);
+  const kept = await counts(f, conserved);
+  const check = async (time: number) => {
+    vi.setSystemTime(time);
+    const { _id: closureId, generation } = (await closureOf(f))!;
+    await f.t.mutation(internal.fiscalGuard.expire, { closureId, generation });
+    const closure = (await closureOf(f))!;
+    const job = (await f.t.run((ctx) =>
+      ctx.db.system.get("_scheduled_functions", closure.scheduledId!),
+    ))!;
+    // The review never brings the next check forward: it stays a week ahead.
+    expect(job.scheduledTime - Math.floor(job._creationTime)).toBe(7 * DAY);
+    expect(await counts(f, conserved)).toEqual(kept);
+    expect(closure.expiredAt).toBeUndefined();
+  };
+  await check(reviewAt - 1);
+  expect(alerts()).toEqual([]);
+  await check(reviewAt);
+  await check(reviewAt + 7 * DAY);
+  await check(reviewAt + 14 * DAY);
+  const first = { type: "retention.hold-review-due", organizationId, reviewAt };
+  expect(alerts()).toEqual([{ ...first, reference: "fiscalizacao-longa" }]);
+  // The operator reviewed it: the next date is another alert.
+  const next = reviewAt + 30 * DAY;
+  await hold(next);
+  await check(reviewAt + 21 * DAY);
+  expect(alerts()).toHaveLength(1);
+  await check(next);
+  await check(next + 7 * DAY);
+  expect(alerts().map((line) => line.reviewAt)).toEqual([reviewAt, next]);
+  // At the deadline the hold still keeps everything, and the review is not reported again.
+  const closure = (await closureOf(f))!;
+  vi.setSystemTime(fiscalGuardUntil(closure.requestedAt));
+  await f.t.mutation(internal.fiscalGuard.expire, {
+    closureId: closure._id,
+    generation: closure.generation,
+  });
+  expect(await counts(f, conserved)).toEqual(kept);
+  expect(alerts()).toHaveLength(2);
+});
+
 it("a remoção antecipada chamada direto não apaga uma organização ainda em encerramento", async () => {
   const f = await fixture(),
     owner = await actor(f);

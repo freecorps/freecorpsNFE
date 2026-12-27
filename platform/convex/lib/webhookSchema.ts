@@ -16,6 +16,8 @@ export const webhookTables = {
     previousSecret: v.optional(v.string()),
     previousVersion: v.optional(v.number()),
     previousUntil: v.optional(v.number()),
+    /** The `expireSecret` that erases `previousSecret` at `previousUntil`. */
+    previousJobId: v.optional(v.id("_scheduled_functions")),
     projectEpoch: v.number(),
     grantEpoch: v.number(),
     createdAt: v.number(),
