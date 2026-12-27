@@ -40,7 +40,8 @@ const counted = (count: number, one: string, many: string) =>
 /** Up to this many companies the choice is a grid; above it, a search over a list of fixed height. */
 export const pickerGridLimit = 10;
 
-type PickerCompany = { id: Id<"companies">; name: string; cnpj: string };
+/** Without `cnpj`: named by an earlier invitation, before the list brings the company itself. */
+type PickerCompany = { id: Id<"companies">; name: string; cnpj?: string };
 
 /**
  * The picker while the companies load: the scroll box of the choices at its full height and the
@@ -77,7 +78,8 @@ function ChoicesSkeleton() {
  * reach every company; for them the choice does not appear, so it never reads as a limit.
  * Above `pickerGridLimit` companies (#649) the choice is a search answered by the server
  * (`companies.search`, cut at `companySearchLimit`) over a list of fixed height, with the
- * companies already marked kept on top.
+ * companies already marked kept on top. `again` are the companies of the invitation being sent
+ * again: a marked one the list does not bring (archived, or past its first page) still shows.
  */
 export function InvitationCompanyPicker({
   organizationId,
@@ -86,6 +88,7 @@ export function InvitationCompanyPicker({
   selected,
   onChange,
   disabled,
+  again = [],
 }: {
   organizationId: Id<"organizations">;
   contextKey: string;
@@ -93,6 +96,7 @@ export function InvitationCompanyPicker({
   selected: Id<"companies">[];
   onChange: (companyIds: Id<"companies">[]) => void;
   disabled: boolean;
+  again?: InvitationCompany[];
 }) {
   const needs = needsCompanyGrants(role);
   const { results, status, loadMore } = useFilledPage(
@@ -113,7 +117,12 @@ export function InvitationCompanyPicker({
   const answer = typed ? settled : undefined;
   const searching = !!typed && found === undefined;
   // The marked companies by id, so they stay on top while the search shows others.
-  const [marked, setMarked] = useState(() => new Map<Id<"companies">, PickerCompany>());
+  const [marked, setMarked] = useState(
+    () =>
+      new Map<Id<"companies">, PickerCompany>(
+        again.flatMap(({ companyId: id, name }) => (name === null ? [] : [[id, { id, name }]])),
+      ),
+  );
   if (!needs)
     return (
       <p className="gestao-help">Proprietários e administradores acessam todas as empresas.</p>
@@ -131,7 +140,7 @@ export function InvitationCompanyPicker({
       <div className="gestao-choice" key={company.id}>
         <Checkbox
           label={company.name}
-          help={formatCnpj(company.cnpj)}
+          help={company.cnpj && formatCnpj(company.cnpj)}
           checked={checked}
           disabled={!checked && full}
           onChange={(event) => toggle(company, event.target.checked)}
@@ -147,7 +156,9 @@ export function InvitationCompanyPicker({
     const company = known.get(id);
     return company ? [company] : [];
   });
-  const listed = (typed ? (answer ?? []) : results).filter(
+  // Unmarked, one the list does not bring stays, to be marked again.
+  const extras = [...marked.values()].filter(({ id }) => !results.some((row) => row.id === id));
+  const listed = (typed ? (answer ?? []) : [...results, ...extras]).filter(
     (company) => !selected.includes(company.id),
   );
   return (
@@ -155,7 +166,7 @@ export function InvitationCompanyPicker({
       <legend>Empresas que a pessoa poderá acessar</legend>
       {status === "LoadingFirstPage" ? (
         <ChoicesSkeleton />
-      ) : results.length === 0 ? (
+      ) : results.length === 0 && marked.size === 0 ? (
         <p className="gestao-help">
           Nenhuma empresa cadastrada. A pessoa entra sem acesso a empresas; conceda depois, em cada
           empresa.
@@ -204,7 +215,9 @@ export function InvitationCompanyPicker({
               )}
             </>
           ) : (
-            <div className="gestao-choices gestao-choices--scroll">{results.map(choice)}</div>
+            <div className="gestao-choices gestao-choices--scroll">
+              {[...results, ...extras].map(choice)}
+            </div>
           )}
           <p className="gestao-help" aria-live="polite">
             {selected.length === 0

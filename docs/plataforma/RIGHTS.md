@@ -295,7 +295,9 @@ nenhum caminho altere o nome sem as cópias.
      titular, mesmo que a organização mexa no convite nesse intervalo;
    - grava `name` como `Conta excluída` e `email` vazio em cada membership
      do `authUserId`. Papel, datas, estado e o próprio `authUserId` ficam:
-     são o histórico da organização, e a auditoria aponta para eles por id;
+     são o histórico da organização, e a auditoria aponta para eles por id. A
+     atividade da organização e o histórico da empresa mostram `Conta excluída`
+     no autor e na pessoa afetada (#1362);
    - apaga no componente `betterAuth` as linhas da conta e por último a linha
      `user`, e também `validationAccess`, `emailChanges` e a
      [conversão de anúncio](PUBLIC.md#conversão-dos-anúncios-425) do

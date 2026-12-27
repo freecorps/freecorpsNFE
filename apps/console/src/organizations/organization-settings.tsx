@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { Link, useParams } from "@tanstack/react-router";
+import { Link, Navigate, useNavigate, useParams } from "@tanstack/react-router";
 import { useAction, useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { canManageRole, type MembershipRole } from "@freecorps/contracts/organizations";
@@ -7,11 +7,20 @@ import { api } from "../../../../platform/convex/_generated/api";
 import type { Id } from "../../../../platform/convex/_generated/dataModel";
 import { usePaginatedQuery as useCachedPaginatedQuery } from "../lib/convex-query";
 import { formatDateTime } from "../lib/format";
+import { eventPeople } from "../lib/audit-people";
 import { More } from "../lib/load-more";
 import { Button, buttonClass } from "../ui/button";
 import { DataTable, type Column } from "../ui/data-table";
 import { ConfirmDialog } from "../ui/dialog";
-import { FormField, Input, Select, controlProps, invalidFields, useFieldErrors } from "../ui/form";
+import {
+  FormField,
+  Input,
+  Select,
+  controlProps,
+  focusField,
+  invalidFields,
+  useFieldErrors,
+} from "../ui/form";
 import { usageAudience, usageErrorMessage } from "../billing/usage-messages";
 import { errorCode } from "../lib/errors";
 import { checkFields } from "../session/account-validation";
@@ -35,10 +44,11 @@ import {
   InvitationCompanyPicker,
   sentMessage,
 } from "./invitation-companies";
-import { Feedback, RoleOptions, failure, textField, labels } from "./organization-forms";
+import { Feedback, Pending, RoleOptions, failure, textField, labels } from "./organization-forms";
 import type { Organization } from "./organizations";
 import { MEMBERS_PAGE_SIZE, membersArgs } from "../lib/page-queries";
-import { focusLost } from "../lib/screen";
+import { focusLost, pageHeading } from "../lib/screen";
+import { useOrganizationEntry } from "./organization-entry";
 import { organizationDraftScope, sendDraft, textVersion, useFormDraft } from "../lib/form-drafts";
 import { ShortDraftNotices } from "../lib/short-draft-notices";
 /** `/app/$organizationSlug/settings/$section`: members and the organization's settings. */
@@ -67,6 +77,21 @@ export function OrganizationSettingsRoute() {
     return <Members org={org} contextKey={contextKey} />;
   if (section === "organization" && org.capabilities.manageOrganization)
     return <Settings org={org} contextKey={contextKey} />;
+  return <Denied org={org} />;
+}
+/** After giving up the own role here, the person goes on to a page they can see, with no refusal. */
+function Denied({ org }: { org: Organization }) {
+  const [demoted] = useState(() => tookOwnRole(org));
+  useEffect(() => {
+    if (demoted) ownRole = undefined;
+  }, [demoted]);
+  if (demoted)
+    return (
+      <>
+        <Pending />
+        <Navigate to="/app/$organizationSlug" params={{ organizationSlug: org.slug }} replace />
+      </>
+    );
   return (
     <Unavailable
       title="Página indisponível para seu papel"
@@ -77,16 +102,40 @@ export function OrganizationSettingsRoute() {
 type Member = FunctionReturnType<typeof api.organizations.members>["page"][number];
 /** The person in the accessible names: two members may share a name, never the e-mail. */
 const personOf = (member: Member) => `${member.name}, ${member.email}`;
+/** What an owner loses with each role they may take instead; who gives it back is the same. */
+const demotionLoss: Record<Exclude<MembershipRole, "owner">, string> = {
+  admin:
+    "Você continua na gestão da organização, mas deixa de gerir proprietários e administradores e de decidir o que é só do proprietário: ativar o Sandbox, aceitar os termos de uso, aceitar a perda de um intervalo na captura e encerrar a organização.",
+  developer:
+    "Você perde a gestão da organização, dos membros, do plano e das empresas, e deixa de ver documentos fiscais. Das integrações, ficam só os projetos que você criou, nas empresas com acesso concedido a você.",
+  operator:
+    "Você perde a gestão da organização, dos membros, do plano, das empresas e das integrações. Os documentos ficam só nas empresas com acesso concedido a você.",
+  viewer:
+    "Você perde a gestão da organização, dos membros, do plano, das empresas e das integrações, e deixa de operar documentos. A consulta fica só nas empresas com acesso concedido a você.",
+};
+/**
+ * The person's own new role, for the page that mounts again with it: another version of the own
+ * membership remounts the organization, and the announcement and the focus would go with it.
+ */
+let ownRole: { membershipId: string; role: MembershipRole } | undefined;
+const tookOwnRole = (org: Organization) =>
+  ownRole?.membershipId === org.membershipId && ownRole.role === org.role;
 function MemberActions({
   member,
   org,
+  own,
   onSave,
   onRemove,
 }: {
   member: Member;
   org: Organization;
-  /** The page changes the role and announces it: a success remounts this row. */
-  onSave: (role: MembershipRole) => Promise<void>;
+  /** The person's own row. */
+  own: boolean;
+  /**
+   * The page changes the role and announces it: a success remounts this row. Nothing to wait for
+   * when it asks first, on the person's own role.
+   */
+  onSave: (role: MembershipRole) => Promise<void> | undefined;
   onRemove: () => void;
 }) {
   const person = personOf(member);
@@ -94,10 +143,12 @@ function MemberActions({
     [busy, setBusy] = useState(false),
     [error, setError] = useState("");
   async function save() {
-    setBusy(true);
     setError("");
+    const saving = onSave(role);
+    if (!saving) return;
+    setBusy(true);
     try {
-      await onSave(role);
+      await saving;
     } catch (error) {
       setError(failure(error));
     } finally {
@@ -130,8 +181,14 @@ function MemberActions({
           <span className="ui-visually-hidden">de {person}</span>
         </Button>
         <Button size="sm" variant="ghost" disabled={busy} onClick={onRemove}>
-          {"Remover membro "}
-          <span className="ui-visually-hidden">{person}</span>
+          {own ? (
+            "Sair da organização"
+          ) : (
+            <>
+              {"Remover membro "}
+              <span className="ui-visually-hidden">{person}</span>
+            </>
+          )}
         </Button>
       </div>
       <Feedback error={error} />
@@ -156,6 +213,12 @@ function Members({ org, contextKey }: { org: Organization; contextKey: string })
   // The announcement and the way back of the focus live here too: the new version of the member
   // remounts the row, and with it the control the person had just used.
   const [saved, setSaved] = useState("");
+  const navigate = useNavigate();
+  const entry = useOrganizationEntry();
+  const [demoting, setDemoting] = useState<Exclude<MembershipRole, "owner"> | null>(null);
+  const [again, setAgain] = useState<{ count: number; invitation: Invitation } | null>(null);
+  const [inviting, setInviting] = useState(false),
+    [stillPending, setStillPending] = useState<Id<"invitations">>();
   const saving = useRef<Member | null>(null);
   async function saveRole(member: Member, role: MembershipRole) {
     saving.current = member;
@@ -184,6 +247,31 @@ function Members({ org, contextKey }: { org: Organization; contextKey: string })
     if (focusLost())
       (document.getElementById(`role-${now.id}`) ?? list.current)?.focus({ preventScroll: true });
   }, [results]);
+  /** Only an owner changes the own role (`canManageRole`), and every other role is below. */
+  async function demote(role: Exclude<MembershipRole, "owner">) {
+    const membershipId = org.membershipId;
+    ownRole = { membershipId, role };
+    try {
+      await changeRole({
+        organizationId: org.id,
+        membershipId,
+        expectedVersion: org.membershipVersion,
+        role,
+      });
+    } catch (error) {
+      ownRole = undefined;
+      return failure(error);
+    }
+    // The page that mounts with the new role goes on: an administrator stays, the others leave.
+    return "";
+  }
+  useEffect(() => {
+    if (!tookOwnRole(org)) return;
+    ownRole = undefined;
+    // sync: o anúncio vem da página anterior, que saiu com a versão antiga do vínculo.
+    setSaved(`Papel atualizado: você agora é ${labels[org.role]}.`);
+    if (focusLost()) pageHeading()?.focus({ preventScroll: true });
+  }, [org]);
   async function remove(member: Member) {
     try {
       await removeMember({
@@ -191,6 +279,11 @@ function Members({ org, contextKey }: { org: Organization; contextKey: string })
         membershipId: member.id,
         expectedVersion: member.version,
       });
+      if (member.id === org.membershipId) {
+        // The organization leaves the screen at once, as when switching to another one.
+        entry?.leave();
+        void navigate({ to: "/app", replace: true });
+      }
       return "";
     } catch (error) {
       return failure(error);
@@ -275,7 +368,12 @@ function Members({ org, contextKey }: { org: Organization; contextKey: string })
             key={`${member.id}:${member.version}`}
             member={member}
             org={org}
-            onSave={(role) => saveRole(member, role)}
+            own={member.id === org.membershipId}
+            onSave={(role) => {
+              if (member.id !== org.membershipId || role === "owner") return saveRole(member, role);
+              setDemoting(role);
+              return undefined;
+            }}
             onRemove={() => setRemoving(member)}
           />
         ) : (
@@ -319,15 +417,56 @@ function Members({ org, contextKey }: { org: Organization; contextKey: string })
         onOpenChange={(open) => {
           if (!open) setRemoving(null);
         }}
-        title={`Remover ${removing?.name ?? "este membro"}?`}
-        description="A pessoa perde o acesso a esta organização na hora, também nas telas que já tem abertas. Os convites pendentes para o e-mail dela são revogados; para voltar, ela precisa de um novo convite."
-        confirmLabel="Confirmar remoção"
-        busyLabel="Removendo…"
+        {...(removing?.id === org.membershipId
+          ? {
+              title: `Sair de ${org.name}?`,
+              description:
+                "É a sua própria conta. Você perde na hora o acesso à organização, às empresas e aos documentos dela, também nas telas que já tem abertas, e os convites que você enviou e ninguém aceitou deixam de valer. Para voltar, você precisa de um novo convite, e só outro proprietário pode convidar você de novo como proprietário.",
+              confirmLabel: "Sair da organização",
+              busyLabel: "Saindo…",
+            }
+          : {
+              title: `Remover ${removing?.name ?? "este membro"}?`,
+              description:
+                "A pessoa perde o acesso a esta organização na hora, também nas telas que já tem abertas. Os convites pendentes para o e-mail dela são revogados; para voltar, ela precisa de um novo convite.",
+              confirmLabel: "Confirmar remoção",
+              busyLabel: "Removendo…",
+            })}
         onConfirm={() => (removing ? remove(removing) : Promise.resolve(""))}
         returnFocusTo={() => list.current}
       />
-      <InvitationForm org={org} contextKey={contextKey} invitationEmail={invitationEmail} />
-      <Invitations org={org} contextKey={contextKey} invitationEmail={invitationEmail} />
+      <ConfirmDialog
+        open={demoting !== null}
+        onOpenChange={(open) => {
+          if (!open) setDemoting(null);
+        }}
+        title={`Mudar o seu papel para ${demoting ? labels[demoting] : ""}?`}
+        description={`Você deixa de ser proprietário na hora. ${demoting ? demotionLoss[demoting] : ""} Os convites que você enviou e ninguém aceitou deixam de valer. Só outro proprietário pode devolver o seu papel.`}
+        confirmLabel="Mudar meu papel"
+        busyLabel="Mudando…"
+        onConfirm={() => (demoting ? demote(demoting) : Promise.resolve(""))}
+        returnFocusTo={() => list.current}
+      />
+      <InvitationForm
+        key={again?.count}
+        org={org}
+        contextKey={contextKey}
+        invitationEmail={invitationEmail}
+        again={again?.invitation}
+        busy={inviting}
+        setBusy={setInviting}
+        onStillPending={setStillPending}
+      />
+      <Invitations
+        org={org}
+        contextKey={contextKey}
+        invitationEmail={invitationEmail}
+        busy={inviting}
+        stillPending={stillPending}
+        onAgain={(invitation) =>
+          setAgain((current) => ({ count: (current?.count ?? 0) + 1, invitation }))
+        }
+      />
     </Page>
   );
 }
@@ -342,29 +481,43 @@ function InvitationForm({
   org,
   contextKey,
   invitationEmail,
+  again,
+  busy,
+  setBusy,
+  onStillPending,
 }: {
   org: Organization;
   contextKey: string;
   invitationEmail: boolean | undefined;
+  /** The expired invitation to send again: the form opens with it, and only the person sends. */
+  again: Invitation | undefined;
+  /** Held by the page: another invitation to send again would replace this form midway. */
+  busy: boolean;
+  setBusy: (busy: boolean) => void;
+  /** The server still accepts the invitation this console took for expired. */
+  onStillPending: (invitationId: Id<"invitations">) => void;
 }) {
   const send = useAction(api.invitations.send);
   const { guard, dialog } = useRecentLogin();
-  const [busy, setBusy] = useState(false),
-    [error, setError] = useState(""),
+  const [error, setError] = useState(""),
     [message, setMessage] = useState("");
-  const [role, setRole] = useState<MembershipRole>("viewer"),
-    [companyIds, setCompanyIds] = useState<Id<"companies">[]>([]),
+  const [emailValue, setEmailValue] = useState(again?.email ?? ""),
+    [role, setRole] = useState<MembershipRole>(again?.role ?? "viewer"),
+    [companyIds, setCompanyIds] = useState<Id<"companies">[]>(() =>
+      (again?.companies ?? []).flatMap(({ companyId, name }) => (name === null ? [] : [companyId])),
+    ),
     // Each invitation sent starts the company choice over, its search included.
     [sent, setSent] = useState(0);
   const fields = useFieldErrors(busy);
+  useEffect(() => {
+    if (again) focusField("invitation-email");
+  }, [again]);
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!invitationEmail) return;
-    const element = event.currentTarget,
-      form = new FormData(element);
     setError("");
     setMessage("");
-    const email = textField(form, "email"),
+    const email = emailValue,
       refused = checkFields({ email }).email;
     if (
       fields.refuse(
@@ -383,7 +536,7 @@ function InvitationForm({
       );
       if (result.delivered) {
         setMessage(sentMessage(role, chosen.length));
-        element.reset();
+        setEmailValue("");
         setRole("viewer");
         setCompanyIds([]);
         setSent((count) => count + 1);
@@ -392,6 +545,8 @@ function InvitationForm({
           "O envio não foi confirmado. O convite não concede acesso. Confira o e-mail e tente enviar novamente.",
         );
     } catch (error) {
+      if (errorCode(error) === "INVITATION_PENDING" && email === again?.email)
+        onStillPending(again.id);
       setError(
         fields.place(
           [
@@ -448,6 +603,8 @@ function InvitationForm({
               {...fields.control("invitation-email")}
               name="email"
               type="email"
+              value={emailValue}
+              onChange={(event) => setEmailValue(event.target.value)}
               maxLength={254}
               required
               disabled={busy}
@@ -504,6 +661,7 @@ function InvitationForm({
           selected={companyIds}
           onChange={setCompanyIds}
           disabled={busy}
+          again={sent ? undefined : again?.companies}
         />
         <Feedback error={error} message={message} />
       </form>
@@ -514,6 +672,7 @@ const invitationLabels: Record<string, [Tone, string]> = {
   sending: ["info", "Enviando"],
   pending: ["warning", "Pendente"],
   accepted: ["success", "Aceito"],
+  expired: ["neutral", "Expirado"],
   revoked: ["neutral", "Revogado"],
   "delivery-failed": ["danger", "Envio não confirmado"],
 };
@@ -522,16 +681,29 @@ function Invitations({
   org,
   contextKey,
   invitationEmail,
+  busy,
+  stillPending,
+  onAgain,
 }: {
   org: Organization;
   contextKey: string;
   invitationEmail: boolean | undefined;
+  busy: boolean;
+  /** Refused as still open, so this computer's clock is ahead: "Revogar" comes back for it. */
+  stillPending: Id<"invitations"> | undefined;
+  onAgain: (invitation: Invitation) => void;
 }) {
   const { results, status, loadMore } = useCachedPaginatedQuery(
     api.invitations.list,
     { organizationId: org.id, contextKey },
     { initialNumItems: 20 },
   );
+  // The server's query never reads the clock (#45): the console says which open invitations are
+  // past their validity, also when it passes with the page open.
+  const isOpen = (i: Invitation) => i.status === "pending" || i.status === "sending";
+  const now = useNow(results.filter(isOpen).map((i) => i.expiresAt));
+  const standing = (i: Invitation) =>
+    i.id !== stillPending && isOpen(i) && i.expiresAt <= now ? "expired" : i.status;
   const revoke = useMutation(api.invitations.revoke);
   const [revoking, setRevoking] = useState<Invitation | null>(null);
   const area = useRef<HTMLDivElement>(null);
@@ -557,7 +729,7 @@ function Invitations({
       key: "status",
       header: "Situação",
       cell: (i) => {
-        const [tone, label] = invitationLabels[i.status] ?? ["neutral", i.status];
+        const [tone, label] = invitationLabels[standing(i)] ?? ["neutral", i.status];
         return <StatusBadge tone={tone}>{label}</StatusBadge>;
       },
     },
@@ -569,15 +741,23 @@ function Invitations({
     {
       key: "actions",
       header: "Ações",
-      cell: (i) =>
-        (i.status === "pending" || i.status === "sending") && canManageRole(org.role, i.role) ? (
+      cell: (i) => {
+        const expired = standing(i) === "expired";
+        // Sending again depends on the account e-mail, as the form above does.
+        if (!isOpen(i) || !canManageRole(org.role, i.role) || (expired && !invitationEmail))
+          return <span className="gestao-meta">—</span>;
+        return expired ? (
+          <Button size="sm" variant="ghost" disabled={busy} onClick={() => onAgain(i)}>
+            {"Convidar de novo "}
+            <span className="ui-visually-hidden">{i.email}</span>
+          </Button>
+        ) : (
           <Button size="sm" variant="ghost" onClick={() => setRevoking(i)}>
             {"Revogar convite "}
             <span className="ui-visually-hidden">de {i.email || "conta excluída"}</span>
           </Button>
-        ) : (
-          <span className="gestao-meta">—</span>
-        ),
+        );
+      },
     },
   ];
   return (
@@ -605,7 +785,7 @@ function Invitations({
                   icon="users"
                   headingLevel={3}
                   title="Nenhum convite enviado nesta organização"
-                  description="Os convites enviados aparecem aqui até serem aceitos, revogados ou expirarem."
+                  description="Os convites enviados aparecem aqui, com a situação de cada um."
                 />
               )
             }
@@ -777,8 +957,9 @@ function Settings({ org, contextKey }: { org: Organization; contextKey: string }
                     {activityLabels[item.action]}
                     {item.beforeRole || item.afterRole ? (
                       <span className="gestao-meta">
-                        {item.beforeRole ? `${labels[item.beforeRole]} → ` : ""}
-                        {item.afterRole ? labels[item.afterRole] : ""}
+                        {[item.beforeRole, item.afterRole]
+                          .flatMap((role) => (role ? labels[role] : []))
+                          .join(" → ")}
                       </span>
                     ) : null}
                   </p>
@@ -789,6 +970,7 @@ function Settings({ org, contextKey }: { org: Organization; contextKey: string }
                     {formatDateTime(item.createdAt)}
                   </time>
                 </div>
+                <span className="gestao-meta">{eventPeople(item)}</span>
               </li>
             ))}
           </ol>

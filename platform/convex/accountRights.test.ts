@@ -644,6 +644,25 @@ it("deletes the account, anonymizes its memberships and revokes open invitations
     ["accepted", ""],
     ["accepted", colleague.email],
   ]);
+  // The activity says so in the same words, also where the person was only invited (#1362).
+  const lines = async (org: typeof first) =>
+    (
+      await org.owner.client.query(api.organizations.activity, {
+        organizationId: org.organizationId,
+        paginationOpts: { numItems: 50, cursor: null },
+        contextKey,
+      })
+    ).page;
+  const deleted = { kind: "deleted-account" };
+  expect((await lines(first)).find((line) => line.action === "member.removed")).toMatchObject({
+    actor: { kind: "member", email: first.owner.email },
+    affected: deleted,
+  });
+  expect((await lines(second))[0]).toMatchObject({
+    action: "invitation.revoked",
+    actor: deleted,
+    affected: deleted,
+  });
   expect(
     await t.run((ctx) =>
       ctx.db

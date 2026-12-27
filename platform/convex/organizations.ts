@@ -24,6 +24,7 @@ import {
   idleClosureStanding,
   idleClosureStandingOf,
 } from "./lib/organizationNotices";
+import { auditPeople, auditPerson } from "./lib/organizationPeople";
 import {
   acceptTermsOfUse,
   currentTermsOfUse,
@@ -356,6 +357,9 @@ export const activity = query({
       id: v.id("organizationAudit"),
       action: auditAction,
       target: v.string(),
+      actor: auditPerson,
+      /** The member or the invited person; null when the event is about the organization. */
+      affected: v.union(auditPerson, v.null()),
       beforeRole: v.optional(membershipRole),
       afterRole: v.optional(membershipRole),
       createdAt: v.number(),
@@ -369,16 +373,36 @@ export const activity = query({
       .withIndex("by_organizationId", (q) => q.eq("organizationId", organizationId))
       .order("desc")
       .paginate(boundedPagination(paginationOpts));
-    return {
-      ...result,
-      page: result.page.map(({ _id, action, target, beforeRole, afterRole, createdAt }) => ({
-        id: _id,
-        action,
-        target,
-        beforeRole,
-        afterRole,
-        createdAt,
-      })),
-    };
+    const people = auditPeople(ctx, organizationId);
+    const page = await Promise.all(
+      result.page.map(
+        async ({ _id, action, actorUserId, target, beforeRole, afterRole, createdAt }) => {
+          const affected = action.startsWith("member.")
+            ? await people.member(target)
+            : action.startsWith("invitation.")
+              ? await people.invited(target)
+              : null;
+          const actor = await people.actor(actorUserId);
+          return {
+            id: _id,
+            action,
+            target,
+            // Deleting an account revokes its invitations in the name of a person who may never
+            // have been a member here (#1267).
+            actor:
+              action === "invitation.revoked" &&
+              actor.kind === "unknown" &&
+              affected?.kind === "deleted-account"
+                ? affected
+                : actor,
+            affected,
+            beforeRole,
+            afterRole,
+            createdAt,
+          };
+        },
+      ),
+    );
+    return { ...result, page };
   },
 });

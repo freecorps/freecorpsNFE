@@ -211,6 +211,7 @@ import type * as lib_organizationAccess from "../lib/organizationAccess.js";
 import type * as lib_organizationClosure from "../lib/organizationClosure.js";
 import type * as lib_organizationInvitations from "../lib/organizationInvitations.js";
 import type * as lib_organizationNotices from "../lib/organizationNotices.js";
+import type * as lib_organizationPeople from "../lib/organizationPeople.js";
 import type * as lib_organizationValues from "../lib/organizationValues.js";
 import type * as lib_originalStore from "../lib/originalStore.js";
 import type * as lib_planCatalog from "../lib/planCatalog.js";
@@ -559,6 +560,7 @@ declare const fullApi: ApiFromModules<{
   "lib/organizationClosure": typeof lib_organizationClosure;
   "lib/organizationInvitations": typeof lib_organizationInvitations;
   "lib/organizationNotices": typeof lib_organizationNotices;
+  "lib/organizationPeople": typeof lib_organizationPeople;
   "lib/organizationValues": typeof lib_organizationValues;
   "lib/originalStore": typeof lib_originalStore;
   "lib/planCatalog": typeof lib_planCatalog;

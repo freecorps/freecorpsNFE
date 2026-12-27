@@ -111,6 +111,26 @@ describe("escolha das empresas no convite", () => {
     expect(screen.getByText(/Limite de 20 empresas por convite/)).toBeTruthy();
   });
 
+  it("desmarcada, a empresa do convite que a lista não traz continua ali para ser remarcada (#1362)", () => {
+    state.companies = Array.from({ length: 11 }, (_, i) => ({
+      id: `c${i}`,
+      name: `Empresa ${i}`,
+      cnpj: "00000000000191",
+    }));
+    render(
+      <InvitationCompanyPicker
+        organizationId={org}
+        contextKey="k"
+        role="operator"
+        selected={[]}
+        onChange={vi.fn()}
+        disabled={false}
+        again={[{ companyId: id("velha"), name: "Padaria Arquivada" }]}
+      />,
+    );
+    expect(screen.getByLabelText<HTMLInputElement>("Padaria Arquivada").checked).toBe(false);
+  });
+
   it("com muitas empresas, busca no servidor e mantém as marcadas no topo (#649)", () => {
     state.companies = Array.from({ length: 11 }, (_, i) => ({
       id: `c${i}`,

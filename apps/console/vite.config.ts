@@ -42,9 +42,10 @@ export default defineConfig({
               name: "console-shared",
               // The reprocessing of refused files opens only from documents, imports and captures, the
               // notice of the read limit only from the first two, and the code texts of the NF-e, the
-              // NFS-e and the webhooks only from their pages and the operations (#1256, #1436): here,
-              // every page would download them.
-              test: /apps[\\/]console[\\/]src[\\/](?!imports[\\/]refusal-reprocess|documents[\\/]read-limit|issuance[\\/](?:nfe|nfse)-codes|webhooks[\\/]delivery-codes)/,
+              // NFS-e and the webhooks only from their pages and the operations (#1256, #1436), and the
+              // people of the activity only from the settings and the company (#1362): here, every page
+              // would download them.
+              test: /apps[\\/]console[\\/]src[\\/](?!imports[\\/]refusal-reprocess|documents[\\/]read-limit|issuance[\\/](?:nfe|nfse)-codes|webhooks[\\/]delivery-codes|lib[\\/]audit-people)/,
               minShareCount: 2,
               // The React Compiler (#166) grows the compiled modules, and some shared ones pass
               // 8000 bytes and leave this chunk: `/app` goes from 10 to 14 requests and +20.6 KB

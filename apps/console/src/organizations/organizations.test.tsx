@@ -294,3 +294,135 @@ it("remover membro pede confirmação e diz que o acesso acaba na hora (#732)", 
   ).toBeTruthy();
   expect(within(dialog).getByRole("button", { name: "Confirmar remoção" })).toBeTruthy();
 });
+
+describe("convite vencido (#1362)", () => {
+  const now = Date.UTC(2026, 11, 7, 12);
+  const row = (id: string, email: string, expiresAt: number, status = "pending") => ({
+    id,
+    email,
+    role: "operator",
+    status,
+    expiresAt,
+    companyAccess: "granted",
+    companies: [
+      { companyId: "c1", name: "Padaria Ipê" },
+      { companyId: "c2", name: null },
+    ],
+  });
+  function open(role: "owner" | "admin" = "owner") {
+    vi.useFakeTimers();
+    vi.setSystemTime(now);
+    state.params = { organizationSlug: "equipe", section: "members" };
+    state.context = {
+      id: "org",
+      slug: "equipe",
+      name: "Equipe",
+      role,
+      membershipId: "m",
+      membershipVersion: 1,
+      memberCount: 1,
+      ownerCount: 1,
+      closure: null,
+      termsOfUse: null,
+      custody: null,
+      idleClosure: null,
+      delinquency: null,
+      capabilities: {
+        manageMembers: true,
+        manageOrganization: true,
+        manageIntegrations: true,
+        operateDocuments: true,
+        readDocuments: true,
+      },
+    };
+    return render(
+      <OpenedEntry>
+        <OrganizationFrame view="settings">
+          <OrganizationSettingsRoute />
+        </OrganizationFrame>
+      </OpenedEntry>,
+    );
+  }
+  const line = (email: string) =>
+    within(screen.getByText(email, { selector: "[data-primary] *" }).closest("tr")!);
+
+  it("vira Expirado quando o prazo passa com a tela aberta, sem Revogar", () => {
+    state.capabilities = { invitationEmail: true };
+    state.invitations = [
+      row("i1", "logo@exemplo.invalid", now + 1_000),
+      row("i2", "depois@exemplo.invalid", now + 60_000),
+      row("i3", "preso@exemplo.invalid", now - 1, "sending"),
+      row("i4", "aceito@exemplo.invalid", now - 1, "accepted"),
+    ];
+    open();
+    expect(line("logo@exemplo.invalid").getByText("Pendente")).toBeTruthy();
+    expect(line("preso@exemplo.invalid").getByText("Expirado")).toBeTruthy();
+    expect(line("aceito@exemplo.invalid").getByText("Aceito")).toBeTruthy();
+    act(() => void vi.advanceTimersByTime(1_100));
+    const expired = line("logo@exemplo.invalid");
+    expect(expired.getByText("Expirado")).toBeTruthy();
+    expect(expired.queryByRole("button", { name: /Revogar/ })).toBeNull();
+    expect(expired.getByRole("button", { name: /Convidar de novo/ })).toBeTruthy();
+    expect(line("depois@exemplo.invalid").getByText("Pendente")).toBeTruthy();
+    expect(line("depois@exemplo.invalid").getByRole("button", { name: /Revogar/ })).toBeTruthy();
+  });
+
+  it("convidar de novo preenche o formulário, e só a pessoa envia, com as empresas que ainda existem", async () => {
+    state.capabilities = { invitationEmail: true };
+    state.invitations = [row("i1", "bia@exemplo.invalid", now - 1)];
+    state.send.mockResolvedValue({ invitationId: "i9", delivered: true });
+    open();
+    fireEvent.click(screen.getByRole("button", { name: "Convidar de novo bia@exemplo.invalid" }));
+    const email = screen.getByLabelText<HTMLInputElement>("E-mail da pessoa");
+    expect(document.activeElement).toBe(email);
+    expect(email.value).toBe("bia@exemplo.invalid");
+    expect(screen.getByLabelText<HTMLSelectElement>("Papel no convite").value).toBe("operator");
+    expect(screen.getByLabelText<HTMLInputElement>("Padaria Ipê").checked).toBe(true);
+    expect(state.send).not.toHaveBeenCalled();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Enviar convite" }));
+    });
+    expect(state.send).toHaveBeenCalledExactlyOnceWith({
+      organizationId: "org",
+      email: "bia@exemplo.invalid",
+      role: "operator",
+      companyIds: ["c1"],
+    });
+    expect(screen.getByLabelText<HTMLInputElement>("E-mail da pessoa").value).toBe("");
+  });
+
+  it("com o relógio adiantado, a recusa do servidor traz Revogar de volta", async () => {
+    state.capabilities = { invitationEmail: true };
+    state.invitations = [
+      row("i1", "bia@exemplo.invalid", now - 1),
+      row("i2", "caio@exemplo.invalid", now - 1),
+    ];
+    let refuse!: (error: unknown) => void;
+    state.send.mockReturnValue(new Promise((_, reject) => (refuse = reject)));
+    open();
+    const again = () =>
+      screen.getByRole<HTMLButtonElement>("button", { name: /Convidar de novo bia/ });
+    fireEvent.click(again());
+    // Desmarcada, a empresa que a lista não traz continua ali para ser marcada de novo.
+    fireEvent.click(screen.getByLabelText("Padaria Ipê"));
+    expect(screen.getByLabelText<HTMLInputElement>("Padaria Ipê").checked).toBe(false);
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Enviar convite" }));
+    });
+    expect(again().disabled).toBe(true);
+    await act(async () => refuse(new ConvexError({ code: "INVITATION_PENDING" })));
+    expect(line("bia@exemplo.invalid").getByText("Pendente")).toBeTruthy();
+    expect(line("bia@exemplo.invalid").getByRole("button", { name: /Revogar/ })).toBeTruthy();
+    // A recusa fala de um convite só: os outros vencidos continuam como estão.
+    expect(line("caio@exemplo.invalid").getByText("Expirado")).toBeTruthy();
+  });
+
+  it("sem e-mail de contas, o convite vencido não oferece um envio que não existe", () => {
+    state.capabilities = { invitationEmail: false };
+    state.invitations = [row("i1", "bia@exemplo.invalid", now - 1)];
+    open();
+    const expired = line("bia@exemplo.invalid");
+    expect(expired.getByText("Expirado")).toBeTruthy();
+    expect(expired.queryByRole("button")).toBeNull();
+  });
+});

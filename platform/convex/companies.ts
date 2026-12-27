@@ -20,6 +20,7 @@ import {
   companySummary,
   fieldSource,
 } from "./lib/companyValues";
+import { auditPeople, auditPerson } from "./lib/organizationPeople";
 import { membershipRole } from "./lib/organizationValues";
 import { recordAudit } from "./lib/operationalAudit";
 import { cacheFor } from "./lib/registryRead";
@@ -391,6 +392,9 @@ export const activity = query({
       action: companyAuditAction,
       createdAt: v.number(),
       targetMembershipId: v.optional(v.id("memberships")),
+      actor: auditPerson,
+      /** The person whose access changed; null when the event is about the company. */
+      affected: v.union(auditPerson, v.null()),
     }),
   ),
   handler: async (ctx, { organizationId, companyId, paginationOpts }) => {
@@ -400,15 +404,21 @@ export const activity = query({
       .withIndex("by_companyId", (q) => q.eq("companyId", companyId))
       .order("desc")
       .paginate(boundedPagination(paginationOpts));
-    return {
-      ...result,
-      page: result.page.map((entry) => ({
+    const people = auditPeople(ctx, organizationId);
+    const page = await Promise.all(
+      result.page.map(async (entry) => ({
         id: entry._id,
         action: entry.action,
         createdAt: entry.createdAt,
         ...(entry.targetMembershipId ? { targetMembershipId: entry.targetMembershipId } : {}),
+        actor: await people.actor(entry.actorUserId),
+        affected:
+          entry.action === "company.granted" || entry.action === "company.revoked"
+            ? await people.member(entry.targetMembershipId)
+            : null,
       })),
-    };
+    );
+    return { ...result, page };
   },
 });
 
