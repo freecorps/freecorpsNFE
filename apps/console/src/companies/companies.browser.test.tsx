@@ -153,3 +153,35 @@ it.each([
   expect(screen.router.state.location.pathname).toBe(path);
   expect(done.query() !== null).toBe(told);
 });
+
+it("o histórico diz quem fez e quem foi afetado (#1362)", async () => {
+  const convex = server();
+  const ana = { kind: "member", id: "m1", name: "Ana Dona", email: "ana@exemplo.invalid" };
+  convex.answer(
+    api.companies.activity,
+    list([
+      {
+        id: "e1",
+        action: "company.granted",
+        actor: ana,
+        affected: { kind: "member", id: "m2", name: "Bia Souza", email: null },
+        createdAt: 1,
+      },
+      { id: "e2", action: "company.created", actor: ana, affected: null, createdAt: 0 },
+    ]),
+  );
+  await using screen = await render(<Companies org={org} contextKey="k" companyId="c1" />, {
+    path: "/app/equipe/companies/c1?aba=historico",
+    convex,
+  });
+  await expect
+    .element(
+      screen.getByText(
+        "Pessoa: Bia Souza (saiu da organização) · Autor: Ana Dona (ana@exemplo.invalid)",
+      ),
+    )
+    .toBeVisible();
+  await expect
+    .element(screen.getByText("Autor: Ana Dona (ana@exemplo.invalid)", { exact: true }))
+    .toBeVisible();
+});

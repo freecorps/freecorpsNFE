@@ -11,10 +11,10 @@
       "assets/landing.css": 9300,
       "assets/landing-below.css": 28591,
       "total": 1028784,
-      "/login": 205233,
+      "/login": 207291,
       "/app/:org": 242001,
       "/app/:org/documents": 265138,
-      "/app/:org/companies": 248181,
+      "/app/:org/companies": 250838,
       "/app/:org/developer/projects": 242341,
       "/docs/primeira-chamada": 211292,
       "docs/total": 730266

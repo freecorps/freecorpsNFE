@@ -30,6 +30,7 @@ import { COMPANIES_PAGE_SIZE, companiesListArgs, companyArgs } from "../lib/page
 import { captureSituation } from "../../../../platform/convex/lib/captureMessages";
 import { useNow } from "../lib/product-components";
 import { useFilledPage } from "../lib/load-more";
+import { eventPeople } from "../lib/audit-people";
 import { TabNav, tabLinkClass } from "../ui/tabs";
 import { pageSection } from "../lib/route-component";
 import { preloadInTurn } from "../lib/when-idle";
@@ -706,7 +707,12 @@ function Activity({ org, company, contextKey }: ScopeProps & { company: Company 
               key: "event",
               header: "Evento",
               primary: true,
-              cell: (event) => labels[event.action],
+              cell: (event) => (
+                <span className="gestao-cell">
+                  <span>{labels[event.action]}</span>
+                  <span className="gestao-meta">{eventPeople(event)}</span>
+                </span>
+              ),
             },
             {
               key: "at",

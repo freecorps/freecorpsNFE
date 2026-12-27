@@ -1,9 +1,12 @@
-import { expect, it, vi } from "vite-plus/test";
+import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { page as browser, userEvent } from "vite-plus/test/browser";
 import { ConvexError } from "convex/values";
+import { organizationCapabilities } from "@freecorps/contracts/organizations";
 import { api } from "../../../../platform/convex/_generated/api";
-import { FakeConvex, render } from "../../test/render";
+import { FakeConvex, render, type Rendered } from "../../test/render";
 import { FocusKeeper } from "../lib/focus-keeper";
+import { OrganizationEntryProvider, useOpenOrganizationEntry } from "./organization-entry";
+import { OrganizationFrame } from "./organization-layout";
 import { OrganizationScopeProvider } from "./organization-scope";
 import { OrganizationSettingsRoute } from "./organization-settings";
 import type { Organization } from "./organizations";
@@ -13,8 +16,12 @@ import type { Organization } from "./organizations";
 
 vi.mock("@tanstack/react-router", async (original) => ({
   ...(await original<typeof import("@tanstack/react-router")>()),
-  useParams: () => ({ organizationSlug: "equipe", section: "members" }),
+  useParams: () => ({ organizationSlug: "equipe", section }),
 }));
+let section = "members";
+afterEach(() => {
+  section = "members";
+});
 
 const org: Organization = {
   id: "org" as Organization["id"],
@@ -221,3 +228,168 @@ it.each(["PLAN_REQUIRED", "PLAN_INACTIVE"])(
       .toBeVisible();
   },
 );
+
+describe("ações sobre a própria conta (#1362)", () => {
+  const own: Organization = { ...org, ownerCount: 2 };
+  const team = (role: string, version: number) =>
+    page([
+      { id: "m1", name: "Ana Dona", email: "ana@exemplo.invalid", role, version },
+      { id: "m2", name: "Bia Souza", email: "bia@exemplo.invalid", role: "owner", version: 1 },
+    ]);
+  const as = (role: Organization["role"]): Organization => ({
+    ...own,
+    role,
+    membershipVersion: 2,
+    ownerCount: 1,
+    capabilities: organizationCapabilities(role),
+  });
+  const membersPath = "/app/equipe/settings/members";
+  function Entered() {
+    return (
+      <OrganizationEntryProvider value={useOpenOrganizationEntry(true)}>
+        <OrganizationFrame view="settings">
+          <OrganizationSettingsRoute />
+        </OrganizationFrame>
+      </OrganizationEntryProvider>
+    );
+  }
+  function open(after: Organization | null) {
+    const convex = server();
+    convex.answer(api.organizations.context, own);
+    convex.answer(api.organizations.members, team("owner", 1));
+    // The server's transition brings the new context together with the answer.
+    const settle = () => {
+      convex.answer(api.organizations.context, after);
+      if (after) convex.answer(api.organizations.members, team(after.role, 2));
+      return null;
+    };
+    convex.handle(api.organizations.changeRole, settle);
+    convex.handle(api.organizations.removeMember, settle);
+    return convex;
+  }
+  const ask = async (screen: Rendered, role: string) => {
+    await screen.getByLabelText("Papel de Ana Dona, ana@exemplo.invalid").selectOptions(role);
+    const save = screen.getByRole("button", { name: /^Salvar papel de Ana/ });
+    (save.element() as HTMLElement).focus();
+    await userEvent.keyboard("{Enter}");
+    return save;
+  };
+  const dialog = () => browser.getByRole("alertdialog");
+  const writes = (convex: FakeConvex) => convex.calls.filter((call) => call.kind === "mutation");
+
+  it("rebaixar-se pede confirmação, diz o que se perde e cancelar não grava", async () => {
+    const convex = open(as("viewer"));
+    await using screen = await render(<Entered />, { convex, path: membersPath });
+    const save = await ask(screen, "viewer");
+    await expect.element(dialog()).toHaveAccessibleName("Mudar o seu papel para Leitura?");
+    await expect
+      .element(dialog())
+      .toHaveAccessibleDescription(
+        /perde a gestão da organização.*Só outro proprietário pode devolver/,
+      );
+    await userEvent.keyboard("{Escape}");
+    await expect.element(save).toHaveFocus();
+    expect(writes(convex)).toEqual([]);
+  });
+
+  it.each(["developer", "operator", "viewer"] as const)(
+    "quem passa a %s vai ao Início, que ainda pode ver",
+    async (role) => {
+      const convex = open(as(role));
+      await using screen = await render(<Entered />, { convex, path: membersPath });
+      // A recusa da página não pode piscar entre o papel novo e o Início.
+      const refusals: string[] = [];
+      const watch = new MutationObserver(() => {
+        const text = screen.container.textContent ?? "";
+        if (text.includes("Página indisponível")) refusals.push(text);
+      });
+      watch.observe(screen.container, { childList: true, subtree: true });
+      await ask(screen, role);
+      await dialog().getByRole("button", { name: "Mudar meu papel" }).click();
+      await expect.poll(() => screen.router.state.location.pathname).toBe("/app/equipe");
+      watch.disconnect();
+      expect(refusals).toEqual([]);
+      expect(writes(convex)).toMatchObject([{ args: { membershipId: "m1", role } }]);
+    },
+  );
+
+  it("quem passa a administrador fica em Membros, com o anúncio e o foco no título", async () => {
+    const convex = open(as("admin"));
+    await using screen = await render(<Entered />, { convex, path: membersPath });
+    await ask(screen, "admin");
+    await dialog().getByRole("button", { name: "Mudar meu papel" }).click();
+    await expect
+      .element(screen.getByText("Papel atualizado: você agora é Administrador."))
+      .toHaveAttribute("role", "status");
+    await expect.element(screen.getByRole("heading", { level: 1, name: "Membros" })).toHaveFocus();
+    expect(screen.router.state.location.pathname).toBe(membersPath);
+  });
+
+  it("a recusa do último proprietário fica no diálogo, e a tela não sai do lugar", async () => {
+    const convex = open(null);
+    convex.handle(api.organizations.changeRole, () =>
+      Promise.reject(new ConvexError({ code: "LAST_OWNER" })),
+    );
+    await using screen = await render(<Entered />, { convex, path: membersPath });
+    await ask(screen, "viewer");
+    await dialog().getByRole("button", { name: "Mudar meu papel" }).click();
+    await expect.element(dialog().getByText(/manter pelo menos um proprietário/)).toBeVisible();
+    expect(screen.router.state.location.pathname).toBe(membersPath);
+  });
+
+  it("sair da organização diz que é a própria conta e leva à lista de organizações", async () => {
+    const convex = open(null);
+    await using screen = await render(<Entered />, { convex, path: membersPath });
+    await screen.getByRole("button", { name: "Sair da organização" }).click();
+    await expect.element(dialog()).toHaveAccessibleName("Sair de Equipe Ipê?");
+    await expect
+      .element(dialog())
+      .toHaveAccessibleDescription(/É a sua própria conta.*precisa de um novo convite/);
+    expect(writes(convex)).toEqual([]);
+    await dialog().getByRole("button", { name: "Sair da organização" }).click();
+    await expect.poll(() => screen.router.state.location.pathname).toBe("/app");
+    expect(screen.container.textContent).not.toContain("Organização indisponível");
+  });
+});
+
+it("a atividade diz quem fez e quem foi afetado em cada linha (#1362)", async () => {
+  const ana = { kind: "member", id: "m1", name: "Ana Dona", email: "ana@exemplo.invalid" };
+  const bia = { kind: "member", id: "m2", name: "Bia Souza", email: null };
+  const line = (id: string, action: string, actor: unknown, affected: unknown) => ({
+    id,
+    action,
+    actor,
+    affected,
+    target: "t",
+    createdAt: Date.UTC(2026, 5, 15),
+  });
+  section = "organization";
+  const convex = server();
+  convex.answer(
+    api.organizations.activity,
+    page([
+      { ...line("1", "member.removed", ana, bia), beforeRole: "operator" },
+      line("2", "member.joined", ana, ana),
+      line("3", "invitation.sent", ana, { kind: "invited", email: "caio@exemplo.invalid" }),
+      line("4", "invitation.revoked", { kind: "deleted-account" }, { kind: "deleted-account" }),
+      line("5", "organization.closure-requested", { kind: "freecorps" }, null),
+      line("6", "member.removed", { kind: "unknown" }, { kind: "unknown" }),
+    ]),
+  );
+  await using screen = await render(membersPage, { convex });
+  await expect.element(screen.getByText(/saiu da organização/)).toBeVisible();
+  expect(
+    [...screen.container.querySelectorAll(".gestao-list > li > .gestao-meta")].map(
+      (element) => element.textContent,
+    ),
+  ).toEqual([
+    "Pessoa: Bia Souza (saiu da organização) · Autor: Ana Dona (ana@exemplo.invalid)",
+    "Pessoa: Ana Dona (ana@exemplo.invalid) · Autor: a própria pessoa",
+    "Pessoa: caio@exemplo.invalid · Autor: Ana Dona (ana@exemplo.invalid)",
+    "Pessoa: Conta excluída · Autor: Conta excluída",
+    "Autor: Equipe Freecorps",
+    "Pessoa: sem registro · Autor: sem registro",
+  ]);
+  // Quem foi removido não ganha papel novo: a linha não termina numa seta solta.
+  await expect.element(screen.getByText("Operador", { exact: true })).toBeVisible();
+});

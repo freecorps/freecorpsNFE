@@ -585,7 +585,7 @@ describe("convites", () => {
         email: "convidada@development.invalid",
         role: "viewer",
         status: "pending",
-        expiresAt: Date.UTC(2026, 9, 12),
+        expiresAt: Date.UTC(2099, 9, 12),
         companyAccess: "granted",
         companies: [],
       },

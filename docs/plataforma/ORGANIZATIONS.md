@@ -118,6 +118,17 @@ Todas as alterações de concessão/remoção e os estados de convite escrevem
 alvo, ação, papéis anteriores/posteriores quando aplicáveis e horário do
 servidor. Nenhum código de convite aparece na auditoria ou nos DTOs de lista.
 
+A atividade da organização e o histórico da empresa dizem quem fez e quem foi
+afetado (`lib/organizationPeople.ts`, #1362). Só owner e admin os leem, os mesmos
+que veem as listas de membros e de convites, e o nome vem apenas do membership
+ou do convite daquela organização; uma referência a outra organização aparece
+como sem registro. Quem saiu aparece com o nome e sem o e-mail: a troca de
+e-mail da conta reescreve também os memberships removidos, e o endereço adotado
+depois da saída não é da organização. O nome é o atual da conta, porque a
+[correção](RIGHTS.md#correção) alcança também essas cópias (prova:
+`platform/convex/lib/organizationPeople.test.ts` › "nomeia as pessoas da própria
+organização, e quem saiu fica sem o e-mail").
+
 ## Ciclo do convite
 
 O código do convite só chega à pessoa por e-mail: sem e-mail de contas
@@ -142,6 +153,10 @@ não oferece o envio nem "Aceitar convite".
   cron, webhook ou envio na renderização da página. Se o processo parar em
   `sending`, uma nova ação explícita substitui essa reserva depois de um
   minuto, e o código anterior passa a revogado.
+- **Validade.** Nada muda o convite quando o prazo passa: o estado gravado
+  continua `pending`, e o aceite e o novo envio comparam o prazo na hora. A
+  consulta da lista não lê o relógio, então é o console que mostra "Expirado" e
+  troca "Revogar" por "Convidar de novo", que só preenche o formulário de envio.
 - **Link.** O link é `/accept-invitation#code=…`. O código vai no fragmento,
   que o navegador não envia a nenhum servidor nem no Referer; o console o lê
   para a memória e o tira do endereço (um `?code=` de link antigo também é
