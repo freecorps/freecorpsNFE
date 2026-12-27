@@ -43,12 +43,13 @@ export const operationMessages: Record<"control" | "monitor" | "remove", Record<
   },
 };
 /**
- * Por que a operação pausada não retoma, pelo código de `observability.operation`. Com o resultado
- * incerto, a perda do acesso não manda fazer outro pedido: ele poderia repetir o efeito.
+ * Por que a operação pausada não retoma, pelo código de `observability.operation` ou da recusa do
+ * comando. Quando o efeito pode já ter acontecido, a perda do acesso não manda fazer outro pedido:
+ * ele poderia repetir a nota.
  */
-export function resumeDenialMessage(code: string, uncertain: boolean) {
-  if (uncertain && code === "ACCESS_REVOKED")
-    return "O acesso que originou esta operação mudou desde o pedido, e ela não pode ser retomada. O resultado externo é incerto. Não faça um novo pedido: fale com o suporte informando a referência da operação, para conferir se o efeito aconteceu.";
+export function resumeDenialMessage(code: string, effectPossible: boolean) {
+  if (effectPossible && code === "ACCESS_REVOKED")
+    return "O acesso que originou esta operação mudou desde o pedido, e ela não pode ser retomada. O efeito dela pode já ter acontecido. Não faça um novo pedido: fale com o suporte informando a referência da operação.";
   return Object.hasOwn(operationMessages.control, code)
     ? operationMessages.control[code]!
     : "Esta operação não pode ser retomada. Fale com o suporte informando a referência da operação.";

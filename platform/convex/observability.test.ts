@@ -1096,6 +1096,7 @@ it("a operação diz quando a retomada seria recusada, pela mesma regra do coman
       ["import", "calling", true, spent],
       ["import", "ready", false, { recoveryAttempts: 12 }],
       ["import", "ready", false, { grantEpoch: accepted.grantEpoch + 1 }],
+      ["import", "response", false, { grantEpoch: accepted.grantEpoch + 1 }],
     ] as const) {
       await f.t.run(async (ctx) => {
         await ctx.db.patch("companies", f.scope.companyId, {
@@ -1130,12 +1131,15 @@ it("a operação diz quando a retomada seria recusada, pela mesma regra do coman
           (error: { data?: { code?: string } }) => error.data?.code,
         );
       expect(answer).toBe(told.resumeDenial ?? "OK");
+      // A stored answer counts as an effect even when it is certain.
+      expect(told.effectPossible).toBe(uncertain || stage === "response" || stage === "checkpoint");
       if (told.resumeDenial) refused.push(`${archived} ${workload} ${stage} ${told.resumeDenial}`);
     }
   const others = (archived: boolean) => [
     `${archived} import calling ATTEMPTS_EXHAUSTED`,
     `${archived} import ready RECOVERY_BUDGET_EXHAUSTED`,
     `${archived} import ready ACCESS_REVOKED`,
+    `${archived} import response ACCESS_REVOKED`,
   ];
   expect(refused).toEqual([
     "true capture ready COMPANY_ARCHIVED",

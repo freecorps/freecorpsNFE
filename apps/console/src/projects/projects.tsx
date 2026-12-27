@@ -479,6 +479,7 @@ function ProjectDetail({
               projectId={project.id}
               projectActive={active}
               grants={grants.results}
+              complete={grants.status === "Exhausted"}
             />
           ) : section === "stripe" ? (
             <StripeConnections

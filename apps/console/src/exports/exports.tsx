@@ -16,6 +16,7 @@ import {
   Callout,
   Card,
   DescriptionList,
+  DisabledReason,
   EmptyState,
   Page,
   PageHeader,
@@ -156,13 +157,11 @@ export function Exports({ org }: { org: Organization }) {
       ) : null}
       <div className="fiscal-stack">
         {served === false ? (
-          <Callout tone="info">
-            <p id="export-organization-reason">
-              Nenhuma empresa desta organização tem captura ou emissão real ativada em Produção, e
-              por isso não há documentos deste ambiente para exportar. Para exportar os do Sandbox,
-              troque o ambiente na lateral.
-            </p>
-          </Callout>
+          <DisabledReason id="export-organization-reason">
+            Nenhuma empresa desta organização tem captura ou emissão real ativada em Produção, e por
+            isso não há documentos deste ambiente para exportar. Para exportar os do Sandbox, troque
+            o ambiente na lateral.
+          </DisabledReason>
         ) : null}
         <p className="ui-help">
           O pacote contém os documentos fiscais da organização. Certificados, senhas e chaves ficam

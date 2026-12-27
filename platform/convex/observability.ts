@@ -29,7 +29,7 @@ import { captureReleaseState } from "./lib/fiscalCaptureRelease";
 import { nfseCaptureReleaseState } from "./lib/nfseCaptureRelease";
 import { SWITCH_OFF, humanAccess, keyInForce, originOf, recordOrigin } from "./lib/operationAccess";
 import { operationSummary } from "./lib/operationValues";
-import { resumeDenial, summary } from "./lib/operationCore";
+import { answerStored, resumeDenial, summary } from "./lib/operationCore";
 import { armRetention } from "./lib/operationalRetention";
 import { CHAIN_LIMITS, logChainError } from "./lib/chainGuard";
 import { armRecoverySweep } from "./lib/operationRecovery";
@@ -52,6 +52,8 @@ export const operation = query({
   returns: operationSummary.omit("result").extend({
     /** Why resuming it now would be refused (`resumeDenial`); `null` when it passes or is not paused. */
     resumeDenial: v.union(v.string(), v.null()),
+    /** The effect may already have happened: asking for it again could repeat it. */
+    effectPossible: v.boolean(),
     /** An integration's operation is paused and resumed only through its API (`requireConsoleRecord`). */
     origin: recordOrigin,
   }),
@@ -64,6 +66,7 @@ export const operation = query({
     return {
       ...safe,
       resumeDenial: op.state === "paused" ? await resumeDenial(ctx, op) : null,
+      effectPossible: op.uncertain || answerStored(op),
       origin: await originOf(ctx, op),
     };
   },

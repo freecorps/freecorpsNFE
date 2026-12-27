@@ -2,6 +2,7 @@
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { getFunctionName } from "convex/server";
+import { ConvexError } from "convex/values";
 import { Operations, referenceFrom } from "./operations";
 import { actionTitle } from "./operation-labels";
 import { FixedProductEnvironment } from "../lib/product-environment";
@@ -335,6 +336,7 @@ describe("com os dois ambientes (#1508)", () => {
       uncertain: false,
       generation: 1,
       resumeDenial: null,
+      effectPossible: false,
       origin: { kind: "console", integration: null },
     };
     render(inEnvironment("production"));
@@ -695,6 +697,7 @@ describe("a operação pausada só oferece o que o servidor aceita (#1040, #1517
       uncertain: false,
       generation: 2,
       resumeDenial: null,
+      effectPossible: false,
       origin: { kind: "console", integration: null },
       ...fields,
     };
@@ -718,12 +721,21 @@ describe("a operação pausada só oferece o que o servidor aceita (#1040, #1517
     // The effect may have happened: another request could repeat it.
     ["ACCESS_REVOKED", true, /Não faça um novo pedido/],
     ["CODIGO_NOVO", false, /não pode ser retomada/],
-  ])("%s (incerta: %s): diz o motivo no lugar do botão", (resumeDenial, uncertain, text) => {
-    const card = show({ resumeDenial, uncertain });
+  ])("%s (efeito possível: %s): diz o motivo no lugar do botão", (resumeDenial, possible, text) => {
+    // A stored answer is certain (`uncertain: false`), and its effect may have happened.
+    const card = show({ resumeDenial, effectPossible: possible });
     expect(control()).toBeNull();
     expect(card.textContent).toMatch(text);
     expect(card.textContent).not.toMatch(/Retomar inicia/);
-    if (uncertain) expect(card.textContent).not.toMatch(/Faça um novo pedido/);
+    if (possible) expect(card.textContent).not.toMatch(/Faça um novo pedido/);
+  });
+
+  it("o acesso perdido depois da resposta recusa o clique com o mesmo cuidado", async () => {
+    state.mutate.mockReset();
+    state.mutate.mockRejectedValueOnce(new ConvexError({ code: "ACCESS_REVOKED" }));
+    show({ effectPossible: true });
+    await act(async () => fireEvent.click(control()!));
+    expect(screen.getByRole("alert").textContent).toMatch(/Não faça um novo pedido/);
   });
 
   it("a de uma integração não oferece pausar nem retomar, e diz de quem é", () => {
@@ -781,6 +793,7 @@ it("o envio de NF-e sem resposta aparece com texto, na operação e na auditoria
     uncertain: true,
     generation: 1,
     resumeDenial: null,
+    effectPossible: false,
     origin: { kind: "console", integration: null },
   };
   render(<Operations org={org} contextKey="ctx" />);
@@ -881,6 +894,7 @@ it("a Situação da operação mostra o texto do código, e o desconhecido conti
       uncertain: false,
       generation: 1,
       resumeDenial: null,
+      effectPossible: false,
       origin: { kind: "console", integration: null },
     };
     const { unmount } = render(<Operations org={org} contextKey="ctx" />);

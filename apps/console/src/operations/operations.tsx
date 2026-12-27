@@ -24,6 +24,7 @@ import {
   UNDESCRIBED,
   UNTITLED_ACTION,
 } from "./operation-labels";
+import { errorCode } from "../lib/errors";
 import { More } from "../lib/load-more";
 import { useOpenForm } from "../lib/open-form";
 import {
@@ -711,13 +712,13 @@ function OperationControl({
             ou o destino antes de qualquer reenvio e não repete o efeito às cegas.
           </Callout>
         ) : null}
-        {error ? (
+        {error && !op.resumeDenial ? (
           <Callout tone="danger" role="alert">
             {error}
           </Callout>
         ) : null}
         {op.resumeDenial ? (
-          <p className="ui-help">{resumeDenialMessage(op.resumeDenial, op.uncertain)}</p>
+          <p className="ui-help">{resumeDenialMessage(op.resumeDenial, op.effectPossible)}</p>
         ) : ["succeeded", "failed"].includes(op.state) ? null : op.origin.kind === "integration" ? (
           <p className="ui-help">{integrationManaged(op.origin)}</p>
         ) : (
@@ -736,7 +737,12 @@ function OperationControl({
                     expectedGeneration: op.generation,
                   });
                 } catch (e) {
-                  setError(failure(e, "control"));
+                  // The access may end after the query answered.
+                  setError(
+                    errorCode(e) === "ACCESS_REVOKED"
+                      ? resumeDenialMessage("ACCESS_REVOKED", op.effectPossible)
+                      : failure(e, "control"),
+                  );
                 } finally {
                   setBusy(false);
                 }
