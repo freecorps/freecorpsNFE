@@ -16,6 +16,7 @@ vi.mock("node:tls", async (original) => {
  * runs over real TLS in `scripts/fiscal/prove-certificate-transport.ts`.
  */
 const ORIGIN = "https://controlled.test";
+vi.setSystemTime(Date.UTC(2026, 5, 15, 15));
 const material = syntheticCertificate();
 const address = (ip: string) =>
   (async () => [{ address: ip, family: 4 }]) as unknown as typeof lookup;

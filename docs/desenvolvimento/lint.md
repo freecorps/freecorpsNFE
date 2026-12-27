@@ -68,14 +68,18 @@ servidor as chama, e quem chama já conferiu.
 - **Checagem** é uma chamada a uma função de `checks` ou `wrappers` em
   `tooling/oxlint-plugin-freecorps/access-helpers.mjs`, importada ou do próprio
   módulo, ou a uma função interna que confere primeiro (veja
-  [Delegação](#delegação)).
+  [Delegação](#delegação)). `requireUser` prova só a sessão: pode vir antes da
+  checagem, mas não conta como ela. A função que só precisa dele leva o
+  marcador `sem-tenant` (veja [Exceções](#exceções)).
 - **Caminhos:** a regra segue os ramos de `if` e `?:`. Depois deles, só conta a
   checagem feita em todos os ramos que seguem adiante; um ramo que sai da
-  função (`return`, `throw`) não precisa conferir. Uma checagem no lado direito
-  de `&&`, `||`, `??` ou `||=`, num `case`, num laço, no `try` de um
-  `try/catch`, no `catch` ou numa função aninhada (callback de `map`, por
-  exemplo) pode não rodar, e não vale para o que vem depois. Dentro do próprio
-  ramo, ela vale até o fim dele.
+  função (`return`, `throw`) não precisa conferir. O `try` e o `catch` contam
+  como dois ramos: a checagem no `try` só vale depois dele quando o `catch` sai
+  da função. Uma checagem no lado direito de `&&`, `||`, `??` ou `||=`, num
+  `case`, num laço ou numa função aninhada (callback de `map`, por exemplo)
+  pode não rodar, e não vale para o que vem depois; nem a que tem a recusa
+  tratada por `.catch(...)` ou pelo segundo argumento de `.then(...)`. Dentro
+  do próprio ramo, ela vale até o fim dele.
 - **Contexto** é o primeiro parâmetro do handler, inteiro (`ctx`) ou
   desestruturado (`{ db }`, `{ runQuery: run }`); uma forma que a regra não lê,
   como padrão aninhado, reprova.
@@ -101,10 +105,13 @@ servidor as chama, e quem chama já conferiu.
 `access-helpers.mjs` classifica cada função exportada dos `lib/*Access.ts`:
 
 - `checks` conferem quem chama sobre o tenant, como `requireMembership`,
-  `requireCompany`, `memberAccess`, `keyAccess` e `webhookAccess`.
+  `requireCompany`, `memberAccess`, `keyAccess` e `webhookAccess`, e recusam
+  lançando.
+- `sessions` provam só a sessão e o e-mail verificado: `requireUser`.
 - `utilities` não conferem: auditoria, resumo, leitura sem checagem
-  (`findMembership`, `findCompany`, `projectGrant`) e gates de ambiente
-  (`environmentServed`).
+  (`findMembership`, `findCompany`, `projectGrant`), gates de ambiente
+  (`environmentServed`) e o que responde verdadeiro ou falso
+  (`endpointAllowed`), que não recusa nada quando a resposta é ignorada.
 
 `access-helpers.test.ts` reprova uma função nova de um `*Access.ts` sem
 classificação. `wrappers` são funções fora dos `*Access.ts` que conferem antes
@@ -133,17 +140,19 @@ Uma função pública que não passa pela checagem leva, logo acima do export:
 // freecorps-access: <categoria> — <motivo com 10+ caracteres>
 ```
 
-| Categoria    | Quando usar                                                                                     |
-| ------------ | ----------------------------------------------------------------------------------------------- |
-| `sem-tenant` | Lê só a sessão ou a conta de quem chama, sem dado de organização (`account:profile`, `/health`) |
-| `ticket`     | Rota HTTP autorizada por um ticket emitido depois da checagem (downloads, upload)               |
-| `assinatura` | Webhook recebido, autenticado pela assinatura do remetente antes de qualquer efeito             |
+| Categoria    | Quando usar                                                                                                                                                                                            |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `sem-tenant` | Parte só da sessão ou da conta de quem chama: sem dado de organização (`account:profile`, `/health`), ou só das organizações em que a própria função confere a participação (`organizations:listMine`) |
+| `ticket`     | Rota HTTP autorizada por um ticket emitido depois da checagem (downloads, upload)                                                                                                                      |
+| `assinatura` | Webhook recebido, autenticado pela assinatura do remetente antes de qualquer efeito                                                                                                                    |
 
 Categoria desconhecida ou motivo curto reprova. Um marcador numa função que
 já confere o acesso também reprova, para que a lista de exceções não envelheça.
 
 Limites: a regra lê um arquivo por vez; o que atravessa arquivos passa pelas
-listas de `access-helpers.mjs`, conferidas no módulo de cada função. Ela não
+listas de `access-helpers.mjs`, conferidas no módulo de cada função. Classificar
+um helper em `checks` é decisão da revisão: a regra não confere se ele recusa
+lançando, nem se a função marcada cumpre o motivo que escreveu. Ela não
 correlaciona condições: duas checagens sob `if (a)` e `if (!a)` separados não
 somam. O encadeamento opcional (`a?.b(check(ctx))`) não conta como ramo. Um `return` antecipado sem checagem não é conferido, nem o que ele
 devolve de um `ctx.db.get` anterior. O teste de cada domínio,
@@ -210,7 +219,10 @@ Teste não depende do relógio real. Num arquivo de teste sem
 `vi.useFakeTimers`, `vi.setSystemTime` ou `usePlatformEnvironment`, reprovam:
 
 - `Date.now()`, `performance.now()` e `new Date()` sem argumento;
-- `setTimeout` e `setInterval` globais ou de `node:timers/promises`.
+- `setTimeout` e `setInterval` globais ou de `node:timers/promises`;
+- o import de um helper de `tests/helpers/` que lê o relógio, direto ou por
+  outro helper que ele importa. A regra lê o arquivo do helper, não a função
+  importada: basta uma leitura nele.
 
 Em qualquer arquivo de teste, reprova o loop de polling: `while`, `do`, `for`,
 `for…of` ou `for…in` com `await` de uma espera (`sleep`, `delay`, timer ou
@@ -230,7 +242,8 @@ timers reais de React; `platformTest()` liga os do convex-test
 dia e de mês, como `2026-06-15T15:00:00Z` (meio-dia em São Paulo).
 
 A detecção de timers falsos é por arquivo. `*.benchmark.test.ts` mede tempo de
-propósito e fica de fora. Um teste que mede tempo real inerente, como o
+propósito e fica de fora. A regra não segue `await import(...)` nem um módulo
+fora de `tests/helpers/`. Um teste que mede tempo real inerente, como o
 encerramento de um processo bloqueado, desliga a regra na linha com motivo.
 
 ## no-process-env

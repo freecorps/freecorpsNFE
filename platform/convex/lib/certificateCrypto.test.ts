@@ -1,4 +1,4 @@
-import { expect, it } from "vite-plus/test";
+import { expect, it, vi } from "vite-plus/test";
 import { randomBytes } from "node:crypto";
 import forge from "node-forge";
 import {
@@ -15,6 +15,8 @@ import {
   encryptedSafeCertificate,
 } from "../../../tests/helpers/certificates";
 import { createSecureContext } from "node:tls";
+
+vi.setSystemTime(Date.UTC(2026, 5, 15, 15));
 const context = { organizationId: "org-a", companyId: "company-a", id: "cert-a", version: 1 };
 const ring = {
   active: "v1",

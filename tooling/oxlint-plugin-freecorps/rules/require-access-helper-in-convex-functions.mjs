@@ -1,7 +1,7 @@
 import { posix } from "node:path";
 import { defineRule } from "vite-plus/lint/plugins";
 import { isFunction, memberPath, moduleFunctions, slashPath, unwrap } from "../lib/ast.mjs";
-import { checks, delegates, exemptions, wrappers } from "../access-helpers.mjs";
+import { checks, delegates, exemptions, sessions, wrappers } from "../access-helpers.mjs";
 
 /**
  * Toda função pública do Convex (query, mutation, action, httpAction e
@@ -12,11 +12,13 @@ import { checks, delegates, exemptions, wrappers } from "../access-helpers.mjs";
  *   (access-helpers.mjs), importada ou do próprio módulo, ou
  *   `ctx.runQuery/runMutation/runAction(internal.<módulo>.<fn>)` em que `fn` confere o acesso
  *   primeiro: do mesmo arquivo, lida ali, ou registrada em `delegates`, conferida ao lintar o
- *   módulo dela.
+ *   módulo dela. `requireUser` (`sessions`) prova só a sessão: pode vir antes, mas não conta.
  * - Caminhos: a regra segue os ramos de `if` e `?:`. Depois deles, conta a checagem feita em
  *   todos os ramos que seguem adiante; um ramo que sai da função (`return`, `throw`) não
- *   precisa conferir. A checagem no lado direito de `&&`, `||` e `??`, em `switch`, laço,
- *   `try` com `catch`, `catch` ou função aninhada não vale para o que vem depois.
+ *   precisa conferir. O `try` e o `catch` contam como dois ramos: a checagem no `try` só vale
+ *   depois dele quando o `catch` sai da função. A checagem no lado direito de `&&`, `||` e `??`,
+ *   em `switch`, laço ou função aninhada, ou cuja recusa vai para `.catch(...)` ou para o segundo
+ *   argumento de `.then(...)`, não vale para o que vem depois.
  * - Toque em dado: `ctx.db.query/insert/patch/replace/delete`, `ctx.db.system`,
  *   `ctx.runQuery/runMutation/runAction`, `ctx.scheduler`, `ctx.storage` e
  *   qualquer função importada que receba `ctx`.
@@ -193,6 +195,7 @@ export default defineRule({
             state.checked = true;
             return;
           }
+          if (imported && sessions[imported.module]?.includes(imported.imported)) return;
           if (!imported && locals.has(name)) return follow(name, call, state);
           if (call.arguments.some(isCtx)) touch(state, `${name}(ctx)`, call);
           return;
@@ -286,10 +289,17 @@ export default defineRule({
             for (const option of node.cases) walk(option, fork(state));
             return false;
           case "TryStatement": {
-            // Com `catch`, o bloco pode parar em qualquer ponto e o `catch` engolir a recusa.
-            const ended = walk(node.block, node.handler ? fork(state) : state);
-            if (node.handler) walk(node.handler, fork(state));
-            return walk(node.finalizer, state) || (!node.handler && ended);
+            // O bloco pode parar em qualquer ponto: o `catch` e o `finally` partem do estado de
+            // antes, e só o `catch` que sai da função garante que o bloco foi até o fim.
+            const before = fork(state);
+            const done = fork(state);
+            const caught = fork(state);
+            const branches = [[walk(node.block, done), done]];
+            if (node.handler) branches.push([walk(node.handler.body, caught), caught]);
+            const ended = join(state, branches);
+            const left = walk(node.finalizer, before);
+            if (before.checked) state.checked = true;
+            return left || ended;
           }
           case "WhileStatement":
             walk(node.test, state);
@@ -326,11 +336,16 @@ export default defineRule({
             walk(node.test, state);
             for (const statement of node.consequent) if (walk(statement, state)) return true;
             return false;
-          case "CallExpression":
-            walk(node.callee, state);
+          case "CallExpression": {
+            // `check().catch(f)` e `check().then(f, g)`: a recusa pode parar ali.
+            const callee = unwrap(node.callee);
+            const method = callee.type === "MemberExpression" ? callee.property.name : null;
+            const caught = method === "catch" || (method === "then" && node.arguments.length > 1);
+            walk(node.callee, caught ? fork(state) : state);
             for (const argument of node.arguments) walk(argument, state);
             classify(node, state);
             return false;
+          }
         }
         for (const key of Object.keys(node)) {
           if (SKIP_KEYS.has(key)) continue;

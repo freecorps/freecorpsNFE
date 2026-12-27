@@ -9,6 +9,7 @@ const header = `
 import { action, httpAction, internalMutation, internalQuery, mutation, query } from "./_generated/server";
 import { internal } from "./_generated/api";
 import { requireMembership, requireUser, audit } from "./lib/organizationAccess";
+import { endpointAllowed } from "./lib/webhookAccess";
 import { documentAccess } from "./lib/documentCore";
 import { readOther } from "./lib/other";
 `;
@@ -53,7 +54,21 @@ new RuleTester().run("require-access-helper-in-convex-functions", rule, {
       await requireMembership(ctx, args.organizationId);
       return ctx.db.query("widgets").collect();
     } });`),
-    // Exceção marcada com categoria e motivo.
+    // `requireUser` antes de carregar o registro, e o `catch` que sai da função: o que segue o
+    // `try` só roda com o acesso conferido.
+    module(`export const get = query({ args: {}, handler: async (ctx, args) => {
+      const user = await requireUser(ctx);
+      const row = await ctx.db.get("widgets", args.id);
+      try { await requireMembership(ctx, row.organizationId, {}, { user }); }
+      catch (error) { if (code(error) === "NOT_FOUND") return null; throw error; }
+      return ctx.db.query("widgets").collect();
+    } });`),
+    // Exceção marcada com categoria e motivo; `requireUser` não a torna desnecessária.
+    module(`// freecorps-access: sem-tenant — lê só as participações de quem chama
+    export const mine = query({ args: {}, handler: async (ctx) => {
+      const user = await requireUser(ctx);
+      return ctx.db.query("memberships").withIndex("by_authUserId", (q) => q.eq("authUserId", user._id)).take(1);
+    } });`),
     module(`// freecorps-access: sem-tenant — lê só a sessão de quem chama, sem organização
     export const me = query({ args: {}, handler: async (ctx) => readOther(ctx) });`),
   ],
@@ -62,6 +77,16 @@ new RuleTester().run("require-access-helper-in-convex-functions", rule, {
     ...[
       `if (args.strict) await requireMembership(ctx, args.organizationId);`,
       `const actor = args.keyHash ? null : await requireMembership(ctx, args.organizationId);`,
+      // Só a sessão: quem não participa da organização também passa (#1389).
+      `await requireUser(ctx);`,
+      // Resposta booleana, usada ou não, não é recusa.
+      `await endpointAllowed(ctx, args.endpoint, args.event);`,
+      // A recusa engolida.
+      `await requireMembership(ctx, args.organizationId).catch(() => null);`,
+      `await requireMembership(ctx, args.organizationId).then(use, () => null);`,
+      `try { await requireMembership(ctx, args.organizationId); } catch (error) { log(error); }`,
+      // O `finally` roda também quando a checagem recusa.
+      `try { await requireMembership(ctx, args.organizationId); } finally { await ctx.db.insert("widgets", {}); }`,
     ].map((check) => ({
       ...module(`export const list = query({ args: {}, handler: async (ctx, args) => {
         ${check}

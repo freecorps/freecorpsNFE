@@ -39,6 +39,7 @@ import {
   organizationSummary,
 } from "./lib/organizationValues";
 
+// freecorps-access: sem-tenant — lista só as participações ativas de quem chama
 export const listMine = query({
   args: { paginationOpts: paginationOptsValidator, contextKey: v.string() },
   returns: paginationResultValidator(organizationSummary),
@@ -77,6 +78,7 @@ export const listMine = query({
  * `manageOrganization` lets the console skip a page the role cannot use (Uso e plano, #758); each
  * page still checks the role again.
  */
+// freecorps-access: sem-tenant — só as organizações de quem chama; a lembrada passa por findMembership
 export const landing = query({
   args: { remembered: v.optional(v.string()) },
   returns: v.union(v.null(), v.object({ slug: v.string(), manageOrganization: v.boolean() })),
@@ -113,6 +115,7 @@ export const landing = query({
 });
 
 /** A fresh contextKey forces a server read when returning to a previously visited organization. */
+// freecorps-access: sem-tenant — findMembership confere a participação ativa antes de responder pela organização
 export const context = query({
   args: { slug: v.string(), contextKey: v.string() },
   returns: v.union(
@@ -171,6 +174,7 @@ export const context = query({
  * current, `termsOfUse` is the version the person read and accepted (#586); the server records it
  * with its hash, in the same transaction, or refuses the creation.
  */
+// freecorps-access: sem-tenant — cria a organização de quem chama, que vira owner
 export const create = mutation({
   args: { name: v.string(), slug: v.string(), termsOfUse: v.optional(v.string()) },
   returns: v.object({ organizationId: v.id("organizations"), slug: v.string() }),

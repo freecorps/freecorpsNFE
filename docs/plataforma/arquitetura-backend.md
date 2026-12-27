@@ -55,7 +55,7 @@ lint (prova:
 [`freecorps/require-access-helper-in-convex-functions`](../desenvolvimento/lint.md#require-access-helper-in-convex-functions)),
 e export de `*Access.ts` sem classificação reprova no teste do plugin (prova:
 `tooling/oxlint-plugin-freecorps/access-helpers.test.ts` › "classifica cada
-função exportada dos lib/\*Access.ts como checagem ou utilitário"). O
+função exportada dos lib/\*Access.ts como checagem, sessão ou utilitário"). O
 comportamento negado tem testes: sessão e papel (prova:
 `platform/convex/access.test.ts` › "enforces operator, viewer and missing
 grant on the server") e cada domínio do console contra o mesmo conjunto de

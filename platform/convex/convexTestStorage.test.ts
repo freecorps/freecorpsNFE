@@ -2,6 +2,7 @@ import { setImmediate as yieldMacrotask } from "node:timers/promises";
 import { afterEach, expect, it, vi } from "vite-plus/test";
 import { platformTest } from "../../tests/helpers/platform";
 
+vi.setSystemTime(Date.UTC(2026, 5, 15, 15));
 afterEach(() => {
   vi.restoreAllMocks();
 });

@@ -1,10 +1,13 @@
+import { existsSync, readFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
 import { defineRule } from "vite-plus/lint/plugins";
-import { isTestFile, memberPath, unwrap } from "../lib/ast.mjs";
+import { isTestFile, memberPath, slashPath, unwrap } from "../lib/ast.mjs";
 
 /**
  * Teste não depende do relógio real (docs/desenvolvimento/ci.md, Isolamento):
  * num arquivo sem timers falsos, `Date.now()`, `performance.now()`,
- * `new Date()` sem argumento e `setTimeout`/`setInterval` reais reprovam. Um
+ * `new Date()` sem argumento e `setTimeout`/`setInterval` reais reprovam, e também
+ * o import de um helper de `tests/helpers/` que lê o relógio, direto ou por outro helper. Um
  * arquivo com `vi.useFakeTimers`, `vi.setSystemTime` ou `usePlatformEnvironment`
  * (que instala timers falsos) usa o relógio falso e passa. Loop de polling
  * (`while`, `do` ou `for`, inclusive `for…of` e `for…in`, com `await` de espera dentro) reprova sempre: use
@@ -15,6 +18,27 @@ const FAKE_CLOCK = /\bvi\.(useFakeTimers|setSystemTime)\s*\(|\busePlatformEnviro
 const TIMER_MODULES = new Set(["node:timers/promises", "timers/promises", "node:timers", "timers"]);
 const TIMERS = new Set(["setTimeout", "setInterval"]);
 const SLEEP_NAMES = /^(sleep|delay|wait|pause|nap)$/i;
+const CLOCK_READ =
+  /\b(?:Date|performance)\.now\(\)|\bnew Date\(\)|(?<!\.)\bset(?:Timeout|Interval)\(/;
+const RELATIVE_IMPORT = /^(?:import|export)\s(?!type\b)[^;]*?\bfrom\s+"(\.[^"]+)"/gm;
+
+/** Arquivo de `tests/helpers/` a que `specifier` aponta a partir de `from`, ou null. */
+function helperFile(from, specifier) {
+  const base = resolve(dirname(from), specifier);
+  if (!/\/tests\/helpers\//.test(slashPath(base))) return null;
+  return [base, `${base}.ts`, `${base}.tsx`].find((f) => /\.\w+$/.test(f) && existsSync(f)) ?? null;
+}
+/** O helper, ou outro que ele importa, lê o relógio. */
+function readsClock(file, seen = new Set()) {
+  if (seen.has(file)) return false;
+  seen.add(file);
+  const text = readFileSync(file, "utf8");
+  if (CLOCK_READ.test(text)) return true;
+  return [...text.matchAll(RELATIVE_IMPORT)].some(([, specifier]) => {
+    const next = helperFile(file, specifier);
+    return next !== null && readsClock(next, seen);
+  });
+}
 const LOOPS = new Set([
   "WhileStatement",
   "DoWhileStatement",
@@ -33,6 +57,8 @@ export default defineRule({
     messages: {
       clock:
         "`{{what}}` lê o relógio real. Use `vi.useFakeTimers()` com `vi.setSystemTime(...)` (ou `usePlatformEnvironment({ now })`); para um valor único, `randomUUID()`.",
+      helper:
+        "`{{what}}` lê o relógio real, e este arquivo não o fixa. Use `vi.setSystemTime(...)` ou `usePlatformEnvironment({ now })`.",
       timer:
         "`{{what}}` espera tempo real. Use timers falsos (`vi.useFakeTimers()` e `vi.advanceTimersByTime`) ou `vi.waitFor`.",
       polling:
@@ -78,6 +104,12 @@ export default defineRule({
 
     return {
       ImportDeclaration(node) {
+        const helper =
+          !fake && node.importKind !== "type" && node.source.value.startsWith(".")
+            ? helperFile(context.filename, node.source.value)
+            : null;
+        if (helper && readsClock(helper))
+          context.report({ node, messageId: "helper", data: { what: node.source.value } });
         if (!TIMER_MODULES.has(node.source.value)) return;
         for (const specifier of node.specifiers)
           if (specifier.type === "ImportSpecifier" && TIMERS.has(specifier.imported.name))
