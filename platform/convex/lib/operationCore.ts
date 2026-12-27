@@ -238,7 +238,10 @@ export async function resumeDenial(ctx: QueryCtx, op: Doc<"operations">) {
   if (resumeRefused(op, (await ctx.db.get("companies", op.companyId))!)) return "COMPANY_ARCHIVED";
   return spentCode(op);
 }
-/** In a query, without a clock, a deadline counts once its job persisted it (`clockOf`). */
+/**
+ * A query has no clock (`clockOf`): there the A1's validity counts once `certificates.expire`
+ * persisted its end, and a key past `expiresAt` still reads as allowed until it is revoked.
+ */
 export async function executionAllowed(ctx: QueryCtx, op: Doc<"operations">) {
   const now = clockOf(ctx);
   // An issuance whose answer is stored sends nothing more, so its A1 may have expired or been

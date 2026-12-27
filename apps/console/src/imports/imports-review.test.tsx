@@ -347,11 +347,14 @@ describe("arquivo pausado (#1519)", () => {
     cleanup();
     show({ writable: true });
     await press();
+    state.mutate.mockRejectedValueOnce(new Error("conexão perdida"));
+    await press();
     await press();
     const keys = state.mutate.mock.calls.map(([, args]) => (args as { key: string }).key);
     expect(keys[1]).toBe(keys[0]);
-    expect(keys).toHaveLength(4);
+    expect(keys).toHaveLength(5);
     expect(keys[3]).not.toBe(keys[2]);
+    expect(keys[4]).toBe(keys[3]);
   });
 });
 

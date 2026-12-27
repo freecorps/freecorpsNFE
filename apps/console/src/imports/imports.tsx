@@ -1676,8 +1676,13 @@ function ProcessingActions({
   // The reprocessing itself may stop for good: only then another press is another request.
   const stopped = operation?.state === "paused";
   async function processAgain() {
-    const key = operationId && stopped ? crypto.randomUUID() : requestKey;
-    setRequestKey(key);
+    let key = requestKey;
+    if (operationId && stopped) {
+      key = crypto.randomUUID();
+      setRequestKey(key);
+      // From here on a lost answer is asked again with this key, not with one more.
+      setOperationId(null);
+    }
     setBusy("reprocess");
     setError("");
     try {
