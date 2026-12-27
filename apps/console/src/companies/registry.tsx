@@ -220,7 +220,6 @@ function Refresh({
       const response = await refresh({
         organizationId: org.id,
         companyId: company.id,
-        environment: "sandbox",
         cnpj: company.cnpj,
         key: requestKey,
       });

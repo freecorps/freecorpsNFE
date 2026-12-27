@@ -699,8 +699,6 @@ export default defineConfig({
           "apps/console/src/session/protected-layout.tsx",
           // Importar XML só existe no ambiente base.
           "apps/console/src/imports/imports.tsx",
-          // Defeitos a corrigir; a correção tira a linha.
-          "apps/console/src/issuance/nfe-issuances.tsx", // #1513
         ],
         rules: { "no-restricted-imports": "off" },
       },

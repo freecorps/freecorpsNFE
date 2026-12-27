@@ -350,6 +350,47 @@ it.each([404])("diferencia ausência, erro e formato não suportado (%s)", async
   );
   expect(result.data).toBeNull();
 });
+it("a consulta do painel usa o ambiente do deployment, também num de produção (#1513)", async () => {
+  const f = await fixture();
+  const client = await owner(f);
+  const { organizationId, companyId } = f.scope;
+  const request = { organizationId, companyId, cnpj };
+  const refresh = async (extra: { environment?: "sandbox" | "production" } = {}) => {
+    const { operationId } = await client.mutation(api.registry.refresh, {
+      ...request,
+      ...extra,
+      key: crypto.randomUUID(),
+    });
+    return (await f.t.run((ctx) => ctx.db.get("operations", operationId)))!;
+  };
+  expect((await refresh()).environment).toBe("sandbox");
+  for (const [name, value] of Object.entries({
+    APP_ENV: "validation",
+    PRODUCT_ENV: "production",
+    FNFE_PROOF_FISCAL_ENV: "production",
+    EMAIL_MODE: "disabled",
+    SITE_URL: "https://freecorpsnfe-validation.freecorps.workers.dev",
+  }))
+    vi.stubEnv(name, value);
+  // What a tab opened before the change still sends is not what decides.
+  expect((await refresh({ environment: "sandbox" })).environment).toBe("production");
+  const op = await refresh();
+  expect(op.environment).toBe("production");
+  await f.t.action(internal.operationWorker.run, { operationId: op._id, generation: 1 });
+  expect(
+    await client.query(api.registry.get, { organizationId, companyId, contextKey: "k" }),
+  ).toMatchObject({
+    status: "found",
+  });
+  // The deployment changes, the access does not: another organization is still refused.
+  const { client: stranger } = await signedIn(f.t, {
+    name: "Outra pessoa sintética",
+    email: "stranger@development.invalid",
+  });
+  await expect(
+    stranger.mutation(api.registry.refresh, { ...request, key: crypto.randomUUID() }),
+  ).rejects.toThrow("ACCESS_DENIED");
+});
 it("nega chave revogada, escopo, ambiente, outra organização e CNPJ diferente mesmo com cache quente", async () => {
   const f = await fixture();
   await f.run();
