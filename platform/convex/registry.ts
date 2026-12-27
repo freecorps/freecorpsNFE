@@ -73,14 +73,25 @@ export async function reserveRegistry(
   });
 }
 const refreshValidator = v.object(refreshArgs);
-/** Console refresh: the operation and its idempotency key belong to the console project. */
+/**
+ * Console refresh: the operation and its idempotency key belong to the console project. No release
+ * opens the registry in another environment, so it is the deployment's (`baseEnvironment`), as in
+ * `lookup`.
+ */
 export const refresh = mutation({
-  args: { ...companyScopeFields, cnpj: v.string(), key: v.string() },
+  args: {
+    ...companyScopeFields,
+    /** Ignored: a console tab opened before #1513 still sends it. */
+    environment: v.optional(companyScopeFields.environment),
+    cnpj: v.string(),
+    key: v.string(),
+  },
   returns: registryReservation,
   handler: async (ctx, args) => {
-    const { membership } = await memberAccess(ctx, { ...args, task: registryTask }, true);
+    const scope = { ...args, environment: baseEnvironment() };
+    const { membership } = await memberAccess(ctx, { ...scope, task: registryTask }, true);
     return reserveRegistry(ctx, {
-      ...args,
+      ...scope,
       projectId: await ensureConsoleProject(ctx, membership),
     });
   },

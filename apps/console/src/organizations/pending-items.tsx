@@ -65,7 +65,8 @@ export function useKept<T>(answer: T | undefined, scope: string): T | undefined 
 
 /**
  * A tela que resolve a pendência: a emissão, a importação ou a aba da empresa. A emissão abre no
- * ambiente dela, seja qual for o escolhido (#1353, #1356); a NF-e só existe no Sandbox.
+ * ambiente dela, seja qual for o escolhido (#1353, #1356); a NF-e só existe no
+ * Sandbox, e a tela dela oferece a troca com Produção escolhida.
  */
 export function pendingTarget(org: Organization, item: Pending) {
   const params = { organizationSlug: org.slug };

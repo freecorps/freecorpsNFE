@@ -151,6 +151,7 @@ beforeEach(() => {
   // jsdom has no layout: the list position and the router scroll restoration only record it.
   window.scrollTo = vi.fn() as typeof window.scrollTo;
   localStorage.clear();
+  sessionStorage.clear();
   seen.clear();
   state.contexts = 0;
   state.asked = [];
@@ -618,3 +619,81 @@ describe("o ambiente no endereço, com a lateral e o histórico do navegador (#1
     expect(screen.queryByText("Endereço de Produção")).toBeNull();
   }, 60_000);
 });
+
+it("Emissões NF-e com Produção escolhida oferece a troca em toda a área, e o registro abre depois dela (#1513)", async () => {
+  sessionStorage.setItem("fnfe:console-env:org", "production");
+  const issuance = {
+    id: "n1",
+    companyId: "c1",
+    environment: "sandbox",
+    operationId: "op1",
+    operationState: "succeeded",
+    state: "authorized",
+    transport: "simulated",
+    series: "1",
+    number: 7,
+    issuedAt: "2026-12-10T10:00:00-03:00",
+    recipient: { cnpj: "11444777000161", name: "Destinatário Fictício" },
+    invoiceAmount: "10.00",
+    accessKey: null,
+    protocol: null,
+    recoveredByConsult: false,
+    documentId: "d1",
+    code: null,
+    rejections: [],
+    cancellations: [],
+    cancellationDecisions: [],
+    voiding: null,
+    voidingHeld: false,
+    artifacts: [],
+    createdAt: Date.UTC(2026, 11, 10, 13),
+  };
+  state.answers = {
+    "deployment:current": { environment: "sandbox" },
+    "deployment:environments": ["sandbox", "production"],
+    "consoleCompany:context": { ...company, canRead: true, canManage: true },
+    "nfeIssuanceConsole:detail": issuance,
+  };
+  const sandboxAsked = () => state.asked.filter((name) => name.startsWith("nfeIssuanceConsole:"));
+  const area = "/app/equipe/nfe-issuances";
+  render(<RouterProvider router={router} />);
+  for (const path of [
+    area,
+    `${area}?company=c1&state=rejected`,
+    `${area}?company=c1&voidings=held`,
+    // The address of the Início, the bell and Pendências (`pendingTarget`).
+    `${area}?company=c1&issuance=n1`,
+  ]) {
+    await go(path);
+    await screen.findByRole("heading", { level: 2, name: "Disponível só no Sandbox" });
+    expect(screen.getByRole("heading", { level: 1, name: "Emissões NF-e" })).toBeTruthy();
+    expect(sandboxAsked()).toEqual([]);
+  }
+  fireEvent.click(screen.getByRole("button", { name: "Trocar para o Sandbox" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Entendi" }));
+  await screen.findByRole("heading", { level: 1, name: "NF-e série 1 nº 7" });
+  // The published document opens in the environment of the issuance, now the one chosen.
+  await act(async () => {
+    screen.getByRole("link", { name: /Abrir o documento publicado/ }).click();
+  });
+  await waitFor(() =>
+    expect(router.state.location.search).toEqual({ company: "c1", document: "d1", env: "sandbox" }),
+  );
+  expect(screen.queryByRole("heading", { name: /^Endereço de/ })).toBeNull();
+}, 60_000);
+
+it("num deployment de produção, Emissões NF-e diz que não existe ali, sem troca a oferecer (#1513)", async () => {
+  state.answers = {
+    "deployment:current": { environment: "production" },
+    "consoleCompany:context": { ...company, canRead: true, canManage: true },
+  };
+  render(<RouterProvider router={router} />);
+  await go("/app/equipe/nfe-issuances?company=c1&issuance=n1");
+  await screen.findByRole("heading", { level: 2, name: "Disponível só no Sandbox" });
+  expect(screen.queryByRole("button", { name: "Trocar para o Sandbox" })).toBeNull();
+  expect(state.asked.filter((name) => name.startsWith("nfeIssuanceConsole:"))).toEqual([]);
+  // The import exists in the environment of any deployment.
+  await go("/app/equipe/imports?company=c1");
+  await screen.findByRole("heading", { level: 1, name: "Importar XML" });
+  expect(screen.queryByRole("heading", { name: "Disponível só no Sandbox" })).toBeNull();
+}, 60_000);

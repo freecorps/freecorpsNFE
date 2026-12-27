@@ -792,7 +792,15 @@ const nfeIssuancesRoute = createRoute({
   component: organizationPage(
     () => import("./issuance/nfe-issuances"),
     // Sandbox only, with a simulated authority; the API and the SDK issue (ADR 0016).
-    (m, { org, contextKey }) => <m.NfeIssuances org={org} contextKey={contextKey} />,
+    (m, { org, contextKey }) => (
+      <SandboxOnly
+        title="Emissões NF-e"
+        reason="Produção não emite NF-e nesta versão. As emissões, o perfil, a numeração e a inutilização ficam no Sandbox."
+        inNoProduction
+      >
+        <m.NfeIssuances org={org} contextKey={contextKey} />
+      </SandboxOnly>
+    ),
   ),
   loader: companyChoiceLoader,
   validateSearch: (

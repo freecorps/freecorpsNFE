@@ -5,11 +5,11 @@ import { useMutation } from "convex/react";
 import { api } from "../../../../platform/convex/_generated/api";
 import { formatIsoDateTime } from "../../../../packages/fiscal-core/src/display";
 import { useQuery } from "../lib/convex-query";
-import { environmentNames, useBaseEnvironment } from "../lib/deployment";
 import { errorCode } from "../lib/errors";
 import { ErrorBoundary } from "../lib/route-errors";
 import { formatBRL, formatCnpj, formatDateTime, formatIsoDate, groupKey } from "../lib/format";
 import { CopyButton, SupportLink, useListPosition } from "../lib/product-components";
+import { scopeSearch } from "../lib/page-queries";
 import { focusLost, pageHeading, useRecordTitle } from "../lib/screen";
 import {
   CompanyContext,
@@ -117,7 +117,8 @@ export const stateFrom = (value: string | undefined): Filter | "" =>
 /**
  * The console of the NF-e 55 issuance (ADR 0016): the company's profile, its sandbox numbering
  * and the issuances of every project. No issuing form here: the API and the SDK issue. The
- * cancellation and the voiding (#595) are asked here too, as by the API.
+ * cancellation and the voiding (#595) are asked here too, as by the API. The route opens it only in
+ * the Sandbox (`SandboxOnly`).
  */
 export function NfeIssuances({ org, contextKey }: { org: Organization; contextKey: string }) {
   const search = useSearch({ strict: false }) as NfeIssuanceSearch,
@@ -130,13 +131,12 @@ export function NfeIssuances({ org, contextKey }: { org: Organization; contextKe
       ...options,
     });
   const detail = !!search.issuance;
-  const { environment } = useBaseEnvironment();
   const choice = useCompanyChoice(org, contextKey, search.company ?? "");
   return (
     <Page>
       {detail ? null : (
         <PageHeader
-          eyebrow={`Emissões / ${environmentNames[environment]}`}
+          eyebrow="Emissões / Sandbox"
           title="Emissões NF-e"
           description="Acompanhe as NF-e modelo 55 que seu sistema pede pela API e configure o perfil de emissão da empresa."
         />
@@ -753,7 +753,7 @@ export function NfeIssuanceDetail({
                 className="ui-link ui-link--action"
                 to="/app/$organizationSlug/documents"
                 params={{ organizationSlug: org.slug }}
-                search={{ company: scope.companyId, document: view.documentId, env: "sandbox" }}
+                search={scopeSearch(view, { document: view.documentId })}
               >
                 <Icon name="document" /> Abrir o documento publicado em Documentos
               </Link>
