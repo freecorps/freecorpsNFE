@@ -9,6 +9,7 @@ import { IMPORT_MIME } from "./lib/importValues";
 import type { Id } from "./_generated/dataModel";
 import { requestCleanup } from "./lib/importCore";
 import { fixture } from "../../tests/helpers/imports";
+import { UPLOAD_REFUSALS_PER_MINUTE } from "./lib/restLimits";
 
 /** Uploads from the console: human sessions, tickets, cancellation, cleanup and tokens. */
 usePlatformEnvironment({
@@ -470,4 +471,51 @@ it("token expirado não aceita bytes e reserva vencida remove upload não confir
   await f.t.mutation(internal.imports.expire, { importId: batch.importId });
   expect(await f.t.run((ctx) => ctx.db.system.get("_storage", file.storageId!))).toBeNull();
   expect((await f.t.run((ctx) => ctx.db.get("importFiles", file._id)))!.state).toBe("expired");
+});
+it("envio recusado gasta o limite de quem emitiu o ticket, e outro ticket não abre outro (#1393)", async () => {
+  const f = await fixture(),
+    owner = await person(f.t, f.scope.organizationId, "owner"),
+    colleague = await person(f.t, f.scope.organizationId, "owner");
+  const batch = await owner.mutation(api.imports.reserve, {
+    organizationId: f.scope.organizationId,
+    companyId: f.scope.companyId,
+    environment: "sandbox",
+    key: "refused-sends",
+    files: ["a.xml", "b.xml", "c.xml"].map((name) => ({
+      name,
+      size: f.bytes.length,
+      sha256: createHash("sha256").update(f.bytes).digest("hex"),
+    })),
+  });
+  const [a, b, c] = batch.fileIds as [Id<"importFiles">, Id<"importFiles">, Id<"importFiles">];
+  const send = (token: string, bytes: Uint8Array) =>
+    f.t.fetch("/v1/import-upload", {
+      method: "POST",
+      headers: { "X-Upload-Token": token, Origin: "http://localhost:5190" },
+      body: new Uint8Array(bytes),
+    });
+  const wrong = new Uint8Array(f.bytes.length);
+  vi.setSystemTime(Math.ceil(Date.now() / 60_000) * 60_000);
+  const first = await owner.mutation(api.imports.upload, { fileId: a });
+  // An accepted send spends nothing.
+  const good = await owner.mutation(api.imports.upload, { fileId: b });
+  expect((await send(good.token, f.bytes)).status).toBe(200);
+  for (let i = 0; i < UPLOAD_REFUSALS_PER_MINUTE; i++) {
+    const refused = await send(first.token, i ? wrong : new Uint8Array(2 * 1024 * 1024 + 1));
+    expect((await refused.json()).error.code).toBe(i ? "INVALID_FILE" : "FILE_TOO_LARGE");
+  }
+  // Spent: another ticket of the same person waits as well, right bytes included.
+  const second = await owner.mutation(api.imports.upload, { fileId: c });
+  const limited = await send(second.token, f.bytes);
+  expect(limited.status).toBe(429);
+  expect(limited.headers.get("Retry-After")).toBe("60");
+  expect(limited.headers.get("Access-Control-Expose-Headers")).toContain("Retry-After");
+  expect((await limited.json()).error).toMatchObject({ code: "RATE_LIMITED", retryable: true });
+  // Someone else of the same organization, and an API key, keep their own.
+  const other = await colleague.mutation(api.imports.upload, { fileId: a });
+  expect((await send(other.token, f.bytes)).status).toBe(200);
+  expect((await f.upload(await f.reserve())).status).toBe(200);
+  // The next window accepts the same ticket.
+  vi.setSystemTime(Date.now() + 60_000);
+  expect((await send(second.token, f.bytes)).status).toBe(200);
 });

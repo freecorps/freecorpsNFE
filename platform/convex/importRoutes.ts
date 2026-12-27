@@ -7,6 +7,7 @@ import { retryImportAdmission } from "./lib/importAdmission";
 import { IMPORT_MIME, MAX_IMPORT_BYTES } from "./lib/importValues";
 import { deny } from "./lib/organizationAccess";
 import { publicError } from "./lib/publicErrors";
+import { countUploadRefusal } from "./lib/restLimits";
 import { sha256Hex } from "./lib/sha256";
 
 // The HTTP side of the import, apart from its mutations (`importRest.ts`, `importUpload.ts`): the
@@ -74,9 +75,24 @@ export const uploadRoute = observedAction(async (ctx, request) => {
     if (token.length !== 72) return deny("UPLOAD_EXPIRED");
     const tokenHash = await hashApiKey(token);
     const file = await ctx.runMutation(internal.importUpload.inspect, { tokenHash });
-    const bytes = await readLimited(request, MAX_IMPORT_BYTES);
-    const sha256 = await sha256Hex(bytes);
-    if (bytes.length !== file.size || sha256 !== file.sha256) return deny("INVALID_FILE");
+    if (file.wait > 0) {
+      headers.set("Retry-After", String(file.wait));
+      headers.set("Access-Control-Expose-Headers", "Retry-After, X-Request-Id");
+      return deny("RATE_LIMITED");
+    }
+    let bytes: Uint8Array<ArrayBuffer>;
+    try {
+      bytes = await readLimited(request, MAX_IMPORT_BYTES);
+      if (bytes.length !== file.size || (await sha256Hex(bytes)) !== file.sha256)
+        return deny("INVALID_FILE");
+    } catch (error) {
+      // An interrupted body counts too: it was read up to there. A counter that is down must not
+      // change the answer.
+      await countUploadRefusal(ctx, file.issuer).catch(() =>
+        console.warn(JSON.stringify({ type: "upload_limit_unavailable", requestId })),
+      );
+      throw error;
+    }
     storageId = await ctx.storage.store(new Blob([bytes], { type: IMPORT_MIME }));
     await ctx.runMutation(internal.importUpload.attach, { tokenHash, storageId, requestId });
     attached = true;

@@ -56,7 +56,8 @@ Nas rotas de ticket (`/v1/document-download`, `/v1/export-download` e
 `/v1/import-upload`), cada ticket desconhecido ou expirado conta para o
 endereço de origem assinado pelo Worker (/64 no IPv6); esgotado o orçamento, o
 endereço recebe 429 `RATE_LIMITED` antes de qualquer busca. Outras recusas não
-contam. Fora da instalação, chamada direta não tem endereço confiável e não
+contam aqui; o envio recusado tem limite por emissor do ticket
+([USAGE.md](USAGE.md#proteção-das-requisições-rest)). Fora da instalação, chamada direta não tem endereço confiável e não
 entra nesse limite: um balde único deixaria qualquer um travar todos.
 
 A chave de API que não existe segue a mesma regra, com orçamento próprio, em

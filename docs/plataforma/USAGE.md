@@ -580,8 +580,11 @@ artefatos e endpoints de escrita. Downloads por ticket usam o orçamento da
 chave que criou a exportação ou do membro que solicitou o ticket, também
 compartilhado por organização. Emitir outro ticket não cria outro orçamento.
 A autorização é revalidada pelo download antes e depois de carregar o arquivo.
-Uploads conservam o fluxo de ticket e limites próprios; `OPTIONS` e `/health`
-não consomem esse orçamento. Headers Bearer acrescentados a transferências
+O envio por ticket não gasta esse orçamento, para um lote íntegro não travar a
+chave ou o membro: só o envio recusado depois de ler o corpo conta, num limite
+por minuto de quem emitiu o ticket (#1393). Esgotado, todo envio desse emissor
+recebe 429 com `Retry-After` antes da leitura do corpo, e outro ticket não abre
+outro limite. `OPTIONS` e `/health` não consomem o orçamento REST. Headers Bearer acrescentados a transferências
 por ticket não criam uma segunda auditoria de API key.
 
 ## Plano e autorização
