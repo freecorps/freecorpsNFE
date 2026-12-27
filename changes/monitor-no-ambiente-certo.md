@@ -1,0 +1,1 @@
+- Em Operação e suporte, os monitores seguem o ambiente escolhido na lateral, e o formulário diz em qual deles grava. Editar um monitor altera sempre o ambiente do próprio monitor: antes, a edição feita em Produção podia ir para o Sandbox. Notificações, operações e trilha de auditoria dizem o ambiente de cada registro (#1508).
