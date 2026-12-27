@@ -508,7 +508,7 @@ function Capture({
             production
               ? writable && !archived
                 ? `Falta um passo: Iniciar ${name}`
-                : `A ${name} está ativada, mas ainda não começou`
+                : `A ${name} ainda não começou`
               : `A ${name} ainda não foi ativada para esta empresa`
           }
           description={

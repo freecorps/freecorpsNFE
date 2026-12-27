@@ -107,6 +107,13 @@ describe("captura em produção", () => {
       companyId: "company",
       environment: "production",
     });
+    cleanup();
+    // Nobody activated it for the company here: the reader is not told so.
+    const viewer = { ...org, role: "viewer", capabilities: {} } as unknown as typeof org;
+    render(<Captures org={viewer} companyId={"company" as never} />);
+    expect(
+      screen.getByRole("heading", { name: "A captura de NF-e ainda não começou" }),
+    ).toBeTruthy();
   });
   it("no Sandbox, nada de Produção se ativa: só o convite para trocar de ambiente", () => {
     state.environment = "sandbox";
