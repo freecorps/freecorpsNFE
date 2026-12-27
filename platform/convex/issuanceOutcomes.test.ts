@@ -3,6 +3,7 @@ import { api } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { person, usePlatformEnvironment } from "../../tests/helpers/platform";
 import { VER_APLIC } from "./lib/issuanceValues";
+import { effectPossible } from "./lib/operationCore";
 // Same source module the platform resolves under test (vite.config.ts aliases the
 // workspace packages to src), so the XSD catalog is registered once.
 import {
@@ -208,6 +209,8 @@ describe("desfechos incertos e reconciliação", () => {
     const start = Date.now();
     const waits: number[] = [];
     let op = (await f.t.run((ctx) => ctx.db.get("operations", operationId)))!;
+    const possible = () => f.t.run((ctx) => effectPossible(ctx, op));
+    expect(await possible()).toBe(false);
     while (op.state === "queued" || op.state === "retry_wait") {
       // The simulated authority answers 503 to every submission: its count starts over each time.
       await f.t.run(async (ctx) => {
@@ -220,6 +223,8 @@ describe("desfechos incertos e reconciliação", () => {
       op = await drive(f.t, operationId);
       if (op.state === "retry_wait") {
         expect(op).toMatchObject({ code: "ADN_UNAVAILABLE", uncertain: false });
+        // It was sent: losing the access now must not suggest a request that could issue again.
+        expect(await possible()).toBe(true);
         waits.push(op.nextAttemptAt - before);
       }
     }

@@ -66,7 +66,7 @@ export const operation = query({
     return {
       ...safe,
       resumeDenial: op.state === "paused" ? await resumeDenial(ctx, op) : null,
-      effectPossible: effectPossible(op),
+      effectPossible: await effectPossible(ctx, op),
       origin: await originOf(ctx, op),
     };
   },

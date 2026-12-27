@@ -5,7 +5,13 @@ import {
   nfseCancelDocumentTask,
   nfseDocumentTask,
 } from "./lib/issuanceValues";
-import { nfeDocumentTask, nfeIssueTask } from "./lib/nfeIssuanceValues";
+import {
+  nfeCancelDocumentTask,
+  nfeCancelTask,
+  nfeDocumentTask,
+  nfeIssueTask,
+  nfeVoidTask,
+} from "./lib/nfeIssuanceValues";
 import { consoleProjectFor } from "../../tests/helpers/console";
 import { beforeEach, afterEach, expect, it, vi } from "vite-plus/test";
 import { api, internal, components } from "./_generated/api";
@@ -1163,12 +1169,16 @@ it("a operação diz quando a retomada seria recusada, pela mesma regra do coman
     cancelEventTask,
     nfeIssueTask,
     nfeDocumentTask,
+    nfeCancelTask,
+    nfeVoidTask,
+    nfeCancelDocumentTask,
   ]) {
     await f.t.run((ctx) =>
       ctx.db.patch("operations", operationId, { stage: "ready", uncertain: false, task }),
     );
-    const op = (await f.t.run((ctx) => ctx.db.get("operations", operationId)))!;
-    possible[task.name] = effectPossible(op);
+    possible[task.name] = await f.t.run(async (ctx) =>
+      effectPossible(ctx, (await ctx.db.get("operations", operationId))!),
+    );
   }
   expect(possible).toEqual({
     [issueTask.name]: false,
@@ -1178,6 +1188,9 @@ it("a operação diz quando a retomada seria recusada, pela mesma regra do coman
     [cancelEventTask.name]: true,
     [nfeIssueTask.name]: false,
     [nfeDocumentTask.name]: true,
+    [nfeCancelTask.name]: false,
+    [nfeVoidTask.name]: false,
+    [nfeCancelDocumentTask.name]: true,
   });
   await f.t.run((ctx) => ctx.db.patch("operations", operationId, { task: accepted.task }));
   // An integration's operation: the panel's own command is refused, and the query says whose it is.

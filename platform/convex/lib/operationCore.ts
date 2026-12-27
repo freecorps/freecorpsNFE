@@ -17,6 +17,7 @@ import {
   CANCEL_SCOPE,
   ISSUE_SCOPE,
   cancelEventTask,
+  issueTask,
   nfseCancelDocumentTask,
   nfseDocumentTask,
 } from "./issuanceValues";
@@ -212,13 +213,25 @@ const FISCAL_WRITES: readonly string[] = [
 /**
  * Whether what was asked for may already have happened, so that asking again could repeat it. The
  * publication of an authorized note or of its cancellation (`import` under an issuance scope), and
- * the later read of a cancellation event, only exist after the tax authority's answer.
+ * the later read of a cancellation event, only exist after the tax authority's answer. An NFS-e
+ * answered 5xx, 429 or 401 waits without `uncertain`, but it was sent, and another request would
+ * take another DPS number. A repeated cancellation has the same event Id, so it is left out.
  */
-export const effectPossible = (op: Pick<Doc<"operations">, "uncertain" | "stage" | "task">) =>
-  op.uncertain ||
-  answerStored(op) ||
-  op.task.name === cancelEventTask.name ||
-  (op.task.workload === "import" && FISCAL_WRITES.includes(op.task.scope));
+export async function effectPossible(ctx: QueryCtx, op: Doc<"operations">) {
+  if (
+    op.uncertain ||
+    answerStored(op) ||
+    op.task.name === cancelEventTask.name ||
+    (op.task.workload === "import" && FISCAL_WRITES.includes(op.task.scope))
+  )
+    return true;
+  if (op.task.name !== issueTask.name) return false;
+  const issuance = await ctx.db
+    .query("issuances")
+    .withIndex("by_operationId", (q) => q.eq("operationId", op._id))
+    .unique();
+  return issuance !== null && issuance.submissions > 0;
+}
 /**
  * An operation whose source is an issuance publishes only that issuance's XML: no project, grant,
  * key or person is read, but the organization must still be open and hot, and the deployment must
