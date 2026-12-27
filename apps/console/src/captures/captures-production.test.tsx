@@ -2,7 +2,7 @@
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterAll, afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { getFunctionName } from "convex/server";
-import { Captures } from "./captures";
+import { Captures, CteCaptures } from "./captures";
 
 // Relógio fixo: as fixtures são relativas a este instante, longe de virada de dia e de mês
 // (freecorps/no-wall-clock-in-tests).
@@ -88,6 +88,33 @@ const release = (stateName: string) => ({
 });
 
 describe("captura em produção", () => {
+  it("num deployment de produção, a captura é a de Produção, sem liberação e sem o Sandbox (#1387)", () => {
+    state.queries["deployment:current"] = { environment: "production" };
+    state.queries["captureRelease:status"] = { ...release("none"), available: false };
+    state.queries["captures:get:production"] = null;
+    render(
+      <>
+        <Captures org={org} companyId={"company" as never} />
+        <CteCaptures org={org} companyId={"company" as never} />
+      </>,
+    );
+    expect(screen.getByRole("heading", { name: "Captura de NF-e (Produção)" })).toBeTruthy();
+    expect(screen.queryByText(/Sandbox/i)).toBeNull();
+    expect([...state.requested].filter((key) => key.endsWith(":sandbox"))).toEqual([]);
+    fireEvent.click(screen.getByRole("button", { name: "Iniciar captura de NF-e" }));
+    expect(state.mutate).toHaveBeenCalledWith("captures:activate", {
+      organizationId: "org",
+      companyId: "company",
+      environment: "production",
+    });
+    cleanup();
+    // Nobody activated it for the company here: the reader is not told so.
+    const viewer = { ...org, role: "viewer", capabilities: {} } as unknown as typeof org;
+    render(<Captures org={viewer} companyId={"company" as never} />);
+    expect(
+      screen.getByRole("heading", { name: "A captura de NF-e ainda não começou" }),
+    ).toBeTruthy();
+  });
   it("no Sandbox, nada de Produção se ativa: só o convite para trocar de ambiente", () => {
     state.environment = "sandbox";
     state.queries["captures:get:sandbox"] = null;

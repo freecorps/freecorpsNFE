@@ -696,3 +696,20 @@ it("num deployment de produção, Emissões NF-e diz que não existe ali, sem tr
   await screen.findByRole("heading", { level: 1, name: "Importar XML" });
   expect(screen.queryByRole("heading", { name: "Disponível só no Sandbox" })).toBeNull();
 }, 60_000);
+
+it("a aba Captura só consulta depois que o servidor diz o ambiente do deployment (#1387)", async () => {
+  state.answers = {
+    "captureRelease:status": { available: false, state: "none" },
+    "captures:get": null,
+  };
+  // The tab compiles on demand, which under the full suite takes more than a `findBy` waits.
+  await import("./captures/captures");
+  render(<RouterProvider router={router} />);
+  await go("/app/equipe/companies/c1?aba=captura");
+  await screen.findByText("Carregando captura…");
+  expect(state.asked.filter((name) => name.startsWith("capture"))).toEqual([]);
+  state.answers["deployment:current"] = { environment: "production" };
+  await go("/app/equipe/companies/c1");
+  await go("/app/equipe/companies/c1?aba=captura");
+  await screen.findByRole("heading", { name: "Captura de NF-e (Produção)" });
+}, 60_000);

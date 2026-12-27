@@ -508,7 +508,7 @@ function Capture({
             production
               ? writable && !archived
                 ? `Falta um passo: Iniciar ${name}`
-                : `A ${name} está ativada, mas ainda não começou`
+                : `A ${name} ainda não começou`
               : `A ${name} ainda não foi ativada para esta empresa`
           }
           description={
@@ -1538,6 +1538,7 @@ export function ProductionPendings({
  * capture, and the way to Produção while its capture was not released or, released, never
  * started (#1510): both are done there. Produção: the company's release and
  * capture, and what it kept without a recognized document; a company that never had it says so.
+ * A production deployment (#50) has no release nor Sandbox: its capture is in Produção (#1387).
  */
 export function Captures({
   org,
@@ -1575,8 +1576,9 @@ export function Captures({
   const [justEnabled, setJustEnabled] = useState(false);
   const { offered, choose } = useProductEnvironment();
   const { environment, own } = useScreenEnvironment();
-  // A production deployment (#50) keeps its own page: there is no Produção beside it.
+  // Produção of the site, by the company's release; the deployment's own environment has none.
   const inProduction = environment === "production" && !own;
+  const real = environment === "production";
   // The refused files of Produção come from either capture (ADR 0018), not only from this card's.
   const served = useQuery(
     api.documents.served,
@@ -1589,22 +1591,20 @@ export function Captures({
       canRead && (inProduction ? used : released) ? { ...ids, environment: "production" } : "skip",
     ),
   );
-  const sandboxStream = useStreamClock(
-    useQuery(
-      api.captures.get,
-      canRead && !inProduction ? { ...ids, environment: "sandbox" } : "skip",
-    ),
+  const ownStream = useStreamClock(
+    useQuery(api.captures.get, canRead && !inProduction ? { ...ids, environment } : "skip"),
   );
   // A pending item of the Início links here (#1188), and the console may be in the Sandbox.
   const termsDeadline = release?.termsUpdate?.deadline ?? null;
   const termsNow = useNow(termsDeadline);
   const termsOverdue = termsDeadline !== null && termsNow >= termsDeadline;
+  const ownTitle = real ? "Captura de NF-e (Produção)" : "Captura de NF-e de teste (Sandbox)";
   const message = useSituationAnnouncement([
     inProduction && production && (!used || productionStream !== undefined)
       ? { label: "Captura de NF-e (Produção)", stream: productionStream ?? null, production: true }
       : null,
-    sandboxStream !== undefined && !inProduction
-      ? { label: "Captura de NF-e de teste (Sandbox)", stream: sandboxStream, production: false }
+    ownStream !== undefined && !inProduction
+      ? { label: ownTitle, stream: ownStream, production: real }
       : null,
   ]);
   if (!canRead)
@@ -1618,7 +1618,7 @@ export function Captures({
     );
   if (
     release === undefined ||
-    (!inProduction && sandboxStream === undefined) ||
+    (!inProduction && ownStream === undefined) ||
     ((inProduction ? used : released) && productionStream === undefined)
   )
     return (
@@ -1628,9 +1628,8 @@ export function Captures({
     );
   // An address of the other environment (a link opened in a new tab starts in the Sandbox): said,
   // with the way there, instead of a recovery that silently is not shown (#549).
-  const shown = inProduction ? "production" : "sandbox";
   const elsewhere =
-    followed && followed.environment !== shown ? (
+    followed && followed.environment !== environment ? (
       <Callout
         tone="info"
         title={`Recuperação em ${followed.environment === "production" ? "Produção" : "Sandbox"}`}
@@ -1647,7 +1646,7 @@ export function Captures({
       >
         Este endereço acompanha uma recuperação pela chave{" "}
         {followed.environment === "production" ? "em Produção" : "no Sandbox"}, e o painel está{" "}
-        {inProduction ? "em Produção" : "no Sandbox"}.
+        {real ? "em Produção" : "no Sandbox"}.
       </Callout>
     ) : null;
   const productionCard = (
@@ -1734,19 +1733,19 @@ export function Captures({
         </Callout>
       ) : null}
       <Card
-        title="Captura de NF-e de teste (Sandbox)"
-        description="Consulta de teste das NF-e destinadas à empresa, sem validade fiscal. A fonte pode entregar só o resumo de uma nota, sem os itens. A captura não manifesta; enviar um certificado não ativa a captura."
+        title={ownTitle}
+        description={`${real ? "Lê na Receita as NF-e em que a empresa é destinatária, com o certificado A1 dela." : "Consulta de teste das NF-e destinadas à empresa, sem validade fiscal."} A fonte pode entregar só o resumo de uma nota, sem os itens. A captura não manifesta; enviar um certificado não ativa a captura.`}
       >
         <Capture
-          key={`sandbox-${companyId}`}
-          scope={{ ...ids, environment: "sandbox" }}
-          stream={sandboxStream ?? null}
+          key={`${environment}-${companyId}`}
+          scope={{ ...ids, environment }}
+          stream={ownStream ?? null}
           writable={org.capabilities.operateDocuments}
           manager={org.capabilities.manageOrganization}
           owner={org.role === "owner"}
           org={org}
           archived={archived}
-          {...follow("sandbox")}
+          {...follow(environment)}
         />
       </Card>
     </>
@@ -1767,7 +1766,8 @@ export function CteCaptures({
   archived?: boolean;
 }) {
   const canRead = org.role !== "developer";
-  const inProduction = useScreenEnvironment().environment === "production";
+  const { environment, own } = useScreenEnvironment();
+  const inProduction = environment === "production";
   const stream = useStreamClock(
     useQuery(
       api.captures.get,
@@ -1787,8 +1787,8 @@ export function CteCaptures({
     return (
       <Card title="Captura de CT-e (Produção)">
         <Callout tone="info">
-          A captura de CT-e ainda não está disponível em Produção. No Sandbox, ela pode ser testada
-          sem validade fiscal.
+          A captura de CT-e ainda não está disponível em Produção.
+          {own ? null : " No Sandbox, ela pode ser testada sem validade fiscal."}
         </Callout>
       </Card>
     );

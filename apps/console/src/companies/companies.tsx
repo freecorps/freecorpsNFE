@@ -29,7 +29,11 @@ import {
 import { COMPANIES_PAGE_SIZE, companiesListArgs, companyArgs } from "../lib/page-queries";
 import { captureSituation } from "../../../../platform/convex/lib/captureMessages";
 import { useNow } from "../lib/product-components";
-import { OtherEnvironment, useOtherEnvironment } from "../lib/screen-environment";
+import {
+  OtherEnvironment,
+  useOtherEnvironment,
+  useScreenEnvironment,
+} from "../lib/screen-environment";
 import { useFilledPage } from "../lib/load-more";
 import { eventPeople } from "../lib/audit-people";
 import { TabNav, tabLinkClass } from "../ui/tabs";
@@ -53,6 +57,7 @@ import { Grants } from "./company-grants";
 import { CompanyStatus, useCertificatePage } from "./company-status";
 import { formatCep, formatDateTimeSeconds } from "../lib/format";
 import { Disclosure } from "../ui/disclosure";
+import { SkeletonBlock } from "../ui/layout";
 import { companyTabs, resolveTab, tabSearch, type CompanyTab } from "./company-tabs";
 import {
   discardCompanyDrafts,
@@ -848,6 +853,7 @@ function CompanyDetail({
   const search: { aba?: unknown; recuperacao?: unknown; env?: unknown } = useSearch({
     strict: false,
   });
+  const { confirmed } = useScreenEnvironment();
   const other = useOtherEnvironment(
     search.env === "production" || search.env === "sandbox" ? search.env : undefined,
   );
@@ -921,7 +927,9 @@ function CompanyDetail({
           />
         );
       case "captura":
-        // Only this tab changes with the environment; the others are the company's.
+        // Only this tab changes with the environment; the others are the company's. Until the
+        // server says which one it serves, nothing is asked: it would refuse the other (#1387).
+        if (!confirmed) return <SkeletonBlock label="Carregando captura…" />;
         if (other) return <OtherEnvironment environment={other} what="a captura" />;
         return (
           <>

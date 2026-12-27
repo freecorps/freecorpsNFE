@@ -76,6 +76,7 @@ vi.mock("convex/react", async () => {
       if (args === "skip") return undefined;
       const name = getFunctionName(fn);
       state.asked.push(name);
+      if (name === "deployment:current") return { environment: "sandbox" };
       if (name === "issuanceFiscal:status") return state.release;
       if (name === "companies:get") return state.company;
       if (name === "companyArchive:effects") return state.effects;

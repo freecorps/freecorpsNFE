@@ -39,6 +39,7 @@ const TITLE = "Captura em Produção pede atenção";
 
 function server(pending: unknown[], capture: unknown = null) {
   const convex = new FakeConvex();
+  convex.answer(api.deployment.current, { environment: "sandbox" });
   convex.answer(api.consoleHome.alerts, {
     pending,
     total: pending.length,
