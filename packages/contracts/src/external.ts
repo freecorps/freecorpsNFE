@@ -920,7 +920,7 @@ const foreignTaker = object({
 export const issuanceRequest = object({
   companyId: id,
   activityCode: field(80),
-  competence: field(16).describe("Mês de competência, AAAA-MM."),
+  competence: field(16).describe("Mês de competência, AAAA-MM, até o mês da emissão em Brasília."),
   issueDate: field(16).optional().describe("Data civil da emissão em Brasília, AAAA-MM-DD."),
   invoiceDate: field(16)
     .optional()

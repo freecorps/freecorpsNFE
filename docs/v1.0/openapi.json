@@ -16542,7 +16542,7 @@
                   "competence": {
                     "type": "string",
                     "maxLength": 16,
-                    "description": "Mês de competência, AAAA-MM."
+                    "description": "Mês de competência, AAAA-MM, até o mês da emissão em Brasília."
                   },
                   "issueDate": {
                     "description": "Data civil da emissão em Brasília, AAAA-MM-DD.",
@@ -42056,7 +42056,7 @@
               "competence": {
                 "type": "string",
                 "maxLength": 16,
-                "description": "Mês de competência, AAAA-MM."
+                "description": "Mês de competência, AAAA-MM, até o mês da emissão em Brasília."
               },
               "issueDate": {
                 "description": "Data civil da emissão em Brasília, AAAA-MM-DD.",

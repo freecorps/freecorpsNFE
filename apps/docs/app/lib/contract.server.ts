@@ -149,7 +149,10 @@ const errorMeaning: { [K in Code]: [(typeof External.publicErrorStatus)[K], stri
   ],
   ISSUANCE_FIELD_INVALID: [400, "Campo do pedido inválido; `field` indica qual."],
   ISSUANCE_TAKER_DOCUMENT_INVALID: [400, "CPF ou CNPJ do tomador com dígito inválido."],
-  ISSUANCE_TAKER_NIF_INVALID: [400, "Tomador estrangeiro precisa de NIF ou do motivo da ausência."],
+  ISSUANCE_TAKER_NIF_INVALID: [
+    400,
+    "Tomador estrangeiro leva o NIF ou o motivo da ausência, exatamente um dos dois.",
+  ],
   ISSUANCE_TAKER_INVALID: [400, "Mercado interno exige tomador nacional."],
   ISSUANCE_EXPORT_TAKER_REQUIRED: [400, "Exportação exige tomador estrangeiro."],
   ISSUANCE_EXPORT_CURRENCY_REQUIRED: [400, "Exportação exige moeda estrangeira."],
