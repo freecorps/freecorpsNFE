@@ -40,6 +40,7 @@ export const utilities = {
     "certificateUsable",
     "certificateAudit",
     "certificateSummary",
+    "revokeCertificate",
   ],
   "lib/companyAccess": [
     "cleanText",
