@@ -32,10 +32,10 @@ import {
   formatInteger,
   formatMoney,
   plural,
+  formatBytes,
 } from "../lib/format";
 import { messageForError } from "../lib/errors";
 import { More } from "../lib/load-more";
-import { formatBytes } from "../billing/usage-format";
 import { usageAudience } from "../billing/usage-messages";
 import { exportError, stateOf, states, stateTones, type ListedJob } from "./export-request";
 

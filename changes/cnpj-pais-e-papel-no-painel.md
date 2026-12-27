@@ -1,0 +1,3 @@
+- O certificado mostra o CNPJ do titular com máscara e "Impressão digital SHA-256" (#1386).
+- O país do tomador estrangeiro aparece pelo nome, com o código entre parênteses, na emissão NFS-e e nas cobranças do Stripe (#1386).
+- Importações diz quando a importação aberta não existe na empresa e no ambiente selecionados, e fala em papel como o resto do painel (#1386).

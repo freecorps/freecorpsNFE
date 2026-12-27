@@ -17,7 +17,7 @@ import {
   useFocusOnRequest,
   type FieldErrors,
 } from "../lib/field";
-import { formatBrasiliaInstant, formatBRL, formatDateTime } from "../lib/format";
+import { formatBrasiliaInstant, formatBRL, formatDateTime, formatBytes } from "../lib/format";
 import { CopyButton, SupportLink, useNow } from "../lib/product-components";
 import type { Organization } from "../organizations/organizations";
 import { Button } from "../ui/button";
@@ -25,7 +25,6 @@ import { ConfirmDialog } from "../ui/dialog";
 import { FormField, Input, Textarea, useFieldErrors } from "../ui/form";
 import { Callout, Card, DescriptionList, SkeletonBlock, StatusBadge } from "../ui/layout";
 import { CursorPager, firstPage, type PageCursor } from "../ui/pagination";
-import { formatBytes } from "../billing/usage-format";
 import type { UsageOrg } from "../billing/usage-messages";
 import { NfeArtifactDownload } from "./nfe-artifact-download";
 import { nfeCodeLabel, refusalReasons } from "./nfe-codes";

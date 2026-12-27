@@ -9,7 +9,7 @@ import { nfseCodeText } from "../issuance/nfse-codes";
 import { Rejections } from "../issuance/rejections";
 import { Feedback } from "../projects/project-sections";
 import { useAsyncAction } from "../lib/async-action";
-import { formatDateTime, formatDecimal, formatMoney } from "../lib/format";
+import { countryLabel, formatDateTime, formatDecimal, formatMoney } from "../lib/format";
 import { More } from "../lib/load-more";
 import { useOpenForm } from "../lib/open-form";
 import { scopeSearch } from "../lib/page-queries";
@@ -494,7 +494,7 @@ function EventRow({
         {formatDateTime(e.receivedAt)}
         {e.charge ? ` · ${chargeAmount(e.charge.amount, e.charge.currency)}` : ""}
         {customer?.name ? ` · ${customer.name}` : ""}
-        {customer?.country ? ` (${customer.country})` : ""}
+        {customer?.country ? ` · ${countryLabel(customer.country)}` : ""}
         {e.charge ? ` · ${e.charge.reference ?? e.charge.id}` : ""}
         {e.reversal ? ` · ${e.reversal.id}` : ""}
       </p>

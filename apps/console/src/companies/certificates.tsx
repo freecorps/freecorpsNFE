@@ -10,8 +10,7 @@ import {
   RECENT_LOGIN_REQUIRED,
   useRecentLogin,
 } from "../session/recent-login";
-import { formatBytes } from "../billing/usage-format";
-import { formatDateTime } from "../lib/format";
+import { formatCnpj, formatDateTime, formatBytes } from "../lib/format";
 import {
   Button,
   Callout,
@@ -311,10 +310,13 @@ function CertificateRow({
       {cert.metadata && (
         <DescriptionList
           items={[
-            { term: "Titular", value: <span className="ui-mono">{cert.metadata.cnpj}</span> },
+            {
+              term: "Titular",
+              value: <span className="ui-mono">{formatCnpj(cert.metadata.cnpj)}</span>,
+            },
             { term: "Validade", value: formatDateTime(cert.metadata.notAfter) },
             {
-              term: "Fingerprint SHA-256",
+              term: "Impressão digital SHA-256",
               value: <code className="ui-mono">{cert.metadata.fingerprint}</code>,
             },
           ]}

@@ -11,7 +11,14 @@ import { formatIsoDateTime } from "../../../../packages/fiscal-core/src/display"
 import { useQuery } from "../lib/convex-query";
 import { errorCode } from "../lib/errors";
 import { ErrorBoundary } from "../lib/route-errors";
-import { formatBRL, formatCnpj, formatDateTime, formatIsoDate, groupKey } from "../lib/format";
+import {
+  formatBRL,
+  formatCnpj,
+  formatDateTime,
+  formatIsoDate,
+  groupKey,
+  formatBytes,
+} from "../lib/format";
 import { CopyButton, SupportLink, useListPosition } from "../lib/product-components";
 import { scopeSearch } from "../lib/page-queries";
 import { focusLost, pageHeading, useRecordTitle } from "../lib/screen";
@@ -50,7 +57,6 @@ import {
 } from "./nfe-events";
 import { NfeLogoCard, NfeNumbering, NfeProfileCard, type NfeScope } from "./nfe-profile";
 import { Rejections } from "./rejections";
-import { formatBytes } from "../billing/usage-format";
 import { nfeIssuanceStatus } from "./nfe-issuance-status";
 
 export type NfeIssuanceSearch = {

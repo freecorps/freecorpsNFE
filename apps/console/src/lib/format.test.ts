@@ -1,5 +1,7 @@
 import { expect, it } from "vite-plus/test";
 import {
+  countryLabel,
+  formatBytes,
   brasiliaDayEnd,
   brasiliaDayStart,
   formatBRL,
@@ -130,4 +132,21 @@ it("plural: singular só para 1; zero e os demais no plural, como se fala no Bra
     "2 arquivos",
     "10 arquivos",
   ]);
+});
+
+it("tamanho de arquivo em bytes, KB ou MB, arredondado meio para cima só com inteiros", () => {
+  expect(formatBytes(1)).toBe("1 byte");
+  // 1.126,4 bytes são 1,1 KB; 1.177,6 (1,15 KB) é o primeiro que lê 1,2.
+  expect(formatBytes(1177)).toBe("1,1 KB");
+  expect(formatBytes(1178)).toBe("1,2 KB");
+  expect(formatBytes(1_048_575)).toBe("1 MB");
+  expect(formatBytes(2_097_152)).toBe("2 MB");
+  expect(formatBytes(-1)).toBe("");
+  expect(formatBytes(1.5)).toBe("");
+});
+
+it("país pelo nome, com o código entre parênteses; código desconhecido volta como veio", () => {
+  expect(countryLabel("us")).toBe("Estados Unidos (US)");
+  expect(countryLabel("XX")).toBe("XX");
+  expect(countryLabel("U")).toBe("U");
 });

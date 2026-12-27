@@ -1,18 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import { formatBytes, usedPercent } from "./usage-format";
-
-describe("formatBytes", () => {
-  it("rounds half up with integers only, at the exact boundary", () => {
-    // 1.126,4 bytes is 1,1 KB; 1.177,6 (1,15 KB) is the first to read 1,2.
-    expect(formatBytes(1126)).toBe("1,1 KB");
-    expect(formatBytes(1177)).toBe("1,1 KB");
-    expect(formatBytes(1178)).toBe("1,2 KB");
-  });
-  it("refuses what is not a whole number of bytes", () => {
-    expect(formatBytes(-1)).toBe("");
-    expect(formatBytes(1.5)).toBe("");
-  });
-});
+import { usedPercent } from "./usage-format";
 
 describe("usedPercent", () => {
   it("rounds down, so 100% means the limit was reached", () => {

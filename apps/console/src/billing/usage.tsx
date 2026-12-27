@@ -4,12 +4,12 @@ import { useQuery } from "../lib/convex-query";
 import { api } from "../../../../platform/convex/_generated/api";
 import type { Organization } from "../organizations/organizations";
 import { usageArgs, usageAsOf } from "../lib/page-queries";
-import { formatDateTime, formatInteger, formatBrasiliaInstant } from "../lib/format";
+import { formatDateTime, formatInteger, formatBrasiliaInstant, formatBytes } from "../lib/format";
 import { environmentNames, type ProductEnvironment } from "../lib/deployment";
 import { useProductEnvironment } from "../lib/product-environment";
 import { controlProps, FormField, Select } from "../ui/form";
 import { Icon, type IconName } from "../ui/icons";
-import { counted, formatBytes, usedPercent } from "./usage-format";
+import { counted, usedPercent } from "./usage-format";
 import { usageNames } from "./usage-names";
 import {
   planEnded,
@@ -271,7 +271,7 @@ export function Usage({ org, contextKey }: { org: Organization; contextKey: stri
 
 /**
  * The plan in one card: its name and state on the first line, then three facts side by side
- * (term, concurrency, last aggregation). Without a plan, a sentence says what that means.
+ * (term, concurrency, last update). Without a plan, a sentence says what that means.
  */
 function PlanSummary({
   plan,
@@ -303,11 +303,11 @@ function PlanSummary({
   facts.push(
     updated
       ? {
-          term: "Última agregação",
+          term: "Última atualização",
           value: formatDateTime(updated),
           note: "Totais atualizados pelas operações confirmadas no servidor.",
         }
-      : { term: "Última agregação", value: "Ainda não há consumo registrado neste período." },
+      : { term: "Última atualização", value: "Ainda não há consumo registrado neste período." },
   );
   return (
     <section className="ui-card usage-plan" aria-labelledby="usage-plan">

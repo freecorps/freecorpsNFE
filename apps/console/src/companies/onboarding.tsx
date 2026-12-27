@@ -159,7 +159,7 @@ function OnboardingSteps({ org, contextKey, state }: ScopeProps & { state: Onboa
           : state.company
             ? org.capabilities.operateDocuments
               ? "Sua empresa está pronta para importar XMLs. Acompanhe o resultado por arquivo na página de importação."
-              : "A empresa está pronta para receber XMLs. Seu perfil não envia arquivos: quem envia é um Operador com acesso à empresa, um Administrador ou um Proprietário."
+              : "A empresa está pronta para receber XMLs. Seu papel não envia arquivos: quem envia é um Operador com acesso à empresa, um Administrador ou um Proprietário."
             : "A importação fica disponível depois que uma empresa estiver preparada.",
       // Whoever does not read documents in the console (Desenvolvedor) has no import page to open.
       action:

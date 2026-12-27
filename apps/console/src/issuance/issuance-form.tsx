@@ -8,7 +8,7 @@ import type { FunctionReturnType } from "convex/server";
 import { isCalendarDate } from "../../../../packages/fiscal-nfse/src/dates";
 import type { RouteResult } from "../../../../packages/fiscal-nfse/src/route";
 import { api } from "../../../../platform/convex/_generated/api";
-import { formatCompetenceLong, formatIsoDate } from "../lib/format";
+import { countryLabel, formatCompetenceLong, formatIsoDate } from "../lib/format";
 import { errorCode } from "../lib/errors";
 import { useTodayInBrasilia } from "../lib/product-components";
 import { Button, buttonClass } from "../ui/button";
@@ -110,6 +110,9 @@ function Field({
     </div>
   );
 }
+/** The country of a complete code; empty until then, with the live region already there. */
+const countryPreview = (code: string) =>
+  /^[a-z]{2}$/i.test(code.trim()) ? countryLabel(code.trim()) : "";
 const describedBy = (id: string, error?: string, help?: unknown, preview?: unknown) =>
   [
     preview !== undefined ? `${id}-preview` : "",
@@ -889,6 +892,7 @@ function DraftForm({
                       label: "País (código ISO)",
                       max: 2,
                       required: true,
+                      preview: countryPreview(f.country),
                       help: "Duas letras, como US.",
                     },
                   )}
@@ -1233,7 +1237,7 @@ export function FrequentTakers({
             {taker.name} ·{" "}
             {taker.kind === "national"
               ? formatTakerDocument(taker.document)
-              : `${taker.nif ? `NIF ${taker.nif}` : "sem NIF"}, ${taker.address.country}`}
+              : `${taker.nif ? `NIF ${taker.nif}` : "sem NIF"}, ${countryLabel(taker.address.country)}`}
           </option>
         ))}
       </Select>
