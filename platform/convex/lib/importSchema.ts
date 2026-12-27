@@ -28,10 +28,12 @@ export const importTables = {
     requestHash: v.string(),
     completedAt: v.optional(v.number()),
     /**
-     * The batch's files carry `refused` (#1015). Absent on the batches admitted before it, whose
-     * refusals are only in the responses of their operations (`consoleHome.failedImportsOf`).
+     * How the bell finds the batch's refused files (`consoleHome.failedImportsOf`): `company`, by the
+     * company's index, since each file carries `companyId` and `environment` (#1356); `true`, by the
+     * `refused` of the files of that batch (#1015); absent, admitted before both, only by the
+     * responses of their operations. Older batches are never filled in: the bell reads the month's.
      */
-    marksRefusals: v.optional(v.literal(true)),
+    marksRefusals: v.optional(v.union(v.literal(true), v.literal("company"))),
     /** The job of `imports.expire`, for `retentionRecovery`; absent on batches from before #1365. */
     expireJobId: v.optional(v.id("_scheduled_functions")),
     createdAt: v.number(),
@@ -43,11 +45,20 @@ export const importTables = {
       "environment",
     ])
     .index("by_organizationId_and_environment", ["organizationId", "environment"])
+    // The batches from before the company's index of refusals, apart from the ones in it (#1356).
+    .index("by_companyId_and_environment_and_marksRefusals", [
+      "companyId",
+      "environment",
+      "marksRefusals",
+    ])
     // The batches still open, oldest first, for `operatorSummary.stopped` (#679).
     .index("by_completedAt_and_createdAt", ["completedAt", "createdAt"]),
   importFiles: defineTable({
     ...archiveOriginFields,
     importId: v.id("imports"),
+    /** The batch's own, for the index of the refused files (#1356); absent on files before it. */
+    companyId: v.optional(v.id("companies")),
+    environment: v.optional(scopeFields.environment),
     position: v.number(),
     name: v.string(),
     size: v.number(),
@@ -77,6 +88,10 @@ export const importTables = {
     .index("by_importId_and_state", ["importId", "state"])
     .index("by_state", ["state"])
     .index("by_operationId", ["operationId"])
+    // The bell (`consoleHome.failedImportsOf`, #1356): the file of a stopped reprocessing, and the
+    // company's refused files, without walking its batches.
+    .index("by_processingOperationId", ["processingOperationId"])
+    .index("by_companyId_and_environment_and_refused", ["companyId", "environment", "refused"])
     .index("by_storageId", ["storageId"])
     .index("by_tokenHash", ["tokenHash"]),
   fiscalDocuments: defineTable({
@@ -121,6 +136,14 @@ export const importTables = {
     coldAt: v.optional(v.number()),
   })
     .index("by_companyId_environment_listedAt", ["companyId", "environment", "listedAt"])
+    // The Início's month of received documents (#1356): the company's own emitted notes stay out of
+    // the range, so they never take the place of a received one in the limit.
+    .index("by_companyId_environment_direction_listedAt", [
+      "companyId",
+      "environment",
+      "direction",
+      "listedAt",
+    ])
     // `direction` before the date: the sweep's range leaves out the emitted notes, which never go cold.
     .index("by_coldState_and_direction_and_createdAt", ["coldState", "direction", "createdAt"])
     .index("by_organizationId_and_coldState", ["organizationId", "coldState"])

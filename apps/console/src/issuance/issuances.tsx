@@ -16,6 +16,7 @@ import { issuanceStatus } from "./issuance-status";
 import { nfseCodeText } from "./nfse-codes";
 import {
   CopyButton,
+  SupportLink,
   DownloadFeedback,
   OriginLabel,
   originLabel,
@@ -520,6 +521,7 @@ export function IssuanceWork({
           </nav>
           <ScopeBoundary resetKey={resetKey} onBack={back}>
             <IssuanceDetail
+              org={org}
               // Another issuance is another record: its readings and actions start over.
               key={search.issuance}
               scope={scope}
@@ -906,12 +908,14 @@ const items = (rows: Array<[string, ReactNode]>): Item[] =>
   rows.map(([term, value]) => ({ term, value, key: term }));
 
 export function IssuanceDetail({
+  org,
   scope,
   issuanceId,
   companyName,
   canIssue = false,
   onCorrect,
 }: {
+  org?: Organization;
   scope: IssuanceScope;
   issuanceId: string;
   /** Kept for the callers; the page's own "Voltar à lista" sits above the detail. */
@@ -991,16 +995,7 @@ export function IssuanceDetail({
         <span className="fiscal-key">
           <code>{view.operationId}</code>
           <CopyButton value={view.operationId} label="Copiar referência" />
-          {organizationSlug ? (
-            <Link
-              className="ui-link ui-link--action"
-              to="/app/$organizationSlug/operations"
-              params={{ organizationSlug }}
-              search={{ ref: view.operationId }}
-            >
-              Abrir em Operação e suporte
-            </Link>
-          ) : null}
+          <SupportLink org={org} reference={view.operationId} />
         </span>
       ),
     },

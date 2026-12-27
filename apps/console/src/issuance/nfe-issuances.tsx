@@ -8,7 +8,7 @@ import { useQuery } from "../lib/convex-query";
 import { errorCode } from "../lib/errors";
 import { ErrorBoundary } from "../lib/route-errors";
 import { formatBRL, formatCnpj, formatDateTime, formatIsoDate, groupKey } from "../lib/format";
-import { CopyButton, useListPosition } from "../lib/product-components";
+import { CopyButton, SupportLink, useListPosition } from "../lib/product-components";
 import { focusLost, pageHeading, useRecordTitle } from "../lib/screen";
 import {
   CompanyContext,
@@ -620,14 +620,7 @@ export function NfeIssuanceDetail({
           ) : null}
           <code>{view.operationId}</code>
           <CopyButton value={view.operationId} label="Copiar referência" />
-          <Link
-            className="ui-link ui-link--action"
-            to="/app/$organizationSlug/operations"
-            params={{ organizationSlug: org.slug }}
-            search={{ ref: view.operationId }}
-          >
-            Abrir em Operação e suporte
-          </Link>
+          <SupportLink org={org} reference={view.operationId} />
         </span>
       ),
     },

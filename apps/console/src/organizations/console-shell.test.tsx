@@ -195,7 +195,10 @@ beforeEach(() => {
   rememberEmail("");
   takePendingInvitation();
 });
-afterEach(() => cleanup());
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
 
 describe("passagem em memória entre as telas de conta", () => {
   it("lê o convite do fragmento e o tira do endereço", () => {
@@ -280,6 +283,7 @@ describe("Início", () => {
         companyId: "c1",
         companyName: "Ipê Serviços",
         recordId: "i1",
+        environment: "sandbox",
         at: Date.UTC(2026, 9, 9),
       },
       {
@@ -292,13 +296,73 @@ describe("Início", () => {
     ],
     tasks: homeTasks(),
   };
-  it("abre a emissão rejeitada no ambiente do deployment (#1353)", () => {
-    state.queries["deployment:current"] = { environment: "sandbox" };
-    setHome(summary);
-    render(<OrganizationStart org={org("owner")} contextKey="k" />);
-    expect(screen.getByRole("link", { name: /Ver rejeição/ }).getAttribute("href")).toBe(
-      "/app/equipe/issuances?company=c1&env=sandbox&issuance=i1",
-    );
+  it("abre a emissão rejeitada no ambiente dela e diz qual é (#1353, #1356)", () => {
+    const show = (fields: Record<string, unknown>) => {
+      cleanup();
+      setHome({ ...summary, pending: [{ ...summary.pending[1], ...fields }] });
+      render(<OrganizationStart org={org("viewer")} contextKey="k" />);
+      const pending = screen.getByRole("region", { name: "Pendências" });
+      return [
+        within(pending).getByText(/^Emissão de/).textContent,
+        within(pending)
+          .getByRole("link", { name: /Ver rejeição/ })
+          .getAttribute("href"),
+      ];
+    };
+    expect(show({})).toEqual([
+      "Emissão de NFS-e (Sandbox) rejeitada",
+      "/app/equipe/issuances?company=c1&issuance=i1&env=sandbox",
+    ]);
+    expect(show({ environment: "production" })).toEqual([
+      "Emissão de NFS-e (Produção) rejeitada",
+      "/app/equipe/issuances?company=c1&issuance=i1&env=production",
+    ]);
+    expect(show({ model: "nfe" })).toEqual([
+      "Emissão de NF-e (Sandbox) rejeitada",
+      "/app/equipe/nfe-issuances?company=c1&issuance=i1",
+    ]);
+  });
+  it('só diz "Tudo em dia" quando a conferência foi inteira (#1356)', () => {
+    const show = (partial: boolean, pending: unknown[] = []) => {
+      cleanup();
+      setHome({ ...summary, month: { ...summary.month, partial }, pending });
+      render(<OrganizationStart org={org("owner")} contextKey="k" />);
+      return screen.getByRole("region", { name: "Pendências" });
+    };
+    expect(within(show(false)).getByRole("heading", { name: "Tudo em dia" })).toBeTruthy();
+    const partial = show(true);
+    expect(within(partial).queryByText("Tudo em dia")).toBeNull();
+    expect(within(partial).getByRole("heading", { name: "Conferência parcial" })).toBeTruthy();
+    expect(within(partial).getByText(/até 10 empresas/)).toBeTruthy();
+    expect(within(show(true, summary.pending)).getByText(/^Pelo menos 3 itens/)).toBeTruthy();
+  });
+  it("separa o mês por ambiente, e cada lista abre nele a partir do dia 1 (#1356)", () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 9, 15, 12) });
+    const from = "2026-10-01";
+    const show = (production: unknown) => {
+      cleanup();
+      setHome({ ...summary, month: { ...summary.month, production } });
+      render(<OrganizationStart org={org("owner")} contextKey="k" />);
+      const card = screen.getByRole("region", { name: "Emissões NFS-e" });
+      return {
+        links: within(card)
+          .getAllByRole("link")
+          .map((link) => link.getAttribute("href")),
+        rejected: within(card).queryByText("Rejeitadas em Produção")?.nextSibling?.textContent,
+      };
+    };
+    expect(show(null)).toEqual({ links: [`/app/equipe/issuances?env=sandbox&from=${from}`] });
+    // Só a captura liberada: nenhuma emissão real a abrir.
+    expect(show({ received: 4, issuances: null })).toEqual({
+      links: [`/app/equipe/issuances?env=sandbox&from=${from}`],
+    });
+    const issuances = { authorized: 5, processing: 0, rejected: 2, cancelled: 0 };
+    expect(show({ received: 4, issuances })).toEqual({
+      links: ["sandbox", "production"].map(
+        (env) => `/app/equipe/issuances?env=${env}&from=${from}`,
+      ),
+      rejected: "2",
+    });
   });
   it("a captura que espera os novos termos diz quem os aceita e leva à aba Captura (#1188)", () => {
     setHome({

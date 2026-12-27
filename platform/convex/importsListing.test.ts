@@ -401,22 +401,37 @@ it("o sino segue a operação atual do arquivo, com a marca de recusa ou pela le
     fileIds: Id<"importFiles">[];
   };
   const now = Date.now();
-  const listed = async () => {
-    const { pending } = await owner.query(api.consoleHome.alerts, {
+  const alerts = () =>
+    owner.query(api.consoleHome.alerts, {
       organizationId: f.scope.organizationId,
       monthStart: now - 86_400_000,
       asOf: now + 60_000,
       contextKey: "alerts-1015",
     });
-    return pending.some((item) => item.kind === "import-failed" && item.recordId === importId);
-  };
-  /** The batch as admitted now and as one admitted before the mark: the same answer. */
+  const listed = async () =>
+    (await alerts()).pending.some(
+      (item) => item.kind === "import-failed" && item.recordId === importId,
+    );
+  /**
+   * The batch as admitted now, in the company's index of refusals (#1356), and as the ones admitted
+   * before it, with the mark only on its files and without any: the same answer.
+   */
   const pending = async () => {
-    const marked = await listed();
-    await f.t.run((ctx) => ctx.db.patch("imports", importId, { marksRefusals: undefined }));
-    expect(await listed()).toBe(marked);
-    await f.t.run((ctx) => ctx.db.patch("imports", importId, { marksRefusals: true }));
-    return marked;
+    const indexed = await listed();
+    const scope = { companyId: f.scope.companyId, environment: "sandbox" as const };
+    for (const marksRefusals of [true, undefined] as const) {
+      await f.t.run(async (ctx) => {
+        await ctx.db.patch("imports", importId, { marksRefusals });
+        for (const id of fileIds)
+          await ctx.db.patch("importFiles", id, { companyId: undefined, environment: undefined });
+      });
+      expect(await listed()).toBe(indexed);
+    }
+    await f.t.run(async (ctx) => {
+      await ctx.db.patch("imports", importId, { marksRefusals: "company" });
+      for (const id of fileIds) await ctx.db.patch("importFiles", id, scope);
+    });
+    return indexed;
   };
   const refused = () =>
     f.t.run(async (ctx) => (await ctx.db.get("importFiles", fileIds[0]!))!.refused ?? false);
@@ -465,7 +480,8 @@ it("o sino segue a operação atual do arquivo, com a marca de recusa ou pela le
   await run(child);
   expect([await pending(), await refused()]).toEqual([true, true]);
 
-  // Newer stopped operations past the list's limit never hide the batch's own.
+  // Newer stopped operations of no import do not hide the batch's own; past the limit of the
+  // reading, the answer says it was partial.
   const last = await f.request(`${path}/reprocess`, "POST", {}, "last");
   const paused = (await last.json()).data.operationId as Id<"operations">;
   await control(paused, "pause");
@@ -475,6 +491,16 @@ it("o sino segue a operação atual do arquivo, com a marca de recusa ou pela le
     for (let n = 0; n < 25; n++) await ctx.db.insert("operations", row);
   });
   expect(await pending()).toBe(true);
+  expect((await alerts()).partial).toBe(false);
+  const crowd = await f.t.run(async (ctx) => {
+    const { _id, _creationTime, ...row } = (await ctx.db.get("operations", paused))!;
+    void [_id, _creationTime];
+    return Promise.all(Array.from({ length: 20 }, () => ctx.db.insert("operations", row)));
+  });
+  expect(await alerts()).toMatchObject({ pending: [], partial: true });
+  await f.t.run(async (ctx) => {
+    for (const id of crowd) await ctx.db.delete("operations", id);
+  });
   await control(paused, "retry");
   expect(await pending()).toBe(false);
 });

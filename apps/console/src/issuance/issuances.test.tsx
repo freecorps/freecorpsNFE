@@ -7,6 +7,8 @@ import type { Id } from "../../../../platform/convex/_generated/dataModel";
 import { emptyDraft, inputOf, validateDraft, type Draft } from "./issuance-draft";
 import { IssuanceForm } from "./issuance-form";
 import type { IssuanceScope } from "./municipality";
+import { membershipRoles, organizationCapabilities } from "@freecorps/contracts/organizations";
+import type { Organization } from "../organizations/organizations";
 import { IssuanceDetail, issuanceAction, issuanceStatus } from "./issuances";
 
 const state = vi.hoisted(() => ({
@@ -513,6 +515,23 @@ describe("situação e detalhe", () => {
     expect(screen.getByText(/não emita de novo/)).toBeTruthy();
     expect(screen.getByRole("note").textContent).toMatch(/sem validade fiscal/);
     expect(screen.queryByRole("button", { name: /Cancelar NFS-e/ })).toBeNull();
+  });
+
+  it("só leva a Operação e suporte quem abre a página (#1356)", () => {
+    state.queries["issuanceConsole:detail"] = {
+      issuance: view,
+      snapshot,
+      events: [],
+      canCancel: false,
+    };
+    for (const role of membershipRoles) {
+      const org = { slug: "equipe", capabilities: organizationCapabilities(role) } as Organization;
+      const { unmount } = render(<IssuanceDetail org={org} scope={scope} issuanceId="i1" />);
+      expect(!!screen.queryByRole("link", { name: "Abrir em Operação e suporte" }), role).toBe(
+        role === "owner" || role === "admin",
+      );
+      unmount();
+    }
   });
 
   it("leva ao documento publicado, no ambiente da nota; sem publicação, não promete o documento (#1131)", () => {

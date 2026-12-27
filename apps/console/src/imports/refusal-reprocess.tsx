@@ -1,9 +1,9 @@
 import { useState, type ReactNode } from "react";
 import { useMutation } from "convex/react";
-import { Link } from "@tanstack/react-router";
 import { useQuery } from "../lib/convex-query";
 import type { FunctionArgs, FunctionReturnType } from "convex/server";
 import { api } from "../../../../platform/convex/_generated/api";
+import { SupportLink } from "../lib/product-components";
 import { Button } from "../ui/button";
 import { Callout } from "../ui/layout";
 import { usageFailure, type UsageOrg } from "../billing/usage-errors";
@@ -108,14 +108,7 @@ export function RefusalReprocess({
   const progress = status ? refusalProgress(status) : null;
   const operationLink =
     status && progress?.link ? (
-      <Link
-        className="ui-link ui-link--action"
-        to="/app/$organizationSlug/operations"
-        params={{ organizationSlug: org.slug }}
-        search={progress.link === "run" ? { ref: status.operationId } : {}}
-      >
-        Abrir em Operação e suporte
-      </Link>
+      <SupportLink org={org} reference={progress.link === "run" ? status.operationId : undefined} />
     ) : null;
   return (
     <div className="fiscal-action">

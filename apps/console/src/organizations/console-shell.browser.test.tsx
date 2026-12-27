@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from "vite-plus/test";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { cdp, page } from "vite-plus/test/browser";
 import type {} from "vite-plus/test/browser-playwright";
 import { api } from "../../../../platform/convex/_generated/api";
@@ -81,6 +81,28 @@ const alerts = { pending: [], total: 0, failedImports: 0, partial: false };
 const shownTask = (screen: Rendered) =>
   screen.container.querySelector(".home-task__head h3")?.textContent;
 const storedTask = () => localStorage.getItem("fnfe:console-task:equipe");
+
+it.each(["America/Sao_Paulo", "Pacific/Auckland", "Pacific/Honolulu"])(
+  "a lista do mês abre no dia 1 no fuso %s (#1356)",
+  async (timezoneId) => {
+    await cdp().send("Emulation.setTimezoneOverride", { timezoneId });
+    try {
+      vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 9, 15, 12) });
+      const convex = new FakeConvex();
+      convex.answer(api.consoleHome.summary, summary);
+      convex.answer(api.consoleHome.alerts, alerts);
+      await using screen = await render(<OrganizationStart org={owner} contextKey="k" />, {
+        convex,
+      });
+      await expect
+        .element(screen.getByRole("link", { name: /Ver emissões/ }))
+        .toHaveAttribute("href", "/app/equipe/issuances?env=sandbox&from=2026-10-01");
+    } finally {
+      vi.useRealTimers();
+      await cdp().send("Emulation.setTimezoneOverride", { timezoneId: "" });
+    }
+  },
+);
 
 describe("Início por tarefa (#510)", () => {
   beforeEach(() => localStorage.clear());

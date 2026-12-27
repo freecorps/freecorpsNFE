@@ -26,7 +26,7 @@ vi.mock("@tanstack/react-router", () => ({
     ),
 }));
 const props = {
-  org: { slug: "equipe", capabilities: { manageOrganization: false } },
+  org: { slug: "equipe", capabilities: { manageOrganization: true } },
   scope: { organizationId: "org", companyId: "company", environment: "production" },
   canRequest: true,
 } as ComponentProps<typeof RefusalReprocess>;
@@ -92,4 +92,14 @@ it("never reads as concluded while a reprocessing is pending or the count is par
   expect(screen.getByRole("status").textContent).toMatch(
     /^450 originais enviados .* Contagem parcial, dos 200 primeiros: 199 entraram no histórico da nota, 1 continua recusado, 0 em andamento\.$/,
   );
+});
+
+it("only leads to Operação e suporte who opens the page (#1356)", () => {
+  mock.status = run({ failed: 1 });
+  const link = () => screen.queryByRole("link", { name: "Abrir em Operação e suporte" });
+  const { rerender } = render(createElement(RefusalReprocess, props));
+  expect(link()?.getAttribute("href")).toBe("/operations?ref=op");
+  const org = { slug: "equipe", capabilities: { manageOrganization: false } };
+  rerender(createElement(RefusalReprocess, { ...props, org }));
+  expect(link()).toBeNull();
 });

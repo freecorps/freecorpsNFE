@@ -33,7 +33,8 @@ import { benchmarkLimits } from "../../scripts/lib/budget.mjs";
  * `alerts` 41 → 41; the release read 3 → 1 times. In #1015, `alerts` 41 → 6: the batch and each
  * file's confirmation, never the steps of its operation. The ceilings in `budget.json` are
  * those runs plus 10%, and one release read. Since #1271 the jobs of the last file run before the
- * count ends, one more run of each query: `summary` 11, `alerts` 7.
+ * count ends, one more run of each query: `summary` 11, `alerts` 7. In #1356, `alerts` 7 → 2: it
+ * looks for the refused files and the stopped operations, and never reads a batch that goes well.
  */
 const NOW = Date.UTC(2026, 9, 15, 15);
 const MONTH_START = Date.UTC(2026, 9, 1, 3);

@@ -11,6 +11,7 @@ import { PRODUCTION_TABLES } from "./fiscalGuard";
 
 /** Tables with `environment` that `neverProduction` does not read, and why. */
 const OUTSIDE_PRODUCTION_TABLES: Record<string, string> = {
+  importFiles: "a file of an import of the same environment, which `imports` answers for",
   documentArtifacts: "an original of an import or a capture stream of the same environment",
   documentListings: "a listing row of a fiscal document of the same environment",
   documentDanfes: "a DANFE rendered from a fiscal document of the same environment",

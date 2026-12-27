@@ -243,7 +243,21 @@ describe("shell do console", () => {
     expect(screen.getByText("20/11/2026")).toBeTruthy();
   });
 
-  it("o sino abre a emissão no ambiente do deployment, com o Painel em Produção (#1353)", async () => {
+  it("sem pendência, o sino só diz que nada pede ação quando a conferência foi inteira (#1356)", () => {
+    onOrganizationPage("/app/equipe/documents");
+    renderShell(<h1>Documentos</h1>);
+    expect(screen.getByRole("button", { name: "Alertas: nada pede ação" })).toBeTruthy();
+    cleanup();
+    state.alerts = { pending: [], total: 0, partial: true };
+    renderShell(<h1>Documentos</h1>);
+    fireEvent.click(
+      screen.getByRole("button", { name: "Alertas: nada pede ação no que foi conferido" }),
+    );
+    expect(screen.queryByText("Nada pede ação agora.")).toBeNull();
+    expect(screen.getByText(/O Início diz o limite/)).toBeTruthy();
+  });
+
+  it("o sino abre a emissão no ambiente dela, com o Painel em Produção (#1353)", async () => {
     state.environments = ["sandbox", "production"];
     state.alerts = {
       pending: [
@@ -252,6 +266,7 @@ describe("shell do console", () => {
           companyId: "c1",
           companyName: "Ipê Serviços",
           recordId: "i1",
+          environment: "sandbox",
           at: 0,
         },
       ],

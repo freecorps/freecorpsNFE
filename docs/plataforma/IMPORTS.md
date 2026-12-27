@@ -226,8 +226,12 @@ reprocessamento de recusas técnicas quando a operação é do projeto do lote; 
 reprocessamento em outro projeto, ou sem arquivo de importação, deixa a recusa
 anterior visível. Quem move o ponteiro usa `moveFileOperation`, que apaga a
 marca `importFiles.refused`, por onde o sino acha a recusa sem ler a operação
-(#1015). Lote sem `imports.marksRefusals` é anterior à marca, e o sino lê as
-operações dele. Um lote ABRASF antigo é um arquivo e um desfecho
+(#1015). O sino chega aos lotes pela recusa e pela operação parada (#1356), e só
+os arquivos de lotes com `imports.marksRefusals: "company"` levam a empresa e o
+ambiente que esse índice usa. Dos lotes do mês sem esses campos, o sino lê
+os últimos um a um, por um índice que os separa dos novos, e diz que a conferência foi parcial se não
+alcançar todos; não houve preenchimento dos antigos. Lote sem a marca é anterior
+a ela, e o sino lê as operações dele. Um lote ABRASF antigo é um arquivo e um desfecho
 (`NFSE_BATCH_IMPORTED`), mesmo quando todas as notas voltaram `DUPLICATE`.
 
 "Reprocessar" só aparece para um arquivo importado ou recusado por um

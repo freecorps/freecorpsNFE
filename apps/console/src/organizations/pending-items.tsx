@@ -2,7 +2,6 @@ import { useState, useSyncExternalStore } from "react";
 import type { FunctionReturnType } from "convex/server";
 import { clock } from "../lib/page-queries";
 import type { api } from "../../../../platform/convex/_generated/api";
-import type { ProductEnvironment } from "../lib/deployment";
 import type { Organization } from "./organizations";
 
 /**
@@ -65,16 +64,19 @@ export function useKept<T>(answer: T | undefined, scope: string): T | undefined 
 }
 
 /**
- * A tela que resolve a pendência: a emissão, a importação ou a aba da empresa. As emissões de
- * `consoleHome.alerts` são as do ambiente do deployment, seja qual for o escolhido (#1353).
+ * A tela que resolve a pendência: a emissão, a importação ou a aba da empresa. A emissão abre no
+ * ambiente dela, seja qual for o escolhido (#1353, #1356); a NF-e só existe no Sandbox.
  */
-export function pendingTarget(org: Organization, item: Pending, deployed: ProductEnvironment) {
+export function pendingTarget(org: Organization, item: Pending) {
   const params = { organizationSlug: org.slug };
+  const issuance = { company: item.companyId, issuance: item.recordId ?? undefined };
+  if (item.model)
+    return { to: "/app/$organizationSlug/nfe-issuances", params, search: issuance } as const;
   if (item.kind.startsWith("issuance"))
     return {
       to: "/app/$organizationSlug/issuances",
       params,
-      search: { company: item.companyId, env: deployed, issuance: item.recordId ?? undefined },
+      search: { ...issuance, env: item.environment },
     } as const;
   if (item.kind === "import-failed")
     return {
