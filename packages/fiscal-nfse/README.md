@@ -262,9 +262,13 @@ console; o `formatDecimal` que este subcaminho exportava saiu.
 **Norma.** Nota Técnica SE/CGNFS-e nº 008, "Especificações Técnicas do
 DANFSe", versão 1.02, de 14/07/2026
 ([PDF no Portal NFS-e](https://www.gov.br/nfse/pt-br/biblioteca/documentacao-tecnica/rtc/nt-008-se-cgnfse-danfse-20260714-v1-02.pdf),
-em Documentação técnica › Reforma Tributária, conferida em 16/11/2026 como a
-versão vigente). Desde 03/08/2026 a API de geração do DANFSe do ADN está
-suspensa, e o emissor gera o documento.
+em Documentação técnica › Reforma Tributária). A
+[versão 1.03.01](https://www.gov.br/nfse/pt-br/biblioteca/documentacao-tecnica/rtc/nt-008-se-cgnfse-danfse-20261215-v-1-03-01.pdf),
+de 15/12/2026, muda o modelo (entre outros, campos do Simples Nacional,
+ajustes da base de cálculo e o DANFSe Especial) e o pacote ainda não a segue; a
+regra de PIS/COFINS é a mesma nas duas. Desde
+03/08/2026 a API de geração do DANFSe do ADN está suspensa, e o emissor gera o
+documento.
 
 - **Entrada.** O XML devolvido pelo fisco, não um resumo montado pelo
   chamador. `readNfseForDanfse` devolve cada campo do DANFSe já no formato da
@@ -295,8 +299,15 @@ suspensa, e o emissor gera o documento.
   DESTINATÁRIO É O PRÓPRIO TOMADOR/ADQUIRENTE DA OPERAÇÃO". A linha de
   benefício municipal e deduções some quando os quatro campos faltam
   (nota 5); a de PIS/COFINS de apuração própria só sai com competência até
-  2026 (nota 6). Com `tpRetPisCofins` 1, PIS e COFINS somam-se à CSLL em
-  "Contribuições Sociais - Retidas" e o débito próprio sai zero. Quando o
+  2026 (nota 6). "Contribuições Sociais - Retidas" é o `vRetCSLL`, que apesar do
+  nome já soma o que foi retido de PIS, COFINS e CSLL conforme o
+  `tpRetPisCofins`, e `vPis` e `vCofins` são só o débito próprio
+  ([NT 007](https://www.gov.br/nfse/pt-br/biblioteca/documentacao-tecnica/rtc/nt-007-se-cgnfse-v1-0.pdf),
+  item 2.c). Só o código 1 soma `vPis` e `vCofins` às retidas e zera o débito
+  próprio, porque a NT 008 manda; nos demais, a mesma soma incluiria valor que
+  não foi retido. As duas notas se chocam no código 1: se o emissor já somou os
+  retidos em `vRetCSLL`, a soma impressa passa do que foi retido, e vale o total
+  retido, que é o `vTotalRet` do XML. Quando o
   prestador é o emitente (`tpEmit` 1), o que a DPS não traz dele (nome,
   endereço, telefone, IM, e-mail) vem do grupo `emit` que o fisco preenche;
   com outro emitente, o `emit` é o tomador ou o intermediário e não é usado.
@@ -353,9 +364,6 @@ desta entrega:
   silêncio), centrado na posição sugerida para o de 1,52 cm (X
   17,48 cm, Y 1,67 cm). O item 2.4.3 fixa só o mínimo; o maior cabe até a
   descrição complementar e é lido com mais folga.
-- `tpRetPisCofins`: a regra da soma segue a letra da norma, que fala só do
-  código 1 (PIS/COFINS Retidos); os códigos 3 a 9, de retenção parcial, saem
-  como os demais, com "Contribuições Sociais - Retidas" igual a `vRetCSLL`.
 
 - **Valores** saem do texto decimal do XML (`formatDecimal` de
   `@freecorps/fiscal-core`), sem ponto flutuante. O XML não tem limite de tamanho prévio, então valores,

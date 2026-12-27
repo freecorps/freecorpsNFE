@@ -306,6 +306,45 @@ describe("leitura do XML para o DANFSe", () => {
     expect(readNfseForDanfse(xml("2027-01-05", "2")).federal.pisCofins).toBeNull();
   });
 
+  // Débito próprio: PIS 1,10 e COFINS 5,05. Retido: PIS 0,65, COFINS 3,00 e CSLL 1,00, que o
+  // emissor soma em vRetCSLL conforme o código (NT 007, item 2.c); no 1, só a CSLL.
+  it.each([
+    [null, "1.00", "R$ 1,00", "-"],
+    ["0", null, "-", "PIS/COFINS/CSLL Não Retidos"],
+    // Só o código 1 soma vPis e vCofins às retidas e zera o débito próprio (NT 008, item 2.4.5).
+    ["1", "1.00", "R$ 7,15", "PIS/COFINS Retidos"],
+    ["2", "1.00", "R$ 1,00", "PIS/COFINS Não Retidos"],
+    ["3", "4.65", "R$ 4,65", "PIS/COFINS/CSLL Retidos"],
+    ["4", "3.65", "R$ 3,65", "PIS/COFINS Retidos, CSLL Não Retido"],
+    ["5", "0.65", "R$ 0,65", "PIS Retido, COFINS/CSLL Não Retido"],
+    ["6", "3.00", "R$ 3,00", "COFINS Retido, PIS/CSLL Não Retido"],
+    ["7", "4.00", "R$ 4,00", "PIS Não Retido, COFINS/CSLL Retidos"],
+    ["8", "1.00", "R$ 1,00", "PIS/COFINS Não Retidos, CSLL Retido"],
+    ["9", "1.65", "R$ 1,65", "COFINS Não Retido, PIS/CSLL Retidos"],
+  ])(
+    "tpRetPisCofins %s: retidas e débito próprio saem como a NT 008 manda",
+    (code, vRetCSLL, contribuicoes, descricao) => {
+      const data = readNfseForDanfse(
+        nfseXml(campinasInput).replace(
+          "</tribMun>",
+          "</tribMun><tribFed><piscofins><CST>01</CST><vPis>1.10</vPis><vCofins>5.05</vCofins>" +
+            (code === null ? "" : `<tpRetPisCofins>${code}</tpRetPisCofins>`) +
+            `</piscofins>${vRetCSLL === null ? "" : `<vRetCSLL>${vRetCSLL}</vRetCSLL>`}</tribFed>`,
+        ),
+      );
+      expect(data.federal).toMatchObject({
+        contribuicoes,
+        pisCofins: {
+          pis: code === "1" ? "R$ 0,00" : "R$ 1,10",
+          cofins: code === "1" ? "R$ 0,00" : "R$ 5,05",
+          descricao,
+        },
+      });
+      // Total retido e líquido são os do XML, nunca recalculados.
+      expect(data.total).toMatchObject({ retencoes: "R$ 7,94", valorLiquido: "R$ 389,06" });
+    },
+  );
+
   it("recusa XML ilegível, sem DPS ou sem chave", () => {
     expect(() => readNfseForDanfse("<NFSe")).toThrow(/ilegível/);
     expect(() =>

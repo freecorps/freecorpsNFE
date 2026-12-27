@@ -57,7 +57,7 @@ export const PIS_COFINS_RETENTION: Readonly<Record<string, string>> = {
 };
 
 /**
- * Os tipos sem nenhuma retenção federal. Com retenção, a DPS precisa dos valores retidos
- * (`vPis`, `vCofins`, `vRetCSLL`), que a plataforma não declara (#370, decisão 3).
+ * Os tipos sem retenção de PIS/COFINS. Com retenção, a DPS precisa da soma retida em
+ * `vRetCSLL` (NT 007, item 2.c), que a plataforma não declara (#370, decisão 3).
  */
 export const PIS_COFINS_UNWITHHELD = ["0", "2"] as const;
