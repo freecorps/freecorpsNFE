@@ -24,7 +24,7 @@ import {
   useListPosition,
   useTicketDownload,
 } from "../lib/product-components";
-import { CompanyContext, useCompanyChoice } from "../companies/company-context";
+import { CompanyContext, OtherEnvironment, useCompanyChoice } from "../companies/company-context";
 import { usePrewarm } from "../lib/prewarm";
 import {
   ISSUANCES_PAGE_SIZE,
@@ -49,7 +49,6 @@ import { ConfirmDialog } from "../ui/dialog";
 import { useFiscalRead } from "../documents/fiscal-read";
 import { environmentNames, useDeployment, type ProductEnvironment } from "../lib/deployment";
 import { IssuanceRelease } from "./issuance-release";
-import { OtherEnvironment } from "../lib/other-environment";
 import { useProductEnvironment } from "../lib/product-environment";
 import { targetLabels, transportLabels, type Transport } from "./issuance-draft";
 import { exchangeRuleText } from "./exchange-rule";

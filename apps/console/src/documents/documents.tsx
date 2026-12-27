@@ -30,7 +30,6 @@ import { ReadLimit, ReadLimited } from "./read-limit";
 import type { Id } from "../../../../platform/convex/_generated/dataModel";
 import type { Organization } from "../organizations/organizations";
 import { environmentNames, useDeployment, type ProductEnvironment } from "../lib/deployment";
-import { OtherEnvironment } from "../lib/other-environment";
 import { useProductEnvironment } from "../lib/product-environment";
 import { companyScope } from "../lib/page-queries";
 import { normalizeKeyInput } from "../lib/access-key-input";
@@ -61,6 +60,7 @@ import {
 } from "../lib/product-components";
 import {
   CompanyContext,
+  OtherEnvironment,
   openCompany,
   useCompanyChoice,
   type CompanyScope,
