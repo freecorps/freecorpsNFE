@@ -180,13 +180,13 @@ await withLocalBrowser(root, "operations", async () => {
     const first = await human("query", "observability:overview", overviewArgs);
     assert.equal(first.alerts.length, 1);
     assert.equal(first.notifications.length, 1);
-    // The operation came from an API key: the console explains that the integration controls it
-    // (INTEGRATION_RECORD) and the pause goes through the integration's REST API.
-    await page.getByRole("button", { name: "Pausar operação", exact: true }).click();
-    await page
-      .getByRole("alert")
-      .filter({ hasText: "gerencie pelo sistema desse projeto" })
-      .waitFor();
+    // The operation came from an API key: the console says that the integration controls it,
+    // without offering the pause, which goes through the integration's REST API.
+    await page.getByText(/gerencie pelo sistema desse projeto/).waitFor();
+    assert.equal(
+      await page.getByRole("button", { name: "Pausar operação", exact: true }).count(),
+      0,
+    );
     const paused = await fetch(`${urls.site}/v1/operations/${scope.operationId}/pause`, {
       method: "POST",
       headers: {

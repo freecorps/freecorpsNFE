@@ -89,8 +89,9 @@ A regra fica em `lib/companyArchive.ts` e separa duas perguntas:
   `import`, que só lê originais guardados: o reprocessamento de recusas espera
   em `ready` entre páginas, com cursor e filhos já gravados. Consulta à fonte ou
   emissão pausada em `ready` sem incerteza sairia pela primeira vez, e a
-  retomada é recusada. `observability.operation` responde `resumeRefused` pela
-  mesma regra, e o painel não oferece "Retomar operação" nesse caso. Uma
+  retomada é recusada. `observability.operation` responde em `resumeDenial` o
+  motivo de qualquer recusa da retomada, pela mesma regra do comando, e a origem
+  da operação: o painel só oferece o que o servidor aceitaria. Uma
   tarefa nova que consulte a fonte ou o fisco não pode usar a carga `import`;
   ler o original já guardado, inclusive no R2, pode.
 

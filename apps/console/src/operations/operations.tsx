@@ -5,13 +5,12 @@ import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { useMutation } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { usePaginatedQuery, useQuery } from "../lib/convex-query";
-import { operationFailure as failure } from "./operation-messages";
+import { operationFailure as failure, resumeDenialMessage } from "./operation-messages";
 import { api } from "../../../../platform/convex/_generated/api";
 import type { Doc, Id } from "../../../../platform/convex/_generated/dataModel";
 import type { Organization } from "../organizations/organizations";
-import { integrationRecordMessage } from "../companies/company-context";
 import { formatDateTime, formatInteger, plural, todayInBrasilia } from "../lib/format";
-import { useMinute } from "../lib/product-components";
+import { integrationManaged, useMinute } from "../lib/product-components";
 import { sampleValue } from "./metric-value";
 import {
   actionLabel,
@@ -36,6 +35,7 @@ import {
   defaultAuditFilters,
   operationsOverviewArgs,
   readTotalsArgs,
+  scopeSearch,
 } from "../lib/page-queries";
 import { useHourClock, useKept } from "../organizations/pending-items";
 import { Button } from "../ui/button";
@@ -493,6 +493,7 @@ export function Operations({ org, contextKey }: { org: Organization; contextKey:
                               developerSection: "webhooks",
                               projectId: m.projectId,
                             }}
+                            search={scopeSearch(m)}
                           >
                             {"Abrir projeto e webhooks "}
                             <span className="ui-visually-hidden">{monitorRow(m)}</span>
@@ -704,7 +705,7 @@ function OperationControl({
               : []),
           ]}
         />
-        {op.uncertain ? (
+        {op.uncertain && !op.resumeDenial ? (
           <Callout tone="warning">
             Resultado externo incerto. Retomar inicia a reconciliação: a operação consulta o fisco
             ou o destino antes de qualquer reenvio e não repete o efeito às cegas.
@@ -715,11 +716,11 @@ function OperationControl({
             {error}
           </Callout>
         ) : null}
-        {op.state === "paused" && op.resumeRefused ? (
-          <p className="ui-help">
-            A empresa está arquivada. Reative a empresa para retomar esta operação.
-          </p>
-        ) : !["succeeded", "failed"].includes(op.state) ? (
+        {op.resumeDenial ? (
+          <p className="ui-help">{resumeDenialMessage(op.resumeDenial, op.uncertain)}</p>
+        ) : ["succeeded", "failed"].includes(op.state) ? null : op.origin.kind === "integration" ? (
+          <p className="ui-help">{integrationManaged(op.origin)}</p>
+        ) : (
           <div>
             <Button
               variant={op.state === "paused" ? "primary" : "secondary"}
@@ -735,8 +736,7 @@ function OperationControl({
                     expectedGeneration: op.generation,
                   });
                 } catch (e) {
-                  // Operations an integration started are paused and resumed through its API.
-                  setError(integrationRecordMessage(e) ?? failure(e, "control"));
+                  setError(failure(e, "control"));
                 } finally {
                   setBusy(false);
                 }
@@ -745,7 +745,7 @@ function OperationControl({
               {op.state === "paused" ? "Retomar operação" : "Pausar operação"}
             </Button>
           </div>
-        ) : null}
+        )}
       </div>
     </Card>
   );

@@ -29,7 +29,7 @@ const exportMessages: Record<string, string> = {
   EXPORTS_RUNNING: exportLimits,
   SCOPE_DENIED: "Seu acesso a esta empresa mudou. Recarregue a página para ver o acesso atual.",
   ENVIRONMENT_DENIED:
-    "Este ambiente não tem dados para exportar nesta organização. Escolha outro ambiente no topo da página.",
+    "Este ambiente não tem dados para exportar nesta organização. Escolha outro ambiente na lateral.",
 };
 /**
  * Só a exportação da organização inteira é de gestores; a de um documento ou das NFS-e de uma

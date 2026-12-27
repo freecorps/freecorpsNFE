@@ -1083,13 +1083,19 @@ it("a operação diz quando a retomada seria recusada, pela mesma regra do coman
   });
   const accepted = (await f.t.run((ctx) => ctx.db.get("operations", operationId)))!;
   const refused: string[] = [];
+  const spent = { attempts: accepted.maxAttempts };
   for (const archived of [true, false])
-    for (const [workload, stage, uncertain] of [
-      ["capture", "ready", false],
-      ["capture", "calling", true],
-      ["capture", "response", false],
-      ["capture", "checkpoint", false],
-      ["import", "ready", false],
+    for (const [workload, stage, uncertain, rest] of [
+      ["capture", "ready", false, {}],
+      ["capture", "calling", true, {}],
+      ["capture", "response", false, {}],
+      ["capture", "checkpoint", false, {}],
+      ["import", "ready", false, {}],
+      // The refusals that are not the company's (#1517).
+      ["import", "calling", false, spent],
+      ["import", "calling", true, spent],
+      ["import", "ready", false, { recoveryAttempts: 12 }],
+      ["import", "ready", false, { grantEpoch: accepted.grantEpoch + 1 }],
     ] as const) {
       await f.t.run(async (ctx) => {
         await ctx.db.patch("companies", f.scope.companyId, {
@@ -1099,7 +1105,12 @@ it("a operação diz quando a retomada seria recusada, pela mesma regra do coman
           state: "paused",
           stage,
           uncertain,
+          attempts: accepted.attempts,
+          maxAttempts: accepted.maxAttempts,
+          recoveryAttempts: accepted.recoveryAttempts,
+          grantEpoch: accepted.grantEpoch,
           task: { ...accepted.task, workload },
+          ...rest,
         });
       });
       const told = await f.client.query(api.observability.operation, {
@@ -1118,8 +1129,31 @@ it("a operação diz quando a retomada seria recusada, pela mesma regra do coman
           () => "OK",
           (error: { data?: { code?: string } }) => error.data?.code,
         );
-      expect(answer).toBe(told.resumeRefused ? "COMPANY_ARCHIVED" : "OK");
-      if (told.resumeRefused) refused.push(`${archived} ${workload} ${stage}`);
+      expect(answer).toBe(told.resumeDenial ?? "OK");
+      if (told.resumeDenial) refused.push(`${archived} ${workload} ${stage} ${told.resumeDenial}`);
     }
-  expect(refused).toEqual(["true capture ready"]);
+  const others = (archived: boolean) => [
+    `${archived} import calling ATTEMPTS_EXHAUSTED`,
+    `${archived} import ready RECOVERY_BUDGET_EXHAUSTED`,
+    `${archived} import ready ACCESS_REVOKED`,
+  ];
+  expect(refused).toEqual([
+    "true capture ready COMPANY_ARCHIVED",
+    ...others(true),
+    ...others(false),
+  ]);
+  // An integration's operation: the panel's own command is refused, and the query says whose it is.
+  const told = await f.client.query(api.observability.operation, {
+    organizationId: f.scope.organizationId,
+    operationId,
+  });
+  expect(told.origin).toMatchObject({ kind: "integration", integration: expect.any(String) });
+  for (const action of ["pause", "retry"] as const)
+    await expect(
+      f.client.mutation(api.operations.control, {
+        operationId,
+        action,
+        expectedGeneration: told.generation,
+      }),
+    ).rejects.toThrow("INTEGRATION_RECORD");
 });

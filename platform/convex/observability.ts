@@ -3,7 +3,7 @@ import { v, type Infer } from "convex/values";
 import { query, mutation, internalMutation, type QueryCtx } from "./_generated/server";
 import type { Id } from "./_generated/dataModel";
 import schema from "./schema";
-import { companyArchived, refuseArchived, resumeRefused } from "./lib/companyArchive";
+import { companyArchived, refuseArchived } from "./lib/companyArchive";
 import {
   deny,
   findMembership,
@@ -27,9 +27,9 @@ import { projectGrant } from "./lib/projectAccess";
 import { environmentServed } from "./lib/environmentAccess";
 import { captureReleaseState } from "./lib/fiscalCaptureRelease";
 import { nfseCaptureReleaseState } from "./lib/nfseCaptureRelease";
-import { SWITCH_OFF, humanAccess, keyInForce } from "./lib/operationAccess";
+import { SWITCH_OFF, humanAccess, keyInForce, originOf, recordOrigin } from "./lib/operationAccess";
 import { operationSummary } from "./lib/operationValues";
-import { summary } from "./lib/operationCore";
+import { resumeDenial, summary } from "./lib/operationCore";
 import { armRetention } from "./lib/operationalRetention";
 import { CHAIN_LIMITS, logChainError } from "./lib/chainGuard";
 import { armRecoverySweep } from "./lib/operationRecovery";
@@ -50,8 +50,10 @@ async function manager(ctx: QueryCtx, organizationId: Id<"organizations">) {
 export const operation = query({
   args: { organizationId: v.id("organizations"), operationId: v.id("operations") },
   returns: operationSummary.omit("result").extend({
-    /** Resuming it would be refused: the company is archived and this would be new work (#1040). */
-    resumeRefused: v.boolean(),
+    /** Why resuming it now would be refused (`resumeDenial`); `null` when it passes or is not paused. */
+    resumeDenial: v.union(v.string(), v.null()),
+    /** An integration's operation is paused and resumed only through its API (`requireConsoleRecord`). */
+    origin: recordOrigin,
   }),
   handler: async (ctx, a) => {
     const access = await manager(ctx, a.organizationId);
@@ -59,8 +61,11 @@ export const operation = query({
     if (!op || op.organizationId !== a.organizationId) return deny("NOT_FOUND");
     await humanAccess(ctx, op, false, access);
     const { result: _result, ...safe } = summary(op);
-    const company = (await ctx.db.get("companies", op.companyId))!;
-    return { ...safe, resumeRefused: resumeRefused(op, company) };
+    return {
+      ...safe,
+      resumeDenial: op.state === "paused" ? await resumeDenial(ctx, op) : null,
+      origin: await originOf(ctx, op),
+    };
   },
 });
 export const audit = query({

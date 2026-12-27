@@ -334,7 +334,8 @@ describe("com os dois ambientes (#1508)", () => {
       code: null,
       uncertain: false,
       generation: 1,
-      resumeRefused: false,
+      resumeDenial: null,
+      origin: { kind: "console", integration: null },
     };
     render(inEnvironment("production"));
     const card = screen.getByRole("heading", { name: "Notificações no painel" });
@@ -682,28 +683,79 @@ describe("monitor de empresa arquivada (#1040)", () => {
   });
 });
 
-it("a retomada que a empresa arquivada recusaria não é oferecida, e a que conclui é (#1040)", () => {
-  state.search = { ref: "op1" };
-  for (const resumeRefused of [true, false]) {
+describe("a operação pausada só oferece o que o servidor aceita (#1040, #1517)", () => {
+  const show = (fields: Record<string, unknown>) => {
+    state.search = { ref: "op1" };
     state.queries["observability:operation"] = {
       id: "op1",
       state: "paused",
       attempts: 1,
       nextAttemptAt: null,
       code: null,
-      uncertain: !resumeRefused,
+      uncertain: false,
       generation: 2,
-      resumeRefused,
+      resumeDenial: null,
+      origin: { kind: "console", integration: null },
+      ...fields,
     };
     render(<Operations org={org} contextKey="ctx" />);
-    expect(screen.queryAllByRole("button", { name: "Retomar operação" })).toHaveLength(
-      resumeRefused ? 0 : 1,
-    );
-    expect(screen.queryAllByText(/Reative a empresa para retomar/)).toHaveLength(
-      resumeRefused ? 1 : 0,
-    );
-    cleanup();
-  }
+    return screen.getByRole("heading", { name: /^Operação: / }).closest("section")!;
+  };
+  const control = () => screen.queryByRole("button", { name: /^(Retomar|Pausar) operação$/ });
+
+  it("sem recusa, oferece retomar", () => {
+    show({ uncertain: true });
+    expect(control()?.textContent).toBe("Retomar operação");
+    expect(screen.getByText(/Retomar inicia a reconciliação/)).toBeTruthy();
+  });
+
+  it.each([
+    ["COMPANY_ARCHIVED", false, /Reative a empresa para retomar/],
+    ["ATTEMPTS_EXHAUSTED", false, /esgotou as tentativas.*faça um novo pedido/],
+    ["RECOVERY_BUDGET_EXHAUSTED", true, /12 retomadas/],
+    ["RECONCILIATION_REQUIRED", true, /Não faça um novo pedido/],
+    ["ACCESS_REVOKED", false, /Faça um novo pedido com o acesso atual/],
+    // The effect may have happened: another request could repeat it.
+    ["ACCESS_REVOKED", true, /Não faça um novo pedido/],
+    ["CODIGO_NOVO", false, /não pode ser retomada/],
+  ])("%s (incerta: %s): diz o motivo no lugar do botão", (resumeDenial, uncertain, text) => {
+    const card = show({ resumeDenial, uncertain });
+    expect(control()).toBeNull();
+    expect(card.textContent).toMatch(text);
+    expect(card.textContent).not.toMatch(/Retomar inicia/);
+    if (uncertain) expect(card.textContent).not.toMatch(/Faça um novo pedido/);
+  });
+
+  it("a de uma integração não oferece pausar nem retomar, e diz de quem é", () => {
+    for (const operation of ["paused", "queued"]) {
+      const card = show({
+        state: operation,
+        origin: { kind: "integration", integration: "ERP Sintético" },
+      });
+      expect(control()).toBeNull();
+      expect(card.textContent).toMatch(/Criado pelo projeto ERP Sintético; gerencie pelo sistema/);
+      cleanup();
+    }
+  });
+});
+
+describe("os atalhos do alerta (#1517)", () => {
+  it.each(["sandbox", "production"] as const)(
+    "levam a empresa e o ambiente do monitor: %s",
+    (environment) => {
+      const overview = state.queries["observability:overview"] as {
+        monitors: Record<string, unknown>[];
+      };
+      state.queries["observability:overview"] = {
+        ...overview,
+        monitors: [{ ...overview.monitors[0], environment }],
+        alerts: [{ _id: "al1", monitorId: "mon1", kind: "queue", target: "op1", openedAt: 0 }],
+      };
+      render(inEnvironment(environment));
+      const link = screen.getByRole("link", { name: /^Abrir projeto e webhooks/ });
+      expect(JSON.parse(link.dataset["search"]!)).toEqual({ company: "c1", env: environment });
+    },
+  );
 });
 
 /** The trail of one operation; before #1335 the server wrote in `code` the one before the step. */
@@ -728,7 +780,8 @@ it("o envio de NF-e sem resposta aparece com texto, na operação e na auditoria
     code,
     uncertain: true,
     generation: 1,
-    resumeRefused: false,
+    resumeDenial: null,
+    origin: { kind: "console", integration: null },
   };
   render(<Operations org={org} contextKey="ctx" />);
   expect(screen.getAllByText(/isso não prova rejeição\. Aguarde/)).toHaveLength(2);
@@ -827,7 +880,8 @@ it("a Situação da operação mostra o texto do código, e o desconhecido conti
       code,
       uncertain: false,
       generation: 1,
-      resumeRefused: false,
+      resumeDenial: null,
+      origin: { kind: "console", integration: null },
     };
     const { unmount } = render(<Operations org={org} contextKey="ctx" />);
     const text = screen.getByText("Situação").nextElementSibling!.textContent;

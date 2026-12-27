@@ -230,7 +230,8 @@ function spentCode(op: Doc<"operations">) {
 export const resumptionSpent = (op: Doc<"operations">) => spentCode(op) !== null;
 /**
  * Why resuming a paused operation is refused, or null when it passes: the rule `controlOperation`
- * applies and the import screen asks before offering "Retomar processamento" (#1519).
+ * applies, and the panel asks before offering to resume, on the import screen (#1519) and on
+ * Operação e suporte (`observability.operation`, #1517).
  */
 export async function resumeDenial(ctx: QueryCtx, op: Doc<"operations">) {
   if (op.state !== "paused") return "OPERATION_CONFLICT";

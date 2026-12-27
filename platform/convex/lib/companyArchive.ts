@@ -54,7 +54,7 @@ export const concludesEffect = (op: Pick<Doc<"operations">, "uncertain" | "stage
   op.stage === "checkpoint" ||
   admittedWhenArchived(op.task);
 
-/** The rule of `controlOperation`, which `observability.operation` tells the panel. */
+/** The archived company's part of `resumeDenial`, which `controlOperation` applies. */
 export const resumeRefused = (
   op: Parameters<typeof concludesEffect>[0],
   company: Pick<Doc<"companies">, "archivedAt">,
