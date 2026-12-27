@@ -5,7 +5,7 @@ import { useQuery } from "../lib/convex-query";
 import { nfseProfileArgs } from "../lib/page-queries";
 import { api } from "../../../../platform/convex/_generated/api";
 import type { Id } from "../../../../platform/convex/_generated/dataModel";
-import { DEFAULT_DESCRIPTION } from "../../../../platform/convex/lib/stripeValues";
+import { DEFAULT_DESCRIPTION, fillDescription } from "../../../../platform/convex/lib/stripeValues";
 import type { Organization } from "../organizations/organizations";
 import { Feedback } from "../projects/project-sections";
 import { useAsyncAction } from "../lib/async-action";
@@ -103,16 +103,13 @@ export function configOf(d: ConfigDraft): Config {
 export function productsOf(text: string) {
   return [...new Set(text.split(/[\s,;]+/).filter(Boolean))];
 }
-/** Same substitution the server does, over a sample charge. */
+/** The server's own substitution, over a sample charge. */
 export function descriptionPreview(template: string, now = Date.now()) {
-  const month = formatCompetence(todayInBrasilia(now).slice(0, 7));
-  const text = template
-    .replaceAll("{itens}", "Plano Pro (mensal)")
-    .replaceAll("{cobranca}", "A1B2C3-0001")
-    .replaceAll("{periodo}", month)
-    .replace(/\s+/g, " ")
-    .trim();
-  return text || "Serviço";
+  return fillDescription(template, {
+    itens: "Plano Pro (mensal)",
+    cobranca: "A1B2C3-0001",
+    periodo: formatCompetence(todayInBrasilia(now).slice(0, 7)),
+  });
 }
 
 /** The field each refusal of the server points at; the others stay in the general notice. */

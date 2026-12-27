@@ -402,6 +402,19 @@ describe("configuração da conexão", () => {
     );
   });
 
+  it("mostra na prévia a descrição que o servidor monta, com o mesmo corte (#1354)", () => {
+    page();
+    const preview = (value: string) => {
+      fireEvent.change(screen.getByLabelText(/^Descrição do serviço/), { target: { value } });
+      return screen.getByText(/^Prévia:/).textContent;
+    };
+    expect(preview("$& {itens}  {cobranca} {outro}")).toBe(
+      "Prévia: $& Plano Pro (mensal) A1B2C3-0001 {outro}",
+    );
+    expect(preview(`${"a".repeat(1990)} {itens}`)).toBe(`Prévia: ${"a".repeat(1990)} Plano Pro`);
+    expect(preview(" ")).toBe("Prévia: Serviço");
+  });
+
   it("envia a configuração com os dois mercados, as atividades e a política de reembolso", async () => {
     state.mutate.mockResolvedValue(connection);
     page();
