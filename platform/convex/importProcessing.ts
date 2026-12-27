@@ -14,12 +14,23 @@ import {
 } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internal } from "./_generated/api";
-import { activeClaim, executionAllowed, setResult } from "./lib/operationCore";
+import {
+  activeClaim,
+  executionAllowed,
+  resumptionSpent,
+  setResult,
+  waitOperation,
+} from "./lib/operationCore";
 import { claimFields } from "./lib/operationValues";
 import { deny, requireMembership } from "./lib/organizationAccess";
 import { ensureConsoleProject } from "./lib/projectAccess";
 import { getFile } from "./lib/importCore";
-import { ITEMS_PER_WRITE, PROCESSOR_VERSION, reprocessTask } from "./lib/importValues";
+import {
+  DOCUMENT_PAUSED,
+  ITEMS_PER_WRITE,
+  PROCESSOR_VERSION,
+  reprocessTask,
+} from "./lib/importValues";
 import { captureService } from "./lib/captureValues";
 import schema from "./schema";
 import { requestProjection, recordEvidence } from "./documentProjection";
@@ -236,10 +247,48 @@ export const holdsDocument = internalMutation({
     return doc?.publishedVersionId !== undefined;
   },
 });
+const artifactOf = (op: Doc<"operations">) =>
+  (JSON.parse(op.request) as { artifactId: Id<"documentArtifacts"> }).artifactId;
+/** How long an event waits for a document of its round that has no later date of its own. */
+const EVENT_WAIT_MS = 15_000;
+/**
+ * What an event of the captured `artifactId` waits for in its round (#542): an instant while a
+ * document is still being imported, `paused` when the only ones left stopped and may be resumed,
+ * or null. A document that can never be resumed (`resumptionSpent`) is as good as absent.
+ */
+async function roundPending(ctx: MutationCtx, artifactId: Id<"documentArtifacts">) {
+  const envelope = await ctx.db
+    .query("captureEnvelopes")
+    .withIndex("by_artifactId", (q) => q.eq("artifactId", artifactId))
+    .first();
+  if (!envelope) return null;
+  // A round has at most 50 envelopes (the distribution's limit).
+  const entries = await ctx.db
+    .query("captureBatchEntries")
+    .withIndex("by_batchId_position", (q) => q.eq("batchId", envelope.batchId))
+    .take(64);
+  let paused = false;
+  let next = Infinity;
+  for (const entry of entries) {
+    const sibling = await ctx.db.get("captureEnvelopes", entry.envelopeId);
+    // Events wait on documents, never on each other.
+    if (!sibling?.operationId || sibling.eventType !== undefined || sibling._id === envelope._id)
+      continue;
+    const other = await ctx.db.get("operations", sibling.operationId);
+    if (!other || other.state === "succeeded" || other.state === "failed") continue;
+    if (other.state !== "paused") next = Math.min(next, other.nextAttemptAt);
+    else if (!resumptionSpent(other)) paused = true;
+  }
+  // The key of each document is unknown until it is imported: the first one may be the event's.
+  if (next !== Infinity) return Math.max(Date.now(), next) + EVENT_WAIT_MS;
+  return paused ? ("paused" as const) : null;
+}
 /**
  * Whether the company holds the document of an event's key, and, for an envelope of a CT-e
- * capture (#542), whether a document of the same round is still being imported: the issuer's
- * cancellation may run before the CT-e it cancels, admitted together.
+ * capture (#542), whether a document of the same round is still to be imported: the issuer's
+ * cancellation may run before the CT-e it cancels, admitted together. `pending` already put the
+ * operation to wait, or stopped it with `DOCUMENT_PAUSED` until the document is resumed (#1358),
+ * in the transaction that read the document: a resumption right after it finds the event stopped.
  */
 export const eventDocument = internalMutation({
   args: { ...claimFields, fiscalKey: v.string() },
@@ -259,27 +308,54 @@ export const eventDocument = internalMutation({
       )
       .unique();
     if (doc?.publishedVersionId !== undefined) return "held" as const;
-    const { artifactId } = JSON.parse(op.request) as { artifactId: Id<"documentArtifacts"> };
-    const envelope = await ctx.db
-      .query("captureEnvelopes")
-      .withIndex("by_artifactId", (q) => q.eq("artifactId", artifactId))
-      .first();
-    if (!envelope) return "absent" as const;
-    // A round has at most 50 envelopes (the distribution's limit).
-    const entries = await ctx.db
-      .query("captureBatchEntries")
-      .withIndex("by_batchId_position", (q) => q.eq("batchId", envelope.batchId))
-      .take(64);
-    for (const entry of entries) {
-      const sibling = await ctx.db.get("captureEnvelopes", entry.envelopeId);
-      // Events wait on documents, never on each other.
-      if (!sibling?.operationId || sibling.eventType !== undefined || sibling._id === envelope._id)
-        continue;
-      const other = await ctx.db.get("operations", sibling.operationId);
-      if (other && other.state !== "succeeded" && other.state !== "failed")
-        return "pending" as const;
+    const pending = await roundPending(ctx, artifactOf(op));
+    if (pending === null) return "absent" as const;
+    if (pending === "paused") await waitOperation(ctx, op, DOCUMENT_PAUSED, null);
+    else await waitOperation(ctx, op, "DOCUMENT_PENDING", pending);
+    return "pending" as const;
+  },
+});
+/** Each stopped event reads its whole round, about a hundred queries of the 4,096 of a transaction. */
+const RESUME_PAGE = 20;
+/**
+ * Puts back in the queue the events that stopped for the captured document `operationId`, just
+ * resumed (`retryOperation`). They are looked up by the company's paused imports, since an event
+ * may be in more than one round or be processed again by another operation; one whose round is
+ * still only paused stays, without a new attempt.
+ */
+export const resumeEvents = internalMutation({
+  args: { operationId: v.id("operations"), cursor: v.union(v.string(), v.null()) },
+  returns: v.null(),
+  handler: async (ctx, { operationId, cursor }) => {
+    const op = await ctx.db.get("operations", operationId);
+    const artifact = op && (await ctx.db.get("documentArtifacts", artifactOf(op)));
+    const stream = artifact?.captureStreamId
+      ? await ctx.db.get("captureStreams", artifact.captureStreamId)
+      : null;
+    // Only an event of the CT-e distribution waits for a document.
+    if (!op || stream?.service !== "cte-distribution") return null;
+    const page = await ctx.db
+      .query("operations")
+      .withIndex("by_companyId_and_environment_and_task_workload_and_state", (q) =>
+        q
+          .eq("companyId", op.companyId)
+          .eq("environment", op.environment)
+          .eq("task.workload", "import")
+          .eq("state", "paused"),
+      )
+      .paginate({ cursor, numItems: RESUME_PAGE });
+    for (const event of page.page) {
+      if (event.code !== DOCUMENT_PAUSED) continue;
+      const pending = await roundPending(ctx, artifactOf(event));
+      if (pending !== "paused")
+        await waitOperation(ctx, event, "DOCUMENT_PENDING", pending ?? Date.now());
     }
-    return "absent" as const;
+    if (!page.isDone)
+      await ctx.scheduler.runAfter(0, internal.importProcessing.resumeEvents, {
+        operationId,
+        cursor: page.continueCursor,
+      });
+    return null;
   },
 });
 export const items = internalMutation({

@@ -356,6 +356,178 @@ it("a cancellation processed before its CT-e waits for it, however late, and alo
   expect(resultCode(await runImport(g, only!))).toBe("COMPANY_MISMATCH");
 });
 
+/** A round whose CT-e is paused by its key before running: the operations of the CT-e and of its event. */
+async function pausedRound(answered = round()) {
+  const f = await cteFixture();
+  const view = await f.cte("activate");
+  await answer(f, view.id, answered);
+  await runStream(f);
+  const ops = await envelopeOps(f);
+  const control = async (operationId: Id<"operations">, action: "pause" | "retry") => {
+    const { generation } = (await f.t.run((ctx) => ctx.db.get("operations", operationId)))!;
+    await f.t.mutation(internal.operationRest.control, {
+      keyHash: f.args.keyHash,
+      environment: "sandbox",
+      id: operationId,
+      action,
+      expectedGeneration: generation,
+    });
+  };
+  await control(ops[0]!, "pause");
+  /** What each turn of an operation adds: attempts, their usage and the audit. */
+  const trail = (operationId: Id<"operations">) =>
+    f.t.run(async (ctx) => ({
+      attempts: (await ctx.db.query("operationAttempts").collect()).filter(
+        (row) => row.operationId === operationId,
+      ).length,
+      usage: (await ctx.db.query("usageEvents").collect()).filter(
+        (row) => row.metric === "attempts" && row.key.startsWith(`operation:${operationId}:`),
+      ).length,
+      audit: (await ctx.db.query("operationAudit").collect()).filter(
+        (row) => row.operationId === operationId,
+      ).length,
+    }));
+  const read = async (operationId: Id<"operations">) =>
+    (await f.t.run((ctx) => ctx.db.get("operations", operationId)))!;
+  /** Runs what is due now, as the scheduler would: the wake of the held events. */
+  const settle = async () => {
+    vi.advanceTimersByTime(1);
+    await f.t.finishInProgressScheduledFunctions();
+  };
+  return { f, view, cteOp: ops[0]!, eventOp: ops.at(-1)!, control, trail, read, settle };
+}
+
+it("an event whose CT-e is paused stops once, and is applied once after the CT-e is resumed", async () => {
+  const { f, cteOp, eventOp, control, trail, read, settle } = await pausedRound();
+  const [, osOp] = await envelopeOps(f);
+  await runImport(f, osOp!);
+  const held = await runImport(f, eventOp);
+  expect(held).toMatchObject({ state: "paused", code: "DOCUMENT_PAUSED", attempts: 0 });
+  expect(held.recoveryAt).toBeUndefined();
+  expect(held.uncertain).toBe(false);
+  // A day later nothing turned: no attempt, usage nor audit beyond the one that stopped it.
+  const before = await trail(eventOp);
+  expect(before).toMatchObject({ attempts: 1, usage: 1 });
+  vi.advanceTimersByTime(24 * 3_600_000);
+  await f.t.finishInProgressScheduledFunctions();
+  expect(await trail(eventOp)).toEqual(before);
+  expect(await read(eventOp)).toMatchObject({ state: "paused", generation: held.generation });
+  // It is a wait, not a failure of the source.
+  const failures = await f.t.run((ctx) => ctx.db.query("operationalFailures").take(10));
+  expect(failures.filter((row) => row.operationId === eventOp)).toEqual([]);
+
+  await control(cteOp, "retry");
+  await settle();
+  // Resumed and still to import: the event comes back after the attempt of the CT-e, not before.
+  const woken = await read(eventOp);
+  expect(woken).toMatchObject({ state: "retry_wait", code: "DOCUMENT_PENDING", attempts: 0 });
+  expect(woken.nextAttemptAt).toBeGreaterThan((await read(cteOp)).nextAttemptAt);
+  expect(resultCode(await runImport(f, cteOp))).toBe("IMPORTED");
+  expect(resultCode(await runImport(f, eventOp))).toBe("IMPORTED");
+  expect((await trail(eventOp)).attempts).toBe(2);
+  const evidence = await f.t.run((ctx) => ctx.db.query("documentVersions").take(10));
+  expect(evidence.filter((row) => row.kind === "transport-event")).toHaveLength(1);
+  expect(await f.t.run((ctx) => ctx.db.query("fiscalDocuments").take(10))).toHaveLength(2);
+});
+
+it("an event whose CT-e is not in the round stops with a paused document, and is refused once that one is imported", async () => {
+  const { f, eventOp, cteOp, control, read, settle } = await pausedRound(
+    cteDistributionXml({
+      envelopes: [
+        { nsu: 1, xml: osXml(), schema: "procCTeOS_v4.00.xsd" },
+        { nsu: 2, xml: event(), schema: "procEventoCTe_v4.00.xsd" },
+      ],
+    }),
+  );
+  const held = await runImport(f, eventOp);
+  expect(held.state).toBe("paused");
+  // A person may ask again: it stops again, and the attempts never add up.
+  for (let n = 0; n < 7; n++) {
+    await control(eventOp, "retry");
+    await settle();
+    expect(await runImport(f, eventOp)).toMatchObject({
+      state: "paused",
+      code: "DOCUMENT_PAUSED",
+      attempts: 0,
+    });
+  }
+  await control(cteOp, "retry");
+  await settle();
+  expect(resultCode(await runImport(f, cteOp))).toBe("IMPORTED");
+  expect(resultCode(await runImport(f, eventOp))).toBe("COMPANY_MISMATCH");
+  expect((await read(eventOp)).state).toBe("succeeded");
+});
+
+it("with two documents paused, the event stops again after the first one and is applied after the second", async () => {
+  const { f, cteOp, eventOp, control, read, settle } = await pausedRound();
+  const [, osOp] = await envelopeOps(f);
+  await control(osOp!, "pause");
+  expect((await runImport(f, eventOp)).code).toBe("DOCUMENT_PAUSED");
+  await control(osOp!, "retry");
+  await settle();
+  expect((await read(eventOp)).code).toBe("DOCUMENT_PENDING");
+  expect(resultCode(await runImport(f, osOp!))).toBe("IMPORTED");
+  expect((await runImport(f, eventOp)).code).toBe("DOCUMENT_PAUSED");
+  await control(cteOp, "retry");
+  await settle();
+  expect(resultCode(await runImport(f, cteOp))).toBe("IMPORTED");
+  expect(resultCode(await runImport(f, eventOp))).toBe("IMPORTED");
+});
+
+it("a resumption reaches every stopped event of the company and environment, and no other", async () => {
+  const { f, cteOp, eventOp, control, read } = await pausedRound();
+  const [, osOp] = await envelopeOps(f);
+  await runImport(f, osOp!);
+  const { _id, _creationTime, ...held } = await runImport(f, eventOp);
+  // More stopped events than a page reads, and one of the other environment and of another company.
+  const others = await f.t.run(async (ctx) => {
+    const same = [];
+    for (let n = 0; n < 45; n++) same.push(await ctx.db.insert("operations", held));
+    const company = (await ctx.db.get("companies", f.scope.companyId))!;
+    const { _id: _company, _creationTime: _created, ...fields } = company;
+    const companyId = await ctx.db.insert("companies", { ...fields, cnpj: "00000000000191" });
+    return {
+      same,
+      company: await ctx.db.insert("operations", { ...held, companyId }),
+      production: await ctx.db.insert("operations", { ...held, environment: "production" }),
+    };
+  });
+  // A person's pause over the stop holds: this one no longer comes back by itself.
+  await control(eventOp, "pause");
+  await control(cteOp, "retry");
+  for (let page = 0; page < 4; page++) {
+    vi.advanceTimersByTime(1);
+    await f.t.finishInProgressScheduledFunctions();
+  }
+  for (const id of others.same)
+    expect(await read(id)).toMatchObject({ state: "retry_wait", code: "DOCUMENT_PENDING" });
+  expect(await read(others.production)).toMatchObject({ code: "DOCUMENT_PAUSED" });
+  expect(await read(others.company)).toMatchObject({ code: "DOCUMENT_PAUSED" });
+  expect(await read(eventOp)).toMatchObject({ state: "paused", code: "PAUSED_BY_USER" });
+});
+
+it("a CT-e that can never be resumed counts as absent for its event", async () => {
+  const { f, cteOp, eventOp } = await pausedRound();
+  const [, osOp] = await envelopeOps(f);
+  await runImport(f, osOp!);
+  await f.t.run((ctx) =>
+    ctx.db.patch("operations", cteOp, { code: "ATTEMPTS_EXHAUSTED", attempts: 6 }),
+  );
+  expect(resultCode(await runImport(f, eventOp))).toBe("COMPANY_MISMATCH");
+});
+
+it("an event waits until the next attempt of a CT-e in backoff, without turning before it", async () => {
+  const { f, cteOp, eventOp, control } = await pausedRound();
+  const [, osOp] = await envelopeOps(f);
+  await runImport(f, osOp!);
+  await control(cteOp, "retry");
+  const at = Date.now() + 5 * 60_000;
+  await f.t.run((ctx) => ctx.db.patch("operations", cteOp, { nextAttemptAt: at }));
+  const waiting = await runImport(f, eventOp);
+  expect(waiting).toMatchObject({ state: "retry_wait", code: "DOCUMENT_PENDING", attempts: 0 });
+  expect(waiting.nextAttemptAt).toBeGreaterThanOrEqual(at);
+});
+
 it("refuses an NF-e carried inside a CT-e answer and keeps its original", async () => {
   const f = await cteFixture();
   const view = await f.cte("activate");

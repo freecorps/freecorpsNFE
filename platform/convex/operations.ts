@@ -49,7 +49,7 @@ import {
 } from "./lib/operationRecovery";
 import { isSiteCaptureQuery, siteCapturePin } from "./lib/siteCapture";
 import { isCaptureProcessing } from "./lib/captureValues";
-import { isCapturedReprocess } from "./lib/importValues";
+import { DOCUMENT_PAUSED, isCapturedReprocess } from "./lib/importValues";
 import { isManifestTask } from "./lib/manifestationValues";
 import { admittedWhenArchived, refuseArchived, resumeRefused } from "./lib/companyArchive";
 import { manifestManager, reservesCheck } from "./lib/manifestation";
@@ -682,7 +682,9 @@ export async function controlOperation(
   if (op.generation !== expectedGeneration) deny("OPERATION_CONFLICT");
   if (["succeeded", "failed"].includes(op.state)) deny("OPERATION_CONFLICT");
   if (action === "pause") {
-    if (op.state !== "paused") await pauseOperation(ctx, op, "PAUSED_BY_USER", actor);
+    // An event stopped for a document comes back by itself; a person's pause keeps it (#1358).
+    if (op.state !== "paused" || op.code === DOCUMENT_PAUSED)
+      await pauseOperation(ctx, op, "PAUSED_BY_USER", actor);
     return;
   }
   if (op.state !== "paused") deny("OPERATION_CONFLICT");

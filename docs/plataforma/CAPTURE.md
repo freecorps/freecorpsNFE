@@ -125,7 +125,15 @@ em `autXML` fica recusado, porque a distribuição também atende terceiros
 autorizados. Como a rodada admite os envelopes juntos, o cancelamento do
 emitente pode chegar à importação antes do CT-e que cancela: ele espera,
 sem gastar tentativa, enquanto um documento da mesma rodada ainda importa, e
-depois passa pela mesma conferência. Um stream de CT-e fora do sandbox (de um
+depois passa pela mesma conferência. Se o que falta importar está pausado, o
+evento também para, com `DOCUMENT_PAUSED`, e volta sozinho quando o documento
+é retomado (#1358). Se o CT-e chegar por outro caminho, como a importação do
+XML, uma pessoa retoma o evento; é a saída também quando o documento perdeu o
+acesso (`ACCESS_REVOKED`), que continua contando como pausado. Um documento pausado que não pode mais ser
+retomado (tentativas ou recuperações esgotadas) conta como ausente: o evento
+sai com `COMPANY_MISMATCH`, e o XML dele se reenvia depois que o CT-e aparecer
+em Documentos. A NF-e e a NFS-e capturadas não esperam: o evento delas é aceito
+sem a nota. Um stream de CT-e fora do sandbox (de um
 backup restaurado, por exemplo) só aceita pausa: retomar, sincronizar e aceitar
 perda respondem `ENVIRONMENT_DENIED`. Sem a captura de NF-e liberada, todo
 comando responde `NOT_FOUND`, inclusive a pausa; a consulta segue a regra acima.

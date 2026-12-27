@@ -121,3 +121,5 @@ export const importResult = v.object({
   createdAt: v.number(),
   files: v.array(fileResult),
 });
+/** The code of an event stopped until a paused document of its round is resumed (#1358). */
+export const DOCUMENT_PAUSED = "DOCUMENT_PAUSED";

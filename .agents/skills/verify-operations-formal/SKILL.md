@@ -141,6 +141,13 @@ consulta mantendo a deduplicação e confere a regra da consulta em si.
   `checkpointReaders`, que abre os originais do documento criado pela captura.
   Ela não chama o fisco nem muda o protocolo; se falha, é `Crash`, e se recusa,
   segue o `Checkpoint` de sempre.
+- **Espera por outra operação** (#1358): `waitOperation` sem horário para a
+  operação em `paused` antes de qualquer envio, sem criar incerteza, e a volta
+  dela não gasta recuperação. Só o evento de CT-e capturado, que não tem efeito
+  externo, a usa. Como toda espera, fica fora do modelo. O agendamento de
+  `importProcessing.resumeEvents` no fim de `retryOperation` não escreve na
+  operação retomada e não muda `RetryOp`. A pausa de uma pessoa sobre essa
+  operação já parada (`controlOperation`) só troca o código e a geração.
 - **Fora do modelo**: o desfecho `wait` (`waitOperation`, nada enviado, não
   gasta orçamento; excluído para a exploração terminar), `markSubmitted`
   bloqueado (vira `uncertain` sem envio), `onSucceeded`, checkpoint do
