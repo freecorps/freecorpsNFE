@@ -110,6 +110,7 @@ const messages: Record<string, string> = {
     "O valor bruto do item não confere com quantidade × valor unitário.",
   NFE_ISSUE_TAX_AMOUNT_MISMATCH: "O valor do tributo não confere com base × alíquota.",
   NFE_ISSUE_TOTAL_MISMATCH: "Os totais não conferem com a soma dos itens.",
+  NFE_ISSUE_PAYMENT_UNSUPPORTED: "Forma de pagamento fora do recorte aceito nesta versão.",
   NFE_ISSUE_PAYMENT_MISMATCH: "Os pagamentos não somam o valor da nota.",
   NFE_JUSTIFICATION_INVALID:
     "Justificativa inválida: use de 15 a 255 caracteres do leiaute, sem caracteres de controle.",

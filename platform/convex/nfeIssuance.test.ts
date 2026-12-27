@@ -1117,6 +1117,49 @@ describe("REST /v1/nfe-issuances", () => {
     },
   );
 
+  it("forma de pagamento fora do recorte responde 400 com o campo, sem reservar número (#1366)", async () => {
+    const f = await nfeFixture();
+    // PIX (17) e cartão (03) pedem o grupo `card`, que a montagem não tem.
+    for (const method of ["17", "03"]) {
+      const body = {
+        companyId: f.scope.companyId,
+        ...nfeInput({ payments: [{ method, amount: "100.00" }] }),
+      };
+      const refused = await call(f, "/v1/nfe-issuances", { method: "POST", body, key: "pix" });
+      expect(refused.status).toBe(400);
+      expect(await refused.json()).toMatchObject({
+        error: {
+          code: "NFE_ISSUE_PAYMENT_UNSUPPORTED",
+          field: "payments.0.method",
+          retryable: false,
+        },
+      });
+    }
+    expect(await f.t.run((ctx) => ctx.db.query("nfeSequences").collect())).toEqual([]);
+  });
+
+  it("remove a pontuação do CNPJ do destinatário, como o contrato diz, e ainda confere o dígito (#1366)", async () => {
+    const f = await nfeFixture();
+    const post = (cnpj: string, key: string) => {
+      const input = nfeInput();
+      const recipient = { ...input.recipient, cnpj };
+      const body = { companyId: f.scope.companyId, ...input, recipient };
+      return call(f, "/v1/nfe-issuances", { method: "POST", body, key });
+    };
+    const created = await post("11.444.777/0001-61", "pontuado");
+    expect(created.status).toBe(202);
+    const { data } = (await created.json()) as {
+      data: { issuance: { id: string; recipient: { cnpj: string } } };
+    };
+    expect(data.issuance.recipient.cnpj).toBe("11444777000161");
+    expect((await settle(f, data.issuance.id)).state).toBe("authorized");
+    const wrong = await post("11.444.777/0001-62", "digito");
+    expect(wrong.status).toBe(400);
+    expect(await wrong.json()).toMatchObject({
+      error: { code: "NFE_ISSUE_CNPJ_INVALID", field: "recipient.cnpj" },
+    });
+  });
+
   it("produção responde o erro próprio pela REST", async () => {
     const f = await nfeFixture();
     await f.t.run((ctx) => ctx.db.patch("apiKeys", f.scope.keyId, { environment: "production" }));
