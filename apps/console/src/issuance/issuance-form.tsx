@@ -609,7 +609,7 @@ function DraftForm({
                 preview: /^\d{4}-\d{2}$/.test(draft.competence)
                   ? `Competência: ${formatCompetenceLong(draft.competence)}`
                   : "Escolha o mês da prestação.",
-                help: "Mês da prestação; não pode ser posterior ao mês da emissão.",
+                help: "Mês da prestação; não pode ser posterior ao mês da emissão da DPS.",
               },
             )}
             {input(

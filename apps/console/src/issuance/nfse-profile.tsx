@@ -543,10 +543,10 @@ function ProfileForm({
           Vale para serviço faturado em moeda estrangeira: o valor em reais da DPS sai da PTAX do
           Banco Central, do dia útil anterior à data de referência, a da emissão da DPS ou a da
           fatura. Qual regra a receita de exportação exige não está confirmado; siga a orientação do
-          contador da empresa. O padrão é a cotação de venda do dia útil anterior à emissão, com o
-          valor arredondado ao centavo mais próximo. Com a data da fatura, cada pedido de exportação
-          informa essa data, inclusive o da integração pela API, que precisa do SDK 0.3.0 ou acima
-          para enviá-la. Cada pedido congela a regra em vigor quando é aceito.
+          contador da empresa. O padrão é a cotação de venda do dia útil anterior à emissão da DPS,
+          com o valor arredondado ao centavo mais próximo. Com a data da fatura, cada pedido de
+          exportação informa essa data, inclusive o da integração pela API, que precisa do SDK 0.3.0
+          ou acima para enviá-la. Cada pedido congela a regra em vigor quando é aceito.
         </p>
         <div className="company-form-grid">
           {choice("nfse-exchange-quote", "Cotação PTAX", "exchangeQuote", quoteLabels)}
