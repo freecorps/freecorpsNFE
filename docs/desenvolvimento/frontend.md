@@ -361,8 +361,9 @@ Limites conhecidos da tarefa de captura: como em `captureRelease.status`, a
 organização encerrada não aparece em autorizar nem em iniciar, e a parada geral
 da captura (`captureFiscalHalts`, #424) não aparece em iniciar; e iniciar é
 recusado com `STREAM_CONFLICT` quando o CNPJ já é capturado por outra
-organização. A tarefa de integração fica sempre incompleta para operator e
-viewer, por desenho.
+organização. Sem plano, a etapa fica bloqueada mesmo quando a captura pausada tem
+uma consulta incerta, que a aba Captura ainda deixa retomar. A tarefa de
+integração fica sempre incompleta para operator e viewer, por desenho.
 
 ### Carga a frio
 
@@ -550,12 +551,13 @@ ambiente escolhido na lateral. Todo endereço que as três primeiras gravam
 (filtro, página, registro, empresa) leva `env=`; um endereço com o outro
 ambiente não troca o console sozinho: diz de qual ambiente é e oferece a troca
 (`useOtherEnvironment` e `OtherEnvironment`). O link para o registro de outra
-tela sai de `scopeSearch`, com a empresa e o ambiente. O servidor confere o ambiente em cada consulta. O link para uma emissão segue a
-mesma regra (#1353): sem `env=`, a DPS de produção não abre numa aba nova, que
-começa no Sandbox. As pendências do sino
-e do Início levam o ambiente do item, que `consoleHome.alerts` devolve (#1356).
-"Recentes", no Início, segue o ambiente da lateral, como Documentos; as importações
-só aparecem no ambiente do deployment, o único em que existem.
+tela sai de `scopeSearch`, com a empresa e o ambiente. O servidor confere o
+ambiente em cada consulta. O link para uma emissão segue a mesma regra (#1353):
+sem `env=`, a DPS de produção não abre numa aba nova, que começa no Sandbox. As
+pendências do sino e do Início levam o ambiente do item, que
+`consoleHome.alerts` devolve (#1356). "Recentes", no Início, segue o ambiente da
+lateral, como Documentos; as importações só aparecem no ambiente do deployment,
+o único em que existem.
 
 Um registro aberto pela URL (`?document=`, `?issuance=`) ocupa a página, com
 `CompanyContext` em `picker={false}`, que mantém as verificações. Os
