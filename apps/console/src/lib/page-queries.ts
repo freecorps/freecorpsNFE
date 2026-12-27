@@ -56,7 +56,7 @@ export const soleCompanyArgs = ({ org, contextKey }: Scope) => ({
   organizationId: org.id,
   contextKey,
 });
-/** The scope a fiscal screen hands to its company's queries, in the deployment's environment. */
+/** The scope a fiscal screen hands to its company's queries, in the environment it shows. */
 export const companyScope = (
   organizationId: Id<"organizations">,
   companyId: Id<"companies">,
@@ -66,6 +66,14 @@ export const companyScope = (
   companyId,
   environment,
 });
+/**
+ * The parameters of a link to another screen: the record's company and environment, then its own.
+ * Without `env`, the target opens in the tab's environment, where the record may not exist.
+ */
+export const scopeSearch = <Rest extends object = Record<never, never>>(
+  scope: { companyId: string; environment: "sandbox" | "production" },
+  rest?: Rest,
+) => ({ company: scope.companyId, env: scope.environment, ...(rest as Rest) });
 
 const HOUR = 3_600_000;
 

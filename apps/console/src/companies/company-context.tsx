@@ -9,8 +9,8 @@ import { companySearchMaxLength } from "@freecorps/contracts/companies";
 import { api } from "../../../../platform/convex/_generated/api";
 import type { Id } from "../../../../platform/convex/_generated/dataModel";
 import type { Organization } from "../organizations/organizations";
-import { environmentNames, useDeployment, type ProductEnvironment } from "../lib/deployment";
-import { useProductEnvironment } from "../lib/product-environment";
+import type { ProductEnvironment } from "../lib/deployment";
+import { useScreenEnvironment } from "../lib/screen-environment";
 import { projectName } from "../lib/product-components";
 import { formatCnpj, plural } from "../lib/format";
 import { useFilledPage } from "../lib/load-more";
@@ -205,6 +205,7 @@ type CompanyContextProps = {
    * the same checks and messages apply, but the picker gives the screen to the record.
    */
   picker?: boolean;
+  /** `scope` carries the environment chosen in the shell (`useScreenEnvironment`). */
   children: (company: ConsoleCompany, scope: CompanyScope) => ReactNode;
 };
 export function CompanyContext({
@@ -233,9 +234,9 @@ function CompanyPicker({
 }: CompanyContextProps & { choice: CompanyChoice }) {
   const { companies, company, fromUrl, loading } = choice;
   const current = company ?? null;
-  const deployment = useDeployment();
+  const screen = useScreenEnvironment();
   const manager = org.capabilities.manageOrganization;
-  const open = openCompany(choice, deployment, need);
+  const open = openCompany(choice, screen, need);
   return (
     <>
       {picker ? (
@@ -272,8 +273,8 @@ function CompanyPicker({
           ) : null}
         </div>
       ) : null}
-      {/* The scope's environment is the deployment's: no screen queries with the build's hint. */}
-      {loading || (current && !deployment.confirmed) ? (
+      {/* The scope waits for the deployment to confirm: no screen queries with the build's hint. */}
+      {loading || (current && !screen.confirmed) ? (
         <SkeletonBlock label="Carregando empresas disponíveis…" lines={2} />
       ) : company === null && fromUrl ? (
         <Callout tone="danger" role="alert" headingLevel={2} title="Empresa indisponível">
@@ -333,7 +334,7 @@ function CompanyPicker({
       ) : open ? (
         <>
           {open.archived ? <ArchivedNotice /> : null}
-          {children(open, companyScope(org.id, open.id, deployment.environment))}
+          {children(open, companyScope(org.id, open.id, screen.environment))}
         </>
       ) : null}
     </>
@@ -430,27 +431,5 @@ function CompanySearch({
       listLabel="Empresas"
       toggleLabel="Mostrar empresas"
     />
-  );
-}
-
-/** An address of the environment not chosen (`env=`): it does not switch by itself, it offers to. */
-export function OtherEnvironment({
-  environment,
-  what,
-}: {
-  environment: ProductEnvironment;
-  what: string;
-}) {
-  const { environment: chosen, offered, choose } = useProductEnvironment();
-  const name = environmentNames[environment];
-  return (
-    <Callout tone="info" title={`Endereço de ${name}`} headingLevel={3}>
-      <p>
-        Este endereço abre {what} de {name}, e o painel está em {environmentNames[chosen]}.
-      </p>
-      {offered?.includes(environment) ? (
-        <Button onClick={() => choose(environment)}>Trocar para {name}</Button>
-      ) : null}
-    </Callout>
   );
 }

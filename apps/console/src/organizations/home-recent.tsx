@@ -4,8 +4,7 @@ import { api } from "../../../../platform/convex/_generated/api";
 import type { Id } from "../../../../platform/convex/_generated/dataModel";
 import { useQuery } from "../lib/convex-query";
 import { useCompanyChoice } from "../companies/company-context";
-import { useDeployment, type ProductEnvironment } from "../lib/deployment";
-import { useProductEnvironment } from "../lib/product-environment";
+import { useScreenEnvironment } from "../lib/screen-environment";
 import { usePrewarm } from "../lib/prewarm";
 import {
   COMPANIES_PAGE_SIZE,
@@ -16,6 +15,7 @@ import {
   firstPageArgs,
   recentDocumentsArgs,
   rememberedCompany,
+  scopeSearch,
   soleCompanyArgs,
 } from "../lib/page-queries";
 import { documentName, FiscalStatusLabel } from "../documents/document-labels";
@@ -24,15 +24,6 @@ import { batchSummary } from "../imports/import-summary";
 import type { Organization } from "./organizations";
 import { FormField, Select } from "../ui/form";
 import { Card, SkeletonBlock, StatusBadge, type Tone } from "../ui/layout";
-
-/**
- * The environment of "Recentes": the one chosen in the shell, as in Documentos (ADR 0007, §1).
- * A production deployment serves nothing else.
- */
-function useRecentEnvironment(deployment: ProductEnvironment): ProductEnvironment {
-  const { environment } = useProductEnvironment();
-  return deployment === "production" ? "production" : environment;
-}
 
 const badgeTone = (tone: ReturnType<typeof batchSummary>["tone"]): Tone =>
   tone === "pending" ? "neutral" : tone;
@@ -46,9 +37,7 @@ const badgeTone = (tone: ReturnType<typeof batchSummary>["tone"]): Tone =>
  * (`page-queries.ts`) and shows what the server confirmed, which checks access on every query.
  */
 export function usePrewarmRecent(org: Organization, contextKey: string) {
-  const deployment = useDeployment();
-  const environment = useRecentEnvironment(deployment.environment);
-  const own = environment === deployment.environment;
+  const { environment, confirmed, own } = useScreenEnvironment();
   const scope = { org, contextKey };
   const read = org.capabilities.readDocuments;
   // Read once, as `useCompanyChoice` does: the React Compiler would keep a value read in render.
@@ -68,7 +57,7 @@ export function usePrewarmRecent(org: Organization, contextKey: string) {
     read && candidate ? companyContextArgs(scope, candidate) : "skip",
   );
   const company =
-    read && candidate && deployment.confirmed
+    read && candidate && confirmed
       ? companyScope(org.id, candidate as Id<"companies">, environment)
       : null;
   // Outside the deployment's environment, the list waits for the server to say it is served.
@@ -86,24 +75,15 @@ export function usePrewarmRecent(org: Organization, contextKey: string) {
  * one); with several, the person switches here and the next screen opens on the same one. The
  * environment is the shell's: the same documents "Ver todos" lists.
  */
-export function HomeRecent({
-  org,
-  contextKey,
-  deploymentEnvironment,
-}: {
-  org: Organization;
-  contextKey: string;
-  deploymentEnvironment: ProductEnvironment;
-}) {
-  const environment = useRecentEnvironment(deploymentEnvironment);
-  const own = environment === deploymentEnvironment;
+export function HomeRecent({ org, contextKey }: { org: Organization; contextKey: string }) {
+  const { environment, confirmed, own } = useScreenEnvironment();
   const [selected, setSelected] = useState("");
   const choice = useCompanyChoice(org, contextKey, selected);
   const company = choice.company;
   const companies = choice.companies.results;
   const readable =
     !!company?.canRead && !(company.kind === "demonstration" && environment === "production");
-  const scope = readable ? { organizationId: org.id, companyId: company.id, environment } : null;
+  const scope = readable && confirmed ? companyScope(org.id, company.id, environment) : null;
   // Whether the company has Produção is the server's answer; its own environment always is served.
   const answer = useQuery(
     api.documents.served,
@@ -189,7 +169,7 @@ export function HomeRecent({
                   className="ui-link"
                   to="/app/$organizationSlug/documents"
                   params={params}
-                  search={{ company: company.id, env: environment }}
+                  search={scopeSearch({ companyId: company.id, environment })}
                 >
                   Ver todos <span aria-hidden="true">→</span>
                 </Link>
@@ -211,7 +191,10 @@ export function HomeRecent({
                         className="home-recent__link"
                         to="/app/$organizationSlug/documents"
                         params={params}
-                        search={{ company: company.id, env: environment, document: doc.id }}
+                        search={scopeSearch(
+                          { companyId: company.id, environment },
+                          { document: doc.id },
+                        )}
                       >
                         {documentName(doc)}
                       </Link>

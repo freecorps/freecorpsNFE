@@ -1,7 +1,7 @@
 /**
  * Ambiente que o build espera do backend (`VITE_PRODUCT_ENV`): `production` só num console
  * servido por um deployment de produção, `sandbox` em todos os outros. Só serve ao selo antes da resposta do servidor;
- * nenhuma query com escopo fiscal parte dele (ver `useDeployment`).
+ * nenhuma query com escopo fiscal parte dele (ver `useBaseEnvironment`).
  */
 export const productEnvironmentHint: "sandbox" | "production" =
   import.meta.env.VITE_PRODUCT_ENV === "production" ? "production" : "sandbox";

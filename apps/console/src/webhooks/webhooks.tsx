@@ -1,5 +1,5 @@
-import { environmentNames, useDeployment, type ProductEnvironment } from "../lib/deployment";
-import { useProductEnvironment } from "../lib/product-environment";
+import { environmentNames, type ProductEnvironment } from "../lib/deployment";
+import { useScreenEnvironment } from "../lib/screen-environment";
 import { UsageErrorNotice, isUsageCode } from "../billing/usage-errors";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useMutation } from "convex/react";
@@ -208,11 +208,8 @@ export function Webhooks({
 }) {
   const search = useSearch({ strict: false }),
     navigate = useNavigate();
-  const deployment = useDeployment();
-  const chosen = useProductEnvironment().environment;
   const company = search.company;
-  // The environment chosen in the shell (ADR 0007, §1).
-  const environment = deployment.environment === "production" ? "production" : chosen;
+  const { environment } = useScreenEnvironment();
   const blockerOf = (g: Grant) =>
     webhookProductionBlocker(g, environment) || webhookCompanyBlocker(g, environment);
   // Every granted company is listed; the ones that cannot hold destinations say why. An archived
@@ -367,7 +364,7 @@ function EndpointList({
   /** The server serves the deliveries of this company and environment. */
   history: boolean;
 }) {
-  const { confirmed, environment: deploymentEnvironment } = useDeployment();
+  const { confirmed, own } = useScreenEnvironment();
   const scope = {
     organizationId: org.id,
     projectId,
@@ -386,7 +383,7 @@ function EndpointList({
       search: {
         company: grant.companyId,
         endpoint,
-        env: environment === deploymentEnvironment ? undefined : environment,
+        env: own ? undefined : environment,
       },
     });
   }

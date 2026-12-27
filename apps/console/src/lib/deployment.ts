@@ -25,13 +25,15 @@ const hinted: Deployment = {
 };
 
 /**
- * O ambiente que o deployment atende, para o escopo das telas fiscais e o indicador de ambiente.
+ * O ambiente base: o que o deployment atende, que no site é sempre o Sandbox, seja qual for o
+ * escolhido na lateral. Uma tela usa `useScreenEnvironment` ou o escopo de `CompanyContext`; quem
+ * precisa deste entra na lista do lint, em vite.config.ts (docs/desenvolvimento/lint.md).
  * Enquanto o servidor não responde, `confirmed` é falso: o selo usa a dica do build e as telas
  * fiscais esperam, com suas queries em `"skip"`. Depois vale o servidor, que confere o ambiente de
  * novo em toda função. `enabled` falso adia a consulta (a espera da sessão não pergunta nada ao
  * servidor).
  */
-export function useDeployment(enabled = true): Deployment {
+export function useBaseEnvironment(enabled = true): Deployment {
   const answer = useQuery(api.deployment.current, enabled ? {} : "skip");
   return answer ? { ...answer, confirmed: true } : hinted;
 }

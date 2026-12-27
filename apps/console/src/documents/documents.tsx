@@ -29,8 +29,12 @@ import { useContent } from "./content";
 import { ReadLimit, ReadLimited } from "./read-limit";
 import type { Id } from "../../../../platform/convex/_generated/dataModel";
 import type { Organization } from "../organizations/organizations";
-import { environmentNames, useDeployment, type ProductEnvironment } from "../lib/deployment";
-import { useProductEnvironment } from "../lib/product-environment";
+import { environmentNames, type ProductEnvironment } from "../lib/deployment";
+import {
+  OtherEnvironment,
+  useOtherEnvironment,
+  useScreenEnvironment,
+} from "../lib/screen-environment";
 import { companyScope } from "../lib/page-queries";
 import { normalizeKeyInput } from "../lib/access-key-input";
 import { useAsyncAction } from "../lib/async-action";
@@ -60,7 +64,6 @@ import {
 } from "../lib/product-components";
 import {
   CompanyContext,
-  OtherEnvironment,
   openCompany,
   useCompanyChoice,
   type CompanyScope,
@@ -199,20 +202,16 @@ export function Documents({ org, contextKey }: { org: Organization; contextKey: 
   // A document opens on its own page: the list's title, steps and picker give way to it.
   const detail = !!search.document;
   const choice = useCompanyChoice(org, contextKey, search.company ?? "");
-  const deployment = useDeployment();
-  const chosen = useProductEnvironment().environment;
-  // A production deployment (#50) already reads production only.
-  const environment: ProductEnvironment =
-    deployment.environment === "production" ? "production" : chosen;
+  const { environment, confirmed } = useScreenEnvironment();
   // The environment of the open company's list or document, for the title (#433); `null` while
   // no company's documents are shown.
-  const shownEnvironment = openCompany(choice, deployment) ? environment : null;
+  const shownEnvironment = openCompany(choice, { confirmed }) ? environment : null;
   // The list waits for the server to confirm the company; its first page is asked meanwhile,
   // so both answers arrive together. A company the member cannot open answers only the
   // confirmation, which says so; the list is never shown for it.
   usePrewarm(
     api.documents.list,
-    deployment.confirmed && choice.candidate && !detail && choice.company === undefined
+    confirmed && choice.candidate && !detail && choice.company === undefined
       ? documentListArgs(
           companyScope(org.id, choice.candidate as Id<"companies">, environment),
           search,
@@ -250,7 +249,7 @@ export function Documents({ org, contextKey }: { org: Organization; contextKey: 
       ) : (
         <div className="fiscal-stack">
           <PageHeader
-            eyebrow={`Documentos / ${environmentNames[shownEnvironment ?? chosen]}`}
+            eyebrow={`Documentos / ${environmentNames[environment]}`}
             title="Documentos fiscais"
             description="Consulte os XMLs importados, seus itens e as evidências fiscais preservadas."
             actions={
@@ -290,7 +289,6 @@ export function Documents({ org, contextKey }: { org: Organization; contextKey: 
             scope={scope}
             search={search}
             change={change}
-            environment={environment}
           />
         )}
       </CompanyContext>
@@ -311,16 +309,14 @@ function DocumentEnvironments(props: {
   scope: Scope;
   search: Search;
   change: Change;
-  /** The environment read: the shell's choice, or Produção on a production deployment. */
-  environment: ProductEnvironment;
 }) {
-  const { company, scope, search, environment, ...rest } = props;
+  const { company, scope, search, ...rest } = props;
   // The deployment's own environment is always served.
-  const own = environment === scope.environment;
-  const answer = useQuery(api.documents.served, own ? "skip" : { ...scope, environment });
+  const { own } = useScreenEnvironment();
+  const other = useOtherEnvironment(search.env);
+  const answer = useQuery(api.documents.served, own ? "skip" : scope);
   const served = own || answer;
-  if (search.env && search.env !== environment && scope.environment !== "production")
-    return <OtherEnvironment environment={search.env} what="documentos" />;
+  if (other) return <OtherEnvironment environment={other} what="documentos" />;
   // Neither environment is read before the server answers.
   if (served === undefined) return <SkeletonBlock label="Carregando documentos…" lines={4} />;
   if (!served)
@@ -338,8 +334,8 @@ function DocumentEnvironments(props: {
     <DocumentScope
       {...rest}
       companyName={company.name}
-      scope={{ ...scope, environment }}
-      search={{ ...search, env: environment }}
+      scope={scope}
+      search={{ ...search, env: scope.environment }}
     />
   );
 }
@@ -748,7 +744,7 @@ function DocumentList({
     applyFilters({ company: scope.companyId, env, perPage: search.perPage });
   }
   const perPage = search.perPage === "50" ? 50 : 20;
-  const importable = scope.environment === useDeployment().environment;
+  const { own: importable } = useScreenEnvironment();
   // The refused files are listed where they came from. Outside the import page's environment is
   // only Produção of the site, whose refusals come from a capture: the Captura tab lists them for
   // every role that reads documents.

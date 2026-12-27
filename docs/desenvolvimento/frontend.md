@@ -194,7 +194,7 @@ notas: uma NF-e real importada no Sandbox continua valendo (#108). Nunca "Sem
 validade fiscal" sobre notas reais. Enquanto a query não responde, o selo usa o
 ambiente que o build espera, para a primeira pintura não mudar, mas a validade
 fiscal nunca vem do build e nenhuma query com escopo fiscal parte dessa dica:
-até `deployment.current` responder (`confirmed` de `useDeployment`), o seletor
+até `deployment.current` responder (`confirmed` de `useScreenEnvironment`), o seletor
 de empresa não entrega o escopo e as telas que dependem dele esperam.
 
 No deployment do site, que guarda também as capturas de NF-e e de NFS-e e a
@@ -206,7 +206,10 @@ teve a captura de NF-e, a captura de NFS-e ou a emissão real liberada
 (`deployment.environments`) e, antes disso, só para Proprietário e
 Administrador enquanto o deployment oferece uma das três, porque elas se
 liberam dentro de Produção; sem nada disso, o seletor não aparece e tudo é
-Sandbox. Nenhum formulário escolhe o ambiente por conta própria: o outro
+Sandbox. O escopo de `CompanyContext` e `useScreenEnvironment` já trazem o
+ambiente escolhido; o do deployment se pede por nome, `useBaseEnvironment`, e só
+na tela listada no lint ([lint.md](lint.md#ambiente-base-nas-telas)). Nenhum
+formulário escolhe o ambiente por conta própria: o outro
 ambiente exige trocar na lateral. A escolha vale por organização, na aba do
 navegador (`sessionStorage`): outra aba ou o console reaberto começa no
 Sandbox. Trocar leva ao início da seção aberta (`sectionRoot`), porque o
@@ -539,7 +542,9 @@ arquivo escolhido, sem atalho no servidor ([IMPORTS.md](../plataforma/IMPORTS.md
 
 Documentos lista o ambiente escolhido na lateral. Todo link de dentro da lista
 leva `env=`; um endereço com o outro ambiente não troca o console sozinho: diz
-de qual ambiente é e oferece a troca. O servidor confere o ambiente em cada
+de qual ambiente é e oferece a troca (`useOtherEnvironment` e
+`OtherEnvironment`). O link para o registro de outra tela sai de `scopeSearch`,
+com a empresa e o ambiente. O servidor confere o ambiente em cada
 consulta. O link para uma emissão segue a mesma regra (#1353): sem `env=`, a DPS
 de produção não abre numa aba nova, que começa no Sandbox. As pendências do sino
 e do Início levam o ambiente do item, que `consoleHome.alerts` devolve (#1356).

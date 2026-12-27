@@ -1,4 +1,4 @@
-import { environmentNames, useDeployment } from "../lib/deployment";
+import { environmentNames, useBaseEnvironment } from "../lib/deployment";
 import { useEffect, useEffectEvent, useRef, useState, type FormEvent } from "react";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { useMutation } from "convex/react";
@@ -278,7 +278,7 @@ function ReferenceForm({
   );
 }
 export function Operations({ org, contextKey }: { org: Organization; contextKey: string }) {
-  const { environment } = useDeployment();
+  const { environment } = useBaseEnvironment();
   const overview = useQuery(
     api.observability.overview,
     operationsOverviewArgs({ org, contextKey }),
@@ -1186,7 +1186,7 @@ function MonitorForm({
   defaults: Doc<"operationalMonitors">["thresholds"];
   onClose: () => void;
 }) {
-  const { environment, confirmed } = useDeployment();
+  const { environment, confirmed } = useBaseEnvironment();
   const projects = usePaginatedQuery(
     api.projects.list,
     { organizationId: org.id, contextKey },

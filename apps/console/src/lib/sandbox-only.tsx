@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
-import { useDeployment } from "./deployment";
 import { useProductEnvironment } from "./product-environment";
+import { useScreenEnvironment } from "./screen-environment";
 import { Button } from "../ui/button";
 import { Callout, Page, PageHeader } from "../ui/layout";
 
@@ -18,9 +18,9 @@ export function SandboxOnly({
   reason: string;
   children: ReactNode;
 }) {
-  const deployment = useDeployment();
-  const { environment, choose } = useProductEnvironment();
-  if (deployment.environment === "production" || environment !== "production") return children;
+  const { choose } = useProductEnvironment();
+  const { environment, own } = useScreenEnvironment();
+  if (own || environment !== "production") return children;
   return (
     <Page>
       <PageHeader eyebrow={`${title} / Produção`} title={title} />

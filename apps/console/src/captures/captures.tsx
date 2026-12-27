@@ -6,7 +6,6 @@ import {
   type UsageOrg,
 } from "../billing/usage-errors";
 import { integrationRecordMessage } from "../companies/company-context";
-import { useDeployment } from "../lib/deployment";
 import { RefusedFiles } from "../imports/refused-files";
 import { FiscalCapture, SupportReferences, type ReleaseStatus } from "./fiscal-capture";
 import { NfseRelease } from "./nfse-release";
@@ -25,6 +24,8 @@ import {
 } from "../../../../platform/convex/lib/captureMessages";
 import { usageAudience } from "../billing/usage-messages";
 import { useProductEnvironment } from "../lib/product-environment";
+import { scopeSearch } from "../lib/page-queries";
+import { useScreenEnvironment } from "../lib/screen-environment";
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import { useMutation } from "convex/react";
@@ -854,7 +855,7 @@ function DocumentLinks({
   summaries: boolean;
 }) {
   const summaries = useQuery(api.documents.summaryCount, withSummaries ? scope : "skip");
-  const search = { company: scope.companyId, env: scope.environment };
+  const search = scopeSearch(scope);
   return (
     <ul className="capture-links">
       <li>
@@ -1550,10 +1551,10 @@ export function Captures({
   const production = !!release && (release.available || release.state !== "none");
   const used = !!release && release.state !== "none";
   const [justEnabled, setJustEnabled] = useState(false);
-  const deployment = useDeployment();
-  const { environment: chosen, offered, choose } = useProductEnvironment();
+  const { offered, choose } = useProductEnvironment();
+  const { environment, own } = useScreenEnvironment();
   // A production deployment (#50) keeps its own page: there is no Produção beside it.
-  const inProduction = deployment.environment !== "production" && chosen === "production";
+  const inProduction = environment === "production" && !own;
   // The refused files of Produção come from either capture (ADR 0018), not only from this card's.
   const served = useQuery(
     api.documents.served,
@@ -1726,9 +1727,7 @@ export function CteCaptures({
   archived?: boolean;
 }) {
   const canRead = org.role !== "developer";
-  const deployment = useDeployment();
-  const { environment: chosen } = useProductEnvironment();
-  const inProduction = deployment.environment === "production" || chosen === "production";
+  const inProduction = useScreenEnvironment().environment === "production";
   const stream = useStreamClock(
     useQuery(
       api.captures.get,
@@ -1798,12 +1797,10 @@ export function NfseCaptures({
 }) {
   const canRead = org.role !== "developer";
   const ids = { organizationId: org.id, companyId };
-  const deployment = useDeployment();
-  const { environment: chosen } = useProductEnvironment();
-  const production = deployment.environment !== "production" && chosen === "production";
-  const environment = production ? ("production" as const) : ("sandbox" as const);
+  const { environment, own } = useScreenEnvironment();
+  const production = environment === "production";
   // A production deployment (#50) has no NFS-e capture (ADR 0018, §1).
-  const shown = canRead && deployment.environment !== "production";
+  const shown = canRead && !(production && own);
   const release = useQuery(api.nfseCaptureRelease.status, shown && production ? ids : "skip");
   // Before the first release the server does not serve Produção: no stream to ask for.
   const used = !!release && release.state !== "none";

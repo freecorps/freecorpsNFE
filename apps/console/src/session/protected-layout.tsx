@@ -21,7 +21,7 @@ import {
 } from "./session-handoff";
 import { Notice } from "../lib/route-errors";
 import { AppShell } from "../organizations/app-shell";
-import { useDeployment } from "../lib/deployment";
+import { useBaseEnvironment } from "../lib/deployment";
 import { deploymentLabel, local, version } from "../lib/environment";
 import { Button, buttonClass } from "../ui/button";
 import { discardDrafts } from "../lib/form-drafts";
@@ -42,7 +42,7 @@ export function ProtectedLayout() {
   const asking = isAuthenticated || (isLoading && hint);
   const session = useQuery(api.access.session, asking ? {} : "skip");
   // The environment travels with the session, never before it (the wait asks nothing).
-  const deployment = useDeployment(asking);
+  const deployment = useBaseEnvironment(asking);
   // The profile goes together with the session, not after it. It refuses an ended session or an
   // unverified e-mail: `useQueries` hands that refusal back instead of throwing, so it is thrown
   // below only where the profile is needed, as the separate subscription did.

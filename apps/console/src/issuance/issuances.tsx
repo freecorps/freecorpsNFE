@@ -25,7 +25,7 @@ import {
   useListPosition,
   useTicketDownload,
 } from "../lib/product-components";
-import { CompanyContext, OtherEnvironment, useCompanyChoice } from "../companies/company-context";
+import { CompanyContext, useCompanyChoice } from "../companies/company-context";
 import { usePrewarm } from "../lib/prewarm";
 import {
   ISSUANCES_PAGE_SIZE,
@@ -48,9 +48,13 @@ import {
 } from "./issuance-production";
 import { ConfirmDialog } from "../ui/dialog";
 import { useFiscalRead } from "../documents/fiscal-read";
-import { environmentNames, useDeployment, type ProductEnvironment } from "../lib/deployment";
+import { environmentNames, type ProductEnvironment } from "../lib/deployment";
 import { IssuanceRelease } from "./issuance-release";
-import { useProductEnvironment } from "../lib/product-environment";
+import {
+  OtherEnvironment,
+  useOtherEnvironment,
+  useScreenEnvironment,
+} from "../lib/screen-environment";
 import { targetLabels, transportLabels, type Transport } from "./issuance-draft";
 import { exchangeRuleText } from "./exchange-rule";
 import type { IssuanceScope } from "./municipality";
@@ -249,14 +253,10 @@ export function Issuances({ org, contextKey }: { org: Organization; contextKey: 
     });
   }
   const choice = useCompanyChoice(org, contextKey, search.company ?? "");
-  const deployment = useDeployment();
-  const chosen = useProductEnvironment().environment;
-  // The environment chosen in the shell (ADR 0013): on the site, Produção is the company's real
-  // issuance, released in the console; a production deployment serves only its own.
-  const environment: ProductEnvironment =
-    deployment.environment === "production" ? "production" : chosen;
-  const other =
-    deployment.environment !== "production" && search.env !== environment ? search.env : undefined;
+  // On the site, Produção is the company's real issuance, released in the console (ADR 0013); a
+  // production deployment serves only its own.
+  const { environment, confirmed, own } = useScreenEnvironment();
+  const other = useOtherEnvironment(search.env);
   // An issuance opens on its own page: the list's title, steps and picker give way to it.
   const detail = !!search.issuance && !other;
   // `IssuanceWork` waits for the server to confirm the company, then for the issuance context
@@ -267,13 +267,13 @@ export function Issuances({ org, contextKey }: { org: Organization; contextKey: 
   // Not for a company refused (`null`) or that the role cannot read: the page shows no work then.
   const early =
     !other &&
-    deployment.confirmed &&
+    confirmed &&
     choice.candidate &&
     choice.company !== null &&
     choice.company?.canRead !== false
       ? companyScope(org.id, choice.candidate as Id<"companies">, environment)
       : null;
-  const siteProduction = environment === "production" && deployment.environment === "sandbox";
+  const siteProduction = environment === "production" && !own;
   usePrewarm(api.issuanceConsole.context, early ? issuanceContextArgs(early) : "skip");
   // The first page the list will ask: with the filters of the URL, as a reload brings them.
   const filtered = filterArgs(filtersFrom(search));
@@ -330,7 +330,7 @@ export function Issuances({ org, contextKey }: { org: Organization; contextKey: 
               key={`${contextKey}:${company.id}:${environment}`}
               org={org}
               contextKey={contextKey}
-              scope={{ ...scope, environment }}
+              scope={scope}
               archived={company.archived}
               search={search}
               change={change}
@@ -431,10 +431,10 @@ export function IssuanceWork({
     change({ company: scope.companyId, ...filterSearch(next) }, { resetScroll: false });
   const [correction, setCorrection] = useState<{ issuanceId: string; label: string } | null>(null);
   const canIssue = !archived && (selection?.canIssue ?? false);
-  const deployment = useDeployment();
+  const { own } = useScreenEnvironment();
   // Produção on the site: the company's release (ADR 0013), read by every member. Before the
   // first release there is nothing to list, and the server refuses reading that environment.
-  const siteProduction = scope.environment === "production" && deployment.environment === "sandbox";
+  const siteProduction = scope.environment === "production" && !own;
   const release = useQuery(
     api.issuanceFiscal.status,
     siteProduction ? issuanceReleaseArgs(scope) : "skip",
@@ -566,7 +566,7 @@ export function IssuanceWork({
                         <p>Uma empresa arquivada não emite notas novas.</p>
                       ) : siteProduction && release?.state !== "released" ? (
                         <p>A emissão real não está ativa para esta empresa.</p>
-                      ) : deployment.environment === "production" ? (
+                      ) : own && scope.environment === "production" ? (
                         <p>Este painel não emite NFS-e em Produção.</p>
                       ) : (
                         <p>
