@@ -327,9 +327,10 @@ export async function rescindedSubscription(
 
 /**
  * Whether a rescission left nothing due at `dueAt`, the end of a plan: the plan ended there because
- * its term was rescinded, or the year that would follow it was paid and then rescinded. It looks at
- * that instant, never at the organization: a plan contracted later ends at another one, and may
- * fall delinquent.
+ * its term was rescinded, the year that would follow it was paid and then rescinded, or an annual
+ * was paid after it, which settled the debt for good (`settleDelinquency`; here for the rows open
+ * before that rule). It looks at that instant, never at the organization: a plan contracted later
+ * ends at another one, and may fall delinquent.
  */
 export async function rescindedAt(
   ctx: QueryCtx,
@@ -343,6 +344,9 @@ export async function rescindedAt(
     )
     .take(100);
   return rescinded.some(
-    (term) => term.rescission?.accessEndsAt === dueAt || term.firstPeriod === dueAt,
+    (term) =>
+      term.rescission?.accessEndsAt === dueAt ||
+      term.firstPeriod === dueAt ||
+      term.purchasedAt > dueAt,
   );
 }

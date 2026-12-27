@@ -1,15 +1,9 @@
 import { v, type Infer } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
-import { activeTerm, rescindedAt, termsEnd } from "./planTerms";
+import { rescindedAt, termsEnd } from "./planTerms";
 import { planFor } from "./usageCore";
-import { planEnded, planInForce } from "./usageValues";
-
-/** Whether a plan in force or a paid term covers `now`, which ends a delinquency. */
-export async function recovered(ctx: QueryCtx, organizationId: Id<"organizations">, now: number) {
-  const plan = await planFor(ctx, organizationId);
-  return (plan && planInForce(plan, now)) || !!(await activeTerm(ctx, organizationId, now));
-}
+import { planEnded } from "./usageValues";
 
 /**
  * The instants at which `recovered` holds, for the console, among the plans and paid terms not yet
@@ -30,10 +24,10 @@ async function coverage(ctx: QueryCtx, organizationId: Id<"organizations">, sinc
  * get the e-mails, see the dates; the other roles only learn that the plan is out of force, which
  * every refused operation already says (`PLAN_INACTIVE`), and whom to ask.
  *
- * A plan bought or assigned since leaves the row `open` until its next check, up to a week later,
- * and may start or end with no write. A query has no clock (#45), so `covered` brings when the
- * notice does not hold, and the console hides it then. Every role needs it; it is empty while
- * nothing was bought, and never carries the due or the close date.
+ * A plan assigned since (`usage:assignPlan`) leaves the row `open` until its next check, up to a
+ * week later, and may start or end with no write. A query has no clock (#45), so `covered` brings
+ * when the notice does not hold, and the console hides it then. Every role needs it; it is empty
+ * while nothing covers, and never carries the due or the close date.
  */
 const covered = v.array(v.object({ startsAt: v.number(), endsAt: v.union(v.number(), v.null()) }));
 export const delinquencyStanding = v.union(

@@ -199,6 +199,9 @@ aparece no aviso de pagamento recusado da tela, que fala do plano de agora.
   leitura e exportação continuam só até o 70º dia depois do vencimento, e
   então a organização é encerrada sem guarda dos documentos fiscais
   ([inadimplência](ORGANIZATIONS.md#inadimplência) das organizações).
+  Contratar um plano pelo painel encerra a inadimplência na hora, e desistir do
+  anual não a reabre (#1375); o plano atribuído a encerra só na verificação
+  seguinte.
 - **Reembolso e contestação: só sinalizam.** `charge.refunded`,
   `charge.dispute.created` e `charge.dispute.closed` de um Customer conhecido
   ficam em `billingEvents` com `review: true` e aparecem como "Em análise pela

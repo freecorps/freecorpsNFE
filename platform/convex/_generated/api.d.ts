@@ -216,6 +216,7 @@ import type * as lib_organizationValues from "../lib/organizationValues.js";
 import type * as lib_originalStore from "../lib/originalStore.js";
 import type * as lib_planCatalog from "../lib/planCatalog.js";
 import type * as lib_planCore from "../lib/planCore.js";
+import type * as lib_planRecovery from "../lib/planRecovery.js";
 import type * as lib_planSchema from "../lib/planSchema.js";
 import type * as lib_planTerms from "../lib/planTerms.js";
 import type * as lib_platformErrorReport from "../lib/platformErrorReport.js";
@@ -565,6 +566,7 @@ declare const fullApi: ApiFromModules<{
   "lib/originalStore": typeof lib_originalStore;
   "lib/planCatalog": typeof lib_planCatalog;
   "lib/planCore": typeof lib_planCore;
+  "lib/planRecovery": typeof lib_planRecovery;
   "lib/planSchema": typeof lib_planSchema;
   "lib/planTerms": typeof lib_planTerms;
   "lib/platformErrorReport": typeof lib_platformErrorReport;

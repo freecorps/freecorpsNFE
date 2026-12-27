@@ -4,6 +4,7 @@ import { deny } from "./organizationAccess";
 import { PLATFORM_PLANS, type CatalogTier, type paidTier, type planCapacity } from "./planCatalog";
 import { assertPlanCapacity, capacityPlan, ensureCapacityReady } from "./capacityCore";
 import { planFor } from "./usageCore";
+import { settleDelinquency } from "./planRecovery";
 import { USAGE_PAUSES, resumeOrganizationCaptures } from "./captureAttention";
 import { purger, type Budget } from "./purge";
 import { assertPlanChangeable, endArchiveNotice, inCustody } from "./coldArchiveCore";
@@ -250,8 +251,10 @@ export async function activateCatalogPlan(
   // An archived organization captures nothing until its rehydration; its streams stay paused.
   if (!(await inCustody(ctx, organizationId)))
     await resumeOrganizationCaptures(ctx, organizationId, USAGE_PAUSES);
-  // Renewing, or any new plan, ends a pending archive notice in this same transaction.
+  // Renewing, or any new plan, ends a pending archive notice and the open delinquency in this same
+  // transaction.
   await endArchiveNotice(ctx, organizationId, "plan");
+  await settleDelinquency(ctx, organizationId);
   if (endsAt !== null)
     await ctx.scheduler.runAt(endsAt, internal.plans.refreshExpiry, {
       organizationId,
@@ -275,8 +278,10 @@ export async function startTerm(
   const termId = await insertTerm(ctx, { ...term, state: scheduled ? "scheduled" : "active" });
   if (scheduled) {
     await allocatePlan(ctx, term.organizationId, term.tier);
-    // Paid: a pending archive notice ends now, as any plan activation ends it.
+    // Paid: a pending archive notice and the open delinquency end now, as any plan activation ends
+    // them.
     await endArchiveNotice(ctx, term.organizationId, "plan");
+    await settleDelinquency(ctx, term.organizationId);
     await ctx.scheduler.runAt(term.firstPeriod, internal.plans.activateScheduledTerm, { termId });
   } else await grantTerm(ctx, termId, grant.expectedVersion, grant.actor, grant.reason);
   return termId;

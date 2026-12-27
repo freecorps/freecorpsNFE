@@ -17,7 +17,7 @@ import {
 } from "./organizationClosure";
 import { brasiliaDate } from "./termsOfUseNotice";
 import { archiveNoticeMailState } from "./lib/coldArchiveSchema";
-import { recovered } from "./lib/delinquencyCore";
+import { endDelinquency, recovered } from "./lib/planRecovery";
 import { DAY } from "./lib/operationalAudit";
 import { closureOf } from "./lib/organizationClosure";
 import { renews } from "./lib/billingCore";
@@ -31,7 +31,8 @@ import { planEnded } from "./lib/usageValues";
  * active owners and admins by e-mail on the due date and again `REMINDER_DAYS` before the end, and
  * on the 70th day closes the organization through the usual closure, with no new export window
  * and without the D01 guard: the fiscal documents leave right after the purge
- * (`fiscalGuard:early`). A plan in force or a paid term before that ends it; so does any closure.
+ * (`fiscalGuard:early`). A plan in force or a paid term before that ends it, a plan contracted at
+ * once (`settleDelinquency`); so does any closure.
  *
  * Only a renewal that was due and is not paid opens it: a card subscription still set to renew
  * when the plan ended. Cancelling, not renewing or rescinding ends the plan without closing the
@@ -107,30 +108,6 @@ async function arm(ctx: MutationCtx, row: Doc<"delinquencies">, at: number) {
   await ctx.db.patch("delinquencies", row._id, { generation, scheduledId, updatedAt: now });
 }
 
-async function end(
-  ctx: MutationCtx,
-  row: Doc<"delinquencies">,
-  how: { state: "recovered" | "rescinded" | "closed"; closureId?: Id<"organizationClosures"> },
-) {
-  const now = Date.now();
-  await ctx.db.patch("delinquencies", row._id, {
-    state: how.state,
-    endedAt: now,
-    generation: row.generation + 1,
-    updatedAt: now,
-    ...(how.closureId ? { closureId: how.closureId } : {}),
-  });
-  console.info(
-    JSON.stringify({
-      type: `organization.delinquency-${how.state}`,
-      organizationId: row.organizationId,
-      delinquencyId: row._id,
-      dueAt: row.dueAt,
-      endedAt: now,
-    }),
-  );
-}
-
 /**
  * Opens the delinquency of a paid catalog plan whose renewal is not paid; scheduled by
  * `plans:refreshExpiry` for `DUE_MAIL_DELAY` after the plan ends, with the version that ended.
@@ -184,7 +161,7 @@ async function openFor(
       q.eq("organizationId", organizationId).eq("state", "open"),
     )
     .take(10);
-  for (const row of earlier) await end(ctx, row, { state: "recovered" });
+  for (const row of earlier) await endDelinquency(ctx, row, { state: "recovered" });
   // Each e-mail is claimed once by its send; with the channel off it ends `skipped` there.
   const mail = { state: "pending" as const, recipients: 0, confirmed: 0, withheld: 0 };
   const id = await ctx.db.insert("delinquencies", {
@@ -225,7 +202,7 @@ export const check = internalMutation({
     const now = Date.now();
     const ended = await delinquencyEnd(ctx, row.organizationId, row.dueAt, now);
     if (ended) {
-      await end(ctx, row, ended);
+      await endDelinquency(ctx, row, ended);
       return null;
     }
     const remindAt = row.closeAt - REMINDER_DAYS * DAY;
@@ -270,7 +247,7 @@ export const check = internalMutation({
       await arm(ctx, row, now + (unread ? UNREAD_RECHECK : DAY));
       return null;
     }
-    await end(ctx, row, { state: "closed", closureId: closure.closureId });
+    await endDelinquency(ctx, row, { state: "closed", closureId: closure.closureId });
     return null;
   },
 });
