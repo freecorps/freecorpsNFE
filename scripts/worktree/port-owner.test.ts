@@ -4,7 +4,7 @@ import { createServer, type Server } from "node:http";
 import { once } from "node:events";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import type { AddressInfo } from "node:net";
+import { connect, type AddressInfo, type Socket } from "node:net";
 
 import { worktreePaths } from "../lib/worktree/paths.mjs";
 import { readMailbox } from "../lib/worktree/mail.mjs";
@@ -17,8 +17,10 @@ vi.mock("../lib/worktree/state.mjs", async (original) => ({
 
 const roots: string[] = [];
 const servers: Server[] = [];
+const clients: Socket[] = [];
 afterEach(async () => {
   vi.restoreAllMocks();
+  for (const client of clients.splice(0)) client.destroy();
   await Promise.all(servers.splice(0).map((server) => new Promise((done) => server.close(done))));
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
 });
@@ -31,11 +33,18 @@ async function listen() {
   return (server.address() as AddressInfo).port;
 }
 
-async function freePort() {
-  const port = await listen();
-  const server = servers.pop()!;
-  await new Promise((done) => server.close(done));
-  return port;
+// Uma porta aberta e fechada volta ao sistema, e outro processo pode ouvir nela
+// antes da conferência. A ponta cliente segura a porta dela sem ouvir; sem
+// `localAddress`, o Windows ainda deixa outro socket ouvir nela.
+async function portWithoutListener() {
+  const client = connect({
+    port: await listen(),
+    host: "127.0.0.1",
+    localAddress: "127.0.0.1",
+  });
+  clients.push(client);
+  await once(client, "connect");
+  return client.localPort!;
 }
 
 function platformWorktree(port: number) {
@@ -58,7 +67,7 @@ function platformWorktree(port: number) {
 
 it("aceita a porta ouvida por este usuário e recusa porta sem ouvinte", async () => {
   expect(portOwnership(await listen())).toBe("own");
-  expect(portOwnership(await freePort())).toBe("absent");
+  expect(portOwnership(await portWithoutListener())).toBe("absent");
   expect(portOwnership(0)).toBe("absent");
 });
 
@@ -77,7 +86,7 @@ it("o coletor envia a chave ao backend do usuário e recusa porta não confirmad
 
   fetchSpy.mockClear();
   await expect(
-    readMailbox(platformWorktree(await freePort()), "pessoa@example.com"),
+    readMailbox(platformWorktree(await portWithoutListener()), "pessoa@example.com"),
   ).rejects.toThrow(/chave administrativa não foi enviada/);
   expect(fetchSpy).not.toHaveBeenCalled();
 });
