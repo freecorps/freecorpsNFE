@@ -454,6 +454,63 @@ describe("leitura do evento do Stripe", () => {
     expect(scopeOf(scoped, charge())).toBe("STRIPE_SCOPE_UNKNOWN");
   });
 
+  const descriptionOf = (description: string, overrides: Record<string, unknown>) => {
+    const reading = readCharge(envelope(invoicePaid(overrides)));
+    if (reading.kind !== "charge") throw new Error(reading.kind);
+    const plan = planIssuance({ config: config({ description }), charge: reading.charge });
+    if (plan.kind !== "ready") throw new Error(plan.kind);
+    return plan.input.description;
+  };
+
+  it.each(["$&", "$$", "$1", "$`", "$'", "$<nome>", "{periodo}", "{cobranca}", "{itens}"])(
+    "o texto %s da cobrança entra literal na descrição (#1354)",
+    (raw) => {
+      expect(
+        descriptionOf("Serviço: {itens} | {cobranca} | {periodo} | {itens} {outro}", {
+          number: `N ${raw}`,
+          lines: { data: [{ description: `Plano ${raw} mensal` }, { description: raw }] },
+        }),
+      ).toBe(
+        `Serviço: Plano ${raw} mensal; ${raw} | N ${raw} | 10/2026 | Plano ${raw} mensal; ${raw} {outro}`,
+      );
+    },
+  );
+
+  it("corta a descrição depois de preencher o modelo, sem partir um emoji (#1354)", () => {
+    const lines = (description: string) => ({ lines: { data: [{ description }] } });
+    expect(descriptionOf(`${"a".repeat(1990)} {itens}`, lines("Plano mensal"))).toBe(
+      `${"a".repeat(1990)} Plano men`,
+    );
+    expect(descriptionOf(`${"a".repeat(1999)}{itens}`, lines("😀"))).toBe("a".repeat(1999));
+    expect(descriptionOf("{itens}", lines(`${"b".repeat(299)}😀`))).toBe("b".repeat(299));
+    expect(descriptionOf("{itens}", lines(`${"b".repeat(298)}😀`))).toBe(`${"b".repeat(298)}😀`);
+    expect(descriptionOf("{itens}", lines(" \n\u0000 "))).toBe("Serviço");
+    const foreign = readCharge(
+      envelope(invoicePaid({ customer_address: { ...address, state: `${"c".repeat(59)}😀` } })),
+    );
+    if (foreign.kind !== "charge") throw new Error(foreign.kind);
+    expect(planIssuance({ config: config(), charge: foreign.charge })).toMatchObject({
+      input: { taker: { address: { state: "c".repeat(59) } } },
+    });
+    const { charge } = foreign;
+    expect(
+      planIssuance({
+        config: config(),
+        municipalityCode: "3550308",
+        charge: {
+          ...charge,
+          currency: "BRL",
+          customer: {
+            ...charge.customer,
+            country: "BR",
+            line2: `${"d".repeat(59)}😀`,
+            taxIds: [{ type: "br_cnpj", value: "11444777000161" }],
+          },
+        },
+      }),
+    ).toMatchObject({ input: { taker: { address: { district: "d".repeat(59) } } } });
+  });
+
   it("monta o pedido pelo mercado e diz o que falta", () => {
     const charge = (readCharge(envelope(invoicePaid())) as { charge: StripeCharge }).charge;
     const ready = planIssuance({ config: config(), charge });
@@ -2494,6 +2551,37 @@ describe("conexão Stripe", () => {
     await f.t.finishAllScheduledFunctions(vi.runAllTimers);
     expect((await events(f))[0]).toMatchObject({ state: "ignored", code: "OUT_OF_SCOPE" });
     expect(await issuances(f)).toHaveLength(0);
+  });
+
+  it("o texto da cobrança chega literal à DPS, e o evento repetido não muda a nota (#1354)", async () => {
+    const f = await fixture();
+    const id = await connect(f);
+    const item = `Plano $& {periodo} ${"b".repeat(280)}`;
+    const event = invoicePaid({
+      number: "N-$'",
+      lines: { data: [{ description: `${item}😀` }] },
+    });
+    await deliver(f, id, event);
+    const [issuance] = await issuances(f);
+    await drive(f.t, issuance!.operationId);
+    const dps = await xmlOf(f.t, issuance!._id, "dps");
+    expect(dps[0]).toContain(
+      `<xDescServ>${item.replace("&", () => "&amp;")} — cobrança N-$', competência 10/2026</xDescServ>`,
+    );
+    await f.owner.mutation(api.stripe.updateConnection, {
+      connectionId: id,
+      expectedVersion: 1,
+      name: "Loja",
+      active: true,
+      config: config({ description: "Outro texto {itens}" }),
+    });
+    await deliver(f, id, event);
+    await f.t.finishAllScheduledFunctions(vi.runAllTimers);
+    const after = await issuances(f);
+    expect(after.map((row) => [row._id, row.snapshot])).toEqual([
+      [issuance!._id, issuance!.snapshot],
+    ]);
+    expect(await xmlOf(f.t, issuance!._id, "dps")).toEqual(dps);
   });
 
   it("o registro já agenda a emissão numa mutation: resposta perdida e reenvio não deixam o evento parado", async () => {

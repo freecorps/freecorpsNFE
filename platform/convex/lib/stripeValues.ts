@@ -25,6 +25,25 @@ export const SIGNATURE_TOLERANCE_S = 300;
 export const MAX_SCOPE_PRODUCTS = 50;
 export const DEFAULT_DESCRIPTION = "{itens} — cobrança {cobranca}, competência {periodo}";
 
+/** First `max` UTF-16 units; an emoji on the edge goes whole, since half of it is invalid in XML. */
+export const cutText = (text: string, max: number) =>
+  text.slice(0, max).replace(/[\uD800-\uDBFF]$/, "");
+
+/**
+ * Fills the template of `xDescServ`, for the issuance and for the console's preview. One pass, with
+ * a function: the charge's text goes in as it is, never read as a template or a `$` pattern (#1354).
+ */
+export function fillDescription(
+  template: string,
+  values: Record<"itens" | "cobranca" | "periodo", string>,
+) {
+  const text = template
+    .replace(/\{(itens|cobranca|periodo)\}/g, (_, name: keyof typeof values) => values[name])
+    .replace(/\s+/g, " ")
+    .trim();
+  return cutText(text || "Serviço", 2000);
+}
+
 /** Who the software sells to. `both`: the country of the customer's address decides. */
 export const stripeMarket = v.union(v.literal("domestic"), v.literal("export"), v.literal("both"));
 /** Full refund or lost dispute of a charge that became an NFS-e. */

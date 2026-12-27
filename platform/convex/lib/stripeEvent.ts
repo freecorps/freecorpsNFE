@@ -4,6 +4,8 @@ import { FOREIGN_CURRENCIES } from "./issuanceValues";
 import { takerDocumentOf } from "./nfseProfileRules";
 import { TAKER_COMPLEMENT_MAX, FOREIGN_DISTRICT_DEFAULT, splitStreet } from "./stripeAddress";
 import {
+  cutText,
+  fillDescription,
   SIGNATURE_TOLERANCE_S,
   type StripeCharge,
   type StripeConnectionConfig,
@@ -73,7 +75,7 @@ const str = (value: unknown, max = 500): string | undefined => {
     .replace(/\p{Cc}/gu, " ")
     .replace(/\s+/g, " ")
     .trim();
-  return text ? text.slice(0, max) : undefined;
+  return text ? cutText(text, max) : undefined;
 };
 const int = (value: unknown) =>
   typeof value === "number" && Number.isSafeInteger(value) ? value : undefined;
@@ -471,13 +473,11 @@ export function marketOf(config: StripeConnectionConfig, customer: StripeCustome
 
 export function describe(template: string, charge: StripeCharge, competence: string) {
   const [year, month] = competence.split("-");
-  const text = template
-    .replaceAll("{itens}", charge.items.join("; ") || "Serviço")
-    .replaceAll("{cobranca}", charge.reference ?? charge.id)
-    .replaceAll("{periodo}", `${month}/${year}`)
-    .replace(/\s+/g, " ")
-    .trim();
-  return (text || "Serviço").slice(0, 2000);
+  return fillDescription(template, {
+    itens: charge.items.join("; ") || "Serviço",
+    cobranca: charge.reference ?? charge.id,
+    periodo: `${month}/${year}`,
+  });
 }
 
 /**
@@ -542,7 +542,7 @@ export function planIssuance(args: {
           postalCode: c.postalCode!,
           street,
           number,
-          district: (c.line2 ?? "Não informado").slice(0, 60),
+          district: cutText(c.line2 ?? "Não informado", 60),
         },
       };
     } else {
@@ -565,7 +565,7 @@ export function planIssuance(args: {
           country: c.country!,
           city: c.city!,
           postalCode: c.postalCode!.slice(0, 11),
-          state: (c.state ?? "N/A").slice(0, 60),
+          state: cutText(c.state ?? "N/A", 60),
           street,
           number,
           ...(complement ? { complement } : {}),
