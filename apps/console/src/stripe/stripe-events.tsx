@@ -111,6 +111,8 @@ const eventCodes: Record<string, string> = {
   BEFORE_START: "O pagamento é anterior ao início da emissão nesta conexão.",
   DUPLICATE_CHARGE:
     "Esta cobrança já chegou em outro evento ou em outra conexão; a nota é a do primeiro.",
+  IDEMPOTENCY_CONFLICT:
+    "Outro pedido, da sua API ou de outra conexão do projeto, já usou a chave desta cobrança com dados diferentes. Confira a nota dele em Emissões: só tente de novo aqui se ela for rejeitada.",
   CONNECTION_DISABLED: "A conexão estava desativada quando o evento chegou.",
   STRIPE_SECRET_CHANGED:
     "O evento veio assinado com o segredo anterior, logo depois da troca, e não emitiu nem cancelou nada. Confira o pagamento no Stripe; se a cobrança é desta conexão, use “Tentar novamente”.",

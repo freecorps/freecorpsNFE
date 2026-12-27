@@ -4308,6 +4308,54 @@ describe("conexão Stripe", () => {
       });
     });
 
+    it("a tentativa gasta por outro pedido só é pulada depois que a nota dele é rejeitada", async () => {
+      const { f, id, first, operator, eventId, complete, retry, listed } = await rejected();
+      // The integrator's system reissued with the next key of the charge and its own data.
+      const { config: settings } = (await f.t.run((ctx) => ctx.db.get("stripeConnections", id)))!;
+      const { charge } = (await events(f))[0]!;
+      const plan = planIssuance({ config: settings, charge: charge! });
+      if (plan.kind !== "ready") throw new Error(plan.kind);
+      await f.t.run(async (ctx) => {
+        const key = (await ctx.db.get("apiKeys", f.scope.keyId))!;
+        await ctx.db.patch("apiKeys", key._id, {
+          scopes: [...key.scopes, "documents:issue"],
+          expiresAt: Date.now() + 365 * 24 * 3600_000,
+        });
+      });
+      const response = await f.t.fetch("/v1/issuances", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${f.apiKey}`,
+          "X-Environment": "sandbox",
+          "Content-Type": "application/json",
+          "Idempotency-Key": `stripe:${charge!.id}:1`,
+        },
+        body: JSON.stringify({
+          companyId: f.scope.companyId,
+          ...plan.input,
+          description: "Outro [simular:rejeicao]",
+        }),
+      });
+      expect(response.status).toBe(202);
+      const second = (await issuances(f))[1]!;
+      // It may still become a note: neither correcting nor retrying issues past it.
+      for (const release of [complete, retry]) {
+        expect(await release(operator)).toBe("OK");
+        await step(f);
+        expect(await listed()).toMatchObject({ state: "failed", code: "IDEMPOTENCY_CONFLICT" });
+      }
+      expect(await issuances(f)).toHaveLength(2);
+      await drive(f.t, second.operationId);
+      expect(await retry(operator)).toBe("OK");
+      await step(f);
+      const third = (await issuances(f))[2]!;
+      expect(await events(f)).toMatchObject([
+        { _id: eventId, state: "issued", attempt: 2, issuanceId: third._id },
+      ]);
+      expect((JSON.parse(third.snapshot) as FrozenSnapshot).taker).toEqual(corrected);
+      expect(await listed()).toMatchObject({ previous: [{ id: second._id }, { id: first._id }] });
+    });
+
     it.each([
       ["desligada", "STRIPE_CONNECTION_DISABLED"],
       ["com a concessão revogada", "STRIPE_CONNECTION_REVOKED"],

@@ -715,20 +715,31 @@ async function releaseAccess(ctx: MutationCtx, eventId: Id<"stripeEvents">) {
   return { event, user, connection };
 }
 /**
- * What releasing the event writes, besides who did it. A held charge has no NFS-e and keeps its
- * attempt. One already asked for goes again only with its NFS-e rejected, the one state that proves
- * there is no note: processing, uncertain, authorized or cancelled is refused. Whoever releases
- * second, twice or at the same time, finds the event `queued` and is refused too.
+ * What releasing the event writes, besides who did it. A held charge has no NFS-e and may go. One
+ * already asked for goes again only with its NFS-e rejected, the one state that proves there is no
+ * note: processing, uncertain, authorized or cancelled is refused. Whoever releases second, twice
+ * or at the same time, finds the event `queued` and is refused too.
+ *
+ * The attempt moves past every rejected NFS-e, also those that another connection of the project
+ * or the API asked for with the same keys: with other data, their key would refuse this charge
+ * forever. It stops at a key whose NFS-e may stand, and the issuance answers by it.
  */
 async function releaseOf(
   ctx: QueryCtx,
   event: Doc<"stripeEvents">,
 ): Promise<Partial<Doc<"stripeEvents">>> {
-  if (event.state === "pending_data" || event.state === "failed") return {};
-  const issuance = event.issuanceId ? await ctx.db.get("issuances", event.issuanceId) : null;
-  if (event.state !== "issued" || issuance?.state !== "rejected")
+  const issued = event.state === "issued";
+  if (issued) {
+    const issuance = event.issuanceId ? await ctx.db.get("issuances", event.issuanceId) : null;
+    if (issuance?.state !== "rejected") return deny("STRIPE_EVENT_NOT_RELEASABLE");
+  } else if (event.state !== "pending_data" && event.state !== "failed")
     return deny("STRIPE_EVENT_NOT_RELEASABLE");
-  return { attempt: (event.attempt ?? 0) + 1, issuanceId: undefined };
+  const spent = event.attempt ?? 0;
+  let attempt = issued ? spent + 1 : spent;
+  const rejectedAt = async (n: number) =>
+    (await issuanceOfKey(ctx, event, issuanceKey(event.charge!.id, n)))?.state === "rejected";
+  while (await rejectedAt(attempt)) attempt += 1;
+  return attempt === spent ? {} : { attempt, issuanceId: undefined };
 }
 async function requeue(
   ctx: MutationCtx,
