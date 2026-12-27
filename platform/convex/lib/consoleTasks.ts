@@ -11,6 +11,7 @@ import type { Doc, Id } from "../_generated/dataModel";
  * `role` when its role does not take that step, `no-company` when it reaches no company for it
  * and cannot declare one, `freecorps` when Freecorps blocked the company's capture release,
  * `integration` when an integration's capture is paused, which only the integration resumes,
+ * `plan` when the organization's plan does not include the production capture,
  * `previous` when a prerequisite step is not done yet) or `unavailable` (`deployment`: the
  * deployment does not offer the task). The screen shows the first `todo`. `companyId` points it to
  * the company the step is about. A task is complete when every step but `permission` is done.
@@ -26,6 +27,7 @@ const stepReason = v.union(
   v.literal("no-company"),
   v.literal("freecorps"),
   v.literal("integration"),
+  v.literal("plan"),
   v.literal("previous"),
   v.literal("deployment"),
 );
@@ -103,6 +105,8 @@ export type TaskFacts = {
   /** The simulated sandbox issuance: only on a sandbox deployment. */
   issuanceAvailable: boolean;
   captureAvailable: boolean;
+  /** A released capture not started, and a plan with which starting it is refused. */
+  capturePlanMissing: boolean;
   /** `null` when the role does not manage integrations. */
   integration: { project: boolean; key: boolean } | null;
 };
@@ -234,7 +238,9 @@ export function consoleTasks(facts: TaskFacts) {
         : step("authorize", company?.released ?? false, companyId, facts.manage),
       company?.integrationPaused
         ? { key: "start", state: "blocked", companyId, reason: "integration" }
-        : step("start", company?.started ?? false, companyId, facts.write),
+        : company?.released && !company.started && facts.write && facts.capturePlanMissing
+          ? { key: "start", state: "blocked", companyId, reason: "plan" }
+          : step("start", company?.started ?? false, companyId, facts.write),
     ];
   };
   const captureBest = closest(facts.declared, captureSteps);

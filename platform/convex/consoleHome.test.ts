@@ -4,7 +4,12 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { CAPTURE_TERMS_VERSION, termsStanding } from "./lib/fiscalCaptureRelease";
 import { settle } from "../../tests/helpers/closure";
 import { actor, documentsFixture } from "../../tests/helpers/documents";
-import { platformTest, signedIn, type PlatformTest } from "../../tests/helpers/platform";
+import {
+  capturePlan,
+  platformTest,
+  signedIn,
+  type PlatformTest,
+} from "../../tests/helpers/platform";
 import { site, stub } from "../../tests/helpers/siteCapture";
 import { touches, transactionLedger } from "../../tests/helpers/transactionLedger";
 
@@ -1209,6 +1214,18 @@ describe("captura em Produção no Início", () => {
       ["start", "blocked", first, "role"],
     ]);
     await released(s, first);
+    // Without a plan that includes Produção, starting is refused: the step says so, also to who
+    // would start it, and never to a role that would not.
+    for (const [person, reason] of [
+      [s.admin, "plan"],
+      [s.operator, "plan"],
+      [s.viewer, "role"],
+    ] as const)
+      expect(steps((await tasksOf(person, s.a.organizationId)).capture)?.slice(2)).toEqual([
+        ["authorize", "done", first, null],
+        ["start", "blocked", first, reason],
+      ]);
+    await capturePlan(s.t, s.a.organizationId);
     expect(steps((await tasksOf(s.admin, s.a.organizationId)).capture)?.slice(2)).toEqual([
       ["authorize", "done", first, null],
       ["start", "todo", first, null],

@@ -35,7 +35,7 @@ import {
   WRITE_ROLES,
 } from "./lib/operationAccess";
 import { deny, requireMembership } from "./lib/organizationAccess";
-import { notesQuotaStop, planFor, shownPauseCode } from "./lib/usageCore";
+import { capturePlanMissing, notesQuotaStop, planFor, shownPauseCode } from "./lib/usageCore";
 import { noteLimit } from "./lib/usageValues";
 import { canManageProject } from "./lib/projectAccess";
 
@@ -253,6 +253,7 @@ export const summary = query({
       issuanceAvailable: environment === "sandbox",
       // The same answer as `captureRelease.status.available`.
       captureAvailable: environment === "sandbox" && fiscalCaptureEnabled(),
+      capturePlanMissing: false,
       integration: integrationFacts,
     };
     if (!READ_ROLES.includes(membership.role))
@@ -347,6 +348,10 @@ export const summary = query({
         if (first) facts.documentCompanyId = company._id;
       }
     }
+
+    // Read only while a released capture waits to start: `requireCapturePlan` refuses it then.
+    if (facts.declared.some((company) => company.released && !company.started))
+      facts.capturePlanMissing = capturePlanMissing(await planFor(ctx, organizationId));
 
     return {
       ...base,

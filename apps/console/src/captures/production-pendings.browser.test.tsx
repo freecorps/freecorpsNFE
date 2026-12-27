@@ -182,6 +182,19 @@ describe("atalho da tarefa de captura (#1510)", () => {
       await expect.element(page.getByText("Captura de NF-e de teste (Sandbox)")).toBeVisible();
     },
   );
+  it.each([
+    ["integration", "Só a integração a retoma, pela API."],
+    ["plan", "Proprietário ou Administrador contrata em Uso e plano."],
+  ])("quem não consegue iniciar (%s) lê o motivo, sem atalho", async (reason, text) => {
+    const capture = steps(true);
+    capture.steps[3] = { key: "start", state: "blocked", companyId: "c1", reason };
+    await using _screen = await render(panel("sandbox"), {
+      convex: server([], capture),
+      path: "/app/equipe?tarefa=capturar",
+    });
+    await expect.element(page.getByText(text, { exact: false })).toBeVisible();
+    expect(page.getByRole("link", { name: "Iniciar a captura" }).query()).toBeNull();
+  });
 });
 
 describe("pendência de captura em Produção com o painel no Sandbox (#1210)", () => {

@@ -1694,8 +1694,8 @@ export function Captures({
           headingLevel={3}
           actions={<Button onClick={() => choose("production")}>Trocar para Produção</Button>}
         >
-          Iniciar a captura de teste, nesta página, não inicia a de Produção, que lê na Receita as
-          notas reais da empresa.
+          A captura de teste, nesta página, não inicia a de Produção, que lê na Receita as notas
+          reais da empresa.
           {org.capabilities.operateDocuments
             ? null
             : " Operador, Administrador ou Proprietário inicia a captura."}
