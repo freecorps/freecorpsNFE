@@ -478,6 +478,11 @@ Os demais ficam de fora:
 | Convite, papel e concessões                               | Uma escolha ou o e-mail de terceiros com listas de acesso; o convite é uma action, que a queda recusa   |
 | Número inicial da DPS (`dps-numbering.tsx`)               | Um número que trava na primeira emissão; o servidor confere a série e a versão                          |
 
+A concessão de projeto (`project-grants.tsx`) não sobrevive à queda, mas segue a
+mesma regra de conflito. A edição fica em `ProjectContext`, acima do detalhe do
+projeto, porque qualquer concessão salva no projeto muda o `accessVersion` e
+remonta o que está abaixo.
+
 O pedido de emissão e o cadastro de empresa nova, que não guardam rascunho,
 pedem confirmação antes de sair quando a pessoa alterou algo (#1026,
 `lib/leave-guard.tsx`). O bloqueio do router só vê a navegação: uma saída que

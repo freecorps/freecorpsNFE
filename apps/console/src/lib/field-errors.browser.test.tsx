@@ -408,7 +408,14 @@ const grants = (
       } as never
     }
     grants={[]}
-    selection={{ companyId: "", select: () => {}, saved: "", setSaved: () => {} }}
+    selection={{
+      companyId: "",
+      select: () => {},
+      notice: null,
+      setNotice: () => {},
+      draft: null,
+      setDraft: () => {},
+    }}
   />
 );
 const saveGrant = () => page.getByRole("button", { name: "Salvar concessão" });

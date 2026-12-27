@@ -1327,6 +1327,7 @@ function DocumentDetail({
           documentId={detail.summary.id}
           issuer={detail.summary.issuer}
           receivedAt={detail.payload.kind === "summary" ? detail.payload.receivedAt : null}
+          summary={detail.payload.kind === "summary"}
         />
       ) : null}
       <ReprocessAvailable.Provider value={canReprocess}>

@@ -157,21 +157,27 @@ function OnboardingSteps({ org, contextKey, state }: ScopeProps & { state: Onboa
         state.firstDocument === "imported"
           ? "Um documento já foi registrado para esta empresa."
           : state.company
-            ? "Sua empresa está pronta para importar XMLs. Acompanhe o resultado por arquivo na página de importação."
+            ? org.capabilities.operateDocuments
+              ? "Sua empresa está pronta para importar XMLs. Acompanhe o resultado por arquivo na página de importação."
+              : "A empresa está pronta para receber XMLs. Seu perfil não envia arquivos: quem envia é um Operador com acesso à empresa, um Administrador ou um Proprietário."
             : "A importação fica disponível depois que uma empresa estiver preparada.",
-      action: state.company ? (
-        <Link
-          className={actionClass}
-          to="/app/$organizationSlug/imports"
-          params={{ organizationSlug: org.slug }}
-          search={{ company: state.company.id }}
-        >
-          {/* A link only leads there: the import itself is the explicit action on that page. */}
-          {state.company.kind === "demonstration" && org.capabilities.operateDocuments
-            ? "Ir para a importação do exemplo"
-            : "Importar XML e acompanhar resultados"}
-        </Link>
-      ) : null,
+      // Whoever does not read documents in the console (Desenvolvedor) has no import page to open.
+      action:
+        state.company && org.capabilities.readDocuments ? (
+          <Link
+            className={actionClass}
+            to="/app/$organizationSlug/imports"
+            params={{ organizationSlug: org.slug }}
+            search={{ company: state.company.id }}
+          >
+            {/* A link only leads there: the import itself is the explicit action on that page. */}
+            {!org.capabilities.operateDocuments
+              ? "Acompanhar importações"
+              : state.company.kind === "demonstration"
+                ? "Ir para a importação do exemplo"
+                : "Importar XML e acompanhar resultados"}
+          </Link>
+        ) : null,
     },
   ];
   return (
