@@ -1059,18 +1059,23 @@ it("authorizes humans at the backend and refuses viewers, unassigned developers 
     environment: "sandbox" as const,
   };
   expect(await owner.query(api.webhooks.list, args)).toHaveLength(1);
-  for (const client of [f.t, viewer, developer]) {
-    await expect(client.query(api.webhooks.list, args)).rejects.toThrow();
+  // Without a session, an endpoint's id answers as one that does not exist.
+  for (const [client, listing, byId] of [
+    [f.t, "UNAUTHENTICATED", "NOT_FOUND"],
+    [viewer, "ACCESS_DENIED", "ACCESS_DENIED"],
+    [developer, "ACCESS_DENIED", "ACCESS_DENIED"],
+  ] as const) {
+    await expect(client.query(api.webhooks.list, args)).rejects.toThrow(listing);
     await expect(
       client.mutation(api.webhooks.test, { endpointId: e.endpoint.id, key: "denied-synthetic" }),
-    ).rejects.toThrow();
+    ).rejects.toThrow(byId);
     await expect(
       client.mutation(api.webhooks.remove, { endpointId: e.endpoint.id, expectedVersion: 1 }),
-    ).rejects.toThrow();
+    ).rejects.toThrow(byId);
   }
   expect(await owner.query(api.webhooks.list, args)).toHaveLength(1);
   await f.t.run((ctx) => ctx.db.patch("memberships", owner.membershipId, { state: "removed" }));
-  await expect(owner.query(api.webhooks.list, args)).rejects.toThrow();
+  await expect(owner.query(api.webhooks.list, args)).rejects.toThrow("ACCESS_DENIED");
 });
 it("refuses unauthorized event changes on an inactive edit through the direct human mutation", async () => {
   const f = await fixture(),
@@ -1103,7 +1108,7 @@ it("refuses unauthorized event changes on an inactive edit through the direct hu
       active: false,
       events: ["document.received", "import.completed"],
     }),
-  ).rejects.toThrow();
+  ).rejects.toThrow("NOT_FOUND");
   const stored = await f.t.run((ctx) => ctx.db.get("webhookEndpoints", e.endpoint.id));
   expect(stored).toMatchObject({ active: true, version: 2, events: ["document.received"] });
   await expect(
@@ -2239,5 +2244,5 @@ it("rotacionar o segredo pelo Painel pede login recente e, recusado, não troca 
   await membership(f.t, f.scope.organizationId, viewer.user, "viewer");
   await expect(
     viewer.client.mutation(api.webhooks.rotate, { ...rotation, expectedVersion: 3 }),
-  ).rejects.toThrow(/DENIED|NOT_FOUND/);
+  ).rejects.toThrow("ACCESS_DENIED");
 });

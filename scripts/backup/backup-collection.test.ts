@@ -206,27 +206,30 @@ describe("reference collection", () => {
     const next = await f.inventory();
     expect(next.candidates).toEqual([]);
   });
-  it.each(["snapshot", "object", "missing-pair", "stale", "corrupt"])(
-    "refuses incomplete or invalid input: %s",
-    async (kind) => {
-      const f = fixture(),
-        object = f.addObject("x");
-      const snap = f.addSnapshot([object]);
-      if (kind === "snapshot") f.data.delete(`${plan.prefix}snapshots/${snap.id}/manifest.json`);
-      if (kind === "object") f.data.delete(object.base + ".json");
-      if (kind === "missing-pair") {
-        f.data.delete(object.key);
-        f.data.delete(object.base + ".json");
-      }
-      if (kind === "stale") {
-        f.data.clear();
-        f.addSnapshot([], now - 14 * 3600_000);
-      }
-      if (kind === "corrupt") f.put(object.key, Buffer.from("bad"));
-      await expect(f.inventory()).rejects.toThrow();
-      expect(f.deletions).toEqual([]);
-    },
-  );
+  it.each([
+    ["snapshot", "SNAPSHOTS_INCOMPLETE"],
+    ["object", "OBJECT_INCOMPLETE"],
+    ["missing-pair", "OBJECT_INCOMPLETE"],
+    ["stale", "BACKUP_STALE"],
+    ["corrupt", "OBJECT_INCOMPLETE"],
+  ])("refuses incomplete or invalid input: %s", async (kind, code) => {
+    const f = fixture(),
+      object = f.addObject("x");
+    const snap = f.addSnapshot([object]);
+    if (kind === "snapshot") f.data.delete(`${plan.prefix}snapshots/${snap.id}/manifest.json`);
+    if (kind === "object") f.data.delete(object.base + ".json");
+    if (kind === "missing-pair") {
+      f.data.delete(object.key);
+      f.data.delete(object.base + ".json");
+    }
+    if (kind === "stale") {
+      f.data.clear();
+      f.addSnapshot([], now - 14 * 3600_000);
+    }
+    if (kind === "corrupt") f.put(object.key, Buffer.from("bad"));
+    await expect(f.inventory()).rejects.toThrow(code);
+    expect(f.deletions).toEqual([]);
+  });
   it("rejects a stale reviewed plan before changing any lock", async () => {
     const f = fixture(),
       object = f.addObject("x");

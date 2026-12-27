@@ -194,7 +194,7 @@ it("excludes a concurrent operator and releases the actual filesystem lock after
     const first = withRehearsalLock(lock, async () => {
       await blocked;
     });
-    await expect(withRehearsalLock(lock, vi.fn())).rejects.toThrow();
+    await expect(withRehearsalLock(lock, vi.fn())).rejects.toThrow("EEXIST");
     release();
     await first;
     await expect(

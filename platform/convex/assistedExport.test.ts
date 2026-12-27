@@ -404,7 +404,7 @@ it("publica na origem e o Proprietário baixa pelo ticket normal, com a organiza
   const viewer = await actor(f, "viewer");
   await expect(
     viewer.client.mutation(api.exportDownloads.ticket, { partId: part!.id }),
-  ).rejects.toThrow();
+  ).rejects.toThrow("NOT_FOUND");
 
   // After its 24 hours, the same request is not delivered again: a new one, under the limit.
   const again = () =>

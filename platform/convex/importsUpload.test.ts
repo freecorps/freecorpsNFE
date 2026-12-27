@@ -81,7 +81,9 @@ it("sessão humana reserva sem API key e perda do acesso pausa o worker", async 
   );
   await f.t.action(internal.operationWorker.run, { operationId: op._id, generation: 1 });
   expect((await f.t.run((ctx) => ctx.db.get("operations", op._id)))!.state).toBe("paused");
-  await expect(owner.query(api.imports.get, { importId: batch.importId })).rejects.toThrow();
+  await expect(owner.query(api.imports.get, { importId: batch.importId })).rejects.toThrow(
+    "NOT_FOUND",
+  );
 });
 it("cancelamento do painel distingue arquivo aceito e não reabre o envio cancelado", async () => {
   const f = await fixture(),
@@ -364,7 +366,7 @@ it("leitura não reserva importação e operador precisa da concessão da empres
     suffix: "other-reserve",
   });
   const outsider = await person(f.t, other.organizationId, "owner");
-  await expect(outsider.mutation(api.imports.reserve, args)).rejects.toThrow();
+  await expect(outsider.mutation(api.imports.reserve, args)).rejects.toThrow("ACCESS_DENIED");
 });
 it("o XML de exemplo do painel segue a concessão e o papel na empresa de demonstração (#510)", async () => {
   // The console fetches the public example and reserves it like any chosen file: the server

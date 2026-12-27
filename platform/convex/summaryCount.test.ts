@@ -222,18 +222,24 @@ it("the counted read keeps the list's access (#618)", async () => {
   const developer = await person(f.t, f.scope.organizationId, "developer", {
     companyId: f.scope.companyId,
   });
-  await expect(developer.query(api.documents.summaryCount, companyScope(f))).rejects.toThrow();
+  await expect(developer.query(api.documents.summaryCount, companyScope(f))).rejects.toThrow(
+    "SCOPE_DENIED",
+  );
   const outsider = await person(f.t, f.scope.organizationId, "viewer");
-  await expect(outsider.query(api.documents.summaryCount, companyScope(f))).rejects.toThrow();
+  await expect(outsider.query(api.documents.summaryCount, companyScope(f))).rejects.toThrow(
+    "NOT_FOUND",
+  );
   const other = await fixture(f.t);
   const stranger = await person(f.t, other.scope.organizationId, "owner");
-  await expect(stranger.query(api.documents.summaryCount, companyScope(f))).rejects.toThrow();
+  await expect(stranger.query(api.documents.summaryCount, companyScope(f))).rejects.toThrow(
+    "ACCESS_DENIED",
+  );
   await expect(
     stranger.query(api.documents.summaryCount, {
       ...companyScope(f),
       organizationId: other.scope.organizationId,
     }),
-  ).rejects.toThrow();
+  ).rejects.toThrow("NOT_FOUND");
   expect(await (await viewer(f)).query(api.documents.summaryCount, companyScope(f))).toEqual({
     count: 0,
     more: false,

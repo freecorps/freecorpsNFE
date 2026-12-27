@@ -82,13 +82,13 @@ it("requires verified live identity before validation or data access", async () 
       contextKey,
       paginationOpts,
     }),
-  ).rejects.toThrow();
+  ).rejects.toThrow("UNAUTHENTICATED");
   await expect(
     unverified.client.mutation(api.companies.create, {
       ...input,
       organizationId: scope.organizationId,
     }),
-  ).rejects.toThrow();
+  ).rejects.toThrow("EMAIL_UNVERIFIED");
 });
 it.each(["not-an-id", "organization-id"])(
   "untrusted company route %s returns the unavailable state",
@@ -180,7 +180,7 @@ it("the same CNPJ belongs independently to two organizations and forged IDs neve
       paginationOpts,
       contextKey,
     }),
-  ).rejects.toThrow();
+  ).rejects.toThrow("ACCESS_DENIED");
   await expect(
     owner.client.mutation(api.companies.update, {
       ...scope,
@@ -196,7 +196,7 @@ it("the same CNPJ belongs independently to two organizations and forged IDs neve
       companyId: second.companyId,
       expectedVersion: 1,
     }),
-  ).rejects.toThrow();
+  ).rejects.toThrow("ACCESS_DENIED");
 });
 it("a granted operator loses document capability immediately after becoming a developer", async () => {
   const { t, owner, scope } = await fixture();
@@ -222,13 +222,13 @@ it("a granted operator loses document capability immediately after becoming a de
 });
 it("invalid address and empty name never overwrite confirmed company fields", async () => {
   const { owner, scope } = await fixture();
-  for (const change of [
-    { name: "", address: input.address },
-    { name: input.name, address: { ...input.address, state: "XX" } },
-  ]) {
+  for (const [change, code] of [
+    [{ name: "", address: input.address }, "INVALID_COMPANY"],
+    [{ name: input.name, address: { ...input.address, state: "XX" } }, "INVALID_ADDRESS"],
+  ] as const) {
     await expect(
       owner.client.mutation(api.companies.update, { ...scope, ...change, expectedVersion: 1 }),
-    ).rejects.toThrow();
+    ).rejects.toThrow(code);
   }
   expect(await owner.client.query(api.companies.get, { ...scope, contextKey })).toMatchObject({
     name: input.name,
@@ -284,7 +284,7 @@ it.each(["operator", "viewer"] as const)(
         ...input,
         organizationId: scope.organizationId,
       }),
-    ).rejects.toThrow();
+    ).rejects.toThrow("ACCESS_DENIED");
     await expect(
       person.client.mutation(api.companies.update, {
         ...scope,
@@ -292,7 +292,7 @@ it.each(["operator", "viewer"] as const)(
         address: input.address,
         expectedVersion: 1,
       }),
-    ).rejects.toThrow();
+    ).rejects.toThrow("ACCESS_DENIED");
     await expect(
       person.client.mutation(api.companies.setGrant, {
         ...scope,
@@ -301,14 +301,14 @@ it.each(["operator", "viewer"] as const)(
         expectedMembershipVersion: 1,
         expectedGrantVersion: 1,
       }),
-    ).rejects.toThrow();
+    ).rejects.toThrow("ACCESS_DENIED");
     await expect(
       person.client.mutation(api.onboarding.start, {
         organizationId: scope.organizationId,
         mode: "manual",
         expectedVersion: 1,
       }),
-    ).rejects.toThrow();
+    ).rejects.toThrow("ACCESS_DENIED");
     await owner.client.mutation(api.companies.setGrant, {
       ...scope,
       membershipId: person.membershipId,
@@ -347,7 +347,7 @@ it("manager access is inherited and cannot be replaced by a self-grant", async (
       expectedMembershipVersion: 1,
       expectedGrantVersion: 0,
     }),
-  ).rejects.toThrow();
+  ).rejects.toThrow("ACCESS_DENIED");
   await owner.client.mutation(api.organizations.changeRole, {
     organizationId: scope.organizationId,
     membershipId: admin.membershipId,
@@ -371,7 +371,9 @@ it("membership removal and acceptance of a new invite never revive an old compan
     membershipId: person.membershipId,
     expectedVersion: 1,
   });
-  await expect(person.client.query(api.companies.get, { ...scope, contextKey })).rejects.toThrow();
+  await expect(person.client.query(api.companies.get, { ...scope, contextKey })).rejects.toThrow(
+    "ACCESS_DENIED",
+  );
   await owner.client.action(api.invitations.send, {
     organizationId: scope.organizationId,
     email: person.user.email,
@@ -594,7 +596,7 @@ it("deletes a company registered by mistake, with its configuration, only for a 
       expectedVersion: company.version,
       confirmation: input.cnpj,
     }),
-  ).rejects.toThrow();
+  ).rejects.toThrow("ACCESS_DENIED");
 
   await owner.client.mutation(api.companies.remove, {
     ...scope,
@@ -782,7 +784,7 @@ it("consulta o CNPJ antes do cadastro e cria a empresa com a origem cadastral", 
       key: "lookup-key-prod",
       environment: "production",
     } as never),
-  ).rejects.toThrow();
+  ).rejects.toThrow("Unexpected field `environment`");
 
   const create = (registry: {
     lookupId: Id<"registryLookups">;
@@ -867,12 +869,16 @@ it("consulta antes do cadastro só para owner/admin da organização dona da con
   const { cacheVersion } = await f.status(mine.lookupId);
   for (const role of ["developer"] as const) {
     const person = await member(f.t, f.scope.organizationId, role);
-    await expect(f.lookup(consulted, `lookup-key-${role}`, person.client)).rejects.toThrow();
-    await expect(f.status(mine.lookupId, person.client)).rejects.toThrow();
+    await expect(f.lookup(consulted, `lookup-key-${role}`, person.client)).rejects.toThrow(
+      "ACCESS_DENIED",
+    );
+    await expect(f.status(mine.lookupId, person.client)).rejects.toThrow("ACCESS_DENIED");
   }
   const outsider = await signedIn(f.t);
-  await expect(f.lookup(consulted, "lookup-key-0102", outsider.client)).rejects.toThrow();
-  await expect(f.status(mine.lookupId, outsider.client)).rejects.toThrow();
+  await expect(f.lookup(consulted, "lookup-key-0102", outsider.client)).rejects.toThrow(
+    "ACCESS_DENIED",
+  );
+  await expect(f.status(mine.lookupId, outsider.client)).rejects.toThrow("ACCESS_DENIED");
   // Another organization's owner: the lookup ID is not proof of access to its answer.
   const other = await outsider.client.mutation(api.organizations.create, {
     name: "Outra equipe",
@@ -883,7 +889,7 @@ it("consulta antes do cadastro só para owner/admin da organização dona da con
       organizationId: other.organizationId,
       lookupId: mine.lookupId,
     }),
-  ).rejects.toThrow();
+  ).rejects.toThrow("ACCESS_DENIED");
   await expect(
     outsider.client.mutation(api.companies.create, {
       ...input,
@@ -1212,7 +1218,7 @@ it("busca empresas do convite por nome ou CNPJ, só para quem gere e cortada no 
     await expect(search("filial", person.client)).rejects.toThrow("ACCESS_DENIED");
   }
   const outsider = await signedIn(t);
-  await expect(search("filial", outsider.client)).rejects.toThrow();
+  await expect(search("filial", outsider.client)).rejects.toThrow("ACCESS_DENIED");
 });
 it("busca do seletor de empresa responde só as empresas que cada papel alcança (garantia 4)", async () => {
   const { t, owner, scope } = await fixture();
@@ -1335,13 +1341,13 @@ it("busca do seletor de empresa responde só as empresas que cada papel alcança
 
   // Login sem membership e membro de outra organização são recusados.
   const outsider = await signedIn(t);
-  await expect(search("filial", outsider.client)).rejects.toThrow();
+  await expect(search("filial", outsider.client)).rejects.toThrow("ACCESS_DENIED");
   const stranger = await signedIn(t);
   await stranger.client.mutation(api.organizations.create, {
     name: "Equipe de fora",
     slug: `org-${crypto.randomUUID()}`,
   });
-  await expect(search("filial", stranger.client)).rejects.toThrow();
+  await expect(search("filial", stranger.client)).rejects.toThrow("ACCESS_DENIED");
   await expect(search("x".repeat(161))).rejects.toThrow("INVALID_SEARCH");
   expect(await search("   ")).toEqual({ companies: [], more: false, partial: false });
 });

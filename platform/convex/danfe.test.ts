@@ -486,13 +486,13 @@ it("gives a viewer the original and the DANFE only through a company grant", asy
   const viewer = await person(f.t, f.scope.organizationId, "viewer");
   await expect(
     viewer.mutation(api.documentDownloads.ticket, { ...scope, artifactId: original._id }),
-  ).rejects.toThrow();
+  ).rejects.toThrow("NOT_FOUND");
   await expect(
     viewer.mutation(api.documentDownloads.danfeTicket, {
       ...scope,
       documentId: invoice.documentId,
     }),
-  ).rejects.toThrow();
+  ).rejects.toThrow("NOT_FOUND");
   await companyGrant(f.t, {
     organizationId: f.scope.organizationId,
     companyId: f.scope.companyId,

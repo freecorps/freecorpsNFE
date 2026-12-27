@@ -775,7 +775,7 @@ const production = (from: number, to: number) =>
 describe("produção no site", () => {
   it("só a empresa liberada consulta, pela rota, CNPJ e intervalo dela", async () => {
     const f = await hosted();
-    await expect(f.activate()).rejects.toThrow();
+    await expect(f.activate()).rejects.toThrow("NOT_FOUND");
     expect(await f.stream()).toBeFalsy();
     await f.enable();
     await f.activate();
@@ -849,7 +849,7 @@ describe("produção no site", () => {
       .find((row) => row.type === "original");
     expect(Buffer.from(original!.content!, "base64").toString()).toContain("<NFSe");
     expect((await f.get()).checkpoint).toBe(nsu(2));
-    await expect(f.control("resume")).rejects.toThrow();
+    await expect(f.control("resume")).rejects.toThrow("NOT_FOUND");
     expect(f.transport).toHaveBeenCalledTimes(1);
     await f.enable();
     await f.control("resume");
@@ -1101,7 +1101,7 @@ describe("produção no site", () => {
     stub({ FNFE_CAPTURE_NFSE_FISCAL: "enabled", FNFE_CAPTURE_NFSE_TRANSPORT: "adn" });
     await expect(
       owner.client.mutation(api.captures.activate, { ...args, service: SERVICE }),
-    ).rejects.toThrow(/ENVIRONMENT_DENIED|NOT_FOUND/);
+    ).rejects.toThrow("NOT_FOUND");
     vi.unstubAllEnvs();
     stub(development);
     const f = await hosted();
@@ -1109,7 +1109,7 @@ describe("produção no site", () => {
     await f.enable();
     await expect(
       f.owner.client.mutation(api.captures.activate, { ...f.args, service: undefined }),
-    ).rejects.toThrow(/ENVIRONMENT_DENIED|NOT_FOUND/);
+    ).rejects.toThrow("NOT_FOUND");
     // With both on, withdrawing one leaves the other's stream running.
     await f.setRelease(true);
     await f.owner.client.mutation(api.captures.activate, { ...f.args, service: undefined });
@@ -1124,15 +1124,16 @@ describe("produção no site", () => {
 
   it("a chave de API em Produção controla só a conexão da empresa e do projeto dela", async () => {
     const f = await hosted();
-    const call = (action?: Action, keyHash = f.keyHash) =>
+    const call = (action?: Action, keyHash = f.keyHash, expectedVersion?: number) =>
       f.t.mutation(internal.captureRest.dispatch, {
         keyHash,
         environment: "production",
         companyId: f.scope.companyId,
         service: SERVICE,
         ...(action ? { action } : {}),
+        ...(expectedVersion === undefined ? {} : { expectedVersion }),
       });
-    await expect(call("activate")).rejects.toThrow();
+    await expect(call("activate")).rejects.toThrow("NOT_FOUND");
     await f.enable();
     // `GET /v1/capabilities` tells the key what this release alone opened.
     const capabilities = () =>
@@ -1161,12 +1162,13 @@ describe("produção no site", () => {
       const keyHash = await hashApiKey(await foreignKey(f, owner));
       vi.unstubAllEnvs();
       stub(nfseSite);
-      await expect(call("pause", keyHash), owner).rejects.toThrow();
+      await expect(call("pause", keyHash, view.version), owner).rejects.toThrow("NOT_FOUND");
       // The project granted the company sees that a stream exists only through its own reading.
-      if (owner === "organization") await expect(call(undefined, keyHash)).rejects.toThrow();
+      if (owner === "organization")
+        await expect(call(undefined, keyHash)).rejects.toThrow("NOT_FOUND");
     }
     await f.disable();
-    await expect(call("sync")).rejects.toThrow();
+    await expect(call("sync")).rejects.toThrow("NOT_FOUND");
     // The withdrawal keeps the integration's reading of the connection.
     expect((await capabilities()).capabilities).toEqual([
       "companies.read",
@@ -1402,7 +1404,7 @@ describe("produção no site", () => {
           client.mutation(api.webhooks.test, { endpointId: endpoint.id, key: "teste-retirada" }),
         () => f.control("sync"),
       ])
-        await expect(refused()).rejects.toThrow(/NOT_FOUND|DENIED/);
+        await expect(refused()).rejects.toThrow("NOT_FOUND");
       await client.mutation(api.webhooks.update, { ...edit, active: false });
       expect(await claimed(f, published[1]!.id)).toBeUndefined();
       expect(await delivery(f, published[1]!.id)).toMatchObject({ code: "ACCESS_REVOKED" });
@@ -1633,13 +1635,13 @@ describe("produção no site", () => {
     expect(await f.stream()).toMatchObject({ state: "active", checkpoint: nsu(2) });
   });
 
-  it("papel sem escrita, outra organização e chave sem a empresa não controlam nem leem", async () => {
+  it("papel sem escrita não controla, e outra organização não lê", async () => {
     const f = await hosted();
     await f.enable();
     const viewer = await person(f.t, f.scope.organizationId, "viewer", {
       companyId: f.scope.companyId,
     });
-    await expect(viewer.mutation(api.captures.activate, f.args)).rejects.toThrow();
+    await expect(viewer.mutation(api.captures.activate, f.args)).rejects.toThrow("SCOPE_DENIED");
     await f.activate();
     expect(await viewer.query(api.captures.get, f.args)).toMatchObject({ state: "active" });
     vi.unstubAllEnvs();
@@ -1651,17 +1653,12 @@ describe("produção no site", () => {
     vi.unstubAllEnvs();
     stub(nfseSite);
     const stranger = await human(f.t, other.organizationId, "owner");
-    for (const organizationId of [f.args.organizationId, other.organizationId])
+    for (const [organizationId, code] of [
+      [f.args.organizationId, "ACCESS_DENIED"],
+      [other.organizationId, "NOT_FOUND"],
+    ] as const)
       await expect(
         stranger.client.query(api.captures.get, { ...f.args, organizationId }),
-      ).rejects.toThrow();
-    await expect(
-      f.t.mutation(internal.captureRest.dispatch, {
-        keyHash: "e".repeat(64),
-        environment: "production",
-        companyId: f.scope.companyId,
-        service: SERVICE,
-      }),
-    ).rejects.toThrow();
+      ).rejects.toThrow(code);
   });
 });

@@ -380,7 +380,7 @@ describe("a blob attached and never verified", () => {
     });
     await expect(
       t.action(internal.importProcessing.storeContent, { versionId, attempt: 1 }),
-    ).rejects.toThrow();
+    ).rejects.toThrow("DOCUMENT_CONTENT_CORRUPT");
     await t.finishAllScheduledFunctions(vi.runAllTimers);
     expect(verification.calls).toBe(0);
     await expectInline(t, versionId);

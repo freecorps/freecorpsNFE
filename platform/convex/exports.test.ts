@@ -216,7 +216,7 @@ it("a document removed during preparation cannot produce an empty successful pac
   await f.t.run((ctx) => ctx.db.delete("fiscalDocuments", f.documentId));
   await expect(
     f.t.action(internal.exportWorker.run, { exportId: job.id, sequence: 0 }),
-  ).rejects.toThrow();
+  ).rejects.toThrow("NOT_FOUND");
   expect((await f.t.run((ctx) => ctx.db.get("documentExports", job.id)))?.state).not.toBe(
     "succeeded",
   );
@@ -445,7 +445,7 @@ it("refuses download tickets for a part of another project, organization or memb
   });
   await expect(
     outsider.client.mutation(api.exportDownloads.ticket, { partId: part.id }),
-  ).rejects.toThrow();
+  ).rejects.toThrow("NOT_FOUND");
   // O dono do projeto continua obtendo o ticket da própria parte.
   expect((await f.download(await f.ticket(part.id))).status).toBe(200);
 });
@@ -716,9 +716,9 @@ it("a exportação por id segue a regra da lista: só a do próprio membro, nest
   expect(
     await stranger.query(api.exports.get, { ...args, organizationId: foreign.organizationId }),
   ).toBeNull();
-  await expect(stranger.query(api.exports.get, args)).rejects.toThrow();
+  await expect(stranger.query(api.exports.get, args)).rejects.toThrow("ACCESS_DENIED");
   // Without a session, refused.
-  await expect(f.t.query(api.exports.get, args)).rejects.toThrow();
+  await expect(f.t.query(api.exports.get, args)).rejects.toThrow("UNAUTHENTICATED");
   // The original authorization revoked (the project's access epoch moved): `null`, as the list
   // leaves it out.
   await f.t.run(async (ctx) => {
@@ -732,7 +732,7 @@ it("a exportação por id segue a regra da lista: só a do próprio membro, nest
   await f.t.run((ctx) =>
     ctx.db.patch("memberships", owner.membershipId, { state: "removed", version: 2 }),
   );
-  await expect(owner.client.query(api.exports.get, args)).rejects.toThrow();
+  await expect(owner.client.query(api.exports.get, args)).rejects.toThrow("ACCESS_DENIED");
 });
 it("requires manager for organization export and removal invalidates a human ticket", async () => {
   const f = await fixture(),
@@ -743,8 +743,8 @@ it("requires manager for organization export and removal invalidates a human tic
     selection: { kind: "organization" as const },
     key: "organization-test",
   };
-  await expect(viewer.client.mutation(api.exports.create, args)).rejects.toThrow();
-  await expect(f.t.mutation(api.exports.create, args)).rejects.toThrow();
+  await expect(viewer.client.mutation(api.exports.create, args)).rejects.toThrow("ACCESS_DENIED");
+  await expect(f.t.mutation(api.exports.create, args)).rejects.toThrow("UNAUTHENTICATED");
   const job = await owner.client.mutation(api.exports.create, args);
   await f.finish(job.id);
   const page = await owner.client.query(api.exports.parts, {
@@ -979,50 +979,51 @@ it("refuses an expired key with the mutation's clock; the worker's query never r
   expect(await f.t.query(internal.exportSource.start, { ...args, now: Date.now() })).not.toBeNull();
   await expect(f.t.mutation(internal.exports.reservePart, args)).rejects.toThrow("INVALID_API_KEY");
 });
-it.each(["key", "grant", "member"] as const)(
-  "refuses the next batch after %s changes",
-  async (change) => {
-    const f = await fixture();
-    const owner = await actor(f);
-    const job =
-      change === "member"
-        ? await owner.client.mutation(api.exports.create, {
-            organizationId: f.scope.organizationId,
-            selection: { kind: "organization" },
-            key: "batch-revocation",
-          })
-        : await f.create();
-    const args = { exportId: job.id, sequence: 0, now: Date.now() };
-    const start = (await f.t.query(internal.exportSource.start, args))!;
-    const first = await f.t.query(internal.exportSource.read, {
+it.each([
+  ["key", "INVALID_API_KEY"],
+  ["grant", "NOT_FOUND"],
+  ["member", "NOT_FOUND"],
+] as const)("refuses the next batch after %s changes", async (change, code) => {
+  const f = await fixture();
+  const owner = await actor(f);
+  const job =
+    change === "member"
+      ? await owner.client.mutation(api.exports.create, {
+          organizationId: f.scope.organizationId,
+          selection: { kind: "organization" },
+          key: "batch-revocation",
+        })
+      : await f.create();
+  const args = { exportId: job.id, sequence: 0, now: Date.now() };
+  const start = (await f.t.query(internal.exportSource.start, args))!;
+  const first = await f.t.query(internal.exportSource.read, {
+    ...args,
+    checkpoint: start.checkpoint,
+    maxSteps: 1,
+  });
+  await f.t.run(async (ctx) => {
+    if (change === "key") await ctx.db.patch("apiKeys", f.scope.keyId, { revokedAt: Date.now() });
+    if (change === "member")
+      await ctx.db.patch("memberships", owner.membershipId, { state: "removed", version: 2 });
+    if (change === "grant") {
+      const grant = (await ctx.db
+        .query("projectCompanies")
+        .withIndex("by_projectId_and_companyId", (q) =>
+          q.eq("projectId", f.scope.projectId).eq("companyId", f.scope.companyId),
+        )
+        .unique())!;
+      await ctx.db.patch("projectCompanies", grant._id, { accessEpoch: 1 });
+    }
+  });
+  await expect(
+    // The worker passes its clock on every call, as `runExport` does.
+    f.t.query(internal.exportSource.read, {
       ...args,
-      checkpoint: start.checkpoint,
-      maxSteps: 1,
-    });
-    await f.t.run(async (ctx) => {
-      if (change === "key") await ctx.db.patch("apiKeys", f.scope.keyId, { revokedAt: Date.now() });
-      if (change === "member")
-        await ctx.db.patch("memberships", owner.membershipId, { state: "removed", version: 2 });
-      if (change === "grant") {
-        const grant = (await ctx.db
-          .query("projectCompanies")
-          .withIndex("by_projectId_and_companyId", (q) =>
-            q.eq("projectId", f.scope.projectId).eq("companyId", f.scope.companyId),
-          )
-          .unique())!;
-        await ctx.db.patch("projectCompanies", grant._id, { accessEpoch: 1 });
-      }
-    });
-    await expect(
-      // The worker passes its clock on every call, as `runExport` does.
-      f.t.query(internal.exportSource.read, {
-        ...args,
-        now: Date.now(),
-        checkpoint: first.checkpoint,
-      }),
-    ).rejects.toThrow();
-  },
-);
+      now: Date.now(),
+      checkpoint: first.checkpoint,
+    }),
+  ).rejects.toThrow(code);
+});
 
 it("replays the exact batch and excludes versions and originals published after the request", async () => {
   const f = await fixture(),
@@ -1303,7 +1304,7 @@ it.each(["company", "organization"] as const)(
     const forged = JSON.stringify({ ...JSON.parse(page.checkpoint), documentId: outsider });
     await expect(
       f.t.query(internal.exportSource.read, { ...args, checkpoint: forged }),
-    ).rejects.toThrow();
+    ).rejects.toThrow("NOT_FOUND");
   },
 );
 

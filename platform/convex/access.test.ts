@@ -112,7 +112,7 @@ it("does not accept a user ID supplied by the caller", async () => {
   const t = platformTest();
   await expect(
     t.query(api.access.overview, { authUserId: "someone-else" } as never),
-  ).rejects.toThrow();
+  ).rejects.toThrow("Unexpected field `authUserId`");
 });
 it("rejects public signup and unrelated origins on the actual HTTP router", async () => {
   const t = platformTest();

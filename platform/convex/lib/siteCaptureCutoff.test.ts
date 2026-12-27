@@ -267,7 +267,7 @@ describe("continuidade da captura em Produção", () => {
         });
       });
       const stranger = await person(f.t, other.organizationId, "owner");
-      await expect(consoleView(f, stranger)).rejects.toThrow();
+      await expect(consoleView(f, stranger)).rejects.toThrow("ACCESS_DENIED");
       const strangerPending = (await home(stranger, other.organizationId)).pending.filter(
         (item) => item.kind === "capture-attention",
       );

@@ -143,17 +143,19 @@ it("the history obeys the capture's access and the stream's organization (#433)"
   );
   // A viewer without access to the company.
   const outsider = await person(f.t, f.scope.organizationId, "viewer");
-  await expect(outsider.query(api.captures.history, companyScope(f))).rejects.toThrow();
+  await expect(outsider.query(api.captures.history, companyScope(f))).rejects.toThrow("NOT_FOUND");
   // Another organization's owner, naming this company with either organization.
   const other = await fixture(f.t);
   const stranger = await person(f.t, other.scope.organizationId, "owner");
-  await expect(stranger.query(api.captures.history, companyScope(f))).rejects.toThrow();
+  await expect(stranger.query(api.captures.history, companyScope(f))).rejects.toThrow(
+    "ACCESS_DENIED",
+  );
   await expect(
     stranger.query(api.captures.history, {
       ...companyScope(f),
       organizationId: other.scope.organizationId,
     }),
-  ).rejects.toThrow();
+  ).rejects.toThrow("NOT_FOUND");
   // Rows of the organization a capture came from stay with it after a transfer.
   const owner = await person(f.t, f.scope.organizationId, "owner");
   expect(await owner.query(api.captures.history, companyScope(f))).toHaveLength(1);

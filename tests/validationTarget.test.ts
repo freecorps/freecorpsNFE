@@ -167,14 +167,14 @@ it("accepts only a complete controlled Cloudflare configuration in remote prefli
       }),
     );
   await verifyRemoteEnvironment(context, fetcher(env));
-  for (const overrides of [
-    { AUTH_PROXY_MODE: "disabled" },
-    { ACCOUNT_EMAIL_RECIPIENTS: "" },
-    { EMAIL_MODE: "resend" },
-    { EMAIL_MODE: "disabled" },
-    { AUTH_PROXY_SECRET: "private-short-secret" },
-  ])
+  for (const [overrides, refusal] of [
+    [{ AUTH_PROXY_MODE: "disabled" }, "Proxy credential requires signed mode"],
+    [{ ACCOUNT_EMAIL_RECIPIENTS: "" }, "1-10 recipients"],
+    [{ EMAIL_MODE: "resend" }, "Unsupported validation account mode"],
+    [{ EMAIL_MODE: "disabled" }, "Disabled email cannot retain provider credentials"],
+    [{ AUTH_PROXY_SECRET: "private-short-secret" }, "dedicated 32-byte proxy secret"],
+  ] as const)
     await expect(
       verifyRemoteEnvironment(context, fetcher({ ...env, ...overrides })),
-    ).rejects.toThrow();
+    ).rejects.toThrow(refusal);
 });

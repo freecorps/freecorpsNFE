@@ -564,7 +564,7 @@ it("isolates two organizations, projects and companies including forged IDs", as
     expect((await rest(f.t, f.key.secretOnce, `/v1/companies/${id}`)).response.status).toBe(404);
   await expect(
     f.owner.client.action(api.keys.create, { ...f.keyArgs, companyIds: [otherCompany.companyId] }),
-  ).rejects.toThrow();
+  ).rejects.toThrow("ACCESS_DENIED");
   await expect(
     f.owner.client.mutation(api.projects.grantCompany, {
       ...f.projectScope,
@@ -573,25 +573,28 @@ it("isolates two organizations, projects and companies including forged IDs", as
       environments: ["sandbox"],
       expectedVersion: 0,
     }),
-  ).rejects.toThrow();
-  for (const client of [f.t, outsider.client]) {
+  ).rejects.toThrow("ACCESS_DENIED");
+  for (const [client, code] of [
+    [f.t, "UNAUTHENTICATED"],
+    [outsider.client, "ACCESS_DENIED"],
+  ] as const) {
     await expect(
       client.query(api.projects.list, {
         organizationId: f.scope.organizationId,
         contextKey,
         paginationOpts,
       }),
-    ).rejects.toThrow();
+    ).rejects.toThrow(code);
     await expect(
       client.query(api.keys.list, { ...f.projectScope, contextKey, paginationOpts }),
-    ).rejects.toThrow();
+    ).rejects.toThrow(code);
     await expect(
       client.query(api.keys.usable, { ...f.projectScope, contextKey, asOf: Date.now() }),
-    ).rejects.toThrow();
-    await expect(client.action(api.keys.create, f.keyArgs)).rejects.toThrow();
+    ).rejects.toThrow(code);
+    await expect(client.action(api.keys.create, f.keyArgs)).rejects.toThrow(code);
     await expect(
       client.mutation(api.keys.revoke, { ...f.projectScope, keyId: f.key.keyId }),
-    ).rejects.toThrow();
+    ).rejects.toThrow(code);
   }
   const otherProject = await f.owner.client.mutation(api.projects.create, {
     organizationId: f.scope.organizationId,
@@ -604,7 +607,7 @@ it("isolates two organizations, projects and companies including forged IDs", as
       projectId: otherProject.projectId,
       keyId: f.key.keyId,
     }),
-  ).rejects.toThrow();
+  ).rejects.toThrow("ACCESS_DENIED");
 });
 it("separates scope and product environment without enabling production fiscal access", async () => {
   const { t, owner, key, keyArgs } = await projectFixture();
@@ -636,9 +639,9 @@ it("informa ao painel o único ambiente do deployment, só para quem gere o proj
   // The console offers only this environment; REST refuses keys for any other (test above).
   expect(project?.deploymentEnvironment).toBe("sandbox");
   const viewer = await member(t, org.organizationId, "viewer");
-  await expect(viewer.client.query(api.projects.get, args)).rejects.toThrow();
+  await expect(viewer.client.query(api.projects.get, args)).rejects.toThrow("ACCESS_DENIED");
   const outsider = await signedIn(t);
-  await expect(outsider.client.query(api.projects.get, args)).rejects.toThrow();
+  await expect(outsider.client.query(api.projects.get, args)).rejects.toThrow("ACCESS_DENIED");
   const developer = await member(t, org.organizationId, "developer");
   // A developer outside the project's creator sees nothing, not even the environment.
   expect(await developer.client.query(api.projects.get, args)).toBeNull();
@@ -665,10 +668,14 @@ it("informa o tipo de cada empresa concedida só a quem já lê as concessões d
   });
   // No new reader: the same refusals as before the field existed.
   const viewer = await member(t, org.organizationId, "viewer");
-  await expect(viewer.client.query(api.projects.companies, args)).rejects.toThrow();
-  await expect((await signedIn(t)).client.query(api.projects.companies, args)).rejects.toThrow();
+  await expect(viewer.client.query(api.projects.companies, args)).rejects.toThrow("ACCESS_DENIED");
+  await expect((await signedIn(t)).client.query(api.projects.companies, args)).rejects.toThrow(
+    "ACCESS_DENIED",
+  );
   const developer = await member(t, org.organizationId, "developer");
-  await expect(developer.client.query(api.projects.companies, args)).rejects.toThrow();
+  await expect(developer.client.query(api.projects.companies, args)).rejects.toThrow(
+    "ACCESS_DENIED",
+  );
   // The owner of another organization gets nothing for this project, under either organization.
   const other = await fixture(t);
   await expect(
@@ -676,8 +683,10 @@ it("informa o tipo de cada empresa concedida só a quem já lê as concessões d
       ...args,
       organizationId: other.scope.organizationId,
     }),
-  ).rejects.toThrow();
-  await expect(other.owner.client.query(api.projects.companies, args)).rejects.toThrow();
+  ).rejects.toThrow("ACCESS_DENIED");
+  await expect(other.owner.client.query(api.projects.companies, args)).rejects.toThrow(
+    "ACCESS_DENIED",
+  );
   // A developer's own project lists only the companies the developer can see, kind included.
   await owner.client.mutation(api.companies.setGrant, {
     ...scope,
@@ -785,13 +794,13 @@ it("caps overlap at original expiration and refuses escalation or excessive wind
   const { t, owner, keyArgs } = await projectFixture();
   const args = { ...keyArgs, expiresAt: Date.now() + 60_000 };
   const key = await owner.client.action(api.keys.create, args);
-  for (const overrides of [
-    { overlapMs: 86400_001 },
-    { overlapMs: -1 },
-    { overlapMs: 0.5 },
-    { scopes: ["documents:import" as const] },
-    { environment: "production" as const },
-    { expiresAt: args.expiresAt + 1 },
+  for (const { code, ...overrides } of [
+    { overlapMs: 86400_001, code: "INVALID_OVERLAP" },
+    { overlapMs: -1, code: "INVALID_OVERLAP" },
+    { overlapMs: 0.5, code: "INVALID_OVERLAP" },
+    { scopes: ["documents:import" as const], code: "ROTATION_ESCALATION" },
+    { environment: "production" as const, code: "ENVIRONMENT_DENIED" },
+    { expiresAt: args.expiresAt + 1, code: "ROTATION_ESCALATION" },
   ])
     await expect(
       owner.client.action(api.keys.rotate, {
@@ -800,7 +809,7 @@ it("caps overlap at original expiration and refuses escalation or excessive wind
         overlapMs: 0,
         ...overrides,
       }),
-    ).rejects.toThrow();
+    ).rejects.toThrow(code);
   await owner.client.action(api.keys.rotate, { ...args, keyId: key.keyId, overlapMs: 86400_000 });
   expect((await t.run((ctx) => ctx.db.get("apiKeys", key.keyId)))!.expiresAt).toBe(args.expiresAt);
 });
@@ -904,7 +913,9 @@ it("a developer only delegates granted companies and role scopes, not another de
     environments: ["sandbox" as const],
     expectedVersion: 0,
   };
-  await expect(developer.client.mutation(api.projects.grantCompany, grantArgs)).rejects.toThrow();
+  await expect(developer.client.mutation(api.projects.grantCompany, grantArgs)).rejects.toThrow(
+    "ACCESS_DENIED",
+  );
   await owner.client.mutation(api.companies.setGrant, {
     ...scope,
     membershipId: developer.membershipId,
@@ -922,7 +933,7 @@ it("a developer only delegates granted companies and role scopes, not another de
   ).rejects.toThrow("SCOPE_DENIED");
   await expect(
     developer.client.query(api.keys.list, { ...projectScope, contextKey, paginationOpts }),
-  ).rejects.toThrow();
+  ).rejects.toThrow("ACCESS_DENIED");
   const args = {
     organizationId: scope.organizationId,
     projectId: project.projectId,
@@ -940,7 +951,7 @@ it("a developer only delegates granted companies and role scopes, not another de
     expectedMembershipVersion: 1,
     expectedGrantVersion: 1,
   });
-  await expect(developer.client.action(api.keys.create, args)).rejects.toThrow();
+  await expect(developer.client.action(api.keys.create, args)).rejects.toThrow("ACCESS_DENIED");
   // The credential belongs to the organization/project, independently of a human session.
   expect((await rest(t, key.secretOnce)).response.status).toBe(200);
   await t.run((ctx) =>
@@ -955,7 +966,7 @@ it("a developer only delegates granted companies and role scopes, not another de
       contextKey,
       paginationOpts,
     }),
-  ).rejects.toThrow();
+  ).rejects.toThrow("ACCESS_DENIED");
 });
 it("current grant reductions apply to existing keys, and empty or malformed permissions fail", async () => {
   const { t, owner, scope, key, keyArgs, projectScope } = await projectFixture();
@@ -967,15 +978,15 @@ it("current grant reductions apply to existing keys, and empty or malformed perm
     expectedVersion: 1,
   });
   expect((await rest(t, key.secretOnce)).body.data).toEqual([]);
-  for (const overrides of [
-    { scopes: [] },
-    { companyIds: [] },
-    { expiresAt: Date.now() - 1 },
-    { companyIds: [scope.companyId, scope.companyId] },
+  for (const { code, ...overrides } of [
+    { scopes: [], code: "SCOPE_DENIED" },
+    { companyIds: [], code: "INVALID_KEY_COMPANIES" },
+    { expiresAt: Date.now() - 1, code: "INVALID_EXPIRATION" },
+    { companyIds: [scope.companyId, scope.companyId], code: "INVALID_KEY_COMPANIES" },
   ])
     await expect(
       owner.client.action(api.keys.create, { ...keyArgs, ...overrides }),
-    ).rejects.toThrow();
+    ).rejects.toThrow(code);
 });
 it("deduplicates usage by server requestId without changing the key row", async () => {
   const { t, key, scope } = await projectFixture();
@@ -1050,7 +1061,9 @@ it.each(["owner", "admin", "developer", "operator", "viewer"] as const)(
       externalReference: role,
     };
     if (role === "operator" || role === "viewer") {
-      await expect(person.client.mutation(api.projects.create, args)).rejects.toThrow();
+      await expect(person.client.mutation(api.projects.create, args)).rejects.toThrow(
+        "ACCESS_DENIED",
+      );
       return;
     }
     if (role === "developer")

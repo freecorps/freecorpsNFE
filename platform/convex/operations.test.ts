@@ -878,7 +878,7 @@ it("erro de integridade não é classificado como revogação de acesso", async 
   });
   await expect(
     f.t.mutation(internal.operations.claim, { operationId: f.operationId, generation: 1 }),
-  ).rejects.toThrow();
+  ).rejects.toThrow("unique() query returned more than one result");
   expect((await inspect(f)).operation).toMatchObject({ state: "queued", generation: 1 });
 });
 it("recuperação lê no máximo um lote indexado, sem alterar operações futuras", async () => {

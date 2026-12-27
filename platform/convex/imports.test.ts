@@ -49,7 +49,7 @@ it("isolates detail selectors by organization, company and file, without a proje
   const outsider = await person(f.t, other.organizationId, "owner");
   await expect(
     outsider.action(api.documentContentNode.importDetailRead, f.detailArgs),
-  ).rejects.toThrow();
+  ).rejects.toThrow("NOT_FOUND");
   for (const field of ["organizationId", "companyId"] as const) {
     await expect(
       f.owner.action(api.documentContentNode.importDetailRead, {

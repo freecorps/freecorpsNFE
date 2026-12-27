@@ -137,11 +137,11 @@ it("isolates organizations and refuses viewer, removed member and anonymous writ
     stranger = await signedIn(f.t),
     id = await f.upload();
   const args = { ...f.scope, contextKey: "forged", paginationOpts: { numItems: 10, cursor: null } };
-  await expect(stranger.client.query(api.certificates.list, args)).rejects.toThrow();
-  await expect(f.t.query(api.certificates.list, args)).rejects.toThrow();
+  await expect(stranger.client.query(api.certificates.list, args)).rejects.toThrow("ACCESS_DENIED");
+  await expect(f.t.query(api.certificates.list, args)).rejects.toThrow("UNAUTHENTICATED");
   await expect(
     stranger.client.mutation(api.certificates.revoke, { ...f.scope, id }),
-  ).rejects.toThrow();
+  ).rejects.toThrow("ACCESS_DENIED");
   const member = await f.t.run((ctx) =>
     ctx.db.insert("memberships", {
       organizationId: f.scope.organizationId,
@@ -161,9 +161,9 @@ it("isolates organizations and refuses viewer, removed member and anonymous writ
       pfx: Uint8Array.from(f.material.pfx).buffer,
       password: "nope",
     }),
-  ).rejects.toThrow();
+  ).rejects.toThrow("ACCESS_DENIED");
   await f.t.run((ctx) => ctx.db.patch("memberships", member, { role: "admin", state: "removed" }));
-  await expect(stranger.client.query(api.certificates.list, args)).rejects.toThrow();
+  await expect(stranger.client.query(api.certificates.list, args)).rejects.toThrow("ACCESS_DENIED");
 });
 it("enviar A1 pede login recente e não reserva nada sem ele", async () => {
   vi.useFakeTimers({ toFake: ["Date"], now: Date.now() });

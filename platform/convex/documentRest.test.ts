@@ -188,12 +188,14 @@ it("a seleção entregue à action não prova acesso: só sai o que a chave sele
     },
   });
   expect(await read({ selected: forged })).toBe(honest);
-  await expect(read({ selected: forged, keyHash: "0".repeat(64) })).rejects.toThrow();
+  await expect(read({ selected: forged, keyHash: "0".repeat(64) })).rejects.toThrow(
+    "INVALID_API_KEY",
+  );
   const { companyId } = await f.t.run(async (ctx) => {
     const { _id, _creationTime, ...company } = (await ctx.db.get("companies", f.scope.companyId))!;
     return { companyId: await ctx.db.insert("companies", { ...company, cnpj: "11444777000161" }) };
   });
-  await expect(read({ selected: forged, company: companyId })).rejects.toThrow();
+  await expect(read({ selected: forged, company: companyId })).rejects.toThrow("NOT_FOUND");
 });
 
 it("seleção grande demais para os argumentos da action não é entregue", () => {

@@ -4,7 +4,7 @@ import { api, internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { cteDistributionXml, distributionXml, nsu } from "../../tests/helpers/distribution";
 import { fixture as corpus } from "../../tests/helpers/nfe-corpus";
-import { stubBuildSha } from "../../tests/helpers/platform";
+import { person, stubBuildSha } from "../../tests/helpers/platform";
 import { claim, expireAndRerun, fixture, human } from "../../tests/helpers/captures";
 import { site, siteFixture, stub } from "../../tests/helpers/siteCapture";
 import { parseCteDistribution } from "../../packages/fiscal-nfe/src/cte-distribution";
@@ -138,15 +138,20 @@ it("keeps the CT-e in its own stream beside the NF-e of the same company and env
   ).toBe(a.id);
   expect((await owner.client.query(api.captures.get, scope))?.id).toBe(nfe.id);
   // A viewer reads the CT-e capture and controls nothing.
-  const viewer = await human(f.t, f.scope.organizationId, "viewer");
+  const viewer = await person(f.t, f.scope.organizationId, "viewer", {
+    companyId: f.scope.companyId,
+  });
+  expect(
+    (await viewer.query(api.captures.get, { ...scope, service: "cte-distribution" }))?.id,
+  ).toBe(a.id);
   await expect(
-    viewer.client.mutation(api.captures.control, {
+    viewer.mutation(api.captures.control, {
       ...scope,
       service: "cte-distribution",
       action: "resume",
       expectedVersion: paused.version,
     }),
-  ).rejects.toThrow();
+  ).rejects.toThrow("SCOPE_DENIED");
 });
 
 it("persists a synthetic round of CT-e, CT-e OS and event once, through the CT-e parser and identity", async () => {
@@ -562,7 +567,7 @@ it("never transfers a CT-e stream between organizations", async () => {
       service: "cte-distribution",
       expectedVersion: view.version,
     } as never),
-  ).rejects.toThrow();
+  ).rejects.toThrow("Unexpected field `service`");
   await expect(
     manager.client.mutation(api.captures.activate, {
       ...scope,

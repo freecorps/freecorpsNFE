@@ -4,6 +4,7 @@ import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { fixture as xmlFixture } from "../../tests/helpers/nfe-corpus";
 import { actor, documentsFixture } from "../../tests/helpers/documents";
+import { person } from "../../tests/helpers/platform";
 import { CAPTURE_TERMS_VERSION } from "./lib/fiscalCaptureRelease";
 import { capturedReprocessTask, PROCESSOR_VERSION } from "./lib/importValues";
 import type { ProcessedNfe } from "../../packages/fiscal-nfe/src/index";
@@ -212,18 +213,22 @@ it("refuses the reprocessing to viewer, developer, another organization and an i
   const { f, documentId, scope, artifactId } = await capturedBefore968();
   await release(f, true);
   for (const role of ["viewer", "developer"] as const) {
-    const member = await actor(f.t, f.scope.organizationId, role);
-    expect(await member.client.query(api.documents.canReprocess, scope)).toBe(false);
+    const member = await person(f.t, f.scope.organizationId, role, {
+      companyId: f.scope.companyId,
+    });
+    expect(await member.query(api.documents.canReprocess, scope)).toBe(false);
     await expect(
-      member.client.mutation(api.documents.reprocess, { ...scope, key: `deny-${role}` }),
-    ).rejects.toThrow(/SCOPE_DENIED|NOT_FOUND/);
+      member.mutation(api.documents.reprocess, { ...scope, key: `deny-${role}` }),
+    ).rejects.toThrow("SCOPE_DENIED");
   }
   const other = await documentsFixture(f.t);
   const outsider = await actor(other.t, other.scope.organizationId, "owner");
-  await expect(outsider.client.query(api.documents.canReprocess, scope)).rejects.toThrow();
+  await expect(outsider.client.query(api.documents.canReprocess, scope)).rejects.toThrow(
+    "ACCESS_DENIED",
+  );
   await expect(
     outsider.client.mutation(api.documents.reprocess, { ...scope, key: "deny-outsider" }),
-  ).rejects.toThrow();
+  ).rejects.toThrow("ACCESS_DENIED");
   // Its own organization with this company as selector is not a way in either.
   await expect(
     outsider.client.mutation(api.documents.reprocess, {
@@ -231,7 +236,7 @@ it("refuses the reprocessing to viewer, developer, another organization and an i
       organizationId: other.scope.organizationId,
       key: "deny-selector",
     }),
-  ).rejects.toThrow();
+  ).rejects.toThrow("NOT_FOUND");
   // An operator without the company granted is refused like a stranger to it.
   const ungranted = await actor(f.t, f.scope.organizationId, "operator");
   expect(await ungranted.client.query(api.documents.canReprocess, scope)).toBe(false);

@@ -5,7 +5,7 @@ import { fixture as xmlFixture } from "../../tests/helpers/nfe-corpus";
 import { PARSER_VERSION } from "../../packages/fiscal-nfe/src/index";
 import type { Id } from "./_generated/dataModel";
 import { actor, documentsFixture } from "../../tests/helpers/documents";
-import { companyCommand } from "../../tests/helpers/platform";
+import { companyCommand, person } from "../../tests/helpers/platform";
 
 /** Reprocessing technical refusals of an older parser into the NF-e history (#499). */
 beforeEach(() => {
@@ -376,34 +376,38 @@ it("lets only owner, admin and operator of the company ask for the reprocessing 
   const f = await documentsFixture();
   const other = await documentsFixture(f.t);
   for (const role of ["viewer", "developer"] as const) {
-    const member = await actor(f.t, f.scope.organizationId, role);
-    expect(await member.client.query(api.refusalReprocess.canRequest, f.queryScope)).toBe(false);
-    await expect(
-      member.client.mutation(api.refusalReprocess.request, f.queryScope),
-    ).rejects.toThrow();
+    const member = await person(f.t, f.scope.organizationId, role, {
+      companyId: f.scope.companyId,
+    });
+    expect(await member.query(api.refusalReprocess.canRequest, f.queryScope)).toBe(false);
+    await expect(member.mutation(api.refusalReprocess.request, f.queryScope)).rejects.toThrow(
+      "SCOPE_DENIED",
+    );
   }
   // A member of another organization reaches neither this company nor its status.
   const stranger = await actor(f.t, other.scope.organizationId, "owner");
   await expect(
     stranger.client.mutation(api.refusalReprocess.request, f.queryScope),
-  ).rejects.toThrow();
-  await expect(stranger.client.query(api.refusalReprocess.status, f.queryScope)).rejects.toThrow();
+  ).rejects.toThrow("ACCESS_DENIED");
+  await expect(stranger.client.query(api.refusalReprocess.status, f.queryScope)).rejects.toThrow(
+    "ACCESS_DENIED",
+  );
   await expect(
     stranger.client.query(api.refusalReprocess.canRequest, f.queryScope),
-  ).rejects.toThrow();
+  ).rejects.toThrow("ACCESS_DENIED");
   // Its own organization with this company as selector is not a way in either.
   await expect(
     stranger.client.mutation(api.refusalReprocess.request, {
       ...f.queryScope,
       organizationId: other.scope.organizationId,
     }),
-  ).rejects.toThrow();
+  ).rejects.toThrow("NOT_FOUND");
   const operator = await actor(f.t, f.scope.organizationId, "operator");
   // An operator acts on the companies granted to it.
   expect(await operator.client.query(api.refusalReprocess.canRequest, f.queryScope)).toBe(false);
   await expect(
     operator.client.mutation(api.refusalReprocess.request, f.queryScope),
-  ).rejects.toThrow();
+  ).rejects.toThrow("NOT_FOUND");
   await f.t.run((ctx) =>
     ctx.db.insert("companyGrants", {
       organizationId: f.scope.organizationId,
