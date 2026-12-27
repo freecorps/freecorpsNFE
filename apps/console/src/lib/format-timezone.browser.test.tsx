@@ -186,7 +186,7 @@ it("a validade do certificado na empresa segue o mesmo formato da aba Certificad
   expect(status.text).toBe("Versão 2 ativa, válida até 01/12/2026, 14:00");
 });
 
-it("a tela de Uso mostra a vigência no horário de Brasília e a última agregação no fuso de quem lê", async () => {
+it("a tela de Uso mostra a vigência no horário de Brasília e a última atualização no fuso de quem lê", async () => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(Date.UTC(2026, 10, 20, 9, 40));
   const period = { key: "2026-11", startsAt: Date.UTC(2026, 10, 1), endsAt: Date.UTC(2026, 11, 1) };
@@ -235,7 +235,7 @@ it("a tela de Uso mostra a vigência no horário de Brasília e a última agrega
       .element(screen.getByText("31/12/2025 às 21:00 até 31/12/2026 às 21:00"))
       .toBeVisible();
     // 30/11 às 00:00 UTC, lido em Kiritimati: o mesmo formato de todo instante do sistema.
-    const aggregation = screen.getByText("Última agregação").element().parentElement!;
+    const aggregation = screen.getByText("Última atualização").element().parentElement!;
     expect(aggregation.textContent).toContain("30/11/2026, 14:00");
   } finally {
     vi.useRealTimers();

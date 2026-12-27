@@ -13,6 +13,7 @@ import { Feedback } from "../projects/project-sections";
 import { issuanceError, takerDocumentOf } from "../issuance/issuance-draft";
 import { useAsyncAction } from "../lib/async-action";
 import { errorCode, errorField } from "../lib/errors";
+import { countryLabel } from "../lib/format";
 import { MunicipalityName, MunicipalitySearch, type IssuanceScope } from "../issuance/municipality";
 import { Button } from "../ui/button";
 import {
@@ -359,13 +360,15 @@ export function TakerForm({
                   "country",
                   "País (ISO, 2 letras)",
                   { required: true, pattern: "[A-Za-z]{2}", maxLength: 2 },
-                  "Como US, PT ou DE.",
+                  /^[a-z]{2}$/i.test(draft.country.trim())
+                    ? countryLabel(draft.country.trim())
+                    : "Como US, PT ou DE.",
                 )}
                 {field("city", "Cidade", { required: true, maxLength: 60 })}
                 {field("state", "Estado ou província", { required: true, maxLength: 60 })}
               </>
             )}
-            {field("postalCode", national ? "CEP" : "Postal code", {
+            {field("postalCode", national ? "CEP" : "Código postal", {
               required: true,
               maxLength: national ? 9 : 11,
             })}

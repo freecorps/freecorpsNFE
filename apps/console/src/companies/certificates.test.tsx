@@ -42,6 +42,7 @@ afterEach(() => {
 it("desativar pede confirmação num diálogo, devolve o foco ao cancelar e revoga ao confirmar", async () => {
   state.revoke.mockResolvedValue(null);
   render(<Certificates org={org} company={company} certificates={page([active])} />);
+  expect(screen.getByText("00.000.000/0001-91")).toBeTruthy();
   // A click focuses the button in the browser; jsdom does not.
   screen.getByRole("button", { name: "Desativar versão 1" }).focus();
   fireEvent.click(screen.getByRole("button", { name: "Desativar versão 1" }));

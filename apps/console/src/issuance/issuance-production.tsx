@@ -1,5 +1,5 @@
 import type { RouteResult } from "../../../../packages/fiscal-nfse/src/route";
-import { countryName, formatCnpj, formatCpf, formatMoney } from "../lib/format";
+import { countryLabel, formatCnpj, formatCpf, formatMoney } from "../lib/format";
 import { clean, decimalText, takerDocumentOf, targetLabels, type Draft } from "./issuance-draft";
 import { Callout, DescriptionList } from "../ui/layout";
 
@@ -34,7 +34,7 @@ type TakerOf =
   | { kind: "foreign"; name: string; nif?: string | null; country: string };
 /**
  * The taker in parts: the name, which may wrap; the document ("CNPJ 11.444.777/0001-61",
- * "CPF …" or "NIF …"), which never breaks; and, abroad, the country's name. The same in the
+ * "CPF …" or "NIF …"), which never breaks; and, abroad, the country's name and code. The same in the
  * request and in the cancellation.
  */
 export type TakerParts = { name: string; document: string | null; place: string | null };
@@ -52,7 +52,7 @@ export function takerLabel(taker: TakerOf): TakerParts {
   return {
     name,
     document: taker.nif ? `NIF ${clean(taker.nif)}` : null,
-    place: countryName(clean(taker.country)),
+    place: countryLabel(clean(taker.country)),
   };
 }
 /** "Nome · CNPJ 11.444.777/0001-61": the line wraps at the separators, never inside the document. */

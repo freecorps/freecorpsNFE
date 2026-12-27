@@ -32,8 +32,7 @@ import {
   useCompanyChoice,
   type CompanyScope,
 } from "../companies/company-context";
-import { formatBytes } from "../billing/usage-format";
-import { formatDateTime, plural } from "../lib/format";
+import { formatDateTime, plural, formatBytes } from "../lib/format";
 import { batchSummary } from "./import-summary";
 import { importFileOutcome } from "../../../../platform/convex/lib/importOutcome";
 import {
@@ -1196,7 +1195,7 @@ export function ImportFlow({
                         Baixar XML sintético de demonstração
                       </a>
                       . Use com a Empresa de demonstração, CNPJ{" "}
-                      <span className="ui-mono">12ABC34501DE35</span>.
+                      <span className="ui-mono">12.ABC.345/01DE-35</span>.
                     </p>
                   )}
                 </div>
@@ -1206,7 +1205,7 @@ export function ImportFlow({
             <p className="ui-help">
               {archived
                 ? "Uma empresa arquivada não recebe importações novas. As anteriores continuam abaixo."
-                : "Seu perfil permite acompanhar importações. Solicite a um operador o envio dos arquivos."}
+                : "Seu papel permite acompanhar importações. Solicite a um operador o envio dos arquivos."}
             </p>
           )}
           <p className="ui-help fiscal-import-privacy">
@@ -1249,8 +1248,8 @@ export function ImportFlow({
           </Card>
         ) : (
           <Callout tone="warning" role="alert">
-            Importação indisponível neste contexto. Selecione outro lote ou inicie uma nova
-            importação.
+            Esta importação não existe na empresa e no ambiente selecionados. Confira os dois ou
+            abra outra importação da lista.
           </Callout>
         )
       ) : null}

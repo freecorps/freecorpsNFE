@@ -128,10 +128,11 @@ export function formatCpf(value: string): string {
 }
 
 const regions = new Intl.DisplayNames(["pt-BR"], { type: "region" });
-/** "US" → "Estados Unidos"; um código que o navegador não conhece volta como veio. */
-export function countryName(code: string): string {
+/** "US" → "Estados Unidos (US)"; um código que o navegador não conhece volta como veio. */
+export function countryLabel(code: string): string {
   try {
-    return regions.of(code.toUpperCase()) ?? code;
+    const name = regions.of(code.toUpperCase());
+    return name && name !== code.toUpperCase() ? `${name} (${code.toUpperCase()})` : code;
   } catch {
     return code;
   }
@@ -147,6 +148,35 @@ export const plural = (count: number, one: string, many: string) => (count === 1
 /** Contagem inteira em pt-BR, com milhar por ponto: 3945 → "3.945". Para quantidades, não dinheiro. */
 export function formatInteger(value: number | bigint): string {
   return integerFormat.format(value);
+}
+
+/** Múltiplos de 1.024 com o nome que a pessoa lê no computador, como nos limites de envio (#732). */
+const byteUnits = ["KB", "MB", "GB", "TB"] as const;
+/**
+ * Tamanho de arquivo com uma casa, meio para cima: 9.805 → "9,6 KB", 1.048.576 → "1 MB". Abaixo
+ * de 1 KB fica em bytes. A unidade só sobe quando o valor arredondado chega a 1.024 da anterior:
+ * 1.048.575 é "1 MB", nunca "1.024 KB". Só inteiros, sem ponto flutuante.
+ */
+export function formatBytes(bytes: number) {
+  if (!Number.isSafeInteger(bytes) || bytes < 0) return "";
+  if (bytes < 1024) return `${formatInteger(bytes)} ${plural(bytes, "byte", "bytes")}`;
+  const value = BigInt(bytes);
+  let index = 0;
+  let size = 1024n;
+  while (index < byteUnits.length - 1 && value >= size * 1024n) {
+    index++;
+    size *= 1024n;
+  }
+  // Tenths of the unit, half up: (value * 10 + size / 2) / size, all integers.
+  let tenths = (value * 10n + size / 2n) / size;
+  if (tenths >= 10240n && index < byteUnits.length - 1) {
+    index++;
+    size *= 1024n;
+    tenths = (value * 10n + size / 2n) / size;
+  }
+  const whole = tenths / 10n;
+  const decimal = tenths % 10n;
+  return `${formatInteger(whole)}${decimal ? `,${decimal}` : ""} ${byteUnits[index]}`;
 }
 
 /** CEP de oito dígitos "13010000" → "13010-000"; outro texto volta como veio. */

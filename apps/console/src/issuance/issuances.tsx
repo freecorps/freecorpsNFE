@@ -12,7 +12,6 @@ import { api } from "../../../../platform/convex/_generated/api";
 import { pendingCancellationLabel } from "../../../../platform/convex/lib/operationLabels";
 import type { Id } from "../../../../platform/convex/_generated/dataModel";
 import type { Organization } from "../organizations/organizations";
-import { formatBytes } from "../billing/usage-format";
 import { issuanceStatus } from "./issuance-status";
 import { nfseCodeText } from "./nfse-codes";
 import {
@@ -74,6 +73,7 @@ import {
   brasiliaDayEnd,
   brasiliaDayStart,
   formatCep,
+  countryLabel,
   formatCpf,
   formatDateTime,
   formatDateTimeSeconds,
@@ -82,6 +82,7 @@ import {
   formatMoney,
   formatRate,
   groupKey,
+  formatBytes,
 } from "../lib/format";
 import { More } from "../lib/load-more";
 import { useOpenForm } from "../lib/open-form";
@@ -1198,7 +1199,7 @@ export function IssuanceDetail({
                   taker.address.city,
                   taker.address.state,
                   taker.address.postalCode,
-                  taker.address.country,
+                  countryLabel(taker.address.country),
                 ]
                   .filter(Boolean)
                   .join(" · "),

@@ -136,6 +136,9 @@ it("blocks submission and file selection until new-import navigation commits", a
 it("does not turn a missing batch into a new import", () => {
   state.selected = "missing";
   render(<ImportFlow scope={scope} writable organizationSlug="organization" />);
+  expect(screen.getByRole("alert").textContent).toContain(
+    "não existe na empresa e no ambiente selecionados",
+  );
   expect(
     (screen.getByRole("button", { name: "Importar arquivos" }) as HTMLButtonElement).disabled,
   ).toBe(true);

@@ -362,6 +362,10 @@ describe("formulário de emissão", () => {
     expect(text()).toContain("municipais pelo ISS calculado");
     fireEvent.click(screen.getByRole("radio", { name: /Exportação/ }));
     expect(text()).toContain("municipais 0,00%");
+    fireEvent.change(screen.getByLabelText("País (código ISO)"), { target: { value: "us" } });
+    expect(document.getElementById("taker-country-preview")!.textContent).toBe(
+      "Estados Unidos (US)",
+    );
   });
 
   it("não envia nada com erro de validação e aponta os campos", async () => {

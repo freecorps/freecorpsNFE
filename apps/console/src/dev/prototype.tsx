@@ -224,7 +224,7 @@ export function Prototype({
           actions={next("documento", "Consultar documento de exemplo")}
         >
           <p>
-            O perfil de leitura consulta documentos. Importação e administração exigem permissões
+            O papel de Leitura consulta documentos. Importação e administração exigem permissões
             específicas.
           </p>
         </Callout>

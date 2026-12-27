@@ -668,6 +668,7 @@ describe("eventos recebidos", () => {
     expect(screen.queryByLabelText("CPF ou CNPJ")).toBeNull();
     fireEvent.change(screen.getByLabelText("NIF (tax ID)"), { target: { value: "ab-12.345/6" } });
     fireEvent.change(screen.getByLabelText("País (ISO, 2 letras)"), { target: { value: "us" } });
+    expect(screen.getByText("Estados Unidos (US)")).toBeTruthy();
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "Liberar a emissão" }));
     });
