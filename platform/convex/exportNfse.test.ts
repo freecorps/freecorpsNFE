@@ -16,6 +16,8 @@ import {
 } from "../../tests/helpers/platform";
 import { hashApiKey } from "./lib/apiKeyCrypto";
 import type { IssuanceInput } from "./lib/issuanceValues";
+import { initialNfseCheckpoint, reportHeader, reportRow, reportSummary } from "./lib/nfseExport";
+import { issuanceStatus } from "../../apps/console/src/issuance/issuance-status";
 
 /**
  * Lote dos XMLs das NFS-e emitidas numa competência (#746), sobre o transporte simulado do
@@ -230,6 +232,9 @@ describe("lote de XMLs das NFS-e por competência", () => {
       processing: 1,
       rejected: 1,
       cancellationPending: 0,
+      paused: 0,
+      failed: 0,
+      cancellationStopped: 0,
       unavailable: 0,
       complete: false,
       totals: expect.arrayContaining([
@@ -276,6 +281,109 @@ describe("lote de XMLs das NFS-e por competência", () => {
     expect(csv).not.toMatch(/storageId|issuanceId|_creationTime/);
     void pending;
   });
+
+  it("separa o que parou na plataforma do que está com o fisco, com os nomes de Emissões (#1514)", async () => {
+    const f = await fixture();
+    const waiting = await issue(f, "fila");
+    const paused = await issue(f, "pausada");
+    const failed = await issue(f, "falha");
+    const cancelling = await issue(f, "cancelando");
+    const cancelPaused = await issue(f, "cancelamento-pausado");
+    const cancelFailed = await issue(f, "cancelamento-falho");
+    for (const id of [cancelling, cancelPaused, cancelFailed]) {
+      await drive(f.t, id);
+      await cancel(f, id, `cancelar-${id}`);
+    }
+    const stop = (id: Id<"issuances">, state: "paused" | "failed") =>
+      f.t.run(async (ctx) => {
+        const row = (await ctx.db.get("issuances", id))!;
+        const cancellation =
+          row.cancellationId && (await ctx.db.get("issuanceCancellations", row.cancellationId));
+        await ctx.db.patch("operations", (cancellation || row).operationId, { state });
+      });
+    await stop(paused, "paused");
+    await stop(failed, "failed");
+    await stop(cancelPaused, "paused");
+    await stop(cancelFailed, "failed");
+
+    const job = await request(f.owner, f.where, "2026-10");
+    expect((await finish(f.t, job.id)).conference).toMatchObject({
+      notes: 6,
+      processing: 3,
+      paused: 1,
+      failed: 1,
+      cancellationPending: 3,
+      cancellationStopped: 2,
+      complete: false,
+    });
+    const report = (await files(f.t, f.owner, job.id)).find((part) => part.format === "csv")!;
+    const [body = "", summary = ""] = new TextDecoder().decode(report.bytes).split("\r\n\r\n");
+    const [header = "", ...rows] = body.split("\r\n").map((row) => row.split(";"));
+    const row = await f.t.run(async (ctx) => {
+      const found: Record<string, string[]> = {};
+      for (const [name, id] of Object.entries({
+        waiting,
+        paused,
+        failed,
+        cancelling,
+        cancelPaused,
+        cancelFailed,
+      })) {
+        const number = String((await ctx.db.get("issuances", id))!.number);
+        found[name] = rows.find((cells) => cells[2] === number)!;
+      }
+      return found;
+    });
+    const note = header.indexOf("observacao");
+    expect(row.waiting![0]).toBe("Aguardando o fisco");
+    for (const [name, operationState] of [
+      ["paused", "paused"],
+      ["failed", "failed"],
+    ] as const) {
+      expect(row[name]![0]).toBe(
+        issuanceStatus({ state: "processing", operationState, cancellation: null }).label,
+      );
+      expect(row[name]![note]).not.toContain("Aguardando");
+    }
+    expect(row.cancelling![note]).toBe("Cancelamento aguardando o fisco");
+    expect(row.cancelPaused![note]).toBe("Cancelamento pausado na plataforma");
+    expect(row.cancelFailed![note]).toBe("Cancelamento sem desfecho");
+    expect(summary.split("\r\n")).toEqual(
+      expect.arrayContaining([
+        "Aguardando o fisco;1;;;",
+        "Pausadas;1;;;",
+        "Sem desfecho;1;;;",
+        "Cancelamentos aguardando o fisco;1;;;",
+        "Cancelamentos parados na plataforma;2;;;",
+      ]),
+    );
+  });
+
+  it.each([
+    ["sandbox", "Sandbox: sem validade fiscal"],
+    ["production", "Produção"],
+  ] as const)(
+    "o relatório diz o ambiente na última coluna: %s (#1514)",
+    async (environment, name) => {
+      const f = await fixture();
+      await drive(f.t, await issue(f, "a1"));
+      // A geração lê só o ambiente do job; a produção fiscal não se abre neste teste.
+      const job = await request(f.owner, f.where, "2026-10");
+      const { entries } = await f.t.query(internal.exportNfse.read, {
+        exportId: job.id,
+        sequence: 0,
+        now: Date.now(),
+        cursor: null,
+      });
+      const header = reportHeader().split(";");
+      expect(header.slice(-2)).toEqual(["observacao", "ambiente"]);
+      expect(reportRow(entries[0]!, true, [], environment).split(";")).toHaveLength(header.length);
+      expect(reportRow(entries[0]!, true, [], environment).split(";").at(-1)).toBe(name);
+      expect(reportSummary(initialNfseCheckpoint().conference, environment)).toContain(
+        `Ambiente;${name};;;`,
+      );
+    },
+  );
 
   it("percorre várias páginas de emissões sem repetir nem perder nota", async () => {
     const f = await fixture();

@@ -195,10 +195,53 @@ describe("arquivos em partes (#1363)", () => {
     await page.getByRole("button", { name: /parte 1\b/i }).click();
     await expect.poll(() => saved.length).toBe(1);
     await page.getByRole("button", { name: /parte 2\b/i }).click();
-    await expect.element(page.getByText(/^Arquivo .*-2\.(jsonl\.gz|zip) salvo\.$/)).toBeVisible();
+    await expect
+      .element(
+        page.getByText(/^Arquivo .*-2(\.jsonl\.gz|-sandbox-sem-validade-fiscal\.zip) salvo\.$/),
+      )
+      .toBeVisible();
     expect(names).toEqual([
-      expect.stringMatching(/-1\.(jsonl\.gz|zip)$/),
-      expect.stringMatching(/-2\.(jsonl\.gz|zip)$/),
+      expect.stringMatching(/-1(\.jsonl\.gz|-sandbox-sem-validade-fiscal\.zip)$/),
+      expect.stringMatching(/-2(\.jsonl\.gz|-sandbox-sem-validade-fiscal\.zip)$/),
     ]);
+  });
+});
+
+describe("nome dos arquivos da competência (#1514)", () => {
+  it.each([
+    [
+      "sandbox",
+      "nfse-2026-09-conferencia-sandbox-sem-validade-fiscal.csv",
+      "nfse-2026-09-xml-sandbox-sem-validade-fiscal.zip",
+    ],
+    ["production", "nfse-2026-09-conferencia.csv", "nfse-2026-09-xml.zip"],
+  ])("%s", async (environment, csv, zip) => {
+    const { convex } = await report((sequence) => new Response(text[sequence]));
+    convex.answer(api.exports.list, list([{ ...lot, environment }]));
+    const parts = await Promise.all(
+      ["csv", "zip"].map(async (format, sequence) => {
+        const bytes = new TextEncoder().encode(text[sequence]);
+        return {
+          id: `t${sequence}`,
+          sequence,
+          format,
+          size: bytes.length,
+          sha256: await hex(bytes),
+        };
+      }),
+    );
+    convex.answer(api.exports.parts, list(parts));
+    const names: string[] = [];
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (
+      this: HTMLAnchorElement,
+    ) {
+      names.push(this.download);
+    });
+    await using screen = await render(<Exports org={org} />, { convex });
+    await screen.getByRole("button", { name: /Ver arquivos/ }).click();
+    await screen.getByRole("button", { name: reportButton }).click();
+    await expect.poll(() => names).toEqual([csv]);
+    await screen.getByRole("button", { name: "Baixar XMLs (.zip)" }).click();
+    await expect.poll(() => names).toEqual([csv, zip]);
   });
 });

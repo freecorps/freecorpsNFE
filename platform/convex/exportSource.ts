@@ -8,6 +8,7 @@ import { cancellationUnreadOf, readTask, versionInfo } from "./lib/documentCore"
 import { contentNeed, type ContentNeed } from "./lib/documentContentPlan";
 import { environmentServed } from "./lib/environmentAccess";
 import { deny } from "./lib/organizationAccess";
+import { environment } from "./lib/projectValues";
 import { originalSourceOf } from "./lib/documentOriginalRead";
 import { originalSource, type OriginalSource } from "./lib/documentValues";
 import { stepArgs } from "./exports";
@@ -478,6 +479,7 @@ export const start = internalQuery({
       // `nfse`: the ZIP and report of `exportNfse` (#746), not the JSON Lines package.
       format: v.union(v.literal("jsonl"), v.literal("nfse")),
       requestedAt: v.number(),
+      environment,
     }),
   ),
   handler: async (ctx, args) => {
@@ -494,6 +496,7 @@ export const start = internalQuery({
       checkpoint: job.checkpoint,
       format: job.selection.kind === "nfse-competence" ? ("nfse" as const) : ("jsonl" as const),
       requestedAt: job.createdAt,
+      environment: job.environment,
       header: JSON.stringify({
         type: "manifest",
         format: "freecorps-documents/1",

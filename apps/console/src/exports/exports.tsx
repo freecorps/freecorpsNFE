@@ -388,7 +388,11 @@ function ExportRow({
           />
           {opened && available ? (
             job.selection.kind === "nfse-competence" ? (
-              <NfseParts exportId={job.id} competence={job.selection.competence} />
+              <NfseParts
+                exportId={job.id}
+                competence={job.selection.competence}
+                environment={job.environment}
+              />
             ) : (
               <Parts exportId={job.id} />
             )
@@ -623,6 +627,10 @@ type Conference = NonNullable<ListedJob["conference"]>;
 /** The report's summary, persisted when the NFS-e export ended (#746). */
 function Conference({ conference, competence }: { conference: Conference; competence: string }) {
   const totals = conference.totals.filter((row) => row.situation === "authorized");
+  // Ausentes nas exportações anteriores a estas contagens (#1514), que seguem como foram geradas.
+  const { paused = 0, failed = 0, cancellationStopped = 0 } = conference;
+  const processing = conference.processing - paused - failed;
+  const cancelling = conference.cancellationPending - cancellationStopped;
   if (conference.notes === 0)
     return (
       <Callout tone="info">
@@ -640,15 +648,26 @@ function Conference({ conference, competence }: { conference: Conference; compet
           { key: "notes", term: "Notas na competência", value: count(conference.notes) },
           { key: "authorized", term: "Autorizadas", value: count(conference.authorized) },
           { key: "cancelled", term: "Canceladas", value: count(conference.cancelled) },
-          { key: "processing", term: "Aguardando o fisco", value: count(conference.processing) },
+          { key: "processing", term: "Aguardando o fisco", value: count(processing) },
+          ...(paused ? [{ key: "paused", term: "Pausadas", value: count(paused) }] : []),
+          ...(failed ? [{ key: "failed", term: "Sem desfecho", value: count(failed) }] : []),
           { key: "rejected", term: "Rejeitadas", value: count(conference.rejected) },
           // Só aparecem quando há o que conferir; o aviso abaixo explica o lote incompleto.
-          ...(conference.cancellationPending
+          ...(cancelling
             ? [
                 {
                   key: "cancellationPending",
                   term: "Cancelamentos aguardando o fisco",
-                  value: count(conference.cancellationPending),
+                  value: count(cancelling),
+                },
+              ]
+            : []),
+          ...(cancellationStopped
+            ? [
+                {
+                  key: "cancellationStopped",
+                  term: "Cancelamentos parados na plataforma",
+                  value: count(cancellationStopped),
                 },
               ]
             : []),
@@ -680,11 +699,20 @@ function Conference({ conference, competence }: { conference: Conference; compet
           <p>
             Lote incompleto:{" "}
             {[
-              conference.processing
-                ? `${conference.processing} ${plural(conference.processing, "nota aguarda", "notas aguardam")} o fisco`
+              processing
+                ? `${processing} ${plural(processing, "nota aguarda", "notas aguardam")} o fisco`
                 : "",
-              conference.cancellationPending
-                ? `${conference.cancellationPending} ${plural(conference.cancellationPending, "cancelamento aguarda", "cancelamentos aguardam")} o fisco`
+              paused
+                ? `${paused} ${plural(paused, "nota pausada precisa", "notas pausadas precisam")} de uma pessoa para seguir`
+                : "",
+              failed
+                ? `${failed} ${plural(failed, "nota terminou", "notas terminaram")} sem desfecho`
+                : "",
+              cancelling
+                ? `${cancelling} ${plural(cancelling, "cancelamento aguarda", "cancelamentos aguardam")} o fisco`
+                : "",
+              cancellationStopped
+                ? `${cancellationStopped} ${plural(cancellationStopped, "cancelamento parou", "cancelamentos pararam")} na plataforma`
                 : "",
               conference.unavailable
                 ? `${conference.unavailable} ${plural(conference.unavailable, "nota está", "notas estão")} sem XML no ZIP`
@@ -693,7 +721,7 @@ function Conference({ conference, competence }: { conference: Conference; compet
               .filter(Boolean)
               .join("; ")}
             . Confira as observações do relatório antes de enviar à contabilidade, ou solicite outra
-            exportação depois que o fisco responder.
+            exportação depois de resolver as pendências.
           </p>
         </Callout>
       )}
@@ -709,10 +737,14 @@ const count = (n: number) => <span className="fiscal-num">{formatInteger(n)}</sp
 function NfseParts({
   exportId,
   competence,
+  environment,
 }: {
   exportId: Id<"documentExports">;
   competence: string;
+  environment: ListedJob["environment"];
 }) {
+  // O arquivo sai do Painel: o nome diz sozinho que o conteúdo não vale para o fisco.
+  const mark = environment === "sandbox" ? "-sandbox-sem-validade-fiscal" : "";
   const { results, status, loadMore } = usePaginatedQuery(
     api.exports.parts,
     { exportId },
@@ -750,7 +782,7 @@ function NfseParts({
                     "report",
                     report,
                     "text/csv;charset=utf-8",
-                    `nfse-${competence}-conferencia.csv`,
+                    `nfse-${competence}-conferencia${mark}.csv`,
                   )
                 }
               >
@@ -769,8 +801,8 @@ function NfseParts({
                       [part],
                       "application/zip",
                       zips.length === 1
-                        ? `nfse-${competence}-xml.zip`
-                        : `nfse-${competence}-xml-parte-${index + 1}.zip`,
+                        ? `nfse-${competence}-xml${mark}.zip`
+                        : `nfse-${competence}-xml-parte-${index + 1}${mark}.zip`,
                     )
                   }
                 >
