@@ -469,17 +469,17 @@ describe("situação e detalhe", () => {
     ).toMatchObject({ label: "Em reconciliação" });
     expect(
       issuanceStatus({ state: "processing", operationState: "queued", cancellation: null }).label,
-    ).toBe("Aceita, na fila");
+    ).toBe("Na fila");
     expect(
       issuanceStatus({ state: "processing", operationState: "running", cancellation: null }).label,
-    ).toBe("Transmitindo");
+    ).toBe("Em execução");
     expect(
       issuanceStatus({
         state: "authorized",
         operationState: "succeeded",
         cancellation: { state: "processing" } as never,
       }).label,
-    ).toBe("Cancelamento em andamento");
+    ).toBe("Cancelamento aguardando o fisco");
   });
 
   it("pausada, diz a quem cabe retomar: a de uma integração, só pela API (#1353)", () => {
@@ -562,6 +562,44 @@ describe("situação e detalhe", () => {
       expect(screen.queryByText(unpublished)).toBeNull();
     }
   });
+
+  it.each([
+    ["paused", "Cancelamento pausado", /retoma o cancelamento em Operação e suporte/],
+    ["failed", "Cancelamento falhou · sem desfecho", /Procure o suporte com a referência/],
+  ])(
+    "cancelamento parado (%s) não se diz em andamento e dá a referência dele (#1518)",
+    (operationState, label, action) => {
+      state.queries["issuanceConsole:detail"] = {
+        issuance: {
+          ...view,
+          state: "authorized",
+          code: null,
+          cancellation: {
+            id: "c1",
+            operationId: "operacao-do-cancelamento",
+            operationState,
+            state: "processing",
+            sequence: 1,
+            reasonCode: "2",
+            reason: "Serviço não prestado ao tomador sintético",
+            code: null,
+            rejections: [],
+            alreadyRegistered: false,
+            createdAt: NOW,
+            updatedAt: NOW,
+          },
+        },
+        snapshot,
+        events: [],
+        canCancel: false,
+      };
+      render(<IssuanceDetail scope={scope} issuanceId="i1" onBack={() => {}} />);
+      expect(screen.getAllByText(label).length).toBeGreaterThan(1);
+      expect(screen.getByText(action)).toBeTruthy();
+      expect(screen.getByText("operacao-do-cancelamento")).toBeTruthy();
+      expect(document.body.textContent).not.toMatch(/[Ee]m andamento|aguarde o registro/);
+    },
+  );
 
   it("cancelamento por 'evento já registrado' sem o evento diz que ele será consultado de novo (#1001, #1056)", () => {
     const artifact = (id: string, kind: string) => ({

@@ -3,6 +3,10 @@ import type { FunctionReturnType } from "convex/server";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { useMutation } from "convex/react";
 import { api } from "../../../../platform/convex/_generated/api";
+import {
+  FAILED_NO_OUTCOME,
+  operationLabels,
+} from "../../../../platform/convex/lib/operationLabels";
 import { formatIsoDateTime } from "../../../../packages/fiscal-core/src/display";
 import { useQuery } from "../lib/convex-query";
 import { errorCode } from "../lib/errors";
@@ -82,16 +86,6 @@ function StatusLabel({ view }: { view: Parameters<typeof nfeIssuanceStatus>[0] }
   return <StatusBadge tone={status.tone}>{status.label}</StatusBadge>;
 }
 
-const operationLabels: Record<string, string> = {
-  queued: "Na fila",
-  running: "Em execução",
-  retry_wait: "Aguardando nova tentativa",
-  reconciling: "Em reconciliação",
-  paused: "Pausada",
-  failed: "Falhou",
-  succeeded: "Concluída",
-  cancelled: "Cancelada",
-};
 const artifactLabels: Record<View["artifacts"][number]["kind"], string> = {
   nfe: "NF-e assinada (enviada ao autorizador)",
   "nfe-proc": "nfeProc (NF-e com o protocolo do autorizador)",
@@ -616,7 +610,12 @@ export function NfeIssuanceDetail({
       term: "Operação",
       value: (
         <span className="fiscal-key">
-          <span>{operationLabels[view.operationState] ?? "Situação não reconhecida"}</span>
+          <span>
+            {processing && view.operationState === "failed"
+              ? FAILED_NO_OUTCOME
+              : (operationLabels[view.operationState as keyof typeof operationLabels]?.label ??
+                "Situação não reconhecida")}
+          </span>
           {processing && view.code ? (
             <span className="fiscal-note">{nfeCodeLabel(view.code)}</span>
           ) : null}

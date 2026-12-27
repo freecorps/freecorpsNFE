@@ -133,16 +133,16 @@ function stepCopy(task: ConsoleTask, key: Step["key"]): StepCopy {
       };
     case "authorize":
       return {
-        title: "Autorizar a captura",
-        done: "Captura autorizada para a empresa.",
-        todo: "Quem administra aceita os termos e libera a consulta à Receita para o CNPJ.",
-        role: `${managers} autoriza a captura.`,
+        title: "Ativar a captura",
+        done: "Captura ativada para a empresa.",
+        todo: "Quem administra aceita os termos e ativa a consulta à Receita para o CNPJ.",
+        role: `${managers} ativa a captura.`,
       };
     case "start":
       return {
         title: "Iniciar a captura",
         done: "A captura consulta a Receita.",
-        todo: "Autorizada, a captura só consulta a Receita depois de iniciada.",
+        todo: "Ativada, a captura só consulta a Receita depois de iniciada.",
         role: `${writers} inicia a captura.`,
       };
     case "project":

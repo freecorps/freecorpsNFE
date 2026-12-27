@@ -168,6 +168,12 @@ it("o Sandbox sem fonte diz por que não houve consulta, sem sugerir sucesso", (
   expect(text).toContain(
     "O Sandbox não consulta a Receita: a consulta fiscal está desligada neste ambiente.",
   );
+  // It says what happened and asks for nothing (#1518).
+  expect(text).toContain("Captura de teste parada");
+  expect(text).toContain("Nada é obrigatório no teste. “Retomar captura” é opcional");
+  expect(text).toContain("Próxima consulta automáticaNenhuma: o Sandbox não consulta a fonte");
+  expect(text).not.toMatch(/precisa de atenção|até alguém agir/);
+  expect(text).toContain("Conta registros, e não notas");
   expect(text).toContain("Última consultaAinda não ocorreu");
   expect(text).toContain("Nenhuma consulta ainda.");
   expect(text).not.toMatch(/respondida\)|em andamento|automaticamente/);
