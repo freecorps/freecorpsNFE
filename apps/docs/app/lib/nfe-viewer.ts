@@ -1,4 +1,4 @@
-import { accessKeyDigit, decimal } from "../../../../packages/fiscal-core/src/index.ts";
+import { accessKeyDigit, decimal, scanMarkup } from "../../../../packages/fiscal-core/src/index.ts";
 
 /**
  * Leitura no navegador do XML de uma NF-e modelo 55 para `/docs/visualizar-xml-nfe` (#423).
@@ -105,7 +105,9 @@ export function decodeNfeXml(bytes: Uint8Array): string {
   const encoding = /^\s*<\?xml\b[^?]*\bencoding\s*=\s*["']([^"']+)["']/i.exec(xml)?.[1];
   if (encoding && !/^utf-8$/i.test(encoding)) return fail("encoding");
   // Como `checkXml`: DTD e entidades não entram, nem para o navegador expandir.
-  if (/<!\s*(?:DOCTYPE|ENTITY)\b/i.test(xml)) return fail("unsafe");
+  const scan = scanMarkup(xml, { depth: Infinity, nodes: Infinity });
+  if (scan === "declaration") return fail("unsafe");
+  if (scan) return fail("malformed");
   return xml;
 }
 

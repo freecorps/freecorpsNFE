@@ -1174,6 +1174,17 @@ describe("visualizador de XML de NF-e", () => {
     expect(problem(fixture("summary-authorized.xml"))).toBe("summary");
     expect(problem(fixture("event-110111.xml"))).toBe("event");
     expect(problem(fixture("doctype.xml"))).toBe("unsafe");
+    const cited = "<!DOCTYPE html>";
+    expect(
+      problem(
+        bytesOf(
+          demo
+            .replace("<infNFe ", `<!-- ${cited} --><infNFe `)
+            .replace(/<natOp>[^<]*/, `<natOp><![CDATA[${cited}]]>`),
+        ),
+      ),
+    ).toBeNull();
+    expect(problem(bytesOf(`<!-- ${cited}${demo}`))).toBe("malformed");
     expect(problem(fixture("malformed.xml"))).toBe("malformed");
     expect(problem(fixture("invalid-utf8.xml"))).toBe("encoding");
     expect(problem(bytesOf(demo.replace("<mod>55</mod>", "<mod>65</mod>")))).toBe("model");

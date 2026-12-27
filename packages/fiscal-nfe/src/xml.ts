@@ -34,10 +34,10 @@ export function decodeXml(bytes: Uint8Array): string {
 export function checkXml(xml: string): string {
   const encoding = /^\s*<\?xml\b[^?]*\bencoding\s*=\s*["']([^"']+)["']/i.exec(xml)?.[1];
   if (encoding && !/^utf-8$/i.test(encoding)) return fail("XML_ENCODING_UNSUPPORTED");
-  if (/<!\s*(?:DOCTYPE|ENTITY)\b/i.test(xml)) return fail("XML_UNSAFE");
-  if (/<\?(?!xml\s)/i.test(xml)) return fail("XML_PROCESSING_INSTRUCTION_UNSUPPORTED");
-  const scan = scanMarkup(xml, LIMITS);
-  if (scan === "malformed" || scan === "declaration") return fail("XML_MALFORMED");
+  const scan = scanMarkup(xml, { ...LIMITS, refuseInstructions: true });
+  if (scan === "declaration") return fail("XML_UNSAFE");
+  if (scan === "instruction") return fail("XML_PROCESSING_INSTRUCTION_UNSUPPORTED");
+  if (scan === "malformed") return fail("XML_MALFORMED");
   if (scan === "limit") return fail("XML_LIMIT_EXCEEDED");
   let doc: XmlDocument | undefined;
   try {
