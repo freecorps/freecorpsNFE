@@ -37,9 +37,58 @@ export function OrganizationQueryCache({ children }: { children: ReactNode }) {
       maxIdleEntries={QUERY_CACHE_MAX_IDLE}
     >
       <DropOnUnmount />
+      <DropFailures />
       {children}
     </ConvexQueryCacheProvider>
   );
+}
+
+/**
+ * A failed answer leaves the cache at once. Kept, it would come back to whoever asks again within
+ * the expiration ("Tentar novamente" or another visit) without the server being asked. It leaves
+ * on the failure, not on the click: the Convex client itself keeps the last answer until the
+ * server confirms that nobody watches the query. Mounted before the pages, whose effects call
+ * `start`; a component still on screen has its own subscription and loses nothing.
+ */
+function DropFailures() {
+  const { registry } = useContext(ConvexQueryCacheContext);
+  useEffect(() => {
+    if (!registry) return;
+    const start = registry.start.bind(registry);
+    registry.start = (id, key, query, args) => {
+      const known = registry.queries.has(key);
+      start(id, key, query, args);
+      const entry = registry.queries.get(key);
+      if (known || !entry) return;
+      const watch = registry.convex.watchQuery(query, args);
+      const dropFailure = () => {
+        try {
+          watch.localQueryResult();
+        } catch {
+          if (entry.evictTimer !== null) {
+            clearTimeout(entry.evictTimer);
+            registry.idle -= 1;
+          }
+          // Its readers' later `end` must not reach a new entry of the same query.
+          for (const reader of entry.refs) registry.subs.delete(reader);
+          registry.queries.delete(key);
+          entry.unsub();
+        }
+      };
+      const stop = watch.onUpdate(dropFailure);
+      const unsub = entry.unsub;
+      entry.unsub = () => {
+        stop();
+        unsub();
+      };
+      // It may have failed between the render and this effect.
+      dropFailure();
+    };
+    return () => {
+      registry.start = start;
+    };
+  }, [registry]);
+  return null;
 }
 
 /**

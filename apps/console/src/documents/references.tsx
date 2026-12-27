@@ -254,29 +254,21 @@ function ReferenceFacts({
   );
 }
 /**
- * A failed consultation, until the next one: another query, page or retry (`resetKey`) forgets
+ * A failed consultation, until the next one: another query or page (`resetKey`) or a retry forgets
  * it, without remounting the result while nothing failed.
  */
-function ReferenceError({
-  children,
-  retry,
-  resetKey,
-}: {
-  children: ReactNode;
-  retry: () => void;
-  resetKey: string;
-}) {
+function ReferenceError({ children, resetKey }: { children: ReactNode; resetKey: string }) {
   return (
     <ErrorBoundary
       resetKey={resetKey}
-      fallback={() => (
+      fallback={(_error, reset) => (
         <Callout
           tone="danger"
           role="alert"
           headingLevel={2}
           title="Não foi possível consultar a tabela"
           actions={
-            <Button icon="arrowRight" onClick={retry}>
+            <Button icon="arrowRight" onClick={reset}>
               Tentar novamente
             </Button>
           }
@@ -378,7 +370,6 @@ function Search({ organizationSlug, ...scope }: Scope & { organizationSlug: stri
   if (page.of !== consultation) setPage({ of: consultation });
   const cursor = page.of === consultation ? page.cursor : undefined;
   const setCursor = (next?: string) => setPage({ of: consultation, cursor: next });
-  const [retry, setRetry] = useState(0);
   const fields = useFieldErrors();
   // The fields are the form's, and follow the URL, also after going back in the history. They are
   // written in place, without remounting the form, so the focus stays on the control that was used.
@@ -529,10 +520,7 @@ function Search({ organizationSlug, ...scope }: Scope & { organizationSlug: stri
           </p>
         </form>
       </Card>
-      <ReferenceError
-        resetKey={`${consultation}:${cursor ?? ""}:${retry}`}
-        retry={() => setRetry(retry + 1)}
-      >
+      <ReferenceError resetKey={`${consultation}:${cursor ?? ""}`}>
         <Results
           {...scope}
           filters={filters}

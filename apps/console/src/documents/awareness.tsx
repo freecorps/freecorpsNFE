@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { useMutation, useQuery } from "convex/react";
+import { useMutation } from "convex/react";
 import { ConvexError } from "convex/values";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "../../../../platform/convex/_generated/api";
@@ -7,6 +7,7 @@ import { awarenessDeadline } from "../../../../platform/convex/lib/manifestation
 import type { CompanyScope } from "../companies/company-context";
 import { integrationRecordMessage } from "../companies/company-context";
 import { usageFailure, type UsageOrg } from "../billing/usage-errors";
+import { useQuery } from "../lib/convex-query";
 import { errorCode, messageForError } from "../lib/errors";
 import { formatDateTime, formatIsoDate, formatShortDateTime } from "../lib/format";
 import { authorityStatusText } from "../operations/operation-codes";
@@ -240,8 +241,6 @@ function Panel({
   retried,
 }: Props & { retried: boolean }) {
   const args = { ...scope, documentId };
-  // Outside the organization's query cache, which would hold a failed answer for a minute and
-  // give it back to "Tentar novamente" without asking the server.
   const view = useQuery(api.manifestations.get, args);
   const request = useMutation(api.manifestations.request),
     check = useMutation(api.manifestations.check),

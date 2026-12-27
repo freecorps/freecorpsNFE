@@ -48,6 +48,12 @@ de:
   que já não está em `subs`, para a liberação tardia de uma página não fechar
   nada duas vezes.
 
+`DropFailures`, no mesmo arquivo, tira do cache a consulta que falhou, para
+"Tentar novamente" perguntar de novo ao servidor. Além dos campos acima, ele
+troca `registry.start(id, key, query, args)`, que cria a entrada, e usa
+`registry.convex` e `entry.refs`. `apps/console/src/lib/query-retry.test.tsx`
+confere o comportamento com o cliente Convex real.
+
 `convex-helpers` fica fixado em versão exata (`0.1.139`) em `apps/console`,
 `platform` e no override da raiz
 ([DEPENDENCIAS.md](../docs/DEPENDENCIAS.md#correções-de-segurança)). Ao

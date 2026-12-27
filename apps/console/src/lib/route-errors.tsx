@@ -4,6 +4,7 @@ import { errorCode } from "./errors";
 import { Button, buttonClass } from "../ui/button";
 import { Page, PageHeader } from "../ui/layout";
 import { reportError } from "./error-report";
+import { keepPlace } from "./screen";
 import { HomeLink } from "../organizations/home-link";
 
 /**
@@ -156,7 +157,10 @@ export class ErrorBoundary extends Component<
   override componentDidCatch(error: unknown) {
     reportError(error);
   }
-  reset = () => this.setState({ failed: false, error: null });
+  reset = () => {
+    keepPlace();
+    this.setState({ failed: false, error: null });
+  };
   override render() {
     if (!this.state.failed) return this.props.children;
     const { fallback } = this.props;

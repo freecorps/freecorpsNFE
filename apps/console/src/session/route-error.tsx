@@ -4,12 +4,14 @@ import { useRouter, type ErrorComponentProps } from "@tanstack/react-router";
 import { PageOfflineError, useBrowserOnline, useClaimConnectionMessage } from "../lib/connection";
 import { retrySections } from "../lib/route-component";
 import { ErrorNotice, Notice } from "../lib/route-errors";
+import { keepPlace } from "../lib/screen";
 import { Button } from "../ui/button";
 
 /** Error of a route, in the place of that route: the shell stays around a page that failed. */
 export function RouteError({ error, reset }: ErrorComponentProps) {
   const router = useRouter();
   const retry = () => {
+    keepPlace();
     retrySections();
     reset();
     // A chunk or a load that failed is fetched again; a page that threw renders again.
