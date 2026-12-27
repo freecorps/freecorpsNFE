@@ -560,6 +560,8 @@ describe("numeração da emissão", () => {
     ["série acima de 889", { series: "890" }, "NFE_ISSUE_SERIES_INVALID"],
     ["número com zero à esquerda", { number: "0123" }, "NFE_ISSUE_NUMBER_INVALID"],
     ["data sem fuso", { issuedAt: "2026-12-01T02:30:00" }, "NFE_ISSUE_ISSUED_AT_INVALID"],
+    ["31 de fevereiro", { issuedAt: "2026-02-31T10:00:00Z" }, "NFE_ISSUE_ISSUED_AT_INVALID"],
+    ["hora 24", { issuedAt: "2026-02-28T24:00:00.000Z" }, "NFE_ISSUE_ISSUED_AT_INVALID"],
   ])("recusa %s", (_, overrides, code) => {
     expect(refusal(() => buildNfe(request(), assignment(overrides))).code).toBe(code);
   });

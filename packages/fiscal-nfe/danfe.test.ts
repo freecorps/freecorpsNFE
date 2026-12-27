@@ -560,6 +560,29 @@ describe("DANFE em PDF", () => {
     expect(text).not.toContain("SEM VALOR FISCAL");
   });
 
+  it.each(["AB123456789012", "12345678901", "WWWWWWWWWWWWWWWWWWWW"])(
+    "destinatário estrangeiro %s: identificador e telefone como vieram, com rótulo próprio",
+    async (id) => {
+      const { text } = await render(
+        `estrangeiro-${id}`,
+        xmlWith({
+          edit: (xml) =>
+            xml
+              .replace(
+                "<dest><CNPJ>11444777000161</CNPJ>",
+                `<dest><idEstrangeiro>${id}</idEstrangeiro>`,
+              )
+              .replace("<UF>SP</UF><CEP>13000000</CEP>", "<UF>EX</UF><CEP>13000000</CEP>")
+              .replace("<fone>19999990000</fone>", "<fone>2125550100</fone>")
+              .replace("<indIEDest>1</indIEDest><IE>244000000110</IE>", "<indIEDest>9</indIEDest>"),
+        }),
+      );
+      expect(text).toContain(`ID. ESTRANGEIRO  ${id}  `);
+      expect(text).toContain("FONE / FAX  2125550100  ");
+      expect(text.match(/CNPJ \/ CPF/g)).toHaveLength(2);
+    },
+  );
+
   it("sem autorização comprovada: SEM VALOR FISCAL e o motivo", async () => {
     const none = await render("sem-protocolo", xmlWith({ protocol: null }));
     expect(none.text).toContain(

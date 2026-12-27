@@ -32817,7 +32817,8 @@
                               {
                                 "type": "null"
                               }
-                            ]
+                            ],
+                            "description": "Destinatário; null quando o XML não o informa ou quando ele é do exterior, identificado por idEstrangeiro, que fica no XML original."
                           },
                           "total": {
                             "type": "string",
@@ -35256,7 +35257,8 @@
                               {
                                 "type": "null"
                               }
-                            ]
+                            ],
+                            "description": "Destinatário; null quando o XML não o informa ou quando ele é do exterior, identificado por idEstrangeiro, que fica no XML original."
                           },
                           "total": {
                             "type": "string",
@@ -37966,7 +37968,8 @@
                                     {
                                       "type": "null"
                                     }
-                                  ]
+                                  ],
+                                  "description": "Destinatário; null quando o XML não o informa ou quando ele é do exterior, identificado por idEstrangeiro, que fica no XML original."
                                 },
                                 "total": {
                                   "type": "string",
@@ -39934,7 +39937,8 @@
                                     {
                                       "type": "null"
                                     }
-                                  ]
+                                  ],
+                                  "description": "Destinatário; null quando o XML não o informa ou quando ele é do exterior, identificado por idEstrangeiro, que fica no XML original."
                                 },
                                 "total": {
                                   "type": "string",

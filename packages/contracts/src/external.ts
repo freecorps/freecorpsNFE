@@ -124,7 +124,11 @@ export const nfePayload = z.discriminatedUnion("kind", [
         "Finalidade da NF-e. null: versão processada antes do parser nfe-parser/3; reprocessar o documento a extrai do XML original.",
       ),
     issuer: party,
-    recipient: party.nullable(),
+    recipient: party
+      .nullable()
+      .describe(
+        "Destinatário; null quando o XML não o informa ou quando ele é do exterior, identificado por idEstrangeiro, que fica no XML original.",
+      ),
     total: exactDecimal.describe("Valor total da NF-e em ICMSTot/vNF, como declarado."),
     declaredTotals: object({
       vNF: exactDecimal.describe('ICMSTot/vNF, "Valor Total da NF-e" no XSD; igual a total.'),

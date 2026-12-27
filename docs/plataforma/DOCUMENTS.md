@@ -181,7 +181,8 @@ tem o mesmo `payload.kind: "service-invoice"`, com a chave de 50 posições em
 `key` e `verificationCode: null`, porque o leiaute nacional não tem código de
 verificação. O emitente é o grupo `emit` da NFS-e, o município é o `cLocEmi` da
 DPS e o total é o `vServ` declarado. Tomador no exterior, identificado por NIF,
-sai como `recipient: null` e fica no XML original. O resumo e o envelope ganham
+sai como `recipient: null` e fica no XML original. O mesmo vale para o destinatário
+da NF-e com `idEstrangeiro` (#1384), que o DANFE imprime. O resumo e o envelope ganham
 `companyRole` (`issuer`, `taker` ou `intermediary`), lido do XML e ausente nos
 demais documentos para que a forma deles não mude. O leitor aceita o CNPJ
 alfanumérico nas posições que o `TSIdNFSe` da produção restrita (NT 009) define,

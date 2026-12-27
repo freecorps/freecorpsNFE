@@ -5,7 +5,7 @@
  */
 import { randomInt } from "node:crypto";
 import { accessKeyDigit } from "@freecorps/fiscal-core";
-import { fail, NFE_NS } from "../xml.js";
+import { fail, NFE_NS, realDateTime } from "../xml.js";
 import {
   ACCEPTED,
   checkNfeRequest,
@@ -77,9 +77,11 @@ const BRASILIA_OFFSET_MS = 3 * 60 * 60 * 1000;
 const INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:Z|[+-]\d{2}:\d{2})$/;
 /** Hora de Brasília (-03:00 fixo, sem horário de verão desde 2019), sem frações de segundo. */
 function brasilia(instant: string): string {
-  const time = INSTANT.test(instant) ? Date.parse(instant) : Number.NaN;
-  if (!Number.isFinite(time)) fail("NFE_ISSUE_ISSUED_AT_INVALID", "issuedAt");
-  return new Date(time - BRASILIA_OFFSET_MS).toISOString().replace(/\.\d{3}Z$/, "-03:00");
+  if (!INSTANT.test(instant) || !realDateTime(instant))
+    fail("NFE_ISSUE_ISSUED_AT_INVALID", "issuedAt");
+  return new Date(Date.parse(instant) - BRASILIA_OFFSET_MS)
+    .toISOString()
+    .replace(/\.\d{3}Z$/, "-03:00");
 }
 
 const escape = (value: string) =>

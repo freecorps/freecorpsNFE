@@ -42,7 +42,7 @@ const fail = (problem: ViewerProblem, field: string | null = null): never => {
 };
 
 export interface ViewedParty {
-  kind: "CNPJ" | "CPF";
+  kind: "CNPJ" | "CPF" | "idEstrangeiro";
   document: string;
   name: string | null;
   stateRegistration: string | null;
@@ -147,15 +147,20 @@ function amount(node: Element | null, name: string, optional = false): string | 
   return found;
 }
 
-/** Como `party` do parser: exatamente um entre CNPJ e CPF. */
+/**
+ * Como `party` do parser: exatamente um entre CNPJ e CPF. O destinatário do exterior tem
+ * `idEstrangeiro`, que o parser só mantém no original e aqui aparece como veio, inclusive vazio.
+ */
 function party(node: Element, address: string): ViewedParty {
   const cnpj = value(node, "CNPJ", true),
-    cpf = value(node, "CPF", true);
-  if ((!cnpj && !cpf) || (cnpj && cpf)) return fail("field", "CNPJ ou CPF");
+    cpf = value(node, "CPF", true),
+    foreign = address === "enderDest" ? one(node, "idEstrangeiro", true) : null;
+  if ([cnpj, cpf, foreign].filter((id) => id !== null).length !== 1)
+    return fail("field", "CNPJ ou CPF");
   const place = one(node, address, true);
   return {
-    kind: cnpj ? "CNPJ" : "CPF",
-    document: (cnpj ?? cpf)!,
+    kind: foreign ? "idEstrangeiro" : cnpj ? "CNPJ" : "CPF",
+    document: cnpj ?? cpf ?? foreign!.textContent ?? "",
     name: value(node, "xNome", true),
     stateRegistration: value(node, "IE", true),
     city: value(place, "xMun", true),
@@ -199,7 +204,9 @@ const TOTAL_LABELS: Readonly<Record<string, string>> = {
 /** Data e hora como o parser aceita (`dateField`): ISO com fuso e dia do calendário. */
 function dateTime(node: Element, name: string): string {
   const result = text(node, name);
-  const match = /^(\d{4})-(\d{2})-(\d{2})T\d{2}:\d{2}:\d{2}(?:Z|[+-]\d{2}:\d{2})$/.exec(result);
+  const match = /^(\d{4})-(\d{2})-(\d{2})T(?!24)\d{2}:\d{2}:\d{2}(?:Z|[+-]\d{2}:\d{2})$/.exec(
+    result,
+  );
   if (!match || !Number.isFinite(Date.parse(result))) return fail("field", name);
   const [year, month, day] = [Number(match[1]), Number(match[2]), Number(match[3])];
   const calendar = new Date(Date.UTC(year, month - 1, day));

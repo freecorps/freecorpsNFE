@@ -167,7 +167,10 @@ sobrarem duas casas, e casa significativa fica (`18.0000` vira `18,00%`,
 `2.0125` vira `2,0125%`). Datas e horas são recortadas do texto do XML; data
 fora do calendário sai como está.
 
-CNPJ alfanumérico aparece formatado e entra na chave e no código de barras. As
+CNPJ alfanumérico aparece formatado e entra na chave e no código de barras. O
+`idEstrangeiro` do destinatário sai como veio, no lugar do CNPJ / CPF e com o rótulo
+`ID. ESTRANGEIRO`: com 14 caracteres ou 11 dígitos, a máscara o faria passar por
+documento brasileiro. As
 fontes são Helvetica e Helvetica Bold do PDF; um caractere fora do WinAnsi vira
 "?". Campos de quadro, nome e endereço do emitente e o canhoto têm espaço fixo
 e podem diminuir de corpo e terminar em "…"; com os tamanhos máximos do XSD, o

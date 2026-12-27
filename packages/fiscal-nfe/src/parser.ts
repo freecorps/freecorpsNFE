@@ -132,6 +132,16 @@ function party(node: Element): Party {
     stateRegistration: value(node, "IE", true),
   };
 }
+/**
+ * `null` for a recipient abroad, known by an `idEstrangeiro` that `Party` does not carry: it stays
+ * in the original XML and in `unsupportedFields`, as the national NFS-e does with the NIF.
+ */
+function recipient(dest: Element): Party | null {
+  if (!child(dest, "idEstrangeiro", true)) return party(dest);
+  if (child(dest, "CNPJ", true) || child(dest, "CPF", true))
+    return fail("XML_FIELD_INVALID", "participant");
+  return null;
+}
 /** Representation of a generic field that the schema policy does not type as decimal. */
 export function undeclaredRepresentation(name: string): "code" | "text" {
   return /^(CST|CSOSN|orig|c[A-Z]|modBC)/.test(name) ? "code" : "text";
@@ -411,7 +421,7 @@ function parseRoot(root: Element, source: Source, originalSha256: string): Parse
         debitType: code(ide, "tpNFDebito", /^\d{2}$/),
       },
       issuer: party(emit),
-      recipient: dest ? party(dest) : null,
+      recipient: dest ? recipient(dest) : null,
       total: decimalField(required(total, "ICMSTot"), "vNF"),
       totals: fields(total),
       nt2026008: { vProdLiqTot: optionalDecimal(total, "vProdLiqTot") },
