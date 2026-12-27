@@ -4227,6 +4227,51 @@ describe("conexão Stripe", () => {
       expect(JSON.stringify(written)).not.toMatch(/Tomador Corrigido|987654321|Example Street/);
     });
 
+    it("a mensagem do fisco vai a quem lê a emissão; ao Desenvolvedor do projeto, só o código (#1353)", async () => {
+      const { f, id, first, retry } = await rejected();
+      const { organizationId, companyId, projectId } = f.where;
+      const seen = async (role: "admin" | "operator" | "viewer" | "developer") => {
+        const member = await person(f.t, organizationId, role, {
+          companyId,
+          sessionExpiresAt: Date.now() + 365 * 24 * 3600_000,
+        });
+        if (role === "developer")
+          await f.t.run((ctx) =>
+            ctx.db.patch("projects", projectId, {
+              creatorMembershipId: member.membershipId,
+              creatorEpoch: 0,
+            }),
+          );
+        const { page } = await member.query(api.stripe.listEvents, {
+          connectionId: id,
+          paginationOpts: { numItems: 5, cursor: null },
+        });
+        const detail = await code(
+          member.query(api.issuanceConsole.detail, {
+            organizationId,
+            companyId,
+            environment: "sandbox",
+            issuanceId: first._id,
+          }),
+        );
+        return { issuance: page[0]!.issuance, detail, member };
+      };
+      for (const role of ["admin", "operator", "viewer"] as const)
+        expect(await seen(role)).toMatchObject({
+          issuance: {
+            code: "ADN_REJECTED",
+            rejections: [{ code: "SIM100", message: expect.stringContaining("Rejeição simulada") }],
+          },
+          detail: "OK",
+        });
+      const developer = await seen("developer");
+      expect(developer).toMatchObject({
+        issuance: { code: "ADN_REJECTED", rejections: null },
+        detail: "SCOPE_DENIED",
+      });
+      expect(await retry(developer.member)).toBe("SCOPE_DENIED");
+    });
+
     it.each(["em processamento", "incerta", "autorizada", "em cancelamento", "cancelada"])(
       "com a emissão anterior %s, corrigir e tentar de novo são recusados sem mexer no evento",
       async (situation) => {

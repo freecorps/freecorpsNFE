@@ -396,7 +396,9 @@ describe("pedido de emissão NFS-e", () => {
     await fillValid();
     await page.getByRole("button", { name: "Pedir emissão" }).click();
     held.accept();
-    await expect.poll(() => address(screen).search).toEqual({ company: ipe.id, issuance: "i9" });
+    await expect
+      .poll(() => address(screen).search)
+      .toEqual({ company: ipe.id, env: "sandbox", issuance: "i9" });
     await expect.element(question).not.toBeInTheDocument();
     expect(closingAsks()).toBe(false);
   });

@@ -135,6 +135,7 @@ export function ConfigForm({
   editable,
   archived = false,
   submitLabel,
+  onEdit,
   onSubmit,
 }: {
   org: Organization;
@@ -146,16 +147,17 @@ export function ConfigForm({
   /** Archived company (#1040): a connection that is off is not turned on. */
   archived?: boolean;
   submitLabel: string;
+  /** The form changed or was sent again: what was said of the last save no longer holds. */
+  onEdit?: () => void;
   onSubmit: (draft: ConfigDraft) => Promise<void>;
 }) {
   const profile = useQuery(api.nfseProfiles.get, nfseProfileArgs({ org, contextKey }, companyId));
   const staysOff = archived && connection?.state !== "active" && !connection?.reactivated;
   const [draft, setDraft] = useState(() => ({
-      ...draftOf(connection),
-      // Stored on but stopped (a revoked access): saving it as on would turn it on again.
-      ...(staysOff ? { active: false } : {}),
-    })),
-    [notice, setNotice] = useState("");
+    ...draftOf(connection),
+    // Stored on but stopped (a revoked access): saving it as on would turn it on again.
+    ...(staysOff ? { active: false } : {}),
+  }));
   const id = connection ? `stripe-edit-${connection.id}` : "stripe-create";
   const { busy, error, run } = useAsyncAction((failure) => {
     const field = refusedFields[errorCode(failure)];
@@ -163,11 +165,12 @@ export function ConfigForm({
   });
   const fields = useFieldErrors(busy);
   function set<K extends keyof ConfigDraft>(key: K, value: ConfigDraft[K]) {
+    onEdit?.();
     setDraft((current) => ({ ...current, [key]: value }));
   }
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setNotice("");
+    onEdit?.();
     const missing = {
       [`${id}-name`]: "Informe o nome da conexão.",
       [`${id}-domestic`]: errorMessages.STRIPE_DOMESTIC_ACTIVITY_INVALID!,
@@ -177,7 +180,7 @@ export function ConfigForm({
       [`${id}-reactivate`]: "Marque a confirmação para reativar a conexão.",
     };
     if (fields.refuse(invalidFields(event.currentTarget, missing))) return;
-    await run(() => onSubmit(draft), { done: () => setNotice("Configuração salva.") });
+    await run(() => onSubmit(draft));
   }
   if (profile === undefined) return <SkeletonBlock label="Carregando perfil NFS-e…" />;
   const domestic = draft.market !== "export";
@@ -489,11 +492,6 @@ export function ConfigForm({
         </div>
       </fieldset>
       <Feedback error={error} />
-      {notice ? (
-        <Callout tone="success" role="status">
-          {notice}
-        </Callout>
-      ) : null}
       {editable ? (
         <div className="gestao-submit">
           <Button type="submit" variant="primary" loading={busy} loadingLabel="Salvando…">

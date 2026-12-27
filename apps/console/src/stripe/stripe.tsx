@@ -1,6 +1,7 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useMutation } from "convex/react";
 import { ErrorBoundary } from "../lib/route-errors";
+import { focusLost } from "../lib/screen";
 import { usePaginatedQuery } from "../lib/convex-query";
 import { More, useFilledPage } from "../lib/load-more";
 import { useOpenForm } from "../lib/open-form";
@@ -311,6 +312,14 @@ function ConnectionDetail({
 }) {
   const update = useMutation(api.stripe.updateConnection);
   const archived = !!grant?.archived;
+  // Kept here, by the version saved: the form remounts with it, and another save outdates it.
+  const [saved, setSaved] = useState<number>();
+  const notice = useRef<HTMLDivElement>(null);
+  const confirmed = saved !== undefined && connection.version <= saved;
+  useEffect(() => {
+    // The button that had the focus left with the form.
+    if (confirmed && focusLost()) notice.current?.focus({ preventScroll: true });
+  }, [confirmed, connection.version]);
   return (
     <div className="gestao-stack">
       {archived ? (
@@ -357,11 +366,18 @@ function ConnectionDetail({
         {connection.cancelRefused ? (
           <Callout tone="warning" title="O reembolso não cancela a nota">
             A concessão desta empresa não tem mais {scopeLabels["documents:cancel"]}{" "}
-            (documents:cancel), e o cancelamento automático é recusado. Devolva a permissão em{" "}
-            <SectionLink org={org} projectId={connection.projectId} section="projects">
-              Empresas e acesso
-            </SectionLink>{" "}
-            ou escolha “Só avisar” abaixo e salve.
+            (documents:cancel), e o cancelamento automático é recusado.{" "}
+            {manager ? (
+              <>
+                Devolva a permissão em{" "}
+                <SectionLink org={org} projectId={connection.projectId} section="projects">
+                  Empresas e acesso
+                </SectionLink>{" "}
+                ou escolha “Só avisar” abaixo e salve.
+              </>
+            ) : (
+              "Um proprietário ou administrador devolve a permissão em Empresas e acesso ou escolhe “Só avisar” aqui."
+            )}
           </Callout>
         ) : null}
         <ErrorBoundary
@@ -379,17 +395,22 @@ function ConnectionDetail({
             editable={manager}
             archived={archived}
             submitLabel="Salvar configuração"
+            onEdit={() => setSaved(undefined)}
             onSubmit={async (d) => {
-              await update({
+              const { version } = await update({
                 connectionId: connection.id,
                 expectedVersion: connection.version,
                 name: d.name,
                 config: configOf(d),
                 active: d.active,
               });
+              setSaved(version);
             }}
           />
         </ErrorBoundary>
+        <div role="status" tabIndex={-1} ref={notice}>
+          {confirmed ? <Callout tone="success">Configuração salva.</Callout> : null}
+        </div>
       </Card>
       <ErrorBoundary
         resetKey={`${connection.id}:${connection.version}`}

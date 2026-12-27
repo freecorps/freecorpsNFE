@@ -77,7 +77,7 @@ export function issuanceStatus(view: StatusFacts): {
       return {
         label: "Pausada",
         tone: "danger",
-        note: "As tentativas foram suspensas. Um administrador pode retomar em Operação e suporte; a retomada consulta antes de reenviar.",
+        note: "As tentativas foram suspensas. A retomada consulta antes de reenviar.",
       };
     case "failed":
       return {

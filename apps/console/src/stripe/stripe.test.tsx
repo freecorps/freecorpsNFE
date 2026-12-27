@@ -39,12 +39,16 @@ vi.mock("@tanstack/react-router", () => ({
     children,
     to,
     params,
+    search,
   }: {
     children: ReactNode;
     to?: string;
     params?: { organizationSlug?: string };
+    search?: Record<string, string>;
   }) => (
-    <a href={to?.replace("$organizationSlug", params?.organizationSlug ?? "") ?? "/rota"}>
+    <a
+      href={`${to?.replace("$organizationSlug", params?.organizationSlug ?? "") ?? "/rota"}?${new URLSearchParams(search).toString()}`}
+    >
       {children}
     </a>
   ),
@@ -121,6 +125,14 @@ const profile = {
     },
   ],
 };
+const element = (as: Props["org"], granted: Props["grants"]) => (
+  <StripeConnections
+    org={as}
+    projectId={"p1" as Props["projectId"]}
+    contextKey="k"
+    grants={granted}
+  />
+);
 function page(
   events: unknown[] = [],
   as: Props["org"] = org,
@@ -130,14 +142,7 @@ function page(
   state.queries = { "nfseProfiles:get": profile };
   state.connections = listed ? [listed] : [];
   state.events = events;
-  return render(
-    <StripeConnections
-      org={as}
-      projectId={"p1" as Props["projectId"]}
-      contextKey="k"
-      grants={granted}
-    />,
-  );
+  return render(element(as, granted));
 }
 describe("lista de conexões", () => {
   it("carrega mais conexões e segue lendo quando a página vem vazia", () => {
@@ -280,6 +285,53 @@ it("reembolso que não cancela por falta de permissão aparece na situação, co
   expect(screen.getAllByText("Falta permissão para cancelar").length).toBeGreaterThan(0);
   expect(screen.getByText("O reembolso não cancela a nota")).toBeTruthy();
   expect(screen.getByText(/ou escolha “Só avisar” abaixo e salve/)).toBeTruthy();
+  cleanup();
+  const developer = { ...org, role: "developer" } as Props["org"];
+  page([], developer, { ...connection, secretSet: true, cancelRefused: true });
+  expect(screen.getByText(/Um proprietário ou administrador devolve a permissão/)).toBeTruthy();
+});
+
+describe("Configuração salva (#1353)", () => {
+  const later = (version: number) => ({ ...connection, version });
+  const saved = () => screen.queryByText("Configuração salva.");
+  /** The subscription brings another version. */
+  const arrive = (view: ReturnType<typeof page>, next: Connection) => {
+    state.connections = [next];
+    view.rerender(element(org, grants));
+  };
+  async function save() {
+    const view = page();
+    // The subscription brings the new version, which remounts the form, before the answer.
+    state.mutate.mockImplementation(async () => {
+      arrive(view, later(4));
+      return later(4);
+    });
+    const button = screen.getByRole("button", { name: "Salvar configuração" });
+    button.focus();
+    await act(async () => {
+      fireEvent.click(button);
+    });
+    return view;
+  }
+
+  it("fica depois da versão nova, com o foco, e sai na edição seguinte", async () => {
+    await save();
+    expect(saved()).toBeTruthy();
+    expect(document.activeElement?.textContent).toBe("Configuração salva.");
+    fireEvent.change(screen.getByLabelText("Nome da conexão"), { target: { value: "Outra" } });
+    expect(saved()).toBeNull();
+  });
+
+  it("não confirma a versão que outra pessoa salvou depois, nem volta com a tela", async () => {
+    await save();
+    cleanup();
+    page([], org, later(4));
+    expect(saved()).toBeNull();
+    cleanup();
+    const view = await save();
+    arrive(view, later(5));
+    expect(saved()).toBeNull();
+  });
 });
 
 describe("conexão parada pela concessão revogada e concedida de novo (#1008)", () => {
@@ -346,7 +398,7 @@ describe("configuração da conexão", () => {
   });
 
   it("envia a configuração com os dois mercados, as atividades e a política de reembolso", async () => {
-    state.mutate.mockResolvedValue({});
+    state.mutate.mockResolvedValue(connection);
     page();
     fireEvent.click(screen.getByRole("radio", { name: /^Os dois/ }));
     fireEvent.change(screen.getByLabelText("Atividade das vendas ao exterior"), {
@@ -585,6 +637,49 @@ describe("eventos recebidos", () => {
       expect(
         screen.queryByRole("button", { name: /^(Corrigir|Completar) dados|^Tentar novamente/ }),
       ).toBeNull();
+    });
+
+    it("mostra o código e a mensagem do fisco, literal, sem culpar a plataforma (#1353)", () => {
+      const message = "CEP <b>inválido</b> (tomador)";
+      page([{ ...rejected, issuance: { ...issuance, rejections: [{ code: "E0240", message }] } }]);
+      expect(screen.getByText("O simulador rejeitou a nota.")).toBeTruthy();
+      expect(screen.getByText("E0240").closest("li")!.textContent).toBe(`E0240 ${message}`);
+      expect(document.body.textContent).not.toContain("A plataforma recusou");
+    });
+
+    it("a recusa antes do envio leva o rótulo de Emissões e não é do fisco (#1353)", () => {
+      page([{ ...rejected, issuance: { ...issuance, code: "DPS_SCHEMA_INVALID" } }]);
+      expect(screen.getByText("A nota foi recusada antes de ir ao fisco.")).toBeTruthy();
+      expect(screen.getByText(/DPS fora do XSD oficial, não enviada/)).toBeTruthy();
+      expect(document.body.textContent).not.toMatch(/rejeitou a nota|A plataforma recusou/);
+    });
+
+    it.each(["sandbox", "production"] as const)(
+      "a DPS abre no ambiente da conexão: %s (#1353)",
+      (environment) => {
+        page([rejected], org, { ...connection, environment });
+        for (const link of screen.getAllByRole("link", { name: /^DPS 1-/ }))
+          expect(link.getAttribute("href")).toContain(`env=${environment}`);
+      },
+    );
+
+    it.each([
+      ["developer", false],
+      ["viewer", true],
+      ["operator", true],
+      ["admin", true],
+    ] as const)("%s só vê o que o servidor aceita (#1353)", (role, reads) => {
+      const failed = { ...pending, id: "ev3", state: "failed", code: "STRIPE_SCOPE_MIXED" };
+      page([rejected, pending, failed], { ...org, role } as Props["org"]);
+      const acts = role === "operator" || role === "admin";
+      expect(
+        screen.queryAllByRole("button", {
+          name: /^(Corrigir|Completar) dados|^Tentar novamente/,
+        }).length,
+      ).toBe(acts ? 4 : 0);
+      expect(Boolean(screen.queryByText(/modo leitura.*Operador, Administrador/))).toBe(!acts);
+      expect(screen.queryAllByRole("link", { name: /^DPS/ }).length).toBe(reads ? 2 : 0);
+      expect(document.body.textContent).toContain("DPS 1-7");
     });
 
     it("cobrança devolvida não se corrige", () => {

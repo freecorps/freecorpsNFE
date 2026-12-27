@@ -167,6 +167,29 @@ export function eventCodeText(code: string) {
   return eventCodes[code] ?? errorMessages[code] ?? `A plataforma recusou o pedido (${code}).`;
 }
 
+/** Why the NFS-e or its cancellation was rejected, with the labels of Emissões. */
+function RejectionReason({
+  code,
+  items,
+}: {
+  code: string | null;
+  items: Parameters<typeof Rejections>[0]["items"];
+}) {
+  // The callout's title already says who rejected it.
+  const reason = code && code !== "ADN_REJECTED" ? nfseCodeText(code) : undefined;
+  return (
+    <>
+      {code ? (
+        <p>
+          {reason ? `${reason}. ` : ""}
+          <code>{code}</code>
+        </p>
+      ) : null}
+      <Rejections items={items} />
+    </>
+  );
+}
+
 function CancellationOutcome({
   org,
   outcome,
@@ -181,7 +204,6 @@ function CancellationOutcome({
   if (state === "registered")
     return <Callout tone="success">O cancelamento da nota foi registrado.</Callout>;
   if (state === "rejected") {
-    const reason = code && code !== "ADN_REJECTED" ? nfseCodeText(code) : undefined;
     return (
       <Callout
         tone="danger"
@@ -191,13 +213,7 @@ function CancellationOutcome({
             : "O pedido de cancelamento foi encerrado sem ir ao fisco."
         }
       >
-        {code ? (
-          <p>
-            {reason ? `${reason}. ` : ""}
-            <code>{code}</code>
-          </p>
-        ) : null}
-        <Rejections items={outcome.rejections} />
+        <RejectionReason code={code} items={outcome.rejections} />
         <p>
           A nota segue válida. Resolvido o motivo,{" "}
           {operateDocuments ? CANCEL_BY_HAND : ASK_TO_CANCEL}
@@ -283,16 +299,15 @@ export function EventList({
   const [open, setOpen] = useState<string>();
   // The server refuses any release while the connection is stopped (#1352).
   const stoppedBy = archived ? undefined : releaseRefusals[connection.state];
+  const { operateDocuments, readDocuments } = organizationCapabilities(org.role);
+  const held = !operateDocuments || archived || Boolean(stoppedBy);
   const { results, status, loadMore } = usePaginatedQuery(
     api.stripe.listEvents,
     { connectionId: connection.id, ...(state ? { state } : {}) },
     { initialNumItems: 20 },
   );
   // Completed, the event loses its button and, with a filter, the whole row.
-  const listed =
-    archived || stoppedBy
-      ? undefined
-      : results.find((e) => formOf(e) === open && completable(e))?.id;
+  const listed = held ? undefined : results.find((e) => formOf(e) === open && completable(e))?.id;
   // Gone from a loaded list, or held, it does not open again by itself when it can.
   if (open && !listed && status !== "LoadingFirstPage") setOpen(undefined);
   useOpenForm(
@@ -327,6 +342,15 @@ export function EventList({
           </Select>
         </FormField>
         {stoppedBy ? <Callout tone="warning">{stoppedBy}</Callout> : null}
+        {operateDocuments ? null : (
+          <Callout tone="info">
+            Você vê os eventos em modo leitura. Completar ou corrigir dados e tentar novamente cabem
+            a um Operador, Administrador ou Proprietário com acesso à empresa.
+            {readDocuments
+              ? ""
+              : " A DPS e a mensagem do fisco aparecem para eles e para o papel de Leitura."}
+          </Callout>
+        )}
       </div>
       {status === "LoadingFirstPage" ? (
         <div className="gestao-body">
@@ -339,7 +363,7 @@ export function EventList({
               key={e.id}
               org={org}
               connection={connection}
-              held={archived || Boolean(stoppedBy)}
+              held={held}
               event={e}
               completing={open === formOf(e)}
               setCompleting={(on) => setOpen(on ? formOf(e) : undefined)}
@@ -378,15 +402,17 @@ function DpsLink({
     nfseNumber?: string | null;
   };
 }) {
+  const name = `DPS ${dps.series}-${dps.number}${dps.nfseNumber ? ` · NFS-e ${dps.nfseNumber}` : ""}`;
+  // The server refuses the issuance to a developer.
+  if (!organizationCapabilities(org.role).readDocuments) return name;
   return (
     <Link
       className="ui-link ui-link--action"
       to="/app/$organizationSlug/issuances"
       params={{ organizationSlug: org.slug }}
-      search={{ company: connection.companyId, issuance: dps.id }}
+      search={{ company: connection.companyId, env: connection.environment, issuance: dps.id }}
     >
-      DPS {dps.series}-{dps.number}
-      {dps.nfseNumber ? ` · NFS-e ${dps.nfseNumber}` : ""}
+      {name}
     </Link>
   );
 }
@@ -401,7 +427,7 @@ function EventRow({
 }: {
   org: Organization;
   connection: Connection;
-  /** Archived company or stopped connection: nothing is released. */
+  /** Read-only role, archived company or stopped connection: nothing is released. */
   held: boolean;
   event: StripeEvent;
   completing: boolean;
@@ -413,6 +439,7 @@ function EventRow({
   const row = useRef<HTMLLIElement>(null);
   const [tone, label] = badgeOf(eventStates, e.state);
   const customer = e.charge?.customer;
+  const refused = e.state === "issued" && e.issuance?.state === "rejected" ? e.issuance : null;
   const rejected = rejectedOf(e);
   // Absent from a platform of before #1351: the row then shows what it recorded.
   const outcome = e.cancellation ?? null;
@@ -479,7 +506,9 @@ function EventRow({
               : badgeOf(issuanceStates, e.issuance.state)[1]}
           </StatusBadge>
           {connection.environment === "sandbox" ? " · Sem validade fiscal" : null}
-          {e.issuance.code ? <> · {eventCodeText(e.issuance.code)}</> : null}
+          {e.issuance.code && !refused ? (
+            <> · {nfseCodeText(e.issuance.code) ?? eventCodeText(e.issuance.code)}</>
+          ) : null}
         </p>
       ) : null}
       {previous.length ? (
@@ -517,14 +546,23 @@ function EventRow({
           ) : null}
         </Callout>
       ) : null}
-      {rejected ? (
-        <Callout tone="danger">
-          {connection.environment === "sandbox"
-            ? "O simulador rejeitou a nota."
-            : "O fisco rejeitou a nota."}{" "}
-          {held
-            ? null
-            : "Se o motivo está nos dados do tomador, use “Corrigir dados”. Senão, resolva o motivo e use “Tentar novamente”. Nos dois casos sai um novo pedido, com outro número de DPS."}
+      {refused ? (
+        <Callout
+          tone="danger"
+          title={
+            // The only code of an answer from the tax authority: any other stopped the request here.
+            refused.code && refused.code !== "ADN_REJECTED"
+              ? "A nota foi recusada antes de ir ao fisco."
+              : `${connection.environment === "sandbox" ? "O simulador" : "O fisco"} rejeitou a nota.`
+          }
+        >
+          <RejectionReason code={refused.code} items={refused.rejections ?? []} />
+          {held || e.reversed ? null : (
+            <p>
+              Se o motivo está nos dados do tomador, use “Corrigir dados”. Senão, resolva o motivo e
+              use “Tentar novamente”. Nos dois casos sai um novo pedido, com outro número de DPS.
+            </p>
+          )}
         </Callout>
       ) : null}
       <Feedback error={error} />

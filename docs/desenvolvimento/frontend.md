@@ -534,7 +534,8 @@ arquivo escolhido, sem atalho no servidor ([IMPORTS.md](../plataforma/IMPORTS.md
 Documentos lista o ambiente escolhido na lateral. Todo link de dentro da lista
 leva `env=`; um endereço com o outro ambiente não troca o console sozinho: diz
 de qual ambiente é e oferece a troca. O servidor confere o ambiente em cada
-consulta.
+consulta. O link para uma emissão segue a mesma regra (#1353): sem `env=`, a DPS
+de produção não abre numa aba nova, que começa no Sandbox.
 
 Um registro aberto pela URL (`?document=`, `?issuance=`) ocupa a página, com
 `CompanyContext` em `picker={false}`, que mantém as verificações. Os

@@ -21,13 +21,23 @@ const state = vi.hoisted(() => ({
   environment: "sandbox" as "sandbox" | "production",
   choose: vi.fn(),
 }));
-vi.mock("../lib/product-environment", () => ({
-  useProductEnvironment: () => ({
-    environment: state.environment,
-    offered: ["sandbox", "production"],
+vi.mock("../lib/product-environment", async (original) => {
+  const actual = await original<typeof import("../lib/product-environment")>();
+  const value = () => ({
+    environment: state.environment as "sandbox",
+    offered: ["sandbox", "production"] as const,
     choose: state.choose,
-  }),
-}));
+  });
+  return {
+    ...actual,
+    useProductEnvironment: value,
+    OtherEnvironment: (props: Parameters<typeof actual.OtherEnvironment>[0]) => (
+      <actual.FixedProductEnvironment {...value()} onChoose={state.choose}>
+        <actual.OtherEnvironment {...props} />
+      </actual.FixedProductEnvironment>
+    ),
+  };
+});
 /** The address follows each navigation, as the router does; `state.search` starts it. */
 vi.mock("@tanstack/react-router", async () => {
   const { useSyncExternalStore } = await import("react");

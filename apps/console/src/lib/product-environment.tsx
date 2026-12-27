@@ -2,8 +2,10 @@ import { createContext, useCallback, useContext, useMemo, useState, type ReactNo
 import { useQuery } from "convex/react";
 import { api } from "../../../../platform/convex/_generated/api";
 import type { Id } from "../../../../platform/convex/_generated/dataModel";
-import type { Deployment, ProductEnvironment } from "./deployment";
+import { environmentNames, type Deployment, type ProductEnvironment } from "./deployment";
+import { Button } from "../ui/button";
 import { NoticeDialog } from "../ui/dialog";
+import { Callout } from "../ui/layout";
 
 /**
  * O ambiente que o console inteiro mostra e opera (ADR 0007, §1): um seletor "Sandbox" /
@@ -164,6 +166,28 @@ export function EnvironmentSwitchNotice({
 
 /** O ambiente escolhido na lateral; fora da casca, o Sandbox. */
 export const useProductEnvironment = () => useContext(ProductEnvironmentContext);
+
+/** An address of the environment not chosen (`env=`): it does not switch by itself, it offers to. */
+export function OtherEnvironment({
+  environment,
+  what,
+}: {
+  environment: ProductEnvironment;
+  what: string;
+}) {
+  const { environment: chosen, offered, choose } = useProductEnvironment();
+  const name = environmentNames[environment];
+  return (
+    <Callout tone="info" title={`Endereço de ${name}`} headingLevel={3}>
+      <p>
+        Este endereço abre {what} de {name}, e o painel está em {environmentNames[chosen]}.
+      </p>
+      {offered?.includes(environment) ? (
+        <Button onClick={() => choose(environment)}>Trocar para {name}</Button>
+      ) : null}
+    </Callout>
+  );
+}
 
 /** Um ambiente fixo, sem servidor: os testes e a referência de componentes. */
 export function FixedProductEnvironment({
