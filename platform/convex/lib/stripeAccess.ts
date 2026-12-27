@@ -42,7 +42,8 @@ export async function connectionsOn(
 
 /**
  * Leaves connections waiting for a person, after the caller's access check. One already waiting
- * keeps its date and cause. The new version refuses a form opened before.
+ * keeps its date and cause; a new release still gives it a new version, which refuses a form opened
+ * before, and the reactivation, which confirms nothing by itself, does not write it again.
  */
 export async function holdConnections(
   ctx: MutationCtx,
@@ -53,6 +54,7 @@ export async function holdConnections(
   const now = Date.now();
   for (const connection of connections) {
     const waiting = awaitsConfirmation(connection);
+    if (waiting && !cause) continue;
     await ctx.db.patch("stripeConnections", connection._id, {
       ...(waiting ? {} : { awaitingConfirmationAt: now, awaitingConfirmationCause: cause }),
       version: connection.version + 1,
