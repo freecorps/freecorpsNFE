@@ -328,15 +328,18 @@ O workflow `Deploy alert` (`.github/workflows/deploy-alert.yml`) roda quando
 um run de `Deploy production` da `main` termina
 (`scripts/triage/deploy-alert.mjs`).
 
-- Run em `failure` ou `timed_out`: abre a issue
+- Run em `failure` ou `timed_out`, ou cancelado durante o passo que publica
+  (é como termina o job que estoura `timeout-minutes`): abre a issue
   `Alerta: deploy de produção falhou` com a label `deploy-alert`, atribuída
   ao dono, com o commit e o link do run. Com a issue já aberta, comenta nela:
   cada deploy vermelho é um commit diferente.
 - Run verde do topo da `main`, com o job de publicação concluído: comenta e
-  fecha a issue aberta. Não fecham: o run verde cujo job foi pulado (dispatch
-  com SHA diferente do aprovado) e o run antigo reexecutado, que deixa a
-  produção atrás da `main`.
-- Run cancelado não abre nem fecha. O run que nem iniciou (`startup_failure`)
+  fecha a issue aberta. O push que não publica nada repete o smoke da revisão
+  servida antes de sair verde. Não fecham: o run verde cujo job foi pulado
+  (dispatch com SHA diferente do aprovado) e o run antigo reexecutado, que
+  deixa a produção atrás da `main`.
+- Run cancelado fora desse passo, como o que um push mais novo tirou da fila,
+  não abre nem fecha. O run que nem iniciou (`startup_failure`)
   fica com o [alerta de workflow que não inicia](../desenvolvimento/ci.md#workflow-que-não-inicia).
 
 A issue não traz o log: ele fica no run, para quem tem acesso ao repositório.

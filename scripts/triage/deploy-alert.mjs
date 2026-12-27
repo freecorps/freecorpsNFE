@@ -1,8 +1,9 @@
 // Alerta de deploy vermelho (.github/workflows/deploy-alert.yml, #682). Quando um run de
-// `Deploy production` da `main` termina em falha, abre uma issue com a label `deploy-alert`
-// atribuída ao dono, ou comenta na que já está aberta; quando o run do topo da `main` termina
-// verde, comenta e fecha a issue aberta. A issue diz o SHA, o run e o roteiro, nunca o log do run: o log é lido no
-// próprio GitHub, por quem tem acesso a ele.
+// `Deploy production` da `main` termina em falha, ou é interrompido no meio da
+// publicação, abre uma issue com a label `deploy-alert` atribuída ao dono, ou comenta na que já
+// está aberta; quando o run do topo da `main` termina verde, comenta e fecha a issue aberta. A
+// issue diz o SHA, o run e o roteiro, nunca o log do run: o log é lido no próprio GitHub, por
+// quem tem acesso a ele.
 //   GITHUB_TOKEN=… GITHUB_REPOSITORY=dono/repo CONCLUSION=failure DEPLOY_RUN_ID=123 HEAD_SHA=… \
 //     node scripts/triage/deploy-alert.mjs [--dry-run]
 import { resolve } from "node:path";
@@ -14,10 +15,13 @@ export const ALERT_TITLE = "Alerta: deploy de produção falhou";
 export const CLOSING_PREFIX = "Deploy de volta ao verde";
 const GUIDE = "docs/operacao/monitoramento.md#deploy-vermelho";
 /**
- * Conclusões de um run que são falha do deploy. `cancelled` e `skipped` não são, e
- * `startup_failure` fica com o Startup failure alert, para não abrir duas issues do mesmo run.
+ * Conclusões que são sempre falha do deploy. `cancelled` só é quando interrompeu a publicação,
+ * `skipped` não é, e `startup_failure` fica com o Startup failure alert, para não abrir duas
+ * issues do mesmo run.
  */
 export const FAILED = new Set(["failure", "timed_out"]);
+/** O passo de deploy.yml que escreve na produção. */
+export const PUBLISH_STEP = "Publish the approved replacement platform";
 const SHA = /^[a-f0-9]{40}$/;
 const RUN_ID = /^\d+$/;
 
@@ -67,7 +71,19 @@ export async function checkDeploy({
   if (!RUN_ID.test(runId)) throw new Error("DEPLOY_RUN_ID inválido");
   if (!SHA.test(headSha)) throw new Error("HEAD_SHA inválido");
   const suffix = dryRun ? " [simulação]" : "";
-  const failed = FAILED.has(conclusion);
+  /** @returns {Promise<{ conclusion: string | null; steps?: { name: string; conclusion: string | null }[] }[]>} */
+  const readJobs = async () => (await client.get(`/actions/runs/${runId}/jobs?per_page=100`)).jobs;
+  // O job que estoura `timeout-minutes` termina `cancelled`, como o run que um push mais novo
+  // tirou da fila; só o primeiro começou o passo que publica, que pode já ter falhado.
+  const failed =
+    FAILED.has(conclusion) ||
+    (conclusion === "cancelled" &&
+      (await readJobs()).some((job) =>
+        job.steps?.some(
+          ({ name, conclusion: step }) =>
+            name === PUBLISH_STEP && step !== null && (step === "cancelled" || FAILED.has(step)),
+        ),
+      ));
   if (!failed && conclusion !== "success") {
     log(`run ${runId}: ${conclusion}, sem alerta`);
     return { action: "none" };
@@ -80,9 +96,7 @@ export async function checkDeploy({
   if (!failed) {
     // Um run verde cujo job de publicação foi pulado (um dispatch com SHA diferente do aprovado)
     // não publicou nada e não prova que a produção voltou.
-    /** @type {{ jobs: { conclusion: string | null }[] }} */
-    const { jobs } = await client.get(`/actions/runs/${runId}/jobs?per_page=100`);
-    if (!jobs.some((job) => job.conclusion === "success")) {
+    if (!(await readJobs()).some((job) => job.conclusion === "success")) {
       log(`run ${runId}: nenhum job publicou, o alerta fica como está`);
       return { action: "none" };
     }

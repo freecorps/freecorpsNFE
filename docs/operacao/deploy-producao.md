@@ -22,11 +22,11 @@ na `main` não segura o deploy; quando ele termina vermelho, o
 frontend recebem o mesmo SHA. A limpeza inicial não faz parte do deploy e nunca
 se repete em um retry.
 
-Um push que não muda nada do que é publicado termina depois do preflight,
-sem build e sem escrita, com recibo `state: "unchanged"` e `publishedSha`. A
-comparação parte da revisão que backend (`/health`), frontend (`/build.json`)
-e API dizem servir, não do commit anterior: pushes pulados em sequência se
-acumulam. Só pulam os caminhos de `undeployedPaths`
+Um push que não muda nada do que é publicado termina depois do preflight e do
+smoke da revisão servida, sem build e sem escrita, com recibo
+`state: "unchanged"` e `publishedSha`. A comparação parte da revisão que
+backend (`/health`), frontend (`/build.json`) e API dizem servir, não do commit
+anterior: pushes pulados em sequência se acumulam. Só pulam os caminhos de `undeployedPaths`
 (`scripts/lib/platform-unchanged.mjs`): testes, CI, agentes, `docs/` fora de
 `docs/v1.0/` e os Markdown de colaboração da raiz. Mover um arquivo publicado
 para um deles também publica, porque os dois lados da renomeação contam. Na
@@ -319,6 +319,10 @@ acontece neste deployment, liberada por empresa no console. A chave geral
 [emissao-nfse.md](emissao-nfse.md).
 
 ## Falhas de publicação
+
+Um push sem nada a publicar que falha na verificação final termina vermelho com
+`state: "failed-before-publication"` e `phase` `smoke` ou `persistence`: esse
+run não escreveu nada, e o defeito está na produção como já é servida.
 
 Falha de validação, evidência ou build impede o início da publicação. Se o
 backend já foi publicado e o Worker falhar, conferir os dois serviços e

@@ -192,7 +192,7 @@ const published = await (operation === "bootstrap" ? bootstrapRevision : publish
         ["deploy", "--config", workerConfig],
         frontendEnv,
       ),
-    smoke: () => smokePlatform(sha, target, query),
+    smoke: (revision = sha) => smokePlatform(revision, target, query),
   },
   record,
 );

@@ -1,6 +1,8 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vite-plus/test";
+import { parse } from "yaml";
 import { githubClient, type GithubRequestInit } from "../lib/github-api.mjs";
-import { ALERT_LABEL, ALERT_TITLE, checkDeploy } from "./deploy-alert.mjs";
+import { ALERT_LABEL, ALERT_TITLE, checkDeploy, PUBLISH_STEP } from "./deploy-alert.mjs";
 
 const now = new Date("2026-12-11T12:05:00Z");
 const sha = "d".repeat(40);
@@ -19,7 +21,7 @@ type Issue = {
 /** As issues e os jobs do run na API do GitHub. */
 function fakeRepository(
   issues: Issue[] = [],
-  jobs: { conclusion: string | null }[] = [],
+  jobs: { conclusion: string | null; steps?: { name: string; conclusion: string }[] }[] = [],
   tip = sha,
 ) {
   const calls: string[] = [];
@@ -115,6 +117,25 @@ describe("alerta de deploy vermelho", () => {
       expect(created!.body).toContain("docs/operacao/monitoramento.md#deploy-vermelho");
     },
   );
+
+  it("run cancelado só alerta quando a publicação foi interrompida no meio", async () => {
+    const cancelled = (steps: { name: string; conclusion: string }[]) =>
+      fakeRepository([], [{ conclusion: "cancelled", steps }]);
+    // O job que estoura timeout-minutes termina assim.
+    for (const conclusion of ["cancelled", "failure"])
+      expect(await run(cancelled([{ name: PUBLISH_STEP, conclusion }]), "cancelled")).toEqual({
+        action: "opened",
+        issue: 100,
+      });
+    // Substituído na fila por um push mais novo, ou cancelado antes de publicar.
+    for (const steps of [[], [{ name: PUBLISH_STEP, conclusion: "skipped" }]]) {
+      const untouched = cancelled(steps);
+      expect(await run(untouched, "cancelled")).toEqual({ action: "none" });
+      expect(untouched.issues).toEqual([]);
+    }
+    const { jobs } = parse(readFileSync(".github/workflows/deploy.yml", "utf8"));
+    expect(jobs.publish.steps.map((step: { name?: string }) => step.name)).toContain(PUBLISH_STEP);
+  });
 
   it("um run antigo reexecutado que passa não fecha o alerta: a produção ficou atrás da main", async () => {
     const repository = fakeRepository([openAlert()], [{ conclusion: "success" }], "e".repeat(40));
