@@ -113,7 +113,12 @@ Roteiro de recuperação:
 3. Repor todas as versões exigidas pelo snapshot antes de abrir envelopes.
 4. Conferir bytes/fingerprint sintéticos; testar falta de chave, versão errada
    e contexto adulterado, sempre com falha explícita e sem segredo no erro.
-5. Reempacotar sob nova mestra. Só retirar versões sem dependentes atuais
+5. Rodar `retentionRecovery:recover` ([roteiro](RETENTION.md#encerramento-implementado-d01)):
+   o snapshot não traz o agendamento que grava `expired`. O uso já é recusado
+   pela validade, conferida na hora, mas sem este passo o estado continuaria
+   `active` (prova: `platform/convex/retentionRecovery.test.ts` › "depois de um
+   restore, rearma o vencimento dos certificados e encerra o que venceu entre o backup e o restore").
+6. Reempacotar sob nova mestra. Só retirar versões sem dependentes atuais
    **e sem backups retidos que ainda precisem delas**.
 
 Exportação comum de documentos exclui certificados/chaves. A proteção de certificados prova

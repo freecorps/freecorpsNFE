@@ -15,7 +15,7 @@ import { captureAlertDestination } from "./lib/captureSupervision";
 import { DAY } from "./lib/operationalAudit";
 import { boundedAuthBody, digest, ipBucket, verifyAuthRequest } from "../auth-transport";
 import { parseErrorReport, type ErrorReport } from "../error-report";
-import { recordPlatformError } from "./lib/platformErrorReport";
+import { ERROR_RETENTION, armErrorExpiry, recordPlatformError } from "./lib/platformErrorReport";
 
 /**
  * Unexpected errors reach the operator without anyone opening a panel (#665). The console and
@@ -29,8 +29,6 @@ import { recordPlatformError } from "./lib/platformErrorReport";
 export const RUNBOOK = "docs/operacao/monitoramento.md#erro-inesperado";
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
-/** A row leaves this long after its last occurrence. */
-export const RETENTION = 30 * DAY;
 /** An error that comes back after this long without occurrences e-mails again. */
 export const REALERT_AFTER = DAY;
 /**
@@ -124,7 +122,7 @@ export const record = internalMutation({
     });
     console.warn(JSON.stringify(line));
     await alert(ctx, errorId, args.channel, now);
-    await ctx.scheduler.runAfter(RETENTION, internal.platformErrors.expire, { errorId });
+    await armErrorExpiry(ctx, errorId, now);
     return null;
   },
 });
@@ -161,9 +159,8 @@ export const expire = internalMutation({
   handler: async (ctx, { errorId }) => {
     const row = await ctx.db.get("platformErrors", errorId);
     if (!row) return null;
-    const due = row.lastAt + RETENTION;
-    if (due > Date.now()) {
-      await ctx.scheduler.runAt(due, internal.platformErrors.expire, { errorId });
+    if (row.lastAt + ERROR_RETENTION > Date.now()) {
+      await armErrorExpiry(ctx, errorId, row.lastAt);
       return null;
     }
     await ctx.db.delete("platformErrors", errorId);

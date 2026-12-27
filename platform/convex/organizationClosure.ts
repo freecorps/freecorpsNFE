@@ -140,6 +140,8 @@ async function requestClosure(
     target: args.organizationId,
   });
   const closure = (await ctx.db.get("organizationClosures", id))!;
+  // Outside the purge's own chain, which stops when a batch throws (#1365).
+  await ctx.scheduler.runAt(closure.purgeBy, internal.chainInspection.closureDue, {});
   return {
     closureId: id,
     requestedAt: closure.requestedAt,

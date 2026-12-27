@@ -94,3 +94,8 @@ export async function saveResult(
     pendingUntil: undefined,
   });
 }
+/** Schedules the end of a lookup's row, which holds no cadastral data. */
+export async function armLookup(ctx: MutationCtx, lookupId: Id<"registryLookups">, at: number) {
+  const jobId = await ctx.scheduler.runAt(at, internal.registryStore.forgetLookup, { lookupId });
+  await ctx.db.patch("registryLookups", lookupId, { jobId });
+}

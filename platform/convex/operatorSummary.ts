@@ -297,6 +297,7 @@ const STOPPED_CAP = {
   deliveries: 200,
   imports: 200,
   alerts: 500,
+  closures: 100,
 };
 const tally = v.object({
   count: v.number(),
@@ -322,7 +323,8 @@ function oldest(values: number[]) {
  * `bunx convex run operatorSummary:stopped`: operations paused or failed by task, the webhook
  * deliveries waiting or paused, the last ones that failed by code (#693: a destination down for
  * days ends its deliveries as `failed`, not paused), the import batches still open and the
- * delivery of the capture alerts. Numbers, states, task names and dates only: no organization,
+ * delivery of the capture alerts, and the closed organizations not purged yet (#1365), whose
+ * `oldestAt` is the earliest deadline (`purgeBy`): in the past, that purge is overdue. Numbers, states, task names and dates only: no organization,
  * company, request or response, so a script around it cannot print a customer's data. Each read is bounded
  * (`STOPPED_CAP`); a count at the cap says `capped`, and then the oldest date, tasks and codes
  * cover only the rows read (the operations of the first organizations read). Ages are now minus `oldestAt`: a query does
@@ -359,6 +361,7 @@ export const stopped = internalQuery({
       byDelivery: byKey,
       oldestUndeliveredAt: v.union(v.number(), v.null()),
     }),
+    closures: tally,
   }),
   handler: async (ctx) => {
     const organizations = await ctx.db.query("organizations").take(STOPPED_CAP.organizations + 1);
@@ -424,6 +427,15 @@ export const stopped = internalQuery({
       ["pending", "sending", "failed", "uncertain"].includes(row.delivery),
     );
 
+    const closures = [];
+    for (const state of ["closing", "purging"] as const)
+      closures.push(
+        ...(await ctx.db
+          .query("organizationClosures")
+          .withIndex("by_state_and_purgeBy", (q) => q.eq("state", state))
+          .take(STOPPED_CAP.closures + 1)),
+      );
+
     return {
       operations: {
         paused,
@@ -451,6 +463,11 @@ export const stopped = internalQuery({
         read: alerts.length,
         byDelivery: countBy(alerts, (row) => row.delivery),
         oldestUndeliveredAt: oldest(undelivered.map((row) => row.createdAt)),
+      },
+      closures: {
+        count: Math.min(closures.length, STOPPED_CAP.closures),
+        capped: closures.length > STOPPED_CAP.closures,
+        oldestAt: oldest(closures.map((row) => row.purgeBy)),
       },
     };
   },

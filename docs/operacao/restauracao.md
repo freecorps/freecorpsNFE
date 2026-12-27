@@ -72,7 +72,7 @@ não reatribua um recibo antigo ao candidato atual.
 
 O snapshot não traz as funções agendadas. Antes de liberar o acesso,
 reaplique as retenções legais, recupere os prazos de retenção, inclusive a
-guarda das organizações já expurgadas, e reaplique os encerramentos
+guarda das organizações já expurgadas e o vencimento dos certificados, e reaplique os encerramentos
 registrados fora do banco, conforme
 [Retenção](../plataforma/RETENTION.md#encerramento-implementado-d01).
 `scripts/backup/prove-closure-restore.mjs` ensaia esse fluxo em destino vazio, com

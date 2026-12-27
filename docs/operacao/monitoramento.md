@@ -41,8 +41,9 @@ Actions. Nenhuma conta ou serviço novo. O cliente vê o mesmo monitor na
   (`lib/externalHttp.ts`), com o nome da rota do contrato, e a varredura da
   camada fria que parou e foi reiniciada (`ColdTierSweepStopped`) ou que não
   roda por configuração inválida do bucket (`ColdTierMisconfigured`,
-  [o que fazer](camada-fria.md#varredura-parada)), e o
-  [pagamento retido](#pagamento-retido).
+  [o que fazer](camada-fria.md#varredura-parada)), o
+  [pagamento retido](#pagamento-retido) e o
+  [expurgo de encerramento atrasado](#expurgo-de-encerramento-atrasado).
 
 Não são relatados: recusa do domínio (`ConvexError`, como `NOT_FOUND` ou
 `ACCESS_DENIED`), queda de rede ou da conexão com o Convex, chunk que não
@@ -153,6 +154,31 @@ Corrija a chave antes de repetir.
   se repete sozinha a cada seis horas; `billing:sync` com `organizationId` a
   adianta. Há um aviso por causa, não por organização: uma chave quebrada falha
   em todas.
+
+### Expurgo de encerramento atrasado
+
+`ClosurePurgeOverdue` diz que o expurgo de uma organização encerrada não
+terminou no prazo (`purgeBy`). Quem vê é a
+[varredura de recuperação](../plataforma/OPERATIONS.md#varredura-e-alertas-de-operação),
+que não faz parte da cadeia do expurgo. O e-mail não diz de quem é, e cada
+encerramento tem o próprio aviso, com um e-mail só. A varredura avisa os dez
+mais atrasados; numa falha que pare mais de dez, os outros só avisam quando
+esses terminam, e a lista completa é a do passo 1. O
+vigia não apaga nem retoma nada.
+
+1. `organizationClosure:decisions` lista os encerramentos, com ids, estado e
+   prazos. O atrasado está em `closing` ou `purging` com `purgeBy` no passado.
+2. `retentionRecovery:inspect` com `{"phase":0,"cursor":null}`, seguindo `next`
+   enquanto `phase` for 0: `missing` maior que zero é uma cadeia parada, de um
+   expurgo ou da guarda de uma organização já expurgada. Zero em todas as
+   páginas é um expurgo ainda em lotes, ou à espera do [arquivo econômico](arquivo-economico.md) em `deleting` ou
+   `restoring`.
+3. Com a cadeia parada, ache a exceção de `organizationClosure:purge` no painel
+   do Convex e corrija a causa numa PR. Só então rode
+   `retentionRecovery:recover` com `{"phase":0,"cursor":null}`, que a retoma.
+4. O aviso cessa quando o expurgo termina: `closures` de
+   `operatorSummary:stopped` (todos os ainda não expurgados, também os no prazo) deixa de contar o encerramento, e a linha de
+   `platformErrors` para de somar e sai em 30 dias.
 
 ## Site fora do ar
 

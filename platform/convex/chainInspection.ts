@@ -5,7 +5,8 @@ import { chainStopped, redactedError } from "./lib/chainGuard";
 import { cleanupState, cleanupStopped, rearmCleanup } from "./lib/importCore";
 import { scheduleEvaluation } from "./lib/monitorChain";
 import { armRetention } from "./lib/operationalRetention";
-import { recoverySweepRow } from "./lib/operationRecovery";
+import { armRecoverySweep, recoverySweepRow } from "./lib/operationRecovery";
+import { recordPlatformError } from "./lib/platformErrorReport";
 
 /**
  * The recovery sweep's look at the other self-rescheduling chains (#679): the monitor
@@ -55,6 +56,51 @@ export const inspect = internalMutation({
       chainCursor: { monitors: monitors.after, retention: retention.after },
     });
     return { rearmed };
+  },
+});
+
+/** Purges reported per sweep, oldest first: under the hourly ceilings of `platformErrors`. */
+const OVERDUE_PURGES = 10;
+/** The closures whose purge did not end by `purgeBy`: its first batch may have failed (`closing`). */
+async function overduePurges(ctx: MutationCtx) {
+  const overdue = [];
+  for (const state of ["purging", "closing"] as const)
+    overdue.push(
+      ...(await ctx.db
+        .query("organizationClosures")
+        .withIndex("by_state_and_purgeBy", (q) => q.eq("state", state).lte("purgeBy", Date.now()))
+        .take(OVERDUE_PURGES)),
+    );
+  return overdue.sort((a, b) => a.purgeBy - b.purgeBy).slice(0, OVERDUE_PURGES);
+}
+/**
+ * The recovery sweep's look at the purge of the closures (#1365): each batch schedules the next,
+ * so one that throws stops the chain with nobody told. It only reports, through `platformErrors`,
+ * one alert per closure while it stays overdue; the purge starts again by the operator's hand
+ * (`retentionRecovery.recover`). Returns whether any is overdue, which keeps the sweep running.
+ */
+export const closures = internalMutation({
+  args: {},
+  returns: v.boolean(),
+  handler: async (ctx) => {
+    const overdue = await overduePurges(ctx);
+    for (const closure of overdue)
+      await recordPlatformError(
+        ctx,
+        { source: "convex", kind: "ClosurePurgeOverdue", where: "organizationClosure:purge" },
+        "server",
+        closure._id,
+      );
+    return overdue.length > 0;
+  },
+});
+/** Scheduled by each closure for its `purgeBy`: arms a sweep that nothing else keeps running. */
+export const closureDue = internalMutation({
+  args: {},
+  returns: v.null(),
+  handler: async (ctx) => {
+    if ((await overduePurges(ctx)).length) await armRecoverySweep(ctx, 0);
+    return null;
   },
 });
 

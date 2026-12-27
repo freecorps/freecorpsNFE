@@ -5,13 +5,8 @@ import { internal } from "./_generated/api";
 import { observedAction } from "./lib/externalHttp";
 import type { Id } from "./_generated/dataModel";
 import { signAuthRequest } from "../auth-transport";
-import {
-  MAIL_HOURLY_LIMIT,
-  NEW_HOURLY_LIMIT,
-  REALERT_AFTER,
-  RETENTION,
-  errorMail,
-} from "./platformErrors";
+import { MAIL_HOURLY_LIMIT, NEW_HOURLY_LIMIT, REALERT_AFTER, errorMail } from "./platformErrors";
+import { ERROR_RETENTION } from "./lib/platformErrorReport";
 import { platformTest, type PlatformTest } from "../../tests/helpers/platform";
 import { modulePath, modules } from "../../tests/helpers/convex-modules";
 
@@ -312,10 +307,10 @@ describe("erros inesperados da plataforma", () => {
     await relay(t);
     const { lastAt } = (await rows(t))[0]!;
     expect(lastAt).toBeGreaterThanOrEqual(T0 + 10 * MINUTE);
-    vi.setSystemTime(T0 + RETENTION);
+    vi.setSystemTime(T0 + ERROR_RETENTION);
     await t.mutation(internal.platformErrors.expire, { errorId: row!._id });
     expect(await rows(t)).toHaveLength(1);
-    vi.setSystemTime(lastAt + RETENTION);
+    vi.setSystemTime(lastAt + ERROR_RETENTION);
     await t.mutation(internal.platformErrors.expire, { errorId: row!._id });
     expect(await rows(t)).toEqual([]);
   });

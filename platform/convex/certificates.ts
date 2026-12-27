@@ -1,7 +1,14 @@
 import { paginationOptsValidator, paginationResultValidator } from "convex/server";
 import { v } from "convex/values";
-import { query, mutation, internalMutation, internalQuery } from "./_generated/server";
+import {
+  query,
+  mutation,
+  internalMutation,
+  internalQuery,
+  type MutationCtx,
+} from "./_generated/server";
 import { internal } from "./_generated/api";
+import type { Doc, Id } from "./_generated/dataModel";
 import schema from "./schema";
 import { refuseArchived } from "./lib/companyArchive";
 import { requireCompany } from "./lib/companyAccess";
@@ -35,6 +42,30 @@ export const list = query({
     return { ...page, page: page.page.map(certificateSummary) };
   },
 });
+/** How long an upload may stay without a validated certificate. */
+const UPLOAD_TTL = 5 * 60_000;
+/** When time alone ends the state of `cert`, or null when nothing is due. */
+export function certificateDeadline(cert: Doc<"certificates">) {
+  if (cert.state === "active") return cert.metadata?.notAfter ?? null;
+  return cert.state === "uploading" || cert.state === "validating"
+    ? cert.createdAt + UPLOAD_TTL
+    : null;
+}
+/**
+ * Schedules what ends the state at `certificateDeadline`: `expire` for the active certificate,
+ * `abandon` before it. Both check the row again, so a second job does nothing.
+ */
+export async function armCertificate(ctx: MutationCtx, id: Id<"certificates">) {
+  const cert = await ctx.db.get("certificates", id);
+  const deadline = cert && certificateDeadline(cert);
+  if (!deadline) return;
+  const at = Math.max(Date.now(), deadline);
+  const jobId =
+    cert.state === "active"
+      ? await ctx.scheduler.runAt(at, internal.certificates.expire, { id })
+      : await ctx.scheduler.runAt(at, internal.certificates.abandon, { id });
+  await ctx.db.patch("certificates", id, { jobId });
+}
 export const reserve = internalMutation({
   args: certificateScope,
   returns: v.object({ id: v.id("certificates"), version: v.number() }),
@@ -74,7 +105,7 @@ export const reserve = internalMutation({
       "reserved",
       user._id,
     );
-    await ctx.scheduler.runAfter(5 * 60_000, internal.certificates.abandon, { id });
+    await armCertificate(ctx, id);
     return { id, version };
   },
 });
@@ -170,9 +201,7 @@ export const finish = internalMutation({
       updatedAt: Date.now(),
     });
     await ctx.db.patch("certificateHeads", head._id, { activeId: cert._id });
-    await ctx.scheduler.runAt(args.metadata.notAfter, internal.certificates.expire, {
-      id: cert._id,
-    });
+    await armCertificate(ctx, cert._id);
     await certificateAudit(ctx, cert, "validation", "active", cert.uploaderId);
     // A production capture that stopped for want of a usable A1 is checked again with this one.
     await resumeCompanyCapture(ctx, cert.companyId, ["CERTIFICATE_UNAVAILABLE"]);

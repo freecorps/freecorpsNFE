@@ -30,7 +30,7 @@ import {
   recordApplication,
   registryFields,
 } from "./lib/registryApply";
-import { reserveCall } from "./lib/registryCall";
+import { armLookup, reserveCall } from "./lib/registryCall";
 import { checkUsage, recordUsage, usageError } from "./lib/usageCore";
 import { baseEnvironment } from "./lib/environmentAccess";
 
@@ -175,7 +175,7 @@ export const lookup = mutation({
       createdAt: now,
       expiresAt: now + CACHE_TTL,
     });
-    await ctx.scheduler.runAt(now + CACHE_TTL, internal.registryStore.forgetLookup, { lookupId });
+    await armLookup(ctx, lookupId, now + CACHE_TTL);
     const result = { kind: "lookup" as const, lookupId, reused: false };
     // Restricted: the status reads `unavailable`, without calling the provider or showing data.
     if ((await restrictionFor(ctx, cnpj))?.blocked) return result;

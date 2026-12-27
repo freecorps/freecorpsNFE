@@ -38,6 +38,7 @@ import {
   importSummary,
   selectedImportSummary,
   importStates,
+  armImportExpiry,
   expireFile,
   pendingNoteKey,
   requestCleanup,
@@ -234,7 +235,7 @@ export async function reserveImport(
       );
   }
   await Promise.all([
-    ctx.scheduler.runAfter(RESERVATION_TTL, internal.imports.expire, { importId }),
+    armImportExpiry(ctx, importId, Date.now() + RESERVATION_TTL),
     requestCleanup(ctx, Date.now() + RESERVATION_TTL + UPLOAD_TTL),
   ]);
   // Read the contended budgets last. Refusal rolls back this entire mutation,

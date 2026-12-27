@@ -321,10 +321,12 @@ e cada execução consome a sua geração (`operationRecovery.generation`), de
 modo que uma execução atrasada ou duplicada não faz nada. Enquanto alguma
 operação tiver `recoveryAt` ou existir cadeia de monitor operacional
 (`operationalMonitorRuns`, #679), ou a camada fria estiver ligada e já iniciada
-(#1261), a execução agenda a seguinte para dali a 5
+(#1261), ou houver expurgo de encerramento atrasado (#1365), a execução agenda a
+seguinte para dali a 5
 minutos, ou para 1 segundo depois quando leu um lote cheio. Sem nenhum dos
-três, a cadeia para, e a próxima operação agendada, o próximo monitor ativado ou
-o próximo início da varredura da camada fria a arma de novo. `crons.ts` continua vazio e `FNFE_CRONS=off` continua em todos os
+quatro, a cadeia para, e a próxima operação agendada, o próximo monitor ativado,
+o próximo início da varredura da camada fria ou o prazo de expurgo que passar a
+arma de novo. `crons.ts` continua vazio e `FNFE_CRONS=off` continua em todos os
 perfis, mas a variável não controla a varredura, assim como não controla o
 watchdog de cada operação nem a supervisão da captura: a varredura roda em
 todo deployment com operação viva, inclusive no sandbox hospedado, porque sem
@@ -337,7 +339,7 @@ agenda do deployment inteiro. A [ADR 0007](../adr/0007-captura-fiscal-no-site.md
 (§4) deixa "os crons gerais do site" desligados até decisão própria e não
 trata desse caso. Esta é a exceção registrada: uma cadeia interna, fora de
 `crons.ts`, que existe só enquanto há operação com `recoveryAt`, cadeia de
-monitor ou camada fria ligada e não liga nenhuma rotina nova. Ligar crons gerais continua dependendo daquela decisão.
+monitor, camada fria ligada ou expurgo atrasado e não liga nenhuma rotina nova. Ligar crons gerais continua dependendo daquela decisão.
 
 **O que cada execução faz.** `recoverBatch` lê o índice `by_recoveryAt` até a
 hora atual, com no máximo 20 operações (`RECOVERY_BATCH`); não lê operações
@@ -415,6 +417,20 @@ A mesma inspeção vigia a varredura da camada fria (#1261), com regra própria,
 porque reiniciá-la recomeça a varredura inteira:
 [camada-fria.md](../operacao/camada-fria.md#varredura-parada).
 
+**O expurgo do encerramento (#1365).** Cada lote agenda o seguinte, e um que
+lança para a cadeia. A varredura lê, numa subtransação própria
+(`chainInspection.closures`), os encerramentos ainda não expurgados com o prazo
+vencido e só [avisa o operador](../operacao/monitoramento.md#expurgo-de-encerramento-atrasado):
+não os rearma, porque retomar um apagamento que falhou é decisão de uma pessoa.
+O pedido de encerramento agenda para o próprio prazo um job avulso
+(`closureDue`), que arma a varredura num deployment sem outra coisa que a
+mantenha viva. Não o têm o encerramento anterior à #1365 nem o reaplicado por
+`organizationClosure:reapply`, e ele não volta com um restore; nesses casos o vigia vale desde a primeira operação, e
+`retentionRecovery:recover` não arma a varredura, que retomaria operações antes
+de o acesso ser liberado (prova:
+`platform/convex/closureOverdue.test.ts` › "o expurgo parado avisa depois do
+prazo, uma vez e sem dado de cliente, e o aviso cessa quando ele termina").
+
 **Por que o expurgo ainda segue linha a linha (#1016).** A retenção de
 telemetria acorda no vencimento da próxima linha e troca a linha de controle
 que toda auditoria da organização lê; `accessRetention` e `operationRecovery`
@@ -477,7 +493,8 @@ que aparece um destino fora por dias, cujo roteiro está em
 [WEBHOOKS.md](WEBHOOKS.md#destino-fora-por-dias)); lotes de importação
 ainda abertos, com a criação do mais antigo; e as últimas 500 linhas de
 alertas da captura e de operação contadas por estado de entrega, com a data do
-mais antigo não entregue. Só números, estados, nomes de tarefa, códigos e
+mais antigo não entregue; e as organizações encerradas ainda não expurgadas, com
+o prazo (`purgeBy`) mais próximo ou mais vencido. Só números, estados, nomes de tarefa, códigos e
 datas, sem organização, empresa, pedido ou resposta. Cada leitura tem teto
 (50 operações por estado, 1.000 organizações, 200 entregas por estado, 200
 lotes); uma contagem no teto vem com `capped: true` e quer dizer "pelo menos",
