@@ -170,6 +170,11 @@ A [modalidade de cobrança](../plataforma/STRIPE.md#modalidade-de-cobrança)
 tem prova local com faturas de assinatura, faturas avulsas, reentrega e
 liberação de pendência após a troca de modalidade. Os eventos são sintéticos.
 
+A [espera de confirmação](../plataforma/STRIPE.md#à-espera-de-confirmação) da
+conexão de Produção depois de uma nova ativação da emissão real (#1355) tem
+prova local com liberação, retirada, bloqueio e corte pelas funções reais e a
+Sefin substituída. Nenhuma liberação real foi feita nessa prova.
+
 O [guia de ativação do Stripe](evidence/stripe-ativacao/README.md) tem prova
 local de confirmação em Produção e distinção entre pedido e autorização no
 Sandbox. A prova usa dados simulados, sem emissão fiscal real.

@@ -488,6 +488,7 @@ export function IssuanceWork({
       {release ? (
         <IssuanceRelease
           organizationId={scope.organizationId}
+          organizationSlug={org.slug}
           companyId={scope.companyId}
           status={release}
           archived={archived}

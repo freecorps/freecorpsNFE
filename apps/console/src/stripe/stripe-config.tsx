@@ -149,7 +149,11 @@ export function ConfigForm({
   onSubmit: (draft: ConfigDraft) => Promise<void>;
 }) {
   const profile = useQuery(api.nfseProfiles.get, nfseProfileArgs({ org, contextKey }, companyId));
-  const staysOff = archived && connection?.state !== "active" && !connection?.reactivated;
+  const staysOff =
+    archived &&
+    connection?.state !== "active" &&
+    !connection?.reactivated &&
+    !connection?.releasedAgain;
   const [draft, setDraft] = useState(() => ({
     ...draftOf(connection),
     // Stored on but stopped (a revoked access): saving it as on would turn it on again.

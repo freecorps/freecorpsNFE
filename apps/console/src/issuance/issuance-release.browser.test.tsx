@@ -20,12 +20,13 @@ const status = (releaseRecorded: boolean) => ({
   requirements: { declared: true, certificate: true, profile: true },
   terms: "emissao-fiscal",
   acceptedTerms: null,
+  stripe: { on: 0, awaiting: 0, projects: [] },
 });
 afterEach(() => vi.useRealTimers());
 
 function Host() {
   const release = useQuery(api.issuanceFiscal.status, ids);
-  return release ? <IssuanceRelease {...ids} status={release} /> : null;
+  return release ? <IssuanceRelease {...ids} organizationSlug="equipe" status={release} /> : null;
 }
 
 describe("retirada da emissão real durante o corte geral (#1132)", () => {
