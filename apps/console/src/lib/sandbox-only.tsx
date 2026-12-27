@@ -25,8 +25,7 @@ export function SandboxOnly({
 }) {
   const { choose } = useProductEnvironment();
   const { environment, confirmed, own } = useScreenEnvironment();
-  const served = own && !(inNoProduction && confirmed);
-  if (served || environment !== "production") return children;
+  if (environment !== "production" || (own && !(inNoProduction && confirmed))) return children;
   return (
     <Page>
       <PageHeader eyebrow={`${title} / Produção`} title={title} />
@@ -34,9 +33,7 @@ export function SandboxOnly({
         tone="info"
         title="Disponível só no Sandbox"
         headingLevel={2}
-        actions={
-          own ? undefined : <Button onClick={() => choose("sandbox")}>Trocar para o Sandbox</Button>
-        }
+        actions={!own && <Button onClick={() => choose("sandbox")}>Trocar para o Sandbox</Button>}
       >
         <p>{reason}</p>
       </Callout>
