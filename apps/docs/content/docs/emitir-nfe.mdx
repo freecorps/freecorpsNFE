@@ -1,0 +1,258 @@
+---
+title: Emitir NF-e no sandbox
+description: Ensaie a emissão de NF-e modelo 55 no sandbox, sem validade fiscal. Peça a nota, acompanhe o estado, cancele, inutilize o número e simule falhas.
+contract: true
+---
+
+<Callout type="warn" title="Sem validade fiscal">
+  A emissão de NF-e modelo 55 funciona apenas no ambiente `sandbox`. Um autorizador simulado
+  responde no lugar da Sefaz, e nenhuma nota emitida aqui serve para vender, transportar mercadoria
+  ou escriturar. Uma chave de `production` recebe `NFE_ISSUANCE_PRODUCTION_UNAVAILABLE`, e não há
+  ativação no painel nem na API que mude isso.
+</Callout>
+
+O campo `transport` da emissão diz quem respondeu:
+
+| `transport`         | Quem responde                                                                                                                                                              |
+| ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `simulated`         | O autorizador simulado. É o que toda empresa usa                                                                                                                           |
+| `sefaz-homologacao` | A homologação da Sefaz de São Paulo, o ambiente de teste do fisco, com o certificado A1 da empresa. Só para a empresa que a Freecorps habilita; também sem validade fiscal |
+
+## Antes de começar [#requisitos]
+
+1. **Uma empresa declarada.** A empresa de demonstração não emite. Cadastre a sua em <Ui>Empresas</Ui>.
+2. **O perfil NF-e.** Em <Ui>Emissões NF-e</Ui>, um Proprietário ou um Administrador preenche o <Ui>Perfil NF-e</Ui>: inscrição estadual, regime tributário, série e município. Sem ele, o pedido recebe `NFE_PROFILE_REQUIRED`.
+3. **A concessão.** Conceda ao projeto, em sandbox, `nfe:issue` para emitir e `nfe:cancel` para cancelar e inutilizar. Os dois também leem as emissões. `documents:issue` e `documents:cancel` são da NFS-e e não servem aqui.
+4. **A chave.** Gere uma chave do projeto com esses escopos, em sandbox.
+
+A emissão se pede só pela API. O painel acompanha as emissões, cancela, inutiliza e baixa os XMLs.
+
+## O que o pedido aceita [#recorte]
+
+Esta versão emite a venda de mercadoria a outra empresa, dentro do mesmo estado:
+
+- CFOP 5102 e destinatário com CNPJ e inscrição estadual, no estado do emitente;
+- até 990 itens e corpo de até 256 KiB;
+- ICMS com CST 00, 20, 40 ou 41 no regime normal, ou CSOSN 102, 103, 300 ou 400 no Simples Nacional, sempre no campo `icms.cst`;
+- pagamento em dinheiro (`01`), cheque (`02`), crédito da loja (`05`), boleto (`15`) ou depósito (`16`). Cartão e PIX recebem `NFE_ISSUE_PAYMENT_UNSUPPORTED`;
+- frete por conta do remetente (`0`) ou sem frete (`9`).
+
+No regime normal, cada item leva o grupo `ibsCbs`. No Simples Nacional, o pedido omite o grupo e envia os totais dele como `"0.00"`.
+
+A plataforma não calcula imposto. Seu sistema envia base, alíquota e valor, e o pedido é recusado quando a conta não fecha. Os campos, um a um, estão em <Op id="createNfeIssuance" />.
+
+## Pedir a emissão [#pedir]
+
+Salve o corpo em `pedido.json` e troque `companyId` pelo ID da sua empresa. Este exemplo é de um emitente do regime normal em São Paulo:
+
+```json title="pedido.json"
+{
+  "companyId": "...",
+  "operationNature": "VENDA DE MERCADORIA",
+  "presence": "9",
+  "recipient": {
+    "cnpj": "11444777000161",
+    "name": "Destinatário Sintético Ltda",
+    "stateRegistration": "244000000110",
+    "address": {
+      "street": "Rua Exemplo",
+      "number": "100",
+      "district": "Centro",
+      "cityCode": "3509502",
+      "cityName": "Campinas",
+      "state": "SP",
+      "postalCode": "13010000"
+    }
+  },
+  "items": [
+    {
+      "code": "COD-1",
+      "description": "Produto sintético",
+      "ncm": "21069090",
+      "cfop": "5102",
+      "unit": "UN",
+      "quantity": "2",
+      "unitPrice": "50.00",
+      "total": "100.00",
+      "icms": { "origin": "0", "cst": "40" },
+      "pis": { "cst": "07" },
+      "cofins": { "cst": "07" },
+      "ibsCbs": {
+        "cst": "000",
+        "classification": "000001",
+        "base": "100.00",
+        "stateRate": "0.10",
+        "stateAmount": "0.10",
+        "municipalRate": "0.00",
+        "municipalAmount": "0.00",
+        "ibsAmount": "0.10",
+        "cbsRate": "0.90",
+        "cbsAmount": "0.90"
+      }
+    }
+  ],
+  "totals": {
+    "icmsBase": "0.00",
+    "icms": "0.00",
+    "products": "100.00",
+    "freight": "0.00",
+    "insurance": "0.00",
+    "discount": "0.00",
+    "pis": "0.00",
+    "cofins": "0.00",
+    "other": "0.00",
+    "invoice": "100.00",
+    "ibsCbsBase": "100.00",
+    "ibsState": "0.10",
+    "ibsMunicipal": "0.00",
+    "ibs": "0.10",
+    "cbs": "0.90"
+  },
+  "freightMode": "9",
+  "payments": [{ "method": "15", "amount": "100.00" }]
+}
+```
+
+Envie com uma `Idempotency-Key` por nota, tirada do pedido no seu sistema:
+
+```bash title="Pedir com curl"
+curl https://api.nfe.freecorps.com.br/v1/nfe-issuances \
+  -H "Authorization: Bearer $FREECORPS_API_KEY" \
+  -H "X-Environment: sandbox" \
+  -H "Idempotency-Key: pedido-42-nfe" \
+  -H "Content-Type: application/json" \
+  --data-binary @pedido.json
+```
+
+A resposta é `202` com `{ reused, issuance }`. **Aceito não é autorizado**: guarde `issuance.id` e [acompanhe o estado](#estado).
+
+O emitente não vai no pedido: sai do cadastro da empresa e do perfil. Quando `error.field` começa por `issuer`, corrija o cadastro, não o corpo. Um pedido recusado com erro 400 não gasta número.
+
+### Com o SDK [#sdk]
+
+`client.nfes` chega no [SDK](/docs/sdk) 0.4.0, ainda não publicado. Com a 0.3.0, chame as rotas pela API REST, como acima. O script pede a nota, espera o desfecho e salva o XML autorizado:
+
+```ts title="emitir-nfe.ts"
+import { readFile, writeFile } from "node:fs/promises";
+import { FreecorpsClient, type RequestOf } from "@freecorps/freecorpsnfe-sdk";
+
+const client = new FreecorpsClient({
+  baseUrl: "https://api.nfe.freecorps.com.br",
+  apiKey: process.env.FREECORPS_API_KEY!,
+  environment: "sandbox",
+});
+type Pedido = RequestOf<"createNfeIssuance">["body"];
+const pedido = JSON.parse(await readFile("pedido.json", "utf8")) as Pedido;
+const { companyId } = pedido;
+
+const aceite = await client.nfes.createIssuance(pedido, { idempotencyKey: "pedido-42-nfe" });
+const { id, operationId } = aceite.data.issuance;
+await client.waitForOperation(operationId);
+
+const { data: nota } = await client.nfes.getIssuance(id, { companyId });
+console.log(nota.state, nota.series, nota.number, nota.code);
+const autorizado = nota.artifacts.find((arquivo) => arquivo.kind === "nfe-proc");
+if (nota.state === "authorized" && autorizado) {
+  const xml = await client.nfes.downloadIssuanceArtifact(id, autorizado.id, { companyId });
+  await writeFile("nota.xml", xml);
+}
+```
+
+## Numeração [#numeracao]
+
+A série vem do perfil, e a plataforma reserva o próximo número dela quando aceita o pedido. A contagem começa em 1, ou no número que um Proprietário ou um Administrador definir em <Ui>Numeração do sandbox</Ui> antes da primeira nota da série.
+
+O número não volta para a fila, nem quando a nota é rejeitada. Um número rejeitado pode ser [inutilizado](#inutilizar).
+
+## Acompanhar o estado [#estado]
+
+Consulte <Op id="getNfeIssuance" />, com `companyId` na query, ou receba os [webhooks](/docs/webhooks#eventos) `nfe_issuance.*`.
+
+| Estado       | Significado                                                                     | O que fazer                                                              |
+| ------------ | ------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| `processing` | Em transmissão, nova tentativa ou conferência com o autorizador                 | Espere. Não peça outra nota                                              |
+| `authorized` | Autorizada, com o XML guardado                                                  | [Baixe o XML](#arquivos)                                                 |
+| `rejected`   | Rejeição definitiva. `code` e `rejections` dizem o motivo; o número fica retido | Corrija e peça outra nota, com chave nova. Inutilize o número, se quiser |
+| `denied`     | Uso denegado pelo fisco. O número fica consumido e não se inutiliza             | Resolva a situação cadastral antes de pedir outra                        |
+| `cancelled`  | Cancelamento registrado                                                         | Nada                                                                     |
+| `voided`     | Número inutilizado                                                              | Nada                                                                     |
+
+## Quando o resultado é incerto [#incerto]
+
+Se a sua chamada der timeout ou 503, você não sabe se o pedido foi aceito. Repita **o mesmo corpo com a mesma `Idempotency-Key`**: se a nota já existe, a resposta a traz com `reused: true`; se não existe, ela é criada. Uma chave nova criaria outra nota, com outro número. A mesma chave com outro corpo recebe `IDEMPOTENCY_CONFLICT`.
+
+Depois do aceite, a dúvida é da plataforma, não sua. Se a resposta do autorizador se perde, ela consulta a nota pela chave de acesso antes de reenviar o mesmo XML, e a emissão segue em `processing` até haver uma resposta que prove o desfecho. `recoveredByConsult: true` diz que a decisão veio dessa consulta. Na homologação da Sefaz, nem a rejeição de um reenvio encerra a emissão de imediato: a plataforma consulta de novo, alguns minutos depois, porque o primeiro envio pode ter sido autorizado.
+
+## Baixar os arquivos [#arquivos]
+
+`issuance.artifacts` lista os XMLs guardados. Baixe cada um por <Op id="downloadNfeIssuanceArtifact" />.
+
+| `kind`         | Conteúdo                                     |
+| -------------- | -------------------------------------------- |
+| `nfe`          | A NF-e assinada, como foi enviada            |
+| `nfe-proc`     | A NF-e com o protocolo do autorizador        |
+| `cancel-event` | O pedido de cancelamento assinado            |
+| `cancel-proc`  | O cancelamento com o registro do autorizador |
+| `void-request` | O pedido de inutilização assinado            |
+| `void-proc`    | A inutilização com o protocolo               |
+
+`historyTruncated: true` aparece quando a nota tem tantos pedidos de cancelamento que os mais antigos ficaram fora da resposta.
+
+Pouco depois da autorização, a nota vira um documento, e a emissão passa a trazer `documentId`. Com uma chave que tenha `documents:read`, use-o para [ler a nota](/docs/importar-xml#ler) e baixar o DANFE, que sai marcado "SEM VALOR FISCAL".
+
+## Cancelar [#cancelar]
+
+<Op id="cancelNfeIssuance" />, com `Idempotency-Key` própria e uma justificativa de 15 a 255
+caracteres:
+
+```json title="Corpo do cancelamento e da inutilização"
+{
+  "companyId": "...",
+  "justification": "Pedido cancelado pelo comprador"
+}
+```
+
+Só uma nota `authorized` se cancela, até 24 horas depois da autorização. Passado o prazo, a resposta é `NFE_CANCEL_DEADLINE_EXPIRED`.
+
+A nota continua `authorized` até o registro. Acompanhe o pedido em `cancellations[0]`, o mais recente: `processing`, `registered` ou `rejected`. Se for rejeitado, a nota segue valendo no ensaio, e você pode pedir de novo com outra chave. Os webhooks são `nfe_issuance.cancelled` e `nfe_issuance.cancellation_rejected`.
+
+## Inutilizar o número [#inutilizar]
+
+Inutilizar avisa o fisco de que um número não será usado. <Op id="voidNfeIssuance" /> recebe o mesmo corpo e vale só para uma emissão `rejected` do próprio projeto; as outras recebem `NFE_VOIDING_NUMBER_NOT_VOIDABLE`.
+
+A emissão mostra `voiding.state` como `processing` e passa a `voided` com o protocolo. Se a inutilização for rejeitada, a emissão volta a mostrar `rejected`, com `voiding` nulo, e o número pode ser pedido de novo. Os webhooks são `nfe_issuance.voided` e `nfe_issuance.voiding_rejected`.
+
+Para inutilizar uma faixa de até 20 números de uma vez, um Proprietário ou um Administrador usa o painel.
+
+## Simular falhas [#simular]
+
+No transporte `simulated`, um marcador em `additionalInfo` escolhe o desfecho da emissão:
+
+| Marcador                 | O que o simulador faz                                                                                                 | Estado final |
+| ------------------------ | --------------------------------------------------------------------------------------------------------------------- | ------------ |
+| (nenhum)                 | Autoriza no primeiro envio                                                                                            | `authorized` |
+| `[simular:rejeicao]`     | Rejeita com `SIM100`                                                                                                  | `rejected`   |
+| `[simular:denegacao]`    | Denega o uso, com o código 302                                                                                        | `denied`     |
+| `[simular:indisponivel]` | Responde "serviço paralisado" ao primeiro envio e autoriza no seguinte                                                | `authorized` |
+| `[simular:timeout]`      | Autoriza e perde a resposta. A consulta encontra a nota, sem reenvio                                                  | `authorized` |
+| `[simular:perda]`        | Perde o primeiro envio. A consulta não encontra a nota, e a plataforma reenvia o mesmo XML                            | `authorized` |
+| `[simular:duplicidade]`  | Autoriza, mas a primeira consulta não encontra a nota. O reenvio recebe duplicidade, e a consulta seguinte a encontra | `authorized` |
+
+Em `justification`, os marcadores valem para o cancelamento e a inutilização:
+
+| Marcador                 | O que o simulador faz                                                              |
+| ------------------------ | ---------------------------------------------------------------------------------- |
+| `[simular:rejeicao]`     | Rejeita com `SIM100`                                                               |
+| `[simular:indisponivel]` | Não processa o primeiro envio e registra o seguinte                                |
+| `[simular:timeout]`      | Registra e perde a resposta. A plataforma recupera o registro sem repetir o efeito |
+| `[simular:perda]`        | Perde o primeiro envio e registra o reenvio                                        |
+
+Os nomes não são todos os da NFS-e: lá, o marcador da duplicidade é `[simular:duplicada]`, e a rejeição do cancelamento traz `SIM200`. Um marcador desconhecido é texto comum, e a nota sai autorizada.
+
+Na homologação da Sefaz, os marcadores não escolhem nada e seguem no XML como texto.
+
+## Próximos passos [#proximos]
+
+- Receba `nfe_issuance.*` sem consultar em laço, em [Receber webhooks](/docs/webhooks).
+- Veja o roteiro de conferência de falhas, escrito para a NFS-e, em [Testar falhas no sandbox](/docs/testar-falhas-no-sandbox).
+- Todos os códigos de erro e os limites estão no [contrato da API](/docs/contrato).

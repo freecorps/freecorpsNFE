@@ -59,7 +59,7 @@ const { data } = await client.call("getDocument", {
 });
 ```
 
-O cliente também tem `upload`, para enviar os bytes de uma importação. Os downloads binários ficam nos recursos: `client.documents.downloadOriginal`, para o XML original, `client.documents.downloadDanfe`, para o PDF do DANFE de uma NF-e, e `client.issuances.downloadArtifact`, para o XML e o DANFSe de uma emissão.
+O cliente também tem `upload`, para enviar os bytes de uma importação. Os downloads binários ficam nos recursos: `client.documents.downloadOriginal`, para o XML original, `client.documents.downloadDanfe`, para o PDF do DANFE de uma NF-e, `client.issuances.downloadArtifact`, para o XML e o DANFSe de uma emissão de NFS-e, e, desde a 0.4.0, ainda não publicada, `client.nfes.downloadIssuanceArtifact`, para os XMLs de uma [emissão de NF-e no sandbox](/docs/emitir-nfe#arquivos).
 
 ## Fluxos prontos [#fluxos]
 

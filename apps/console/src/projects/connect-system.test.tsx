@@ -447,7 +447,7 @@ describe("Conectar meu sistema no console", () => {
   );
 
   const nfseGuide = "/docs/emitir-nfse";
-  const nfeReference = "/docs/api/createnfeissuance";
+  const nfeGuide = "/docs/emitir-nfe";
   it.each([
     [
       "só emissão de NFS-e",
@@ -470,25 +470,25 @@ describe("Conectar meu sistema no console", () => {
     [
       "só emissão de NF-e",
       ["nfe:issue"],
-      [nfeReference],
-      /a chave pede a emissão de NF-e, sem validade fiscal\. Só empresa declarada emite, depois de preencher o perfil NF-e\./,
+      [nfeGuide],
+      /a chave pede a emissão de NF-e, sem validade fiscal\. Só empresa declarada emite, depois de preencher o perfil NF-e\. Siga o guia da emissão\./,
     ],
     [
       "só cancelamento de NF-e",
       ["nfe:cancel"],
-      ["/docs/api/cancelnfeissuance"],
+      ["/docs/emitir-nfe#cancelar"],
       /a chave pede o cancelamento e a inutilização de NF-e, sem validade fiscal\. Siga/,
     ],
     [
       "emissão de NFS-e e de NF-e",
       ["documents:issue", "nfe:issue", "nfe:cancel"],
-      [nfseGuide, nfeReference],
-      /a emissão de NFS-e simulada e a emissão, o cancelamento e a inutilização de NF-e/,
+      [nfseGuide, nfeGuide],
+      /a emissão de NFS-e simulada e a emissão, o cancelamento e a inutilização de NF-e.*Siga o guia de cada nota\.Ler o guia da NFS-eLer o guia da NF-e/,
     ],
     [
       "cancelamento de NFS-e e emissão de NF-e",
       ["documents:cancel", "nfe:issue"],
-      ["/docs/emitir-nfse#cancelar", nfeReference],
+      ["/docs/emitir-nfse#cancelar", nfeGuide],
       /o cancelamento de NFS-e simulada e a emissão de NF-e.*depois de preencher o perfil NF-e\./,
     ],
     [

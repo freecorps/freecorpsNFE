@@ -448,7 +448,10 @@ retiradas.
 | Contas novas e mesmo endereço                                                                                | Corte concluído. Não há migração dos documentos descartados nem das sessões Clerk.                                                                                                               |
 
 Anunciar a emissão de NFS-e com validade fiscal só por empresa que ativa a
-emissão real, com o sandbox simulado ao lado. Não anunciar emissão de NF-e ou
+emissão real, com o sandbox simulado ao lado. A emissão de NF-e aparece só nos
+guias, e cada trecho que a cita diz que é do sandbox ou que não tem validade
+fiscal (prova: `tests/publicSite.test.ts` › "os guias só citam a emissão de
+NF-e como ensaio do sandbox"); a landing não a cita. Não anunciar emissão de
 NFC-e, cálculo tributário, captura de NFS-e, importação de lotes NFS-e ABRASF
 ([IMPORTS.md](IMPORTS.md#lotes-nfs-e-abrasf-retirados)), importação de NFS-e
 nacional ou outros leiautes municipais, MDF-e e outros modelos fora desses, XML
@@ -479,8 +482,9 @@ em 09/12/2026. A campanha só liga com a conversão medida
 ([#425](https://github.com/freecorps/freecorpsNFE/issues/425)) e o site
 indexado ([#420](https://github.com/freecorps/freecorpsNFE/issues/420)).
 
-A plataforma emite NFS-e, mas não emite NF-e modelo 55: oferece integração
-por API, importação de XML e captura desse modelo ([ISSUANCE.md](ISSUANCE.md)).
+A plataforma emite NFS-e, mas não emite NF-e modelo 55 com validade fiscal:
+oferece integração por API, importação de XML e captura desse modelo, e no
+sandbox só ensaia a emissão ([NFE-ISSUANCE.md](NFE-ISSUANCE.md)).
 O nicho busca mais "emitir NF-e", e as sugestões automáticas do Google misturam
 os dois produtos; por isso a campanha usa correspondência de frase, sem
 palavras sugeridas aceitas sem revisão.

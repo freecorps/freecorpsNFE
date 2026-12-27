@@ -66,12 +66,14 @@ const guides = Object.fromEntries(
 );
 // The capture and the NFS-e issuance are real since 22/10 and 08/12/2026 (#6, PUBLIC.md): the
 // issuance runs in production for each company that turns it on, the sandbox simulates the tax
-// authority. Neither the landing nor the guides say the platform issues NF-e, NFC-e or CT-e,
+// authority. Neither the landing nor the guides say the platform issues NFC-e or CT-e,
 // open the issuance to everyone, issue through the cities' own systems, or keep the old
-// sandbox-only wording.
+// sandbox-only wording. The NF-e exists only in the sandbox: the landing does not mention it, and
+// a guide says so in the same line (#1366).
+const nfeIssuanceClaims = [/emit(e|imos|ir)( a)? NF-e\b/i, /emissão (de |da )?NF-e\b/i];
 const issuanceClaims = [
-  /emit(e|imos|ir)( a)? (NF-e|NFC-e|CT-e)\b/i,
-  /emissão (de )?(NF-e|NFC-e|CT-e)\b/i,
+  /emit(e|imos|ir)( a)? (NFC-e|CT-e)\b/i,
+  /emissão (de )?(NFC-e|CT-e)\b/i,
   /emissão[^.\n]{0,40}(aberta|liberada) (a|para) (todas|todos|qualquer)/i,
   /(emiss|emit)\w*[^.\n]{0,60}(sistemas?( próprios?)? d[ao]s? prefeituras?|campinas-adn|\bIMA\b)/i,
   /(emiss|emit)\w*[^.\n]{0,40}\bsó (no|em) sandbox|NFS-e nacional só é emitida no sandbox/i,
@@ -374,6 +376,23 @@ describe("distribuição pública estática", () => {
     });
   });
 
+  it("os guias só citam a emissão de NF-e como ensaio do sandbox", () => {
+    const cited = Object.entries(guides).flatMap(([name, source]) =>
+      source
+        .split("\n")
+        .filter((line) => nfeIssuanceClaims.some((claim) => claim.test(line)))
+        .map((line) => ({ name, line })),
+    );
+    expect(cited).not.toEqual([]);
+    expect(
+      cited.filter(({ line }) => !/sandbox|sem validade fiscal|não gera|não emite/i.test(line)),
+    ).toEqual([]);
+    // The guide opens with it, before anything else.
+    expect(guides["emitir-nfe"]).toMatch(
+      /^---\n[^]*?\n---\n\n<Callout type="warn" title="Sem validade fiscal">/,
+    );
+  });
+
   it("descreve nos guias a captura real de NF-e, por empresa e sem disponibilidade geral", () => {
     for (const [name, source] of Object.entries(guides)) {
       for (const claim of [
@@ -621,6 +640,7 @@ describe("distribuição pública estática", () => {
       /disponibilidade geral|já disponível|lançamento|lançad[ao]/i,
       /manifestação automática|manifesta por você|manifestamos/i,
       /captura (de|das?) (NFS-e|NFC-e|CT-e)/i,
+      ...nfeIssuanceClaims,
       ...issuanceClaims,
     ])
       expect(text).not.toMatch(claim);
