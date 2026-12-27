@@ -18,7 +18,8 @@ Modified files:
 - src/client/index.ts: constructor fields declared explicitly;
   isRateLimitError returns false for a ConvexError without object data.
 - src/component/internal.ts: throws applies only to a refusal, so a
-  reservation returns ok with retryAfter instead of throwing.
+  reservation returns ok with retryAfter instead of throwing; a count above one
+  shard combines two shards even if they are unused or the only two.
 - src/component/lib.ts: getValue refuses a sampleShards that is not a
   positive integer.
 - src/*.test.ts and src/component/*.test.ts: imports from vite-plus/test.
