@@ -13,7 +13,12 @@ import { ConfirmDialog } from "../ui/dialog";
 import { FormField, Input, invalidFields, useFieldErrors } from "../ui/form";
 import { Card, EmptyState, Page, PageHeader, StatusBadge } from "../ui/layout";
 import { TabNav, tabLinkClass } from "../ui/tabs";
-import { CompanyGrants, type GrantSelection } from "./project-grants";
+import {
+  CompanyGrants,
+  type GrantDraft,
+  type GrantNotice,
+  type GrantSelection,
+} from "./project-grants";
 import { pageSection } from "../lib/route-component";
 import { preloadInTurn } from "../lib/when-idle";
 import { useAsyncAction } from "../lib/async-action";
@@ -349,7 +354,8 @@ function ProjectContext({
 }: Props & { projectId: string; section: string }) {
   const project = useQuery(api.projects.get, projectArgs({ org, contextKey }, projectId));
   const [companyId, select] = useState(""),
-    [saved, setSaved] = useState("");
+    [notice, setNotice] = useState<GrantNotice | null>(null),
+    [draft, setDraft] = useState<GrantDraft | null>(null);
   if (project === undefined)
     return (
       <Page>
@@ -382,7 +388,7 @@ function ProjectContext({
       contextKey={`${contextKey}:${project.accessVersion}`}
       project={project}
       section={section}
-      selection={{ companyId, select, saved, setSaved }}
+      selection={{ companyId, select, notice, setNotice, draft, setDraft }}
     />
   );
 }

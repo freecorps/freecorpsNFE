@@ -1,8 +1,14 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { useState } from "react";
 import { afterEach, expect, it, vi } from "vite-plus/test";
 import { getFunctionName } from "convex/server";
-import { CompanyGrants, type GrantSelection } from "./project-grants";
+import {
+  CompanyGrants,
+  type GrantDraft,
+  type GrantNotice,
+  type GrantSelection,
+} from "./project-grants";
 
 const state = vi.hoisted(() => ({
   existing: undefined as { version: number; active: boolean } | null | undefined,
@@ -56,9 +62,27 @@ const saved = {
 const selection: GrantSelection = {
   companyId: "",
   select: vi.fn(),
-  saved: "",
-  setSaved: vi.fn(),
+  notice: null,
+  setNotice: vi.fn(),
+  draft: null,
+  setDraft: vi.fn(),
 };
+/** The page above the access-versioned detail: `version` remounts the detail, as in production. */
+function Host({ grants, version }: { grants: Props["grants"]; version: number }) {
+  const [companyId, select] = useState(""),
+    [notice, setNotice] = useState<GrantNotice | null>(null),
+    [draft, setDraft] = useState<GrantDraft | null>(null);
+  return (
+    <CompanyGrants
+      key={version}
+      org={org}
+      contextKey={`k${version}`}
+      project={project}
+      grants={grants}
+      selection={{ companyId, select, notice, setNotice, draft, setDraft }}
+    />
+  );
+}
 afterEach(() => {
   cleanup();
   state.existing = undefined;
@@ -136,6 +160,95 @@ it("confirma a remoção de acesso em diálogo antes de chamar o servidor", () =
     "projects:revokeCompany",
     expect.objectContaining({ companyId: "c1" }),
   );
+});
+
+const otherSession = { ...saved, scopes: ["companies:read"], version: 4 } as typeof saved;
+const webhooks = () => screen.getByRole("checkbox", { name: "Webhooks" });
+
+it("a concessão salva em outra sessão não descarta o que a pessoa marcava (#1385)", async () => {
+  state.existing = { version: 3, active: true };
+  const view = render(<Host grants={[saved]} version={1} />);
+  fireEvent.click(webhooks());
+  state.existing = { version: 4, active: true };
+  view.rerender(<Host grants={[otherSession]} version={2} />);
+  expect(screen.getByRole("alert").textContent).toContain(
+    "Outra sessão salvou a concessão desta empresa enquanto você editava",
+  );
+  expect(checked("Webhooks")).toBe(true);
+  expect(checked(/^Consultar documentos/)).toBe(true);
+  expect(save()).toHaveProperty("disabled", true);
+  fireEvent.submit(save().closest("form")!);
+  expect(state.mutate).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Manter minhas alterações" }));
+  expect(screen.queryByRole("alert")).toBeNull();
+  await act(async () => void fireEvent.click(save()));
+  expect(state.mutate).toHaveBeenCalledWith(
+    "projects:grantCompany",
+    expect.objectContaining({ scopes: ["documents:read", "webhooks:manage"], expectedVersion: 4 }),
+  );
+  expect(screen.getByText("Concessão salva para Empresa sintética.")).toBeTruthy();
+});
+
+it("descartar o conflito usa os valores salvos na outra sessão (#1385)", () => {
+  state.existing = { version: 3, active: true };
+  const view = render(<Host grants={[saved]} version={1} />);
+  fireEvent.click(webhooks());
+  state.existing = { version: 4, active: true };
+  view.rerender(<Host grants={[otherSession]} version={2} />);
+  fireEvent.click(screen.getByRole("button", { name: /^Descartar as minhas/ }));
+  expect(checked("Webhooks")).toBe(false);
+  expect(checked(/^Listar empresas concedidas/)).toBe(true);
+  expect(save()).toHaveProperty("disabled", false);
+});
+
+it("a concessão de outra empresa remonta a página sem perder a edição nem acusar conflito (#1385)", () => {
+  state.existing = { version: 3, active: true };
+  const view = render(<Host grants={[saved]} version={1} />);
+  fireEvent.click(webhooks());
+  view.rerender(<Host grants={[saved]} version={2} />);
+  expect(checked("Webhooks")).toBe(true);
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(save()).toHaveProperty("disabled", false);
+});
+
+it("sem edição em curso, o formulário segue a concessão salva em outra sessão (#1385)", () => {
+  state.existing = { version: 3, active: true };
+  const view = render(<Host grants={[saved]} version={1} />);
+  state.existing = { version: 4, active: true };
+  view.rerender(<Host grants={[otherSession]} version={2} />);
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(checked(/^Listar empresas concedidas/)).toBe(true);
+  expect(checked(/^Consultar documentos/)).toBe(false);
+});
+
+it("a revogação em outra sessão pede escolha antes de conceder de novo (#1385)", () => {
+  state.existing = { version: 3, active: true };
+  const view = render(<Host grants={[saved]} version={1} />);
+  // The edits end up equal to what a new grant starts with: still not a silent new grant.
+  for (const name of ["Importar e consultar documentos", "Webhooks", /^Listar empresas/])
+    fireEvent.click(screen.getByRole("checkbox", { name }));
+  state.existing = { version: 4, active: false };
+  view.rerender(<Host grants={[]} version={2} />);
+  expect(screen.getByRole("alert").textContent).toContain("Outra sessão revogou o acesso");
+  expect(save()).toHaveProperty("disabled", true);
+  fireEvent.click(screen.getByRole("button", { name: "Manter minhas alterações" }));
+  expect(save()).toHaveProperty("disabled", false);
+});
+
+it("revogar anuncia a conclusão, sem tratar a própria revogação como conflito (#1385)", async () => {
+  state.existing = { version: 3, active: true };
+  const view = render(<Host grants={[saved]} version={1} />);
+  fireEvent.click(webhooks());
+  fireEvent.click(screen.getByRole("button", { name: "Revogar acesso a Empresa sintética" }));
+  await act(
+    async () => void fireEvent.click(screen.getByRole("button", { name: "Confirmar revogação" })),
+  );
+  state.existing = { version: 4, active: false };
+  view.rerender(<Host grants={[]} version={2} />);
+  expect(
+    screen.getByText("Acesso a Empresa sintética revogado.").closest("[role=status]"),
+  ).toBeTruthy();
+  expect(screen.queryByRole("alert")).toBeNull();
 });
 
 it("libera Produção na concessão da empresa com a captura de NF-e ativada", () => {

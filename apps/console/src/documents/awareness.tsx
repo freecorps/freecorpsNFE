@@ -1,5 +1,5 @@
-import { useRef, useState, type ReactNode } from "react";
-import { useMutation } from "convex/react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useMutation, useQuery } from "convex/react";
 import { ConvexError } from "convex/values";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "../../../../platform/convex/_generated/api";
@@ -7,7 +7,6 @@ import { awarenessDeadline } from "../../../../platform/convex/lib/manifestation
 import type { CompanyScope } from "../companies/company-context";
 import { integrationRecordMessage } from "../companies/company-context";
 import { usageFailure, type UsageOrg } from "../billing/usage-errors";
-import { useQuery } from "../lib/convex-query";
 import { errorCode, messageForError } from "../lib/errors";
 import { formatDateTime, formatIsoDate, formatShortDateTime } from "../lib/format";
 import { authorityStatusText } from "../operations/operation-codes";
@@ -28,6 +27,7 @@ import {
   ConfirmDialog,
   CopyButton,
   DescriptionList,
+  SkeletonBlock,
   StatusBadge,
   type Tone,
 } from "../ui";
@@ -191,18 +191,57 @@ type Props = {
   issuer: string | null;
   /** `dhRecbto` of the summary on screen, the date the deadline counts from; null without one. */
   receivedAt: string | null;
+  /** The note is only its summary, the case the panel usually serves: its place waits for it. */
+  summary: boolean;
 };
-/** The panel on the note's page. Its failure never takes the note down with it. */
+const TITLE = "Ciência da Operação";
+/** The panel on the note's page. Its failure stays in its place and never takes the note down. */
 export function AwarenessPanel(props: Props) {
+  const [retried, setRetried] = useState(false);
   return (
-    <ErrorBoundary resetKey={props.documentId} fallback={null}>
-      <Panel {...props} />
+    <ErrorBoundary
+      resetKey={props.documentId}
+      fallback={(_error, reset) => (
+        <Card title={TITLE}>
+          <Callout
+            tone="warning"
+            role="alert"
+            title="Não foi possível ler a Ciência da Operação desta nota"
+            actions={
+              <Button
+                size="sm"
+                onClick={() => {
+                  setRetried(true);
+                  reset();
+                }}
+              >
+                Tentar novamente
+              </Button>
+            }
+          >
+            Sem essa leitura, o painel não sabe dizer se a ciência já foi pedida ou se pode ser
+            pedida agora. O resto da nota continua disponível.
+          </Callout>
+        </Card>
+      )}
+    >
+      <Panel {...props} retried={retried} />
     </ErrorBoundary>
   );
 }
 
-function Panel({ org, scope, documentId, issuer, receivedAt }: Props) {
+function Panel({
+  org,
+  scope,
+  documentId,
+  issuer,
+  receivedAt,
+  summary,
+  retried,
+}: Props & { retried: boolean }) {
   const args = { ...scope, documentId };
+  // Outside the organization's query cache, which would hold a failed answer for a minute and
+  // give it back to "Tentar novamente" without asking the server.
   const view = useQuery(api.manifestations.get, args);
   const request = useMutation(api.manifestations.request),
     check = useMutation(api.manifestations.check),
@@ -216,13 +255,22 @@ function Panel({ org, scope, documentId, issuer, receivedAt }: Props) {
     [dialogError, setDialogError] = useState<ReactNode>(null);
   const title = useRef<HTMLHeadingElement>(null),
     intro = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    // "Tentar novamente" left with the failure; the title keeps the place.
+    if (retried && focusLost()) title.current?.focus();
+  }, [retried]);
   const m = view?.manifestation ?? null;
   const waits = m?.checkAt ?? m?.retryAt ?? null;
   const next = m?.operation?.live ? m.operation.nextAttemptAt : null;
   const now = useNow(waits ?? next);
   const deadline = awarenessDeadline(receivedAt),
     pastDeadline = useNow(deadline) >= (deadline ?? Infinity);
-  if (!view) return null;
+  if (!view)
+    return summary || retried ? (
+      <Card title={TITLE} titleRef={title}>
+        <SkeletonBlock label="Carregando a Ciência da Operação…" />
+      </Card>
+    ) : null;
   // Nothing asked, and nothing to ask for: the full XML is here, or the panel does not offer it.
   // What was asked stays visible with the switch off: the event is real and cannot be undone.
   if (!m && (!view.available || view.refusal === "MANIFESTATION_XML_AVAILABLE")) return null;
@@ -305,7 +353,7 @@ function Panel({ org, scope, documentId, issuer, receivedAt }: Props) {
   // The registered event, the uncertain one and a settled one do not depend on the note any more.
   const open = !m || m.retryAt !== null;
   return (
-    <Card title="Ciência da Operação" titleRef={title}>
+    <Card title={TITLE} titleRef={title}>
       <div className="fiscal-stack">
         {status && m ? (
           <div className="ui-stack" role="status">

@@ -11,7 +11,8 @@ import { api } from "../../../../platform/convex/_generated/api";
 import type { Id } from "../../../../platform/convex/_generated/dataModel";
 import { Feedback } from "./project-sections";
 import { useAsyncAction } from "../lib/async-action";
-import { ScopePicker, scopeSummary } from "./integration-controls";
+import { DraftConflictNotice } from "../companies/draft-notices";
+import { ScopePicker, scopeNames, scopeSummary } from "./integration-controls";
 import { More, useFilledPage } from "../lib/load-more";
 import { Button } from "../ui/button";
 import { DataTable, type Column } from "../ui/data-table";
@@ -52,6 +53,8 @@ export function grantBlocker(input: {
   existingLoaded: boolean;
   /** The server has an active grant whose saved values are not in the loaded list. */
   savedValuesMissing?: boolean;
+  /** Another session changed the grant under this person's edits, and they have not chosen yet. */
+  conflict?: boolean;
   scopes: number;
   environments: number;
 }) {
@@ -63,16 +66,32 @@ export function grantBlocker(input: {
   // Saving defaults here would silently replace the saved scopes and environments.
   if (input.savedValuesMissing)
     return "Carregue mais concessões abaixo para editar esta empresa com os valores salvos.";
+  if (input.conflict)
+    return "Escolha entre manter suas alterações ou descartá-las antes de salvar.";
   if (!input.scopes) return "Marque pelo menos um escopo.";
   if (!input.environments) return "Marque pelo menos um ambiente.";
   return "";
 }
-/** Selection and confirmation live above the access-versioned detail, which remounts on save. */
+type GrantValues = { scopes: IntegrationScope[]; environments: IntegrationEnvironment[] };
+/** Unsaved edits of one company's grant and the grant version they started from. */
+export type GrantDraft = GrantValues & { companyId: string; baseVersion: number };
+/** The last action that worked, said next to where it was taken. */
+export type GrantNotice = { at: "list" | "form"; text: string };
+/**
+ * Selection, confirmation and edits live above the access-versioned detail, which remounts when
+ * any grant of the project changes, here or in another session.
+ */
 export type GrantSelection = {
   companyId: string;
   select: (companyId: string) => void;
-  saved: string;
-  setSaved: (message: string) => void;
+  notice: GrantNotice | null;
+  setNotice: (notice: GrantNotice | null) => void;
+  draft: GrantDraft | null;
+  setDraft: (draft: GrantDraft | null) => void;
+};
+const sameValues = (a: GrantValues, b: GrantValues) => {
+  const key = (v: GrantValues) => [[...v.scopes].sort(), [...v.environments].sort()].join("|");
+  return key(a) === key(b);
 };
 export function CompanyGrants({
   org,
@@ -100,7 +119,7 @@ export function CompanyGrants({
   const companyId = selection.companyId || only;
   const current = grants.find((g) => g.companyId === companyId);
   async function remove(g: Grant) {
-    selection.setSaved("");
+    selection.setNotice(null);
     try {
       await revoke({
         organizationId: org.id,
@@ -108,13 +127,17 @@ export function CompanyGrants({
         companyId: g.companyId,
         expectedVersion: g.version,
       });
+      // This revocation is the person's own: their edits of the company end with it.
+      if (selection.draft?.companyId === g.companyId) selection.setDraft(null);
+      selection.setNotice({ at: "list", text: `Acesso a ${g.name} revogado.` });
       return "";
     } catch (error) {
       return errorText(error);
     }
   }
   function edit(g: Grant) {
-    selection.setSaved("");
+    selection.setNotice(null);
+    if (g.companyId !== companyId) selection.setDraft(null);
     selection.select(g.companyId);
     formRef.current?.scrollIntoView({ block: "start" });
     document.getElementById("grant-company")?.focus({ preventScroll: true });
@@ -137,7 +160,7 @@ export function CompanyGrants({
     {
       key: "environments",
       header: "Ambientes",
-      cell: (g) => g.environments.map((env) => environmentLabel[env]).join(", "),
+      cell: (g) => environmentNames(g.environments),
     },
     {
       key: "actions",
@@ -171,6 +194,11 @@ export function CompanyGrants({
   ];
   return (
     <>
+      {selection.notice?.at === "list" && (
+        <Callout tone="success" role="status">
+          {selection.notice.text}
+        </Callout>
+      )}
       <div ref={listRef} tabIndex={-1}>
         <Card
           title="Empresas concedidas"
@@ -212,15 +240,13 @@ export function CompanyGrants({
           description="Escolha a empresa e o que o projeto pode fazer com ela. Se a empresa já estiver concedida, o formulário abre com os escopos e ambientes salvos. As chaves herdam esse acesso."
         >
           <div className="ui-stack">
-            {selection.saved && (
+            {selection.notice?.at === "form" && (
               <Callout tone="success" role="status">
-                {selection.saved}
+                {selection.notice.text}
               </Callout>
             )}
             <GrantForm
-              // The form seeds its checkboxes once. Reseed when the saved grant arrives on a later
-              // page ("Carregar mais"), so leftover defaults never replace the saved values.
-              key={`${companyId}:${current?.version ?? 0}`}
+              key={companyId}
               org={org}
               contextKey={contextKey}
               project={project}
@@ -235,6 +261,8 @@ export function CompanyGrants({
     </>
   );
 }
+const environmentNames = (environments: readonly IntegrationEnvironment[]) =>
+  environments.map((env) => environmentLabel[env]).join(", ");
 const list = new Intl.ListFormat("pt-BR");
 type Releases = FunctionReturnType<typeof api.projects.productionReleases>;
 /**
@@ -319,12 +347,6 @@ function GrantForm({
   selection: GrantSelection;
 }) {
   const grant = useMutation(api.projects.grantCompany);
-  const [scopes, setScopes] = useState<IntegrationScope[]>(
-      current?.scopes ?? defaultGrantScopes(project.grantableScopes),
-    ),
-    [environments, setEnvironments] = useState<IntegrationEnvironment[]>(
-      current?.environments ?? [project.deploymentEnvironment],
-    );
   const { busy, error, run } = useAsyncAction(errorText);
   const fields = useFieldErrors(busy);
   const noCompany = companies.status === "Exhausted" && !companies.results.length;
@@ -339,13 +361,42 @@ function GrantForm({
         }
       : "skip",
   );
+  const savedValuesMissing = Boolean(existing?.active) && !current;
+  const known = !companyId || (existing !== undefined && !savedValuesMissing);
+  const version = existing?.version ?? 0;
+  const server: GrantValues = {
+    scopes: current?.scopes ?? defaultGrantScopes(project.grantableScopes),
+    environments: current?.environments ?? [project.deploymentEnvironment],
+  };
+  // Without edits the form follows the server. Edits stay through another session's change, which
+  // is a conflict unless both saved the same; a revocation always is, or saving would undo it.
+  const edits = selection.draft?.companyId === companyId ? selection.draft : null;
+  const moved = known && edits !== null && edits.baseVersion !== version;
+  const draft = edits && known && (!moved || current) && sameValues(edits, server) ? null : edits;
+  const conflict = moved && draft !== null;
+  const { scopes, environments } = draft ?? server;
+  function edit(change: Partial<GrantValues>) {
+    selection.setNotice(null);
+    selection.setDraft({
+      companyId,
+      baseVersion: draft?.baseVersion ?? version,
+      scopes,
+      environments,
+      ...change,
+    });
+  }
+  const keepMine = () => draft && selection.setDraft({ ...draft, baseVersion: version });
+  const discardMine = () => selection.setDraft(null);
+  // Edits before the saved values are here would start from defaults the grant does not have.
+  const locked = busy || (!known && !draft);
   const blocker = grantBlocker({
     projectActive: project.state === "active",
     companyId,
     companiesLoading: companies.status === "LoadingFirstPage",
     noCompany,
     existingLoaded: existing !== undefined,
-    savedValuesMissing: Boolean(existing?.active) && !current,
+    savedValuesMissing,
+    conflict,
     scopes: scopes.length,
     environments: environments.length,
   });
@@ -378,7 +429,7 @@ function GrantForm({
     event.preventDefault();
     const missing = { "grant-company": "Escolha uma empresa." };
     if (blocker || fields.refuse(invalidFields(event.currentTarget, missing))) return;
-    selection.setSaved("");
+    selection.setNotice(null);
     await run(async () => {
       await grant({
         organizationId: org.id,
@@ -386,11 +437,15 @@ function GrantForm({
         companyId: companyId as Id<"companies">,
         scopes,
         environments,
-        expectedVersion: existing?.version ?? 0,
+        expectedVersion: version,
       });
       // The parent survives the remount caused by the new access version.
       selection.select(companyId);
-      selection.setSaved(`Concessão salva${name ? ` para ${name}` : ""}.`);
+      selection.setDraft(null);
+      selection.setNotice({
+        at: "form",
+        text: `Concessão salva${name ? ` para ${name}` : ""}.`,
+      });
     });
   }
   return (
@@ -402,7 +457,8 @@ function GrantForm({
           required
           disabled={busy || project.state !== "active"}
           onChange={(e) => {
-            selection.setSaved("");
+            selection.setNotice(null);
+            selection.setDraft(null);
             selection.select(e.target.value);
           }}
         >
@@ -426,13 +482,54 @@ function GrantForm({
           Nenhuma empresa disponível para conceder. Cadastre uma empresa na página Empresas.
         </Callout>
       )}
+      {conflict && !busy ? (
+        current ? (
+          <DraftConflictNotice
+            subject="a concessão desta empresa"
+            differences={[
+              {
+                field: "O que o projeto pode fazer",
+                theirs: scopeNames(server.scopes),
+                mine: scopeNames(scopes),
+              },
+              {
+                field: "Ambientes",
+                theirs: environmentNames(server.environments),
+                mine: environmentNames(environments),
+              },
+            ].filter((row) => row.theirs !== row.mine)}
+            onKeep={keepMine}
+            onDiscard={discardMine}
+          />
+        ) : (
+          <Callout
+            tone="warning"
+            role="alert"
+            title="Outra sessão revogou o acesso a esta empresa enquanto você editava"
+            actions={
+              <>
+                <Button size="sm" variant="primary" onClick={keepMine}>
+                  Manter minhas alterações
+                </Button>
+                <Button size="sm" onClick={discardMine}>
+                  Descartar as minhas alterações
+                </Button>
+              </>
+            }
+          >
+            O projeto não alcança mais a empresa. Se você mantiver suas alterações e salvar, o
+            acesso é concedido de novo.
+          </Callout>
+        )
+      ) : null}
       <ScopePicker
         legend="O que o projeto pode fazer"
         allowed={project.grantableScopes}
         selected={scopes}
-        onChange={setScopes}
+        onChange={(next) => edit({ scopes: next })}
+        disabled={locked}
       />
-      <fieldset className="gestao-fieldset">
+      <fieldset className="gestao-fieldset" disabled={locked}>
         <legend>Ambientes</legend>
         <div className="gestao-choices">
           {integrationEnvironments.map((env) => {
@@ -450,11 +547,11 @@ function GrantForm({
                 // A saved value stays removable; a new one cannot be added where it would not work.
                 disabled={unavailable && !environments.includes(env)}
                 onChange={(e) =>
-                  setEnvironments(
-                    e.target.checked
+                  edit({
+                    environments: e.target.checked
                       ? [...environments, env]
                       : environments.filter((s) => s !== env),
-                  )
+                  })
                 }
               />
             );

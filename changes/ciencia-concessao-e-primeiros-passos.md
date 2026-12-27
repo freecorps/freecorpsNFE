@@ -1,0 +1,3 @@
+- A página da nota avisa quando não consegue ler a Ciência da Operação e oferece tentar de novo, e guarda o lugar do cartão enquanto carrega na nota que está só com o resumo (#1385).
+- Concessão de projeto salva ou revogada em outra sessão não descarta mais o que a pessoa estava marcando: o formulário mostra a diferença e pede para manter ou descartar antes de salvar. Revogar o acesso de uma empresa agora confirma a conclusão (#1385).
+- Primeiros passos oferecem "Acompanhar importações" a quem não envia XML e dizem quem envia (#1385).

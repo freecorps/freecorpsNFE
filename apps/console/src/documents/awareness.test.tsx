@@ -12,13 +12,16 @@ const state = vi.hoisted(() => ({
   calls: [] as string[],
   refuse: {} as Record<string, unknown>,
 }));
-vi.mock("../lib/convex-query", () => ({ useQuery: () => state.view }));
 vi.mock("@tanstack/react-router", () => ({
   Link: ({ children }: { children: React.ReactNode }) => <a href="#x">{children}</a>,
   useLocation: () => "/app/equipe/documents",
   useNavigate: () => vi.fn(),
 }));
 vi.mock("convex/react", () => ({
+  useQuery: () => {
+    if (state.view instanceof Error) throw state.view;
+    return state.view;
+  },
   useMutation: (fn: Parameters<typeof getFunctionName>[0]) => {
     const name = getFunctionName(fn);
     return (args: unknown) => {
@@ -61,10 +64,15 @@ const working = (over: object = {}) =>
     ...over,
   }) as never;
 /** The summary's authorization, two days before `NOW` unless the test says otherwise. */
-const show = (value: Awareness, receivedAt: string | null = "2026-09-12T10:00:00-03:00") => {
+const show = (
+  value: Awareness | Error | undefined,
+  receivedAt: string | null = "2026-09-12T10:00:00-03:00",
+  summary = true,
+) => {
   state.view = value;
   return render(
     <AwarenessPanel
+      summary={summary}
       org={{ id: "org", slug: "equipe", capabilities: { manageOrganization: true } } as never}
       scope={{ organizationId: "org", companyId: "company", environment: "production" } as never}
       documentId="doc"
@@ -97,6 +105,30 @@ describe("Ciência da Operação na página da nota (#590)", () => {
     cleanup();
     const done = view({ refusal: "MANIFESTATION_XML_AVAILABLE", xml: "available" });
     expect(show(done).container.textContent).toBe("");
+  });
+
+  it("carregando, guarda o lugar só na nota que está no resumo (#1385)", () => {
+    show(undefined);
+    expect(screen.getByRole("heading", { name: "Ciência da Operação" })).toBeDefined();
+    expect(screen.getByText("Carregando a Ciência da Operação…")).toBeDefined();
+    cleanup();
+    expect(show(undefined, null, false).container.textContent).toBe("");
+  });
+
+  it("a leitura que falha avisa no lugar e tenta de novo (#1385)", () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    show(new Error("falhou"), null, false);
+    expect(screen.getByRole("alert").textContent).toContain(
+      "Não foi possível ler a Ciência da Operação desta nota",
+    );
+    expect(button("Dar ciência")).toBeNull();
+    state.view = undefined;
+    fireEvent.click(screen.getByRole("button", { name: "Tentar novamente" }));
+    expect(screen.getByText("Carregando a Ciência da Operação…")).toBeDefined();
+    expect(document.activeElement).toBe(
+      screen.getByRole("heading", { name: "Ciência da Operação" }),
+    );
+    log.mockRestore();
   });
 
   it("o primeiro pedido exige ler e aceitar os termos, e aceita antes de pedir", async () => {
