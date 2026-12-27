@@ -211,7 +211,7 @@ async function integrationState(ctx: QueryCtx, membership: Doc<"memberships">, a
 export const summary = query({
   args: {
     organizationId: v.id("organizations"),
-    /** Start of the member's current month, in its own time zone. */
+    /** Start of the current month in Brasília, as the lists' day filters count it (#1511). */
     monthStart: v.number(),
     /** Client clock, rounded by the caller; certificates expire relative to it. */
     asOf: v.number(),

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { formatMonth } from "../lib/format";
+import { formatCompetenceLong, todayInBrasilia } from "../lib/format";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { useQuery } from "../lib/convex-query";
 import type { FunctionReturnType } from "convex/server";
@@ -507,16 +507,15 @@ function ListLink({
   to,
   label,
   environment,
-  monthStart,
+  from,
 }: {
   org: Organization;
   to: "/app/$organizationSlug/documents" | "/app/$organizationSlug/issuances";
   label: string;
   environment: Month["environment"];
-  monthStart: number;
+  /** The month's first day, "AAAA-MM-DD". */
+  from: string;
 }) {
-  // The browser's own first day, as `formatMonth` names the month: "sv" writes AAAA-MM-DD.
-  const from = new Date(monthStart).toLocaleDateString("sv");
   return (
     <Link
       className="home-kpi__link"
@@ -554,7 +553,8 @@ function MonthCounts({
   const params = { organizationSlug: org.slug };
   const { environment, partial } = month;
   const where = inEnvironment(environment);
-  const list = { org, environment, monthStart };
+  const from = todayInBrasilia(monthStart);
+  const list = { org, environment, from };
   return (
     <section className="ui-section" aria-labelledby="home-month-title">
       <div className="ui-section__header">
@@ -563,7 +563,7 @@ function MonthCounts({
             Neste mês
           </h2>
           <p className="ui-section__description">
-            {`${formatMonth(monthStart)}, ${
+            {`${formatCompetenceLong(from.slice(0, 7))}, ${
               count === 1
                 ? "na empresa que você acessa"
                 : `nas ${count}${truncated ? " primeiras" : ""} empresas que você acessa`

@@ -332,7 +332,7 @@ e o sino dizem que a conferência foi parcial, nunca "Tudo em dia" (#1356). Uma 
 mesma regra da tela de importação (`importFileOutcome`, #507): processamento
 concluído com `XML_SCHEMA_UNSUPPORTED` é XML recusado, não documento
 importado. Os totais do mês contam só o ambiente da lateral e o nomeiam, como a
-lista para onde cada cartão leva (#1511); em Produção, o servidor soma só as
+lista para onde cada cartão leva (#1511), e o mês é o de Brasília, como o filtro de dia das listas; em Produção, o servidor soma só as
 empresas que a têm. As pendências não seguem a lateral: as emissões reais que
 pedem ação entram nelas sempre, com o ambiente no título, e as importações com
 falha são as do ambiente do deployment, o único que importa. O cartão de recebidos soma as empresas e

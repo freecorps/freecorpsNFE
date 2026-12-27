@@ -3,6 +3,7 @@ import { cdp, page } from "vite-plus/test/browser";
 import type {} from "vite-plus/test/browser-playwright";
 import { api } from "../../../../platform/convex/_generated/api";
 import { FakeConvex, render, type Rendered } from "../../test/render";
+import { brasiliaDayStart } from "../lib/format";
 import { AppShell } from "./app-shell";
 import { OrganizationStart } from "./organization-home";
 import type { Organization } from "./organizations";
@@ -82,12 +83,12 @@ const shownTask = (screen: Rendered) =>
   screen.container.querySelector(".home-task__head h3")?.textContent;
 const storedTask = () => localStorage.getItem("fnfe:console-task:equipe");
 
-it.each(["America/Sao_Paulo", "Pacific/Auckland", "Pacific/Honolulu"])(
-  "a lista do mês abre no dia 1 no fuso %s (#1356)",
+it.each(["America/Sao_Paulo", "America/Manaus", "Pacific/Auckland", "Pacific/Honolulu"])(
+  "o mês do cartão e o da lista começam juntos no fuso %s (#1356, #1511)",
   async (timezoneId) => {
     await cdp().send("Emulation.setTimezoneOverride", { timezoneId });
     try {
-      vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 9, 15, 12) });
+      vi.useFakeTimers({ toFake: ["Date"], now: Date.UTC(2026, 9, 1, 3, 30) });
       const convex = new FakeConvex();
       convex.answer(api.consoleHome.summary, summary);
       convex.answer(api.consoleHome.alerts, alerts);
@@ -97,6 +98,9 @@ it.each(["America/Sao_Paulo", "Pacific/Auckland", "Pacific/Honolulu"])(
       await expect
         .element(screen.getByRole("link", { name: /Ver emissões/ }))
         .toHaveAttribute("href", "/app/equipe/issuances?env=sandbox&from=2026-10-01");
+      await expect.element(screen.getByText(/^outubro de 2026/)).toBeVisible();
+      const asked = convex.subscriptions.find(({ name }) => name === "consoleHome:summary");
+      expect(asked?.args).toMatchObject({ monthStart: brasiliaDayStart("2026-10-01") });
     } finally {
       vi.useRealTimers();
       await cdp().send("Emulation.setTimezoneOverride", { timezoneId: "" });
