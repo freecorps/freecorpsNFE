@@ -1,6 +1,6 @@
 import { v } from "convex/values";
 import type { Doc } from "./_generated/dataModel";
-import type { MutationCtx, QueryCtx } from "./_generated/server";
+import type { MutationCtx } from "./_generated/server";
 import { mutation, query } from "./_generated/server";
 import { ARCHIVE_REASON, companyMonitors, stopCompany } from "./companyStop";
 import { companyStreams } from "./lib/captureStop";
@@ -10,8 +10,7 @@ import { captureRelease } from "./lib/fiscalCaptureRelease";
 import { issuanceRelease } from "./lib/issuanceRelease";
 import { nfseCaptureRelease } from "./lib/nfseCaptureRelease";
 import { deny, limitOrganizationAction } from "./lib/organizationAccess";
-import { integrationAudit } from "./lib/projectAccess";
-import { awaitsConfirmation } from "./lib/stripeAccess";
+import { connectionsOn, holdConnections } from "./lib/stripeAccess";
 
 /**
  * Archiving and reactivating a company (#1040), in the panel only: no API key does either. Apart
@@ -22,15 +21,6 @@ const scope = { organizationId: v.id("organizations"), companyId: v.id("companie
 const change = { ...scope, expectedVersion: v.number() };
 /** `false`: the company already was in the state asked for, and nothing was written. */
 const changed = v.object({ changed: v.boolean() });
-
-const connectionsOn = async (ctx: QueryCtx, company: Doc<"companies">) => {
-  const on: Doc<"stripeConnections">[] = [];
-  for await (const connection of ctx.db
-    .query("stripeConnections")
-    .withIndex("by_companyId_and_environment", (q) => q.eq("companyId", company._id)))
-    if (connection.active) on.push(connection);
-  return on;
-};
 
 /** Events read back; past them the answer is `false`, and the notice then claims nothing. */
 const HISTORY = 20;
@@ -67,7 +57,7 @@ export const effects = query({
       issuanceRelease(ctx, company),
       companyStreams(ctx, company),
       companyMonitors(ctx, company),
-      connectionsOn(ctx, company),
+      connectionsOn(ctx, company._id),
     ]);
     const captureOn = archived
       ? offByArchive(
@@ -183,17 +173,7 @@ export const reactivate = mutation({
     if (company.version !== expectedVersion) deny("COMPANY_CHANGED");
     await limitOrganizationAction(ctx, "company-archive", user._id);
     const now = Date.now();
-    for (const connection of await connectionsOn(ctx, company)) {
-      if (awaitsConfirmation(connection)) continue;
-      await ctx.db.patch("stripeConnections", connection._id, {
-        awaitingConfirmationAt: now,
-        version: connection.version + 1,
-        updatedAt: now,
-      });
-      const project = await ctx.db.get("projects", connection.projectId);
-      if (project)
-        await integrationAudit(ctx, project, user._id, "stripe.connection_held", connection._id);
-    }
+    await holdConnections(ctx, await connectionsOn(ctx, company._id), user._id);
     await ctx.db.patch("companies", company._id, {
       archivedAt: undefined,
       archivedBy: undefined,

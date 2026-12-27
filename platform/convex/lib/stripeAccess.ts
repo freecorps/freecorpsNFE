@@ -1,7 +1,8 @@
 import type { Doc, Id } from "../_generated/dataModel";
-import type { QueryCtx } from "../_generated/server";
+import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { deny } from "./organizationAccess";
 import { projectAccess } from "./operationAccess";
+import { integrationAudit } from "./projectAccess";
 
 type Scope = Pick<
   Doc<"operations">,
@@ -12,13 +13,57 @@ type Scope = Pick<
 };
 
 /**
- * Its company was reactivated and nobody confirmed the connection yet (#1040). Not a reason to
- * refuse in `connectionAccess` or `executionAllowed`, which also let accepted work end and a refund
- * cancel its NFS-e: only a new issuance is refused, where it would be asked for (`stripe.ts`).
+ * Its company was reactivated (#1040), or its real issuance released again (#1355), and nobody
+ * confirmed the connection yet. Not a reason to refuse in `connectionAccess` or `executionAllowed`,
+ * which also let accepted work end and a refund cancel its NFS-e: only a new issuance is refused,
+ * where it would be asked for (`stripe.ts`) and, in production, where it would be sent
+ * (`productionTransportAllowed`).
  */
 export const awaitsConfirmation = (
   connection: Pick<Doc<"stripeConnections">, "active" | "awaitingConfirmationAt">,
 ) => connection.active && connection.awaitingConfirmationAt !== undefined;
+
+/** The company's connections that are on, of one environment or of both. */
+export async function connectionsOn(
+  ctx: QueryCtx,
+  companyId: Id<"companies">,
+  environment?: "sandbox" | "production",
+) {
+  const on: Doc<"stripeConnections">[] = [];
+  for await (const connection of ctx.db
+    .query("stripeConnections")
+    .withIndex("by_companyId_and_environment", (q) => {
+      const company = q.eq("companyId", companyId);
+      return environment ? company.eq("environment", environment) : company;
+    }))
+    if (connection.active) on.push(connection);
+  return on;
+}
+
+/**
+ * Leaves connections waiting for a person, after the caller's access check. One already waiting is
+ * not written again and keeps its cause. The new version refuses a form opened before.
+ */
+export async function holdConnections(
+  ctx: MutationCtx,
+  connections: Doc<"stripeConnections">[],
+  actorUserId: string,
+  cause?: "release",
+) {
+  const now = Date.now();
+  for (const connection of connections) {
+    if (awaitsConfirmation(connection)) continue;
+    await ctx.db.patch("stripeConnections", connection._id, {
+      awaitingConfirmationAt: now,
+      awaitingConfirmationCause: cause,
+      version: connection.version + 1,
+      updatedAt: now,
+    });
+    const project = await ctx.db.get("projects", connection.projectId);
+    if (project)
+      await integrationAudit(ctx, project, actorUserId, "stripe.connection_held", connection._id);
+  }
+}
 
 /**
  * A Stripe connection acting as the source of an operation (ADR 0006). Like an API key, it acts
