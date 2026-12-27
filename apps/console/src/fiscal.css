@@ -467,6 +467,7 @@
       background: var(--color-surface-hover);
     }
   }
+  .fiscal-dropzone[data-dragging],
   .fiscal-dropzone:has(input:focus-visible) {
     outline: 2px solid var(--color-focus);
     outline-offset: 2px;

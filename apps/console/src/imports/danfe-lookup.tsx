@@ -10,6 +10,7 @@ import type { Organization } from "../organizations/organizations";
 import { readingFrom, type BarcodeReading } from "./danfe-barcode";
 // Only the type: the reader itself loads on the first photo.
 import type { PhotoRead } from "./danfe-photo";
+import { useFileDrop } from "./use-file-drop";
 import { formatCpf, groupKey, plural } from "../lib/format";
 import {
   Button,
@@ -252,6 +253,7 @@ export function DanfeLookup({ org }: { org: Organization }) {
     if (result.kind === "one") takeKey(result.key);
     else refusePhoto(photoOutcome(result));
   }
+  const dropArea = useFileDrop(reading, (files) => void readFile(files));
 
   return (
     <Page>
@@ -272,14 +274,7 @@ export function DanfeLookup({ org }: { org: Organization }) {
       />
       <Card title="Chave de acesso">
         <form className="fiscal-stack" noValidate onSubmit={submit}>
-          <div
-            className="fiscal-dropzone"
-            onDragOver={(event) => event.preventDefault()}
-            onDrop={(event) => {
-              event.preventDefault();
-              void readFile(Array.from(event.dataTransfer.files));
-            }}
-          >
+          <div className="fiscal-dropzone" {...dropArea}>
             {/* No `capture`: on a phone the picker offers the camera and also the gallery, where
                 a screenshot of a PDF DANFE is. Never natively disabled while reading: the input
                 keeps the focus, and the click that would open the picker is refused. */}

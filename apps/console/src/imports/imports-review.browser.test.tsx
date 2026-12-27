@@ -52,3 +52,40 @@ it("keeps the focus on the file input before, during and after the reading (#535
   // Reading is not sending: nothing went to the server.
   expect(convex.calls).toEqual([]);
 });
+
+it("realça a área no arrasto e segura o arquivo solto fora dela (#1376)", async () => {
+  const convex = new FakeConvex();
+  convex.answer(api.imports.recent, []);
+  await using screen = await render(
+    <ImportFlow scope={scope} writable organizationSlug="organization" />,
+    { convex },
+  );
+  const label = screen.getByText("Arraste os XMLs aqui ou escolha os arquivos");
+  const area = label.element().closest<HTMLElement>(".fiscal-dropzone")!;
+  const files = new DataTransfer();
+  files.items.add(new File(["<xml/>"], "a.xml", { type: "application/xml" }));
+  const text = new DataTransfer();
+  text.setData("text/plain", "texto");
+  /** `false` when the page prevented the default: the browser then does not open the file. */
+  const drag = (target: Element, type: string, dataTransfer: DataTransfer, to?: Element) =>
+    target.dispatchEvent(
+      new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer, relatedTarget: to }),
+    );
+  drag(area, "dragover", files);
+  await expect.element(area).toHaveAttribute("data-dragging");
+  drag(area, "dragleave", files, label.element());
+  await expect.element(area).toHaveAttribute("data-dragging");
+  drag(area, "dragleave", files, document.body);
+  await expect.element(area).not.toHaveAttribute("data-dragging");
+  expect(drag(document.body, "dragover", files)).toBe(false);
+  expect(drag(document.body, "drop", files)).toBe(false);
+  // Text dragged into a field stays with the browser.
+  expect(drag(document.body, "drop", text)).toBe(true);
+  expect(screen.getByRole("list", { name: "Arquivos escolhidos" }).query()).toBeNull();
+  drag(area, "dragover", files);
+  drag(area, "drop", files);
+  await expect
+    .element(screen.getByRole("list", { name: "Arquivos escolhidos" }).getByText("a.xml"))
+    .toBeVisible();
+  await expect.element(area).not.toHaveAttribute("data-dragging");
+});
