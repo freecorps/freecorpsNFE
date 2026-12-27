@@ -231,9 +231,9 @@ export function validateDraft(
   if (!profile.activities.some((a) => a.code.toUpperCase() === draft.activityCode.toUpperCase()))
     errors.activityCode = "Escolha uma atividade do perfil de emissão.";
   const today = todayInBrasilia(now);
-  if (!isCalendarDate(draft.issueDate)) errors.issueDate = "Informe a data da emissão.";
+  if (!isCalendarDate(draft.issueDate)) errors.issueDate = "Informe a data da emissão da DPS.";
   else if (draft.issueDate > today)
-    errors.issueDate = "A data da emissão não pode ser futura (horário de Brasília).";
+    errors.issueDate = "A data da emissão da DPS não pode ser futura (horário de Brasília).";
   if (!isCompetence(draft.competence))
     errors.competence = "Informe a competência no formato mês/ano.";
   else if (draft.competence > (errors.issueDate ? today : draft.issueDate).slice(0, 7))
@@ -469,7 +469,7 @@ export function issuanceError(error: unknown): { message: string; field?: string
 export function fieldTargets(draft: Draft): Array<[field: string, id: string, label: string]> {
   const common: Array<[string, string, string]> = [
     ["activityCode", "issuance-activity", "Atividade do perfil"],
-    ["issueDate", "issuance-date", "Data da emissão"],
+    ["issueDate", "issuance-date", "Data da emissão da DPS"],
     ["competence", "issuance-competence", "Competência"],
     ["issuerEmail", "issuance-issuer-email", "E-mail do prestador"],
     ["description", "issuance-description", "Descrição do serviço"],

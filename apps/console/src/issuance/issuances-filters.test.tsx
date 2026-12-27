@@ -127,6 +127,13 @@ it("lê situação e período da URL, em dias de Brasília, como num recarregame
   expect((screen.getByLabelText("Pedida até") as HTMLInputElement).value).toBe("2026-10-10");
 });
 
+it("a coluna diz que a data é a da DPS, não a da NFS-e que Documentos mostra (#1522)", () => {
+  work({ company: "company" });
+  expect(screen.getByRole("columnheader", { name: "Emissão da DPS" })).toBeTruthy();
+  expect(screen.queryByRole("columnheader", { name: "Emissão" })).toBeNull();
+  expect(screen.getByText("09/10/2026")).toBeTruthy();
+});
+
 it("filtrar e limpar escrevem na URL, sem levar a página ao topo", () => {
   const change = work({ company: "company" });
   fireEvent.change(screen.getByLabelText("Situação"), { target: { value: "cancelled" } });

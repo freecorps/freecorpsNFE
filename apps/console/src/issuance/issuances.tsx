@@ -777,7 +777,7 @@ function IssuanceList({
     },
     {
       key: "issued",
-      header: "Emissão",
+      header: "Emissão da DPS",
       cell: (row) => <span className="ui-mono fiscal-num">{formatIsoDate(row.issueDate)}</span>,
     },
     {
@@ -1031,7 +1031,7 @@ export function IssuanceDetail({
             <dd>{taker.name}</dd>
           </div>
           <div className="fiscal-facts__item">
-            <dt>Emissão</dt>
+            <dt>Emissão da DPS</dt>
             <dd className="fiscal-num">{formatIsoDate(view.issueDate)}</dd>
           </div>
           <div className="fiscal-facts__item">
@@ -1115,7 +1115,7 @@ export function IssuanceDetail({
             ["Número da NFS-e", view.nfseNumber ?? nfsePending(view.state)],
             ["DPS", `Série ${view.series}, número ${view.number}`],
             ["Identificador da DPS", <code className="ui-mono">{view.dpsId}</code>],
-            ["Data da emissão", formatIsoDate(view.issueDate)],
+            ["Data da emissão da DPS", formatIsoDate(view.issueDate)],
             ["Competência", formatCompetenceLong(view.competence)],
           ])}
         />

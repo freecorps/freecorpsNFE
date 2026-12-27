@@ -219,7 +219,7 @@ function Destination({
               value: (
                 <span aria-live="polite">
                   {route === null
-                    ? "Escolha a atividade e a data da emissão para prever o canal."
+                    ? "Escolha a atividade e a data da emissão da DPS para prever o canal."
                     : route.kind === "nacional"
                       ? `${targetLabels[route.target] ?? route.target}, pela regra vigente em ${formatIsoDate(issueDate)}`
                       : route.message}
@@ -230,7 +230,7 @@ function Destination({
         />
         <p className="ui-help" role="note">
           {transportNotes[transport]} O servidor confirma transporte e canal ao aceitar o pedido,
-          pela regra vigente na data da emissão, e os registra na emissão.
+          pela regra vigente na data da emissão da DPS, e os registra na emissão.
         </p>
       </div>
     </Card>
@@ -592,7 +592,7 @@ function DraftForm({
               </Select>
             </Field>
             {input("issuance-date", "issueDate", draft.issueDate, (v) => set("issueDate", v), {
-              label: "Data da emissão",
+              label: "Data da emissão da DPS",
               type: "date",
               required: true,
               help: `Data civil de Brasília, até ${formatIsoDate(today)}.`,
@@ -1049,7 +1049,7 @@ function DraftForm({
               />
               <p id="issuance-withheld-help" className="ui-help">
                 {issRule === "pending"
-                  ? "A regra de ISS depende do destino. Confira o município do perfil, a atividade e a data da emissão."
+                  ? "A regra de ISS depende do destino. Confira o município do perfil, a atividade e a data da emissão da DPS."
                   : issRule === "special"
                     ? "Neste regime especial, a Sefin Nacional não permite alíquota nem retenção de ISS."
                     : withholdingPossible

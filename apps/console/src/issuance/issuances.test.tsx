@@ -61,7 +61,7 @@ it("aguarda o destino antes de exigir alíquota de regime especial", () => {
   const campinas = { ...special, municipalityCode: "3509502" };
   const incomplete = valid({ issueDate: "", issRate: "" });
   expect(validateDraft(incomplete, campinas, NOW)).toEqual({
-    issueDate: "Informe a data da emissão.",
+    issueDate: "Informe a data da emissão da DPS.",
   });
   expect(inputOf(incomplete, campinas)).not.toHaveProperty("issRate");
   expect(validateDraft(valid({ issRate: "" }), campinas, NOW)).toHaveProperty("issRate");
@@ -513,6 +513,10 @@ describe("situação e detalhe", () => {
     expect(screen.getAllByText("Em reconciliação").length).toBeGreaterThan(0);
     expect(screen.queryByText("Autorizada")).toBeNull();
     expect(screen.getByText(/não emita de novo/)).toBeTruthy();
+    // Every mention of the declared date names the DPS (#1522).
+    for (const term of ["Emissão da DPS", "Data da emissão da DPS"])
+      expect(screen.getByText(term).nextElementSibling?.textContent).toBe("05/10/2026");
+    expect(screen.getByText(/anterior à data da emissão da DPS \(05\/10\/2026\)/)).toBeTruthy();
     expect(screen.getByRole("note").textContent).toMatch(/sem validade fiscal/);
     expect(screen.queryByRole("button", { name: /Cancelar NFS-e/ })).toBeNull();
   });
@@ -854,7 +858,9 @@ describe("fluxo do detalhe e do formulário", () => {
     expect(screen.getByRole("heading", { name: "Corrigir e emitir de novo" })).toBeTruthy();
     expect((screen.getByLabelText("Valor do serviço") as HTMLInputElement).value).toBe("1500,25");
     expect((screen.getByLabelText("Alíquota do ISS (%)") as HTMLInputElement).value).toBe("2,5");
-    expect((screen.getByLabelText("Data da emissão") as HTMLInputElement).value).toBe("2026-10-08");
+    expect((screen.getByLabelText("Data da emissão da DPS") as HTMLInputElement).value).toBe(
+      "2026-10-08",
+    );
     expect((screen.getByLabelText("E-mail do prestador") as HTMLInputElement).value).toBe("");
     fireEvent.change(screen.getByLabelText("Código IBGE do município"), {
       target: { value: "3550308" },

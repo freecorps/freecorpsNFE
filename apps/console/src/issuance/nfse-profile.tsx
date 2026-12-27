@@ -541,8 +541,8 @@ function ProfileForm({
         <h3 className="company-form-section__title">Regra de câmbio da exportação</h3>
         <p className="ui-help">
           Vale para serviço faturado em moeda estrangeira: o valor em reais da DPS sai da PTAX do
-          Banco Central, do dia útil anterior à data de referência, a da emissão ou a da fatura.
-          Qual regra a receita de exportação exige não está confirmado; siga a orientação do
+          Banco Central, do dia útil anterior à data de referência, a da emissão da DPS ou a da
+          fatura. Qual regra a receita de exportação exige não está confirmado; siga a orientação do
           contador da empresa. O padrão é a cotação de venda do dia útil anterior à emissão, com o
           valor arredondado ao centavo mais próximo. Com a data da fatura, cada pedido de exportação
           informa essa data, inclusive o da integração pela API, que precisa do SDK 0.3.0 ou acima

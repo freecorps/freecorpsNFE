@@ -266,7 +266,11 @@ describe("lote de XMLs das NFS-e por competência", () => {
 
     // O BOM fica no arquivo, para a planilha ler UTF-8; o decodificador padrão o removeria.
     const csv = new TextDecoder("utf-8", { ignoreBOM: true }).decode(downloaded[1]!.bytes);
-    expect(csv.startsWith("﻿situacao;serie_dps;numero_dps;numero_nfse;chave_acesso")).toBe(true);
+    expect(
+      csv.startsWith(
+        "﻿situacao;serie_dps;numero_dps;numero_nfse;chave_acesso;competencia;data_emissao_dps;",
+      ),
+    ).toBe(true);
     // As linhas das notas vêm antes da linha em branco que abre o resumo.
     const [body = "", summary = ""] = csv.split("\r\n\r\n");
     const lines = body.split("\r\n");
