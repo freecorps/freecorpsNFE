@@ -264,6 +264,31 @@ describe("continuidade da captura em Produção", () => {
       expect(await f.t.mutation(internal.captureProcessing.prepare, again!)).not.toBeNull();
     });
 
+    // #1509: the pause keeps its code when the plan changes to one that does not admit it back.
+    it("pausada na cota de notas e passada ao Sandbox, pede outro plano em vez de dizer limite", async () => {
+      const f = await freeTier(99);
+      const { streamId, operationId } = await consoleStart(f);
+      const next = await cycle(f, streamId, operationId);
+      await f.t.run((ctx) =>
+        recordUsage(ctx, f.scope.organizationId, "production", "documents", "earlier:99", 1, true),
+      );
+      expect(
+        await f.t.mutation(internal.captureProcessing.prepare, (await claimAt(f, next))!),
+      ).toBeNull();
+      expect((await shown(f)).item).toMatchObject({ code: "QUOTA_EXCEEDED", notesQuota: true });
+      await f.t.run(async (ctx) => {
+        const row = (await ctx.db.query("usagePlans").collect()).find(
+          (each) => each.organizationId === f.scope.organizationId,
+        )!;
+        await ctx.db.patch("usagePlans", row._id, { limits: PLATFORM_PLANS.free.limits });
+      });
+      const { stream, item } = await shown(f);
+      expect(stream).toMatchObject({ state: "attention", code: "PLAN_REQUIRED" });
+      expect(stream.notesQuota).toBeUndefined();
+      expect(item).toMatchObject({ code: "PLAN_REQUIRED" });
+      expect(item?.notesQuota).toBeUndefined();
+    });
+
     it("a consulta admitida com 99 notas entra inteira; resumo, XML e evento da mesma chave contam uma", async () => {
       const f = await freeTier(99);
       const { streamId, operationId } = await consoleStart(f);

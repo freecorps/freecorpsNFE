@@ -34,7 +34,7 @@ import {
   WRITE_ROLES,
 } from "./lib/operationAccess";
 import { deny, requireMembership } from "./lib/organizationAccess";
-import { notesQuotaStop, planFor } from "./lib/usageCore";
+import { notesQuotaStop, planFor, shownPauseCode } from "./lib/usageCore";
 import { noteLimit } from "./lib/usageValues";
 import { canManageProject } from "./lib/projectAccess";
 
@@ -790,14 +790,15 @@ async function capturePending(
   const stream = await productionStream(ctx, organizationId, companyId, service);
   if (!stream) return null;
   const lastQuery = stream.lastSuccessAt ?? stream.createdAt;
-  if (stream.state === "attention")
+  if (stream.state === "attention") {
+    const code = await shownPauseCode(ctx, stream, stream.code);
     return {
       ...at,
       kind: "capture-attention",
       recordId: stream._id,
       at: stream.lastAttemptAt ?? lastQuery,
       ...(service === "nfe-distribution" ? {} : { service }),
-      ...(stream.code ? { code: stream.code } : {}),
+      ...(code ? { code } : {}),
       ...(stoppedByCut(stream) ? { freecorpsCut: true } : {}),
       ...(stream.code === "SOURCE_589" && sourceEnd(stream, await currentBatch(ctx, stream))
         ? { sourceEnd: true }
@@ -805,9 +806,10 @@ async function capturePending(
       ...(noteLimit(await planFor(ctx, organizationId), "captures", "production") !== null
         ? { countsNotes: true }
         : {}),
-      ...((await notesQuotaStop(ctx, stream, stream.code)) ? { notesQuota: true } : {}),
+      ...((await notesQuotaStop(ctx, stream, code)) ? { notesQuota: true } : {}),
       origin: await originOf(ctx, stream),
     };
+  }
   const deadline = release && (await overdueTerms(ctx, stream, release, asOf));
   if (deadline !== null)
     return { ...at, kind: "capture-terms", recordId: stream._id, at: deadline };

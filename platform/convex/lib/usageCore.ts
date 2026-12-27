@@ -235,6 +235,20 @@ export async function requireProductionPlan(
   if (await productionPlanMissing(ctx, organizationId, environment)) deny("PLAN_REQUIRED");
 }
 /**
+ * The code a stopped capture shows. A stream paused by a quota keeps `QUOTA_EXCEEDED` when the
+ * plan becomes one without Production; no next month brings it back then, only another plan (#1509).
+ */
+export async function shownPauseCode<Code extends string | null | undefined>(
+  ctx: QueryCtx,
+  stream: Doc<"captureStreams">,
+  code: Code,
+) {
+  return code === "QUOTA_EXCEEDED" &&
+    (await productionPlanMissing(ctx, stream.organizationId, stream.environment))
+    ? ("PLAN_REQUIRED" as const)
+    : code;
+}
+/**
  * Production capture, on every deployment and the #50 proof included, needs a plan assigned to the organization with finite
  * `captures` (or `notes`, which gates Production in its place) and `bytes` quotas, the Sandbox plan
  * excluded (#429, #708): without one, a new query is refused with PLAN_REQUIRED until a plan is

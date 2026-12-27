@@ -14,11 +14,13 @@ const state = vi.hoisted(() => ({
   args: [] as unknown[],
   /** The environment chosen in the shell. */
   environment: "sandbox" as "sandbox" | "production",
+  /** The environments the sidebar offers; null until the server answers. */
+  offered: ["sandbox", "production"] as ("sandbox" | "production")[] | null,
 }));
 vi.mock("../lib/product-environment", () => ({
   useProductEnvironment: () => ({
     environment: state.environment,
-    offered: ["sandbox", "production"],
+    offered: state.offered,
     choose: () => undefined,
   }),
 }));
@@ -33,6 +35,7 @@ afterEach(() => {
   state.queries = {};
   state.args = [];
   state.environment = "sandbox";
+  state.offered = ["sandbox", "production"];
 });
 /** The same overview, seen from the other environment of the shell. */
 function inEnvironment(environment: "sandbox" | "production") {
@@ -171,6 +174,61 @@ it("a plan with a notes quota shows notes in Production and files and queries in
   expect(screen.queryByRole("article", { name: "Notas novas" })).toBeNull();
 });
 
+// #1509: a limit of zero keeps the environment out of the plan; nothing was used up.
+describe("limite zero", () => {
+  const sandboxPlan = {
+    ...plan,
+    limits: { ...plan.limits, imports: 100, captures: 100, notes: 0 },
+  };
+
+  it("a new organization on the Sandbox plan reads no reached limit", () => {
+    state.offered = ["sandbox"];
+    overview({}, {}, { plan: sandboxPlan });
+    expect(document.body.textContent).not.toContain("Limite atingido");
+    // Nor when Produção is offered in the sidebar: it is out of the plan, not used up.
+    state.offered = ["sandbox", "production"];
+    inEnvironment("sandbox");
+    expect(document.body.textContent).not.toContain("Limite atingido");
+  });
+
+  it("Produção out of the plan is said as such, without a bar or a reached limit", () => {
+    state.environment = "production";
+    // Notes brought in under an earlier plan are still counted.
+    overview({}, { documents: [3, 0] }, { plan: sandboxPlan });
+    expect(screen.getByText(/O plano atual não inclui Produção/)).toBeTruthy();
+    expect(document.body.textContent).not.toContain("Limite atingido");
+    for (const [name, used] of [
+      ["Notas novas", "3"],
+      ["Arquivos importados", "0"],
+      ["Consultas de captura", "0"],
+    ] as const) {
+      const row = card(name);
+      expect(row.querySelector(".gestao-metric__value")?.textContent).toBe(`${used}fora do plano`);
+      expect(within(row).queryByText(/% usado/)).toBeNull();
+      expect(row.getAttribute("data-state")).toBeNull();
+    }
+    // The other units keep their quota in Produção.
+    expect(within(card("Consultas de CNPJ")).getByText("0% usado")).toBeTruthy();
+  });
+
+  it("a unit with a zero quota is out of the plan in the Sandbox too", () => {
+    overview({}, {}, { plan: { ...plan, limits: { ...plan.limits, registry: 0 } } });
+    const row = card("Consultas de CNPJ");
+    expect(row.querySelector(".gestao-metric__value")?.textContent).toBe("0fora do plano");
+    expect(within(row).getByText(/O plano não inclui esta unidade em Sandbox/)).toBeTruthy();
+    expect(document.body.textContent).not.toContain("Limite atingido");
+  });
+
+  it("the other environment's limit is not said when the sidebar cannot switch to it", () => {
+    state.offered = ["sandbox"];
+    overview({}, { registry: [1, 0] });
+    expect(document.body.textContent).not.toContain("Limite atingido");
+    state.offered = ["sandbox", "production"];
+    inEnvironment("sandbox");
+    expect(screen.getByText(/Limite atingido em Produção\. Troque o ambiente/)).toBeTruthy();
+  });
+});
+
 // #1515: `issuances` counts both notes, and the plan facts name the limits as "Escolha seu plano" does.
 it("issued notes count NFS-e and NF-e, and the plan names its limits as the offers do", () => {
   overview({ issuances: [2, 0] }, {});
@@ -200,7 +258,7 @@ describe("período de consumo", () => {
     endsAt: Date.UTC(2026, 11, 1),
   };
 
-  it("lists the periods the server named, with the end as the renewal, and asks a past one by its key", () => {
+  it("lists the periods the server named, with the chosen one's end below, and asks a past one by its key", () => {
     const replaced = {
       key: "2026-08-20T09:00:29.000Z",
       startsAt: Date.UTC(2026, 7, 20, 9, 0, 29),
@@ -215,16 +273,30 @@ describe("período de consumo", () => {
     expect(screen.getByText(/Vigência e períodos no horário de Brasília\./)).toBeTruthy();
     expect(document.body.textContent).not.toMatch(/UTC/);
     expect([...select.options].map((option) => option.textContent)).toEqual([
-      "Desde 15/11/2026 às 11:30, renova em 15/12/2026 às 11:30",
-      "Desde 30/09/2026 às 21:00, renova em 31/10/2026 às 21:00",
+      "Desde 15/11/2026 às 11:30",
+      "Desde 30/09/2026 às 21:00",
       "Desde 20/08/2026 às 06:00:29",
     ]);
+    expect(select.getAttribute("aria-describedby")).toBe("usage-period-help");
+    expect(document.getElementById("usage-period-help")?.textContent).toBe(
+      "Renova em 15/12/2026 às 11:30.",
+    );
     // The page opened on the period holding `asOf`, the hour, without a key of its own.
     expect(state.args).toEqual([
       { organizationId: "org", asOf: Date.UTC(2026, 10, 20, 9), contextKey: "test" },
     ]);
     fireEvent.change(select, { target: { value: "2026-10" } });
     expect(state.args.at(-1)).toMatchObject({ period: "2026-10" });
+    // A past period does not renew: it ended.
+    cleanup();
+    overview({}, {}, { period: october, current: anchored, recent: [anchored, october] });
+    expect(document.getElementById("usage-period-help")?.textContent).toBe(
+      "Terminou em 31/10/2026 às 21:00.",
+    );
+    // November's civil month gave way to the anchored period on the 15th, before its own end.
+    cleanup();
+    overview({}, {}, { period: november, current: anchored, recent: [anchored, november] });
+    expect(document.getElementById("usage-period-help")).toBeNull();
   });
 
   it("a plan that starts after the page opened is in force as soon as the subscription brings it", () => {

@@ -7,11 +7,15 @@ import { usageArgs, usageAsOf } from "../lib/page-queries";
 import { formatDateTime, formatInteger, formatBrasiliaInstant } from "../lib/format";
 import { environmentNames, type ProductEnvironment } from "../lib/deployment";
 import { useProductEnvironment } from "../lib/product-environment";
-import { FormField, Select } from "../ui/form";
+import { controlProps, FormField, Select } from "../ui/form";
 import { Icon, type IconName } from "../ui/icons";
 import { counted, formatBytes, usedPercent } from "./usage-format";
 import { usageNames } from "./usage-names";
-import { planEnded, planLimit } from "../../../../platform/convex/lib/usageValues";
+import {
+  planEnded,
+  planLimit,
+  productionExcluded,
+} from "../../../../platform/convex/lib/usageValues";
 import { PlanCardContext, Plans } from "./plans";
 import { PlanBilling, PlanCardAction, type CardRequest } from "./plans-billing";
 import { Callout, Page, PageHeader, SkeletonBlock, StatusBadge } from "../ui/layout";
@@ -61,15 +65,17 @@ const notesDescription: [string, string] = [
 ];
 type Overview = FunctionReturnType<typeof api.usage.overview>;
 type Row = Overview["environments"]["sandbox"][number];
-type Period = Overview["period"];
 /**
- * A quota period as the server named it (ADR 0012): civil month or the plan's anniversaries. The
- * end is the instant the next period starts, so it reads as the renewal, never as a last day.
+ * The end of a quota period as the server named it (ADR 0012): the instant the next one starts, so
+ * it reads as the renewal, never as a last day. Below the select, whose option would be cut (#1509).
+ * A civil month that a plan's anchor replaced halfway still names its next 1st: no end is said.
  */
-const periodLabel = (period: Period) =>
-  period.endsAt === null
-    ? `Desde ${formatBrasiliaInstant(period.startsAt)}`
-    : `Desde ${formatBrasiliaInstant(period.startsAt)}, renova em ${formatBrasiliaInstant(period.endsAt)}`;
+function periodEnd({ period, current }: Overview) {
+  if (period.endsAt === null) return undefined;
+  const running = period.key === current?.key;
+  if (!running && current && period.endsAt > current.startsAt) return undefined;
+  return `${running ? "Renova" : "Terminou"} em ${formatBrasiliaInstant(period.endsAt)}.`;
+}
 /**
  * Where `asOf` moves so the current period follows the plan: the latest instant between `asOf`
  * and `now` that changes it, the current period's end or the plan's anchor or start (a plan
@@ -92,11 +98,10 @@ const limitOf = (plan: Overview["plan"], metric: Row["metric"], environment: Pro
       ? plan!.limits.notes!
       : null
     : planLimit(plan, metric, environment);
+/** Whether a quota is used up. A limit of zero keeps the unit out of the plan instead (#1509). */
+const usedUp = (limit: number | null, used: number) => !!limit && used >= limit;
 const reached = (plan: Overview["plan"], environment: ProductEnvironment, rows: Row[]) =>
-  rows.some((row) => {
-    const limit = limitOf(plan, row.metric, environment);
-    return limit !== null && row.committed + row.reserved >= limit;
-  });
+  rows.some((row) => usedUp(limitOf(plan, row.metric, environment), row.committed + row.reserved));
 /**
  * Whether the plan is outside its term now. A subscription update can activate a plan between the
  * periodic clock ticks, so the time is read here, again for each plan: read in the component, the
@@ -114,7 +119,7 @@ export function Usage({ org, contextKey }: { org: Organization; contextKey: stri
   const [chosen, setChosen] = useState<string | null>(null);
   /** The plan a row of "Escolha seu plano" asked Cobrança to subscribe by card (#759). */
   const [cardRequest, setCardRequest] = useState<CardRequest | null>(null);
-  const { environment } = useProductEnvironment();
+  const { environment, offered } = useProductEnvironment();
   // Only advances presentation of calendar/vigency. Usage itself comes from a subscription.
   useEffect(() => {
     const id = setInterval(() => setClock(Date.now()), 30_000);
@@ -138,15 +143,20 @@ export function Usage({ org, contextKey }: { org: Organization; contextKey: stri
   // Ajustado durante o render; `follow` só existe depois de `asOf`, então a troca termina.
   const follow = data ? followAsOf(data, asOf, clock) : null;
   if (follow !== null) setAsOf(follow);
+  const end = data && periodEnd(data);
   const header = (
     <PageHeader
       title="Uso e plano"
       description="Quanto a organização usou no período, o que está reservado e o plano que a limita. Vigência e períodos no horário de Brasília."
       actions={
         <div className="gestao-period">
-          <FormField id="usage-period" label="Período de consumo, no horário de Brasília">
+          <FormField
+            id="usage-period"
+            label="Período de consumo, no horário de Brasília"
+            help={end}
+          >
             <Select
-              id="usage-period"
+              {...controlProps("usage-period", undefined, !!end)}
               disabled={!data}
               value={data?.period.key ?? ""}
               onChange={(event) => {
@@ -157,7 +167,7 @@ export function Usage({ org, contextKey }: { org: Organization; contextKey: stri
             >
               {(data?.recent ?? []).map((period) => (
                 <option key={period.key} value={period.key}>
-                  {periodLabel(period)}
+                  Desde {formatBrasiliaInstant(period.startsAt)}
                 </option>
               ))}
             </Select>
@@ -220,12 +230,14 @@ export function Usage({ org, contextKey }: { org: Organization; contextKey: stri
             </h2>
             <p className="ui-card__description">
               {byNotes(plan, environment)
-                ? notesLead
+                ? productionExcluded(plan)
+                  ? excludedLead
+                  : notesLead
                 : lead[environment][plan ? "plan" : "metering"]}
             </p>
           </div>
         </header>
-        {reached(plan, other, data.environments[other]) ? (
+        {offered?.includes(other) && reached(plan, other, data.environments[other]) ? (
           <p className="usage-other" role="status">
             <Icon name="warning" />
             Limite atingido em {environmentNames[other]}. Troque o ambiente na lateral para ver o
@@ -342,6 +354,8 @@ const captureQuota = (environment: ProductEnvironment, metric: Row["metric"]) =>
   environment === "production" && (metric === "captures" || metric === "bytes");
 const notesLead =
   "Saldo próprio de Produção. Neste plano, importações e consultas de captura em Produção contam pelas notas novas do mês, não por arquivos ou consultas. O consumo do Sandbox não entra nesta conta.";
+const excludedLead =
+  "O plano atual não inclui Produção: importações, consultas de captura e emissões novas exigem um plano que a inclua. O consumo do Sandbox não entra nesta conta.";
 /** Whose balance the panel shows, before the numbers (#429). */
 const lead: Record<ProductEnvironment, { plan: string; metering: string }> = {
   sandbox: {
@@ -373,8 +387,14 @@ function Metric({
     byNotes(plan, environment) && (row.metric === "imports" || row.metric === "captures");
   // The number, the bar and the quota count the same thing: confirmed plus reserved.
   const used = row.committed + row.reserved;
-  const full = limit !== null && used >= limit;
-  const share = limit === null ? 0 : usedPercent(used, limit);
+  const full = usedUp(limit, used);
+  // Produção out of the plan: the card's description says so once, above these rows.
+  const barred =
+    (inNotes || row.metric === "documents") &&
+    environment === "production" &&
+    productionExcluded(plan);
+  const excluded = limit === 0 || barred;
+  const share = limit ? usedPercent(used, limit) : 0;
   const bytes = row.metric === "bytes";
   const amount = (value: number) => (bytes ? formatBytes(value) : formatInteger(value));
   const notes = row.metric === "documents" && byNotes(plan, environment);
@@ -402,7 +422,7 @@ function Metric({
         <p className="gestao-meta">{row.reserved ? split : "Nada reservado"}</p>
       </div>
       <div className="gestao-metric__bar">
-        {limit !== null ? (
+        {limit ? (
           <div
             className="gestao-meter"
             data-state={full ? "full" : share >= 80 ? "warning" : undefined}
@@ -419,7 +439,13 @@ function Metric({
       <p className="gestao-metric__value">
         {amount(used)}
         <span>
-          {limit !== null ? `de ${amount(limit)}` : inNotes ? "na cota de notas" : "sem cota"}
+          {excluded
+            ? "fora do plano"
+            : limit !== null
+              ? `de ${amount(limit)}`
+              : inNotes
+                ? "na cota de notas"
+                : "sem cota"}
         </span>
       </p>
       <button
@@ -441,9 +467,15 @@ function Metric({
           {bytes ? ` ${exactBytes(row, limit)}` : null}
         </p>
       </div>
-      {inNotes || stopped || full ? (
+      {(inNotes && !excluded) || stopped || full || (excluded && !barred) ? (
         <div className="gestao-metric__notes">
-          {inNotes ? (
+          {excluded && !barred ? (
+            <p className="gestao-meta">
+              O plano não inclui esta unidade em {environmentNames[environment]}. Novas operações
+              que a consomem exigem mudança de plano.
+            </p>
+          ) : null}
+          {inNotes && !excluded ? (
             <p className="gestao-meta">
               Em Produção, este plano limita as notas novas, não{" "}
               {row.metric === "imports" ? "os arquivos importados" : "as consultas"}.
