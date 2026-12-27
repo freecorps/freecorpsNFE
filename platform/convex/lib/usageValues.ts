@@ -13,8 +13,8 @@ export const reportedMetric = v.union(
   v.literal("issuances"),
 );
 /**
- * Stored metrics, all shown by the overview. `issuances` counts NFS-e authorized by the
- * platform: measured only, without a plan limit.
+ * Stored metrics, all shown by the overview. `issuances` counts NFS-e and NF-e authorized
+ * by the platform: measured only, without a plan limit.
  */
 export const usageMetric = reportedMetric;
 export type UsageMetric = typeof usageMetric.type;

@@ -1,4 +1,5 @@
 import { PLATFORM_PLANS } from "../../../../../platform/convex/lib/planCatalog";
+import { usageNames } from "../../billing/usage-names.ts";
 import { destinationEntryHref } from "../../console-task.ts";
 import { SUPPORT_EMAIL, SUPPORT_MAILTO } from "../../lib/support.ts";
 import { Arrow } from "./shell.tsx";
@@ -84,8 +85,8 @@ const rows: { label: string; value: (column: Column) => string }[] = [
   { label: "Empresas", value: (c) => integer.format(c.companies) },
   { label: "Membros", value: (c) => integer.format(c.members) },
   { label: "Projetos de integração", value: (c) => integer.format(c.projects) },
-  { label: "Importações por mês no sandbox", value: (c) => c.volume },
-  { label: "Operações simultâneas", value: (c) => integer.format(c.concurrency) },
+  { label: `${usageNames.imports} por mês no sandbox`, value: (c) => c.volume },
+  { label: usageNames.concurrency, value: (c) => integer.format(c.concurrency) },
 ];
 
 export function Pricing() {

@@ -25,6 +25,7 @@ import {
   type PaidTier,
 } from "./plans-billing";
 import { SupportLink, price } from "./plans";
+import { usageNames } from "./usage-names";
 
 type Cycle = "monthly" | "annual";
 type Back = "retorno" | "cancelado" | undefined;
@@ -323,7 +324,7 @@ export function Hire({
   const volume =
     "notes" in plan.limits
       ? `${count(plan.limits.notes, "nota nova", "notas novas")} em Produção por mês, somando importação e captura`
-      : `${count(plan.limits.imports, "importação", "importações")} por mês`;
+      : `${formatInteger(plan.limits.imports)} ${usageNames.imports.toLowerCase()} por mês`;
   const today = cycle === "annual" ? annual[tier] : monthly[tier];
   const unpaidRenewal = unpaidRenewalHelp(data, cycle);
   async function pay() {

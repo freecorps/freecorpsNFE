@@ -124,6 +124,31 @@ it("owner activates free only after confirmation and reflects the subscription",
   expect(screen.queryByText(/já está ativo/)).toBeNull();
 });
 
+// #1515: the offer names each quota by the unit the server counts, as "Consumo no período" does.
+it("names the quotas of an offer by the unit counted", () => {
+  show();
+  const terms = screen
+    .getAllByText("Ver cotas e capacidade")
+    .map((summary) =>
+      [...summary.closest("details")!.querySelectorAll("dt")].map((term) => term.textContent),
+    );
+  const sandbox = [
+    "Arquivos importados por mês no Sandbox",
+    "Consultas de captura por mês no Sandbox",
+  ];
+  const [free, essential, intermediate] = terms;
+  expect(free!.slice(0, 3)).toEqual(["Produção", ...sandbox]);
+  expect(essential!.slice(0, 3)).toEqual(["Notas novas em Produção por mês", ...sandbox]);
+  expect(intermediate!.slice(0, 6)).toEqual([
+    "Arquivos importados por mês",
+    "Consultas de captura por mês",
+    "Consultas de CNPJ por mês",
+    "Volume recebido por mês",
+    "Avisos por webhook por mês",
+    "Operações simultâneas",
+  ]);
+});
+
 it("tells who activates the Sandbox apart from who cannot have it (#1444)", () => {
   const unavailable = /Sandbox indisponível para esta organização/;
   const ownerActivates = /^O Proprietário ativa o plano Sandbox, se disponível\.$/;

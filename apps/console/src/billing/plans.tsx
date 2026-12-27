@@ -12,6 +12,7 @@ import { useAsyncAction } from "../lib/async-action";
 import { ErrorBoundary } from "../lib/route-errors";
 import { formatBRL, formatInteger, formatBrasiliaInstant } from "../lib/format";
 import { formatBytes } from "./usage-format";
+import { usageNames } from "./usage-names";
 import { Button } from "../ui/button";
 import { RadioCard } from "../ui/choice";
 import { DataTable } from "../ui/data-table";
@@ -642,32 +643,38 @@ function OfferLimits({ offer }: { offer: Offer }) {
           ...(limits.notes === 0
             ? [
                 { term: "Produção", value: "Não inclui" },
-                { term: "Importações por mês no Sandbox", value: formatInteger(limits.imports) },
                 {
-                  term: "Consultas de captura por mês no Sandbox",
+                  term: `${usageNames.imports} por mês no Sandbox`,
+                  value: formatInteger(limits.imports),
+                },
+                {
+                  term: `${usageNames.captures} por mês no Sandbox`,
                   value: formatInteger(limits.captures),
                 },
               ]
             : limits.notes !== undefined
               ? [
                   {
-                    term: "Notas novas em Produção por mês",
+                    term: `${usageNames.notes} em Produção por mês`,
                     value: `${formatInteger(limits.notes)}, somando importação e captura`,
                   },
-                  { term: "Importações por mês no Sandbox", value: formatInteger(limits.imports) },
                   {
-                    term: "Consultas de captura por mês no Sandbox",
+                    term: `${usageNames.imports} por mês no Sandbox`,
+                    value: formatInteger(limits.imports),
+                  },
+                  {
+                    term: `${usageNames.captures} por mês no Sandbox`,
                     value: formatInteger(limits.captures),
                   },
                 ]
               : [
-                  { term: "Importações por mês", value: formatInteger(limits.imports) },
-                  { term: "Consultas de captura por mês", value: formatInteger(limits.captures) },
+                  { term: `${usageNames.imports} por mês`, value: formatInteger(limits.imports) },
+                  { term: `${usageNames.captures} por mês`, value: formatInteger(limits.captures) },
                 ]),
-          { term: "Consultas de CNPJ por mês", value: formatInteger(limits.registry) },
-          { term: "Volume recebido por mês", value: formatBytes(limits.bytes) },
-          { term: "Avisos por webhook por mês", value: formatInteger(limits.deliveries) },
-          { term: "Operações simultâneas", value: formatInteger(offer.concurrency) },
+          { term: `${usageNames.registry} por mês`, value: formatInteger(limits.registry) },
+          { term: `${usageNames.bytes} por mês`, value: formatBytes(limits.bytes) },
+          { term: `${usageNames.deliveries} por mês`, value: formatInteger(limits.deliveries) },
+          { term: usageNames.concurrency, value: formatInteger(offer.concurrency) },
           { term: "Arquivos armazenados", value: formatBytes(capacity.filesBytes) },
           { term: "Dados dos documentos armazenados", value: formatBytes(capacity.databaseBytes) },
           { term: "Membros", value: formatInteger(capacity.members) },
