@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { api } from "./_generated/api";
-import type { Id } from "./_generated/dataModel";
+import type { Doc, Id } from "./_generated/dataModel";
 import { CAPTURE_TERMS_VERSION, termsStanding } from "./lib/fiscalCaptureRelease";
 import { settle } from "../../tests/helpers/closure";
 import { actor, documentsFixture } from "../../tests/helpers/documents";
@@ -1610,7 +1610,12 @@ describe("recortes do Início (#1356)", () => {
     });
   }
   /** Batches of one file each, all processed without a problem, newer than the ones of `work`. */
-  async function goodBatches(s: Setup, companyId: Id<"companies">, count: number) {
+  async function goodBatches(
+    s: Setup,
+    companyId: Id<"companies">,
+    count: number,
+    marksRefusals: Doc<"imports">["marksRefusals"] = true,
+  ) {
     const scope = { ...(await scopeOf(s, companyId)), environment: "sandbox" as const };
     await s.t.run(async (ctx) => {
       const { _id, _creationTime, ...operation } = (await ctx.db.get(
@@ -1623,12 +1628,13 @@ describe("recortes do Início (#1356)", () => {
           ...scope,
           key: `good-${n}`,
           requestHash: "synthetic",
-          marksRefusals: true,
+          marksRefusals,
           createdAt: NOW - 60_000 + n,
         });
         await ctx.db.insert("importFiles", {
           importId,
           position: 0,
+          ...(marksRefusals === "company" ? { companyId, environment: "sandbox" as const } : {}),
           name: "nota.xml",
           size: 10,
           sha256: "synthetic",
@@ -1657,6 +1663,53 @@ describe("recortes do Início (#1356)", () => {
     // Batches from before the index, more than the bell reads: the check was not whole.
     expect(alerts.partial).toBe(true);
   });
+
+  /**
+   * Rows from before #1356 have neither `companyId` nor `environment` on their files, and are never
+   * filled in: their failure and their refusal stay listed, however many batches come after.
+   */
+  it.each([true, undefined] as const)(
+    "o lote anterior aos campos novos continua nas pendências (marca %s)",
+    async (marksRefusals) => {
+      const s = await setup();
+      await goodBatches(s, s.a.first, 2, marksRefusals);
+      const refused = await s.t.run(async (ctx) => {
+        const batch = (await ctx.db
+          .query("imports")
+          .withIndex("by_organizationId_and_companyId_and_environment", (q) =>
+            q.eq("organizationId", s.a.organizationId).eq("companyId", s.a.first),
+          )
+          .order("desc")
+          .first())!;
+        const file = (await ctx.db
+          .query("importFiles")
+          .withIndex("by_importId", (q) => q.eq("importId", batch._id))
+          .first())!;
+        await ctx.db.patch("operations", file.operationId!, {
+          response: JSON.stringify({ code: "XML_SCHEMA_UNSUPPORTED" }),
+        });
+        if (marksRefusals) await ctx.db.patch("importFiles", file._id, { refused: true });
+        for (const row of await ctx.db.query("importFiles").collect())
+          await ctx.db.patch("importFiles", row._id, {
+            companyId: undefined,
+            environment: undefined,
+          });
+        for (const row of await ctx.db.query("imports").collect())
+          await ctx.db.patch("imports", row._id, { marksRefusals });
+        return batch._id;
+      });
+      await goodBatches(s, s.a.first, 8, "company");
+      const alerts = await alertsOf(s.operator, s.a.organizationId);
+      expect(
+        new Set(
+          alerts.pending
+            .filter((item) => item.kind === "import-failed")
+            .map((item) => item.recordId),
+        ),
+      ).toEqual(new Set([s.records.importId, refused]));
+      expect(alerts).toMatchObject({ failedImports: 2, partial: false });
+    },
+  );
 
   it("dez rejeições de teste mais novas não tiram da lista a rejeição real", async () => {
     const s = await setup();

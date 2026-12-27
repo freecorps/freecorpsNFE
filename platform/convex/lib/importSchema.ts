@@ -45,6 +45,12 @@ export const importTables = {
       "environment",
     ])
     .index("by_organizationId_and_environment", ["organizationId", "environment"])
+    // The batches from before the company's index of refusals, apart from the ones in it (#1356).
+    .index("by_companyId_and_environment_and_marksRefusals", [
+      "companyId",
+      "environment",
+      "marksRefusals",
+    ])
     // The batches still open, oldest first, for `operatorSummary.stopped` (#679).
     .index("by_completedAt_and_createdAt", ["completedAt", "createdAt"]),
   importFiles: defineTable({

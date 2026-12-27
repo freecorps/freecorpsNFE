@@ -57,8 +57,8 @@ import { canManageProject } from "./lib/projectAccess";
 const MAX_COMPANIES = 10;
 const MAX_ROWS = 100;
 /**
- * The month's newest batches, read one by one while it has one whose refusals no company index holds
- * (`marksRefusals`).
+ * The month's newest batches whose refusals no company index holds (`marksRefusals`), read one by one.
+ * Only those count: a batch admitted after the index never pushes one of them out.
  */
 const MAX_UNINDEXED_IMPORTS = 5;
 /** Paused and failed import operations of a company read to find their batches. */
@@ -687,13 +687,29 @@ async function failedImportsOf(
   // Batches are admitted in order: with the month's oldest one in the index, every one is. The rest
   // goes when no month holds a batch from before the index.
   if (oldest.marksRefusals !== "company") {
-    const newest = await batches()
-      .order("desc")
-      .take(MAX_UNINDEXED_IMPORTS + 1);
+    const newest = (
+      await Promise.all(
+        ([true, undefined] as const).map((marksRefusals) =>
+          ctx.db
+            .query("imports")
+            .withIndex("by_companyId_and_environment_and_marksRefusals", (q) =>
+              q
+                .eq("companyId", companyId)
+                .eq("environment", environment)
+                .eq("marksRefusals", marksRefusals)
+                .gte("_creationTime", monthStart),
+            )
+            .order("desc")
+            .take(MAX_UNINDEXED_IMPORTS + 1),
+        ),
+      )
+    )
+      .flat()
+      .sort((a, b) => b._creationTime - a._creationTime);
     if (newest.length > MAX_UNINDEXED_IMPORTS) partial = true;
     await Promise.all(
       newest.slice(0, MAX_UNINDEXED_IMPORTS).map(async (batch) => {
-        if (batch.marksRefusals === "company" || failed.has(batch._id)) return;
+        if (failed.has(batch._id)) return;
         // Only an accepted file has an operation; the others were not sent or still wait.
         const files = await ctx.db
           .query("importFiles")
