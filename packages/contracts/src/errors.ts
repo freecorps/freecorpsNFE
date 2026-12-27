@@ -137,6 +137,8 @@ export const publicErrorReasons = [
   "ENVIRONMENT_REQUIRED",
   "ENVIRONMENT_UNKNOWN",
   "UNKNOWN_ROUTE",
+  // #1157: with `NOT_FOUND`, only about a company the key itself reaches.
+  "SCOPE_NOT_GRANTED",
 ] as const;
 export type PublicErrorReason = (typeof publicErrorReasons)[number];
 /** A dotted path the contract chose, or a name within its narrow pattern; never free text. */

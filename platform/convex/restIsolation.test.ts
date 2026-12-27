@@ -195,6 +195,35 @@ it("keeps every REST route of an API key inside its project's company grants", a
   for (const found of Object.keys(isolationExceptions)) expect(findings.map(line)).toContain(found);
 }, 300_000);
 
+it("diz SCOPE_NOT_GRANTED só da empresa da própria chave, e responde o mesmo a id alheio e inexistente (#1157)", async () => {
+  // O c0 é a empresa de A com a concessão sem escopo nenhum. Os outros casos trazem ids de B ou a
+  // chave do mesmo projeto sem a empresa, e a varredura compara cada um com o id inexistente.
+  const others = new Map<string, string>();
+  const findings = await sweepRestIsolation(restOperations(), {
+    overrides,
+    grantScopes: [],
+    onCall: (op, which, outcome) => {
+      const error = (outcome.body as { error?: { code: string; reason?: string } }).error;
+      const answer = `${outcome.status} ${error?.code ?? ""} ${error?.reason ?? ""}`.trim();
+      if (which === "c0" && answer !== "404 NOT_FOUND SCOPE_NOT_GRANTED") others.set(op, answer);
+      // Without the company in the key, no route says anything about its grant.
+      if (which === "c3" && error?.reason) others.set(`${op} [c3]`, answer);
+    },
+  });
+  expect(findings.map(line).join("\n")).toBe("");
+  expect(Object.fromEntries(others)).toEqual({
+    // Não dependem de uma empresa: a lista deixa de fora a que perdeu o escopo.
+    "GET /v1/capabilities": "200",
+    "GET /v1/companies": "200",
+    // A exportação gerada não é da chave: exports.test.ts, 'refuses another project and
+    // organization and read scope cannot be inferred from import'.
+    "GET /v1/exports/{exportId}": "503 UNAVAILABLE",
+    "GET /v1/exports/{exportId}/parts": "404 NOT_FOUND",
+    "POST /v1/export-parts/{partId}/ticket": "404 NOT_FOUND",
+    "POST /v1/exports/{exportId}/revoke": "503 UNAVAILABLE",
+  });
+}, 300_000);
+
 it("answers ENVIRONMENT_DENIED on every REST route before looking at company, resource or scope", async () => {
   const findings = await sweepWrongEnvironment(restOperations(), { overrides });
   expect(findings.map(line).join("\n")).toBe("");

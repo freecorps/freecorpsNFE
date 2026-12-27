@@ -120,8 +120,11 @@ roteado e as recusas do Worker, responde o corpo `{ error, requestId }` do
 contrato. A recusa pela forma do pedido mantém `code` e status e diz a causa em
 `error.reason` e o campo em `error.field` (#660);
 `platform/convex/restErrorCauses.test.ts` prova um caso por erro e
-`apps/console/auth-proxy.test.ts` prova as recusas do Worker. O SDK 0.2.0 do
-npm, do contrato 8.0.0, valida o corpo de erro em modo estrito e recebe a
+`apps/console/auth-proxy.test.ts` prova as recusas do Worker. A concessão da
+empresa sem o escopo da rota responde `NOT_FOUND` com `reason`
+`SCOPE_NOT_GRANTED`, só à chave que tem a empresa; recurso alheio e
+inexistente respondem igual (#1157, `platform/convex/restIsolation.test.ts`).
+O SDK 0.2.0 do npm, do contrato 8.0.0, valida o corpo de erro em modo estrito e recebe a
 recusa com `reason` como `INVALID_RESPONSE`; só o SDK do contrato 9.0.0 lê a
 causa. O SDK 0.3.0, do contrato 9.0.0, também descarta na leitura os
 campos que não conhece, mantém a validação de tipo, enum e campo obrigatório e

@@ -538,6 +538,21 @@ describe("Organização arquivada: o que continua permitido (ADR 0009, §2)", ()
       expect(rotated.status, state).toBe(200);
       vi.advanceTimersByTime(61_000);
     }
+    // #1157: custody has its own access path, and it names the missing scope too.
+    await f.t.run(async (ctx) => {
+      const grant = (await ctx.db
+        .query("projectCompanies")
+        .withIndex("by_projectId_and_companyId", (q) =>
+          q.eq("projectId", f.scope.projectId).eq("companyId", company),
+        )
+        .unique())!;
+      await ctx.db.patch("projectCompanies", grant._id, { scopes: ["companies:read"] });
+    });
+    const narrowed = await f.json(await f.request(`/v1/webhook-endpoints?companyId=${company}`));
+    expect([narrowed.status, narrowed.body.error]).toEqual([
+      404,
+      expect.objectContaining({ code: "NOT_FOUND", reason: "SCOPE_NOT_GRANTED" }),
+    ]);
   });
 });
 

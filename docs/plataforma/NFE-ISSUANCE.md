@@ -123,8 +123,8 @@ Decisões que o código não mostra:
 - **Escopos próprios.** `nfe:issue` emite e lê; `nfe:cancel` cancela,
   inutiliza e lê. `documents:issue` e `documents:cancel` são da NFS-e e não
   alcançam a NF-e: sem o escopo na concessão do projeto a empresa responde
-  `NOT_FOUND`; com ele na concessão e fora da chave, `SCOPE_DENIED`. Membros
-  seguem os papéis da NFS-e; perfil e número inicial, só Proprietário e
+  `NOT_FOUND`, com `reason` `SCOPE_NOT_GRANTED`; com ele na concessão e fora
+  da chave, `SCOPE_DENIED`. Membros seguem os papéis da NFS-e; perfil e número inicial, só Proprietário e
   Administrador.
 - **Numeração no painel (#1254).** O número digitado pertence à série que
   estava na tela: se ela deixa de estar livre durante a edição, o formulário o

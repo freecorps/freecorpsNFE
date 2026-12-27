@@ -345,7 +345,7 @@ export const errorStatusText: Record<number, string> = {
   400: "Pedido inválido; `error.reason` e `error.field` dizem a causa e o campo.",
   401: "Chave ausente, inválida, revogada ou expirada.",
   403: "A chave, o plano ou o ambiente não permitem a operação.",
-  404: "Recurso inexistente ou fora do alcance da chave; as duas situações respondem igual.",
+  404: "Recurso inexistente ou fora do alcance da chave; as duas situações respondem igual. `error.reason` `SCOPE_NOT_GRANTED`: a concessão da empresa ao projeto não tem o escopo da operação.",
   405: "Método não suportado pela API.",
   409: "Conflito com o estado do recurso, da empresa ou da organização.",
   413: "Corpo acima do limite da rota.",

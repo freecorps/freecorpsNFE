@@ -32,7 +32,7 @@ async function tokenFile(ctx: MutationCtx, tokenHash: string) {
     return deny("UPLOAD_EXPIRED");
   const batch = (await ctx.db.get("imports", file.importId))!;
   const scope = { ...batch, task: importTask };
-  const { project, grant } = await projectAccess(ctx, scope);
+  const { project, grant } = await projectAccess(ctx, scope, undefined, file.tokenGrantEpoch);
   if (project.accessEpoch !== file.tokenProjectEpoch || grant.accessEpoch !== file.tokenGrantEpoch)
     return deny("ACCESS_REVOKED");
   if (file.tokenKeyId) {

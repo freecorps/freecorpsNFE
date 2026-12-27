@@ -105,11 +105,12 @@ async function custodyAccess(
     isConsoleProject(project) ||
     !grant?.active ||
     grant.organizationId !== scope.organizationId ||
-    !grant.scopes.includes("webhooks:manage") ||
     !grant.environments.includes(scope.environment) ||
     (grantEpoch !== null && grantEpoch !== grant.accessEpoch)
   )
     return deny("NOT_FOUND");
+  if (!grant.scopes.includes("webhooks:manage"))
+    return deny("NOT_FOUND", grantEpoch !== null ? { reason: "SCOPE_NOT_GRANTED" } : {});
   return actor;
 }
 /**

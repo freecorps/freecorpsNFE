@@ -32,8 +32,7 @@ async function visibleCompany(ctx: MutationCtx, key: Doc<"apiKeys">, id: string)
     !grant?.active ||
     grant.organizationId !== key.organizationId ||
     grant.accessEpoch !== key.grantEpochs[index] ||
-    !grant.environments.includes(key.environment) ||
-    !grant.scopes.includes("companies:read")
+    !grant.environments.includes(key.environment)
   )
     return null;
   const company = await ctx.db.get("companies", companyId);
@@ -43,6 +42,8 @@ async function visibleCompany(ctx: MutationCtx, key: Doc<"apiKeys">, id: string)
     !(await environmentServed(ctx, company, key.environment, "companies:read"))
   )
     return null;
+  // As in `keyAccess` (#1157): the key holds this company, and its grant lacks the scope.
+  if (!grant.scopes.includes("companies:read")) return "SCOPE_NOT_GRANTED" as const;
   return {
     id: String(company._id),
     name: company.name,
@@ -117,8 +118,11 @@ export const companies = internalMutation({
         : [args.companyId];
     // The list leaves the archived ones out; the read by id says `archived` (#1040). The cursor
     // counts the key's companies, not the visible ones, so a page may come empty before the last.
-    const visible = (await Promise.all(selected.map((id) => visibleCompany(ctx, key, id)))).flatMap(
-      (c) => (c && (args.companyId !== null || !c.archived) ? [c] : []),
+    const found = await Promise.all(selected.map((id) => visibleCompany(ctx, key, id)));
+    if (args.companyId !== null && found[0] === "SCOPE_NOT_GRANTED")
+      return deny("NOT_FOUND", { reason: "SCOPE_NOT_GRANTED" });
+    const visible = found.flatMap((c) =>
+      c && c !== "SCOPE_NOT_GRANTED" && (args.companyId !== null || !c.archived) ? [c] : [],
     );
     if (args.companyId !== null && !visible.length) return deny("NOT_FOUND");
     const nextOffset = offset + args.limit;

@@ -123,7 +123,8 @@ it("o domínio recebe a entrada interpretada e nomeia o que não encontrou", asy
     message: "Operação não encontrada.",
     retryable: false,
   });
-  const document = await f.call(`/v1/documents/${"d".repeat(32)}?companyId=${f.scope.companyId}`);
+  // A company the key does not hold: its own, without the scope, has a `reason` of its own (#1157).
+  const document = await f.call(`/v1/documents/${"d".repeat(32)}?companyId=${"c".repeat(32)}`);
   expect(document.body.error).toMatchObject({
     code: "NOT_FOUND",
     message: "Documento não encontrado.",

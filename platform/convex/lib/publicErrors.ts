@@ -155,6 +155,8 @@ const reasonMessages: Record<PublicErrorReason, (field: string | undefined) => s
   ENVIRONMENT_REQUIRED: () => "Informe o cabeçalho X-Environment: sandbox ou production.",
   ENVIRONMENT_UNKNOWN: () => "X-Environment aceita só sandbox ou production.",
   UNKNOWN_ROUTE: () => "Rota não encontrada.",
+  SCOPE_NOT_GRANTED: () =>
+    "A concessão da empresa ao projeto não tem o escopo desta operação. Confira o acesso no painel, em Empresas e acesso; se a chave também não tiver o escopo, gere outra.",
 };
 const named = (text: string, field: string | undefined) =>
   field ? `${text}: ${field}.` : `${text}.`;

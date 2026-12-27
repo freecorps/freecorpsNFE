@@ -67,7 +67,12 @@ export async function exportAllowed(
       environment: job.environment,
       task: readTask,
     };
-    const { project, grant } = await projectAccess(ctx, scope);
+    const { project, grant } = await projectAccess(
+      ctx,
+      scope,
+      undefined,
+      job.keyId ? job.grantEpoch : undefined,
+    );
     if (project.accessEpoch !== job.projectEpoch || grant.accessEpoch !== job.grantEpoch)
       return deny("NOT_FOUND");
     if (member) {
