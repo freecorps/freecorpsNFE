@@ -260,6 +260,11 @@ async function prepareSummary(ctx: QueryCtx, batch: Doc<"imports">, includeResul
   const plan = { renderer: "importSummary", data: { summary }, needs };
   return { plan, visible: versions };
 }
+/** Schedules the release of what the batch's files still reserve at `at` (`imports.expire`). */
+export async function armImportExpiry(ctx: MutationCtx, importId: Id<"imports">, at: number) {
+  const expireJobId = await ctx.scheduler.runAt(at, internal.imports.expire, { importId });
+  await ctx.db.patch("imports", importId, { expireJobId });
+}
 export async function expireFile(ctx: MutationCtx, file: Doc<"importFiles">) {
   if (file.state === "accepted" || file.state === "expired") return;
   const batch = (await ctx.db.get("imports", file.importId))!;

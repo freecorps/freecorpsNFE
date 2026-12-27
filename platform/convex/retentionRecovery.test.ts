@@ -257,3 +257,53 @@ it("depois de um restore, rearma o segredo anterior do webhook, os erros da plat
   await f.recover();
   expect(await f.jobs()).toEqual(before);
 });
+
+it("depois de um restore, rearma a reserva da importação não concluída e não toca na aceita", async () => {
+  const f = await restored();
+  const ids = await f.t.run(async (ctx) => {
+    const batch = (key: string) =>
+      ctx.db.insert("imports", {
+        ...f.scope,
+        projectId: f.projectId,
+        environment: "sandbox",
+        key,
+        requestHash: key,
+        createdAt: NOW - DAY,
+      });
+    const file = (
+      importId: Id<"imports">,
+      state: "reserved" | "uploaded" | "accepted" | "expired",
+      expiresAt: number,
+    ) =>
+      ctx.db.insert("importFiles", {
+        importId,
+        position: 0,
+        name: "sintetico.xml",
+        size: 9,
+        sha256: "0".repeat(64),
+        state,
+        expiresAt,
+      });
+    const past = await batch("vencida");
+    const ahead = await batch("no-prazo");
+    return {
+      reserved: await file(past, "reserved", NOW - HOUR),
+      uploaded: await file(past, "uploaded", NOW - HOUR),
+      accepted: await file(past, "accepted", NOW - HOUR),
+      ahead: await file(ahead, "reserved", NOW + HOUR),
+      expired: await file(ahead, "expired", NOW - HOUR),
+    };
+  });
+  const states = async () =>
+    Object.fromEntries((await f.rows("importFiles")).map((file) => [file._id, file.state]));
+  expect(await f.missing()).toMatchObject({ imports: 3 });
+  await f.recover();
+  expect(await f.missing()).not.toHaveProperty("imports");
+  const kept = { [ids.accepted]: "accepted", [ids.expired]: "expired" };
+  const released = { [ids.reserved]: "expired", [ids.uploaded]: "expired" };
+  expect(await states()).toEqual({ ...kept, ...released, [ids.ahead]: "reserved" });
+  await f.recover();
+  expect((await f.jobs()).filter((name) => name === "imports:expire")).toHaveLength(1);
+  await f.settle(HOUR);
+  expect(await states()).toEqual({ ...kept, ...released, [ids.ahead]: "expired" });
+});

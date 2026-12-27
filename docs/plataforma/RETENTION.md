@@ -308,7 +308,7 @@ lotes as classes `closure` da [guarda implementada](#guarda-implementada-d01),
 até a própria organização, em até 7 dias. Se o prazo passa sem o expurgo
 terminar, o operador recebe um
 [aviso](../operacao/monitoramento.md#expurgo-de-encerramento-atrasado); a
-retomada é dele, e o vigia não apaga nem agenda nada.
+retomada é dele, e o vigia não apaga nem retoma nada.
 
 Ficam conservadas as classes `fiscal`, `commercial` e `access`, cada uma com a
 guarda da tabela acima, salvo numa
@@ -333,7 +333,7 @@ Depois de um restore, antes de liberar o acesso:
    prazos de encerramento, guarda, classe `decision`, telemetria, registros
    de acesso, conversões de anúncio, convites de contas excluídas, cache e
    consultas cadastrais, exportações, tíquetes de download, erros da
-   plataforma, segredo anterior de webhook e
+   plataforma, segredo anterior de webhook, reserva de importação não concluída e
    [vencimento dos certificados](CERTIFICATES.md#chaves-auditoria-e-recuperação)
    cujo job não voltou com o snapshot. O certificado que venceu entre o backup
    e o restore passa a `expired` na hora. A conversão de
@@ -341,10 +341,10 @@ Depois de um restore, antes de liberar o acesso:
    a recuperação roda antes de reaplicar as exclusões de conta. A função
    continua sozinha até o fim.
 3. `retentionRecovery:inspect`, página a página, precisa terminar com
-   `missing` igual a zero. Fora de um restore, um certificado ativo, um erro da
-   plataforma ou um segredo anterior gravado antes da #1365 conta como
-   `missing` até o primeiro `recover`, e um tíquete recém-emitido, pelo minuto
-   que ele dura.
+   `missing` igual a zero. Fora de um restore, um certificado, um erro da
+   plataforma, um segredo anterior, uma consulta cadastral ou uma importação
+   aberta gravados antes da #1365 contam como `missing` até o primeiro
+   `recover`, e um tíquete recém-emitido, pelo minuto que ele dura.
 4. Para cada decisão do registro restrito, `organizationClosure:reapply` com
    `organizationId`, `requestedAt` e `exportUntil` originais e
    `withoutGuard: true` quando a decisão o traz
@@ -358,6 +358,10 @@ Depois de um restore, antes de liberar o acesso:
    O início de um [termo anual agendado](BILLING.md#termo-agendado) também é
    manual: `plans:activateScheduledTerm` para cada termo `scheduled` cujo
    início passou, depois de conferir no Stripe que ele não foi rescindido.
+   O vencimento de um plano pago também não volta, porque abre a inadimplência,
+   que termina em encerramento: no vencimento de cada plano que não foi
+   renovado, conferido no Stripe, rode `plans:refreshExpiry` com
+   `organizationId` e a `version` atual do plano.
    Uma decisão cujo próprio prazo já venceu responde
    `absent` e não volta ao banco.
 5. Para cada `account.deleted` do registro restrito, `account:reapplyDeletion`

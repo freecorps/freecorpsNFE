@@ -32,6 +32,8 @@ export const importTables = {
      * refusals are only in the responses of their operations (`consoleHome.failedImportsOf`).
      */
     marksRefusals: v.optional(v.literal(true)),
+    /** The job of `imports.expire`, for `retentionRecovery`; absent on batches from before #1365. */
+    expireJobId: v.optional(v.id("_scheduled_functions")),
     createdAt: v.number(),
   })
     .index("by_organizationId_and_projectId_and_key", ["organizationId", "projectId", "key"])

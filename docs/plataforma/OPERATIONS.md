@@ -422,9 +422,10 @@ lança para a cadeia. A varredura lê, numa subtransação própria
 (`chainInspection.closures`), os encerramentos ainda não expurgados com o prazo
 vencido e só [avisa o operador](../operacao/monitoramento.md#expurgo-de-encerramento-atrasado):
 não os rearma, porque retomar um apagamento que falhou é decisão de uma pessoa.
-Cada encerramento agenda para o próprio prazo um job avulso (`closureDue`) que
-arma a varredura num deployment sem outra coisa que a mantenha viva. Esse job
-não volta com um restore; ali o vigia vale desde a primeira operação, e
+O pedido de encerramento agenda para o próprio prazo um job avulso
+(`closureDue`), que arma a varredura num deployment sem outra coisa que a
+mantenha viva. Não o têm o encerramento anterior à #1365 nem o reaplicado por
+`organizationClosure:reapply`, e ele não volta com um restore; nesses casos o vigia vale desde a primeira operação, e
 `retentionRecovery:recover` não arma a varredura, que retomaria operações antes
 de o acesso ser liberado (prova:
 `platform/convex/closureOverdue.test.ts` › "o expurgo parado avisa depois do

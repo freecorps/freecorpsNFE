@@ -161,14 +161,17 @@ Corrija a chave antes de repetir.
 terminou no prazo (`purgeBy`). Quem vê é a
 [varredura de recuperação](../plataforma/OPERATIONS.md#varredura-e-alertas-de-operação),
 que não faz parte da cadeia do expurgo. O e-mail não diz de quem é, e cada
-encerramento tem o próprio aviso, com um e-mail só. O vigia não apaga nem
-retoma nada.
+encerramento tem o próprio aviso, com um e-mail só. A varredura avisa os dez
+mais atrasados; numa falha que pare mais de dez, os outros só avisam quando
+esses terminam, e o total está em `closures` de `operatorSummary:stopped`. O
+vigia não apaga nem retoma nada.
 
 1. `organizationClosure:decisions` lista os encerramentos, com ids, estado e
    prazos. O atrasado está em `closing` ou `purging` com `purgeBy` no passado.
-2. `retentionRecovery:inspect` com `{"phase":0,"cursor":null}`: `missing`
-   maior que zero é a cadeia parada. Zero é um expurgo ainda em lotes, ou à
-   espera do [arquivo econômico](arquivo-economico.md) em `deleting` ou
+2. `retentionRecovery:inspect` com `{"phase":0,"cursor":null}`, seguindo `next`
+   enquanto `phase` for 0: `missing` maior que zero é uma cadeia parada, de um
+   expurgo ou da guarda de uma organização já expurgada. Zero em todas as
+   páginas é um expurgo ainda em lotes, ou à espera do [arquivo econômico](arquivo-economico.md) em `deleting` ou
    `restoring`.
 3. Com a cadeia parada, ache a exceção de `organizationClosure:purge` no painel
    do Convex e corrija a causa numa PR. Só então rode

@@ -13,6 +13,7 @@ import { rearmAdConversion } from "./adConversions";
 import { armPurge } from "./organizationClosure";
 import { armGuard } from "./fiscalGuard";
 import { armCertificate, certificateDeadline } from "./certificates";
+import { armImportExpiry } from "./lib/importCore";
 import { armErrorExpiry } from "./lib/platformErrorReport";
 import { armLookup } from "./lib/registryCall";
 import { armSecretExpiry } from "./webhooks";
@@ -36,6 +37,7 @@ const phases = [
   "registryLookups",
   "documentDownloads",
   "exportTickets",
+  "imports",
 ] as const;
 const PAGE = 50;
 /** An encrypted A1 may take 256 KiB (`MAX_PFX_BYTES`). */
@@ -255,17 +257,31 @@ async function scan(
           id: row._id,
         }),
     );
-  return rearm(
-    ctx,
-    "exportTickets",
-    page,
-    fix,
-    () => undefined,
-    (fix, row) =>
-      fix.scheduler.runAt(notBefore(row.expiresAt), internal.exportDownloads.expire, {
-        id: row._id,
-      }),
-  );
+  if (phase === "exportTickets")
+    return rearm(
+      ctx,
+      "exportTickets",
+      page,
+      fix,
+      () => undefined,
+      (fix, row) =>
+        fix.scheduler.runAt(notBefore(row.expiresAt), internal.exportDownloads.expire, {
+          id: row._id,
+        }),
+    );
+  // Only the files still holding a reservation: of the four states, "reserved" and "uploaded"
+  // sort after "expired". The files of a batch share its job.
+  const result = await ctx.db
+    .query("importFiles")
+    .withIndex("by_state", (q) => q.gt("state", "expired"))
+    .paginate(page);
+  for (const file of result.page) {
+    const batch = await ctx.db.get("imports", file.importId);
+    if (!batch || (await alive(ctx, batch.expireJobId))) continue;
+    missing++;
+    if (fix) await armImportExpiry(fix, batch._id, notBefore(file.expiresAt));
+  }
+  return { ...result, checked: result.page.length, missing };
 }
 
 const progress = {
