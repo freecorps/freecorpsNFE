@@ -3,6 +3,7 @@ import { ConvexError } from "convex/values";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vite-plus/test";
 import { checkRateLimitOrThrow, MIN_CHOOSE_TWO } from "./internal.js";
 import component from "../test.js";
+import { api } from "./_generated/api.js";
 
 const { schema, modules } = component;
 const Second = 1_000;
@@ -70,7 +71,7 @@ describe.each([2] as const)("sharding: %s", (shards) => {
       const { status, updates } = await checkRateLimitOrThrow(ctx.db, {
         name,
         config: { ...config, maxReserved: 1 },
-        count: 3,
+        count: 4,
         reserve: true,
       });
       expect(status.ok).toBe(false);
@@ -116,5 +117,42 @@ describe("throws with reserve", () => {
         checkRateLimitOrThrow(ctx.db, { name: "full", config, reserve: true, throws: true }),
       ).rejects.toThrowError(ConvexError);
     });
+  });
+});
+
+describe.each(["token bucket", "fixed window"] as const)("count above one shard: %s", (kind) => {
+  const name = "combined";
+  const base = { kind, rate: 8, period: Second, capacity: 8 };
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  test.each([
+    { shards: 2, count: 5 },
+    { shards: 2, count: 8 },
+    { shards: 4, count: 3 },
+    { shards: 4, count: 4 },
+  ])("$count of 8 fits in $shards unused shards", async ({ shards, count }) => {
+    const t = convexTest(schema, modules);
+    const args = { name, config: { ...base, shards }, count };
+    expect(await t.mutation(api.lib.rateLimit, args)).toEqual({ ok: true });
+    const rows = await t.run((ctx) => ctx.db.query("rateLimits").collect());
+    const left = (2 * 8) / shards - count;
+    expect(rows.map((row) => row.value)).toEqual([left / 2, left / 2]);
+  });
+
+  test("the wait returned with a drained and an unused shard is enough", async () => {
+    const t = convexTest(schema, modules);
+    const args = { name, config: { ...base, shards: 2 }, count: 5 };
+    await t.run((ctx) => ctx.db.insert("rateLimits", { name, shard: 0, ts: Date.now(), value: 0 }));
+    const refused = await t.mutation(api.lib.rateLimit, args);
+    // The unused shard is full: only the drained one refills, 4 tokens a second.
+    expect(refused).toEqual({ ok: false, retryAfter: kind === "token bucket" ? 250 : Second });
+    vi.advanceTimersByTime(refused.retryAfter!);
+    expect((await t.mutation(api.lib.rateLimit, args)).ok).toBe(true);
   });
 });

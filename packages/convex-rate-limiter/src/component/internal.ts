@@ -10,8 +10,8 @@ import type { Doc } from "./_generated/dataModel.js";
 import type { DatabaseReader } from "./_generated/server.js";
 import { checkPartition, findPartition } from "./partitioned.js";
 
-// If there are only two shards, it's not really worth checking them both
-// since it'd introduce a read dependency on all shards anyways.
+// If there are only two shards, it's not really worth checking them both when
+// one is enough, since it'd introduce a read dependency on all shards anyways.
 export const MIN_CHOOSE_TWO = 3;
 
 export async function checkRateLimitOrThrow(
@@ -52,7 +52,9 @@ async function checkRateLimitSharded(
   const config = shardConfig(unshardedConfig, shards);
   const shardArgs = { ...args, config };
   const one = await checkShard(db, shardArgs, Math.floor(Math.random() * shards));
-  if (!one.existing || shards < MIN_CHOOSE_TWO) return returnSingle(one);
+  if (shards === 1 || (one.status.ok && (!one.existing || shards < MIN_CHOOSE_TWO))) {
+    return returnSingle(one);
+  }
   // Find another shard to check
   const two = await checkShard(
     db,
@@ -74,19 +76,16 @@ async function checkRateLimitSharded(
   const count = args.count ?? 1;
   // Adding count since it was subtracted from both values.
   const balance = one.value + two.value + count;
-  const oneShared = _checkRateLimitInternal(
-    one.existing,
-    config,
-    // Calculated so they both end up with the same value, to help balance.
-    one.value + count - balance / 2,
-    args.reserve,
-  );
-  const twoShared = _checkRateLimitInternal(
-    two.existing,
-    config,
-    two.value + count - balance / 2,
-    args.reserve,
-  );
+  // Calculated so they both end up with the same value, to help balance.
+  let oneCount = one.value + count - balance / 2;
+  // Without reserving, a shard never holds more than its capacity: asking more of
+  // it would return a wait too short for the other shard to refill the rest.
+  if (!args.reserve) {
+    const max = config.capacity ?? config.rate;
+    oneCount = Math.min(Math.max(oneCount, count - max), max);
+  }
+  const oneShared = _checkRateLimitInternal(one.existing, config, oneCount, args.reserve);
+  const twoShared = _checkRateLimitInternal(two.existing, config, count - oneCount, args.reserve);
   if (!oneShared.status.ok && !twoShared.status.ok) {
     // Still didn't work, wait until there's enough combined capacity.
     return {
