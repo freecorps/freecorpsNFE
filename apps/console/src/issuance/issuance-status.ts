@@ -49,7 +49,7 @@ export function issuanceStatus(view: StatusFacts): {
       return {
         label: "Autorizada",
         tone: "success",
-        note: "O fisco rejeitou o último pedido de cancelamento; a nota segue autorizada.",
+        note: "O último pedido de cancelamento foi rejeitado; a nota segue autorizada.",
       };
     return { label: "Autorizada", tone: "success", note: "" };
   }

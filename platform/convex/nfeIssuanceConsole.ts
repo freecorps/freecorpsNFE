@@ -27,9 +27,11 @@ import {
   MAX_NFE_NUMBER,
   MAX_NFE_SERIES,
   nfeEventDecisionView,
+  nfeCancellationView,
   nfeIssuanceListView,
   nfeIssuanceState,
   nfeIssuanceView,
+  nfeIssuanceVoidingView,
   nfeProfileFields,
   NFE_LOGOS_PER_MINUTE,
   nfeLogoFields,
@@ -396,6 +398,17 @@ export const detail = query({
   args: { ...scope, issuanceId: v.string() },
   returns: v.object({
     ...nfeIssuanceView.fields,
+    // Why a pending event does not move (#1518): its operation's state, null once the event ended.
+    cancellations: v.array(
+      v.object({ ...nfeCancellationView.fields, operationState: v.union(v.string(), v.null()) }),
+    ),
+    voiding: v.union(
+      v.object({
+        ...nfeIssuanceVoidingView.fields,
+        operationState: v.union(v.string(), v.null()),
+      }),
+      v.null(),
+    ),
     cancellationDecisions: v.array(
       v.object({ cancellationId: v.id("nfeCancellations"), ...nfeEventDecisionView.fields }),
     ),
@@ -407,11 +420,15 @@ export const detail = query({
       { organizationId, companyId, environment: "sandbox" },
       issuanceId,
     );
+    const cancellations = [];
     const cancellationDecisions = [];
     for (const item of view.cancellations) {
       const row = (await ctx.db.get("nfeCancellations", item.id))!;
-      if (!row.hold && !row.release) continue;
-      const op = await ctx.db.get("operations", row.operationId);
+      const pending = row.state === "processing";
+      const decided = !!row.hold || !!row.release;
+      const op = pending || decided ? await ctx.db.get("operations", row.operationId) : null;
+      cancellations.push({ ...item, operationState: pending ? (op?.state ?? null) : null });
+      if (!decided) continue;
       cancellationDecisions.push({
         cancellationId: row._id,
         ...(await eventDecision(ctx, row, op)),
@@ -419,7 +436,15 @@ export const detail = query({
     }
     const { voidingId } = (await ctx.db.get("nfeIssuances", view.id))!;
     const voiding = voidingId ? await ctx.db.get("nfeVoidings", voidingId) : null;
-    return { ...view, cancellationDecisions, voidingHeld: !!voiding && isHeld(voiding) };
+    const voidingOp =
+      voiding?.state === "processing" ? await ctx.db.get("operations", voiding.operationId) : null;
+    return {
+      ...view,
+      cancellations,
+      voiding: view.voiding && { ...view.voiding, operationState: voidingOp?.state ?? null },
+      cancellationDecisions,
+      voidingHeld: !!voiding && isHeld(voiding),
+    };
   },
 });
 

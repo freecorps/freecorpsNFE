@@ -4,6 +4,10 @@ import type { FunctionReturnType } from "convex/server";
 import { api } from "../../../../platform/convex/_generated/api";
 import { formatIsoDateTime } from "../../../../packages/fiscal-core/src/display";
 import { checkJustification } from "../../../../packages/fiscal-nfe/src/issuance/justification";
+import {
+  FAILED_NO_OUTCOME,
+  operationLabels,
+} from "../../../../platform/convex/lib/operationLabels";
 import { useQuery } from "../lib/convex-query";
 import { errorCode, messageForError } from "../lib/errors";
 import {
@@ -53,10 +57,13 @@ const eventStates: Record<Cancellation["state"], [string, "neutral" | "success" 
 const RELEASED = "NFE_HOLD_RELEASED";
 const EventState = ({
   state,
+  operation,
   code,
   held,
 }: {
   state: Cancellation["state"];
+  /** Of the request's own operation: a pending one that stopped says so (#1518). */
+  operation: string | null;
   code?: string | null;
   /**
    * Waiting for a person's decision, not for the authority. Required, so that no request is shown
@@ -68,6 +75,10 @@ const EventState = ({
     <StatusBadge tone="warning">Retido</StatusBadge>
   ) : state === "rejected" && code === RELEASED ? (
     <StatusBadge tone="neutral">Encerrado por decisão</StatusBadge>
+  ) : state === "processing" && operation === "failed" ? (
+    <StatusBadge tone={operationLabels.failed.tone}>{FAILED_NO_OUTCOME}</StatusBadge>
+  ) : state === "processing" && operation === "paused" ? (
+    <StatusBadge tone={operationLabels.paused.tone}>Pausado</StatusBadge>
   ) : (
     <StatusBadge tone={eventStates[state][1]}>{eventStates[state][0]}</StatusBadge>
   );
@@ -602,7 +613,8 @@ export function NfeCancellationCard({
   const releaseHold = useMutation(api.nfeIssuanceConsole.releaseHold);
   const [open, setOpen] = useState(false);
   const focus = useReturnFocus();
-  const pending = view.cancellations.some((c) => c.state === "processing");
+  const processing = view.cancellations.find((c) => c.state === "processing");
+  const pending = !!processing;
   const held = view.cancellations.some((c) => isHeldCancellation(view, c));
   const authorizedAt = view.protocol?.receivedAt ? Date.parse(view.protocol.receivedAt) : NaN;
   const deadline = authorizedAt + CANCEL_WINDOW_MS;
@@ -622,6 +634,7 @@ export function NfeCancellationCard({
                   Pedido {item.sequence}{" "}
                   <EventState
                     state={item.state}
+                    operation={item.operationState}
                     code={item.code}
                     held={isHeldCancellation(view, item)}
                   />
@@ -672,7 +685,11 @@ export function NfeCancellationCard({
           <p className="ui-help">
             {held
               ? "O pedido está retido, e só um proprietário ou administrador encerra a retenção. Enquanto isso, a NF-e continua autorizada aqui e não aceita outro pedido de cancelamento."
-              : "O pedido foi aceito e aguarda o registro do evento. A NF-e continua autorizada até lá."}
+              : processing?.operationState === "failed"
+                ? "A operação terminou sem resposta registrada do autorizador: a NF-e pode estar cancelada ou não. Procure o suporte."
+                : processing?.operationState === "paused"
+                  ? "As tentativas foram suspensas sem confirmar o cancelamento. A retomada consulta antes de reenviar."
+                  : "O pedido foi aceito e aguarda o registro do evento. A NF-e continua autorizada até lá."}
           </p>
         ) : null}
         {view.state === "authorized" && !pending ? (
@@ -738,6 +755,14 @@ const voidingStates: Record<NonNullable<View["voiding"]>["state"], string> = {
   rejected: "Inutilização rejeitada.",
 };
 
+/** A pending voiding whose operation stopped. */
+const stoppedVoidings: Record<string, string> = {
+  paused:
+    "As tentativas foram suspensas sem confirmar a inutilização. A retomada consulta antes de reenviar.",
+  failed:
+    "A operação terminou sem resposta registrada do autorizador: o número pode estar inutilizado ou não. Procure o suporte.",
+};
+
 /** The voiding of a rejected issuance's number, and the form that asks for it. */
 export function NfeVoidingCard({
   org,
@@ -769,11 +794,17 @@ export function NfeVoidingCard({
                 term: "Situação",
                 value: (
                   <span className="fiscal-situation" aria-live="polite">
-                    <EventState state={view.voiding.state} held={view.voidingHeld} />
+                    <EventState
+                      state={view.voiding.state}
+                      operation={view.voiding.operationState}
+                      held={view.voidingHeld}
+                    />
                     <span className="fiscal-note">
                       {view.voidingHeld
                         ? "Inutilização retida: a resposta do autorizador não registra nem libera o número. A retenção se resolve na lista de inutilizações da empresa, por um proprietário ou administrador."
-                        : voidingStates[view.voiding.state]}
+                        : (view.voiding.state === "processing" &&
+                            stoppedVoidings[view.voiding.operationState ?? ""]) ||
+                          voidingStates[view.voiding.state]}
                     </span>
                   </span>
                 ),
@@ -991,6 +1022,7 @@ export function NfeVoidings({
                   {rangeOf(row)}{" "}
                   <EventState
                     state={row.state}
+                    operation={row.operationState}
                     code={row.code}
                     held={row.state === "processing" && !!row.decision.hold}
                   />

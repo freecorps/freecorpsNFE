@@ -217,7 +217,7 @@ function messages(
           action: "environment",
           reason:
             "O Sandbox não consulta a Receita: a consulta fiscal está desligada neste ambiente.",
-          todo: "Nada é obrigatório no teste. “Retomar captura” é opcional e só repete esta tentativa. Para testar com notas, use Importar XML.",
+          todo: "Nada é obrigatório no teste. Para testar com notas, use Importar XML.",
         },
     SOURCE_CONSUMPTION_BLOCKED: {
       action: "resume",
@@ -590,7 +590,7 @@ const nfseMessages = (production: boolean | null): Record<string, CaptureMessage
         action: "environment",
         reason:
           "O Sandbox não consulta o Ambiente Nacional da NFS-e: a consulta fiscal está desligada neste ambiente.",
-        todo: "Nada é obrigatório no teste. “Retomar captura” é opcional e só repete esta tentativa. A captura de NFS-e lê notas reais em Produção.",
+        todo: "Nada é obrigatório no teste. A captura de NFS-e lê notas reais em Produção.",
       },
   CAPTURE_FISCAL_DENIED: {
     action: "resume",

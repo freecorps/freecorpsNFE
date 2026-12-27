@@ -1243,6 +1243,31 @@ it("o detalhe diz que o pedido está retido e leva até onde ele se resolve", ()
   expect(showHeld).toHaveBeenCalledOnce();
 });
 
+it.each([
+  ["paused", "Pausado", /tentativas foram suspensas sem confirmar a inutilização/],
+  ["failed", "Falhou · sem desfecho", /pode estar inutilizado ou não. Procure o suporte/],
+])(
+  "a inutilização parada (%s) não se passa por em andamento (#1518)",
+  (operationState, badge, note) => {
+    state.queries["nfeIssuanceConsole:detail"] = {
+      ...issuance,
+      state: "rejected",
+      voiding: { state: "processing", protocol: null, code: null, operationState },
+    };
+    render(
+      <NfeIssuanceDetail
+        org={withRole("viewer")}
+        scope={scope}
+        issuanceId="nfe-1"
+        showHeld={showHeld}
+      />,
+    );
+    expect(screen.getByText(badge)).toBeTruthy();
+    expect(screen.getByText(note)).toBeTruthy();
+    expect(screen.queryByText(/aguardando a homologação do autorizador/)).toBeNull();
+  },
+);
+
 it("o cancelamento retido não diz que aguarda o registro; em andamento e encerrado seguem iguais (#1301)", () => {
   const request = {
     id: "cancel-1",
@@ -1305,6 +1330,21 @@ it("o cancelamento retido não diz que aguarda o registro; em andamento e encerr
     expect(screen.getByText("Em andamento")).toBeTruthy();
     expect(screen.getByText(/aguarda o registro do evento/)).toBeTruthy();
     expect(screen.queryByText("Retido")).toBeNull();
+  }
+
+  // Parado sem retenção, não se passa por em andamento (#1518).
+  for (const [operationState, badge, note] of [
+    ["paused", "Pausado", /tentativas foram suspensas sem confirmar o cancelamento/],
+    ["failed", "Falhou · sem desfecho", /pode estar cancelada ou não. Procure o suporte/],
+  ] as const) {
+    show("viewer", { operationState }, []);
+    expect(screen.getByText(badge)).toBeTruthy();
+    expect(screen.getByText(note)).toBeTruthy();
+    expect(screen.queryByText("Em andamento")).toBeNull();
+    expect(screen.queryByText(/aguarda o registro do evento/)).toBeNull();
+    show("viewer", { operationState }, [decision]);
+    expect(screen.getByText("Retido")).toBeTruthy();
+    expect(screen.queryByText(badge)).toBeNull();
   }
 
   // Encerrada, a decisão ainda traz a retenção que a motivou.

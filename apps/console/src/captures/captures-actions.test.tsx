@@ -170,7 +170,8 @@ it("o Sandbox sem fonte diz por que não houve consulta, sem sugerir sucesso", (
   );
   // It says what happened and asks for nothing (#1518).
   expect(text).toContain("Captura de teste parada");
-  expect(text).toContain("Nada é obrigatório no teste. “Retomar captura” é opcional");
+  expect(text).toContain("Nada é obrigatório no teste.");
+  expect(text).toContain("“Retomar captura” é opcional");
   expect(text).toContain("Próxima consulta automáticaNenhuma: o Sandbox não consulta a fonte");
   expect(text).not.toMatch(/precisa de atenção|até alguém agir/);
   expect(text).toContain("Conta registros, e não notas");
@@ -178,6 +179,15 @@ it("o Sandbox sem fonte diz por que não houve consulta, sem sugerir sucesso", (
   expect(text).toContain("Nenhuma consulta ainda.");
   expect(text).not.toMatch(/respondida\)|em andamento|automaticamente/);
   expect(screen.getByRole("button", { name: "Retomar captura" })).toBeTruthy();
+  // Who does not see the button is not told of it.
+  cleanup();
+  sandbox(state.queries["captures:get:sandbox"], {
+    ...operator,
+    role: "viewer",
+    capabilities: { ...operator.capabilities, operateDocuments: false },
+  });
+  expect(document.body.textContent).toContain("Nada é obrigatório no teste.");
+  expect(document.body.textContent).not.toContain("Retomar captura");
 });
 
 describe("pausar", () => {

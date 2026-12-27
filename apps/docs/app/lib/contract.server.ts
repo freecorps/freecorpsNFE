@@ -138,7 +138,7 @@ const errorMeaning: { [K in Code]: [(typeof External.publicErrorStatus)[K], stri
     400,
     "A captura de CT-e precisa de CNPJ numérico e da UF no endereço da empresa.",
   ],
-  ISSUANCE_PRODUCTION_DISABLED: [403, "A emissão em produção não foi liberada para a empresa."],
+  ISSUANCE_PRODUCTION_DISABLED: [403, "A emissão real não está ativa para a empresa."],
   ISSUANCE_DEMONSTRATION_DENIED: [400, "Empresas de demonstração não emitem NFS-e nem NF-e."],
   NFSE_PROFILE_REQUIRED: [409, "A empresa ainda não tem perfil NFS-e."],
   NFSE_ACTIVITY_NOT_FOUND: [400, "A atividade não está no perfil NFS-e vigente."],

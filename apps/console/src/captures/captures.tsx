@@ -675,6 +675,14 @@ function Capture({
       {writable && controlled && !archived && stream.state === "active" && blocked ? (
         <DisabledReason id={`${id}-sync-reason`}>{blocked}</DisabledReason>
       ) : null}
+      {/* Only next to the button: who does not see it is not told of it (#1518). */}
+      {writable &&
+      controlled &&
+      !archived &&
+      resume !== "none" &&
+      sandboxWithoutSource(stream, production) ? (
+        <p className="ui-help">“Retomar captura” é opcional e só repete esta tentativa.</p>
+      ) : null}
       {writable && controlled && !archived && resume === "later" ? (
         <DisabledReason id={`${id}-resume-reason`}>
           {`A Receita só aceita uma nova consulta deste CNPJ a partir de ${formatShortDateTime(stream.nextAllowedAt, now)}. O botão é liberado nesse horário.`}

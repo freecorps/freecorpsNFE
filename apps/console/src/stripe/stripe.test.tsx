@@ -946,7 +946,7 @@ describe("eventos recebidos", () => {
         "encerrado sem transporte",
         outcome({ state: "rejected", sent: false, code: "ISSUANCE_TRANSPORT_DISABLED" }),
         "Cancelamento não enviado",
-        /sem ir ao fisco.*sem transporte fiscal liberado.*Resolvido o motivo, abra a DPS/,
+        /sem ir ao fisco.*sem transporte fiscal disponível.*Resolvido o motivo, abra a DPS/,
       ],
       ["gravado pela plataforma anterior", undefined, "", /foi pedido ao fisco/],
     ])("%s", (_, cancellation, badge, text) => {
