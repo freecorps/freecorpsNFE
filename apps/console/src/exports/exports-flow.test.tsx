@@ -384,11 +384,11 @@ it("o resumo do lote separa o que parou na plataforma; o de antes segue como foi
   const value = (term: string) => screen.getByText(term).nextElementSibling?.textContent;
   expect(value("Aguardando o fisco")).toBe("1");
   expect(value("Pausadas")).toBe("1");
-  expect(value("Sem desfecho")).toBe("1");
+  expect(value("Falharam · sem desfecho")).toBe("1");
   expect(value("Cancelamentos parados na plataforma")).toBe("1");
   expect(screen.queryByText("Cancelamentos aguardando o fisco")).toBeNull();
   expect(screen.getByText(/^Lote incompleto:/).textContent).toContain(
-    "1 nota aguarda o fisco; 1 nota pausada precisa de uma pessoa para seguir; 1 nota terminou sem desfecho; 1 cancelamento parou na plataforma.",
+    "1 nota aguarda o fisco; 1 nota pausada precisa de uma pessoa para seguir; 1 nota falhou sem desfecho; 1 cancelamento parou na plataforma.",
   );
 
   state.results = [lot({})];

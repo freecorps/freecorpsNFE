@@ -233,6 +233,27 @@ export async function effectPossible(ctx: QueryCtx, op: Doc<"operations">) {
   return issuance !== null && issuance.submissions > 0;
 }
 /**
+ * Whether the operation failed with its issuance, cancellation or voiding still in processing: the
+ * tax authority's outcome was never recorded, and the console says both (#1518).
+ */
+export async function fiscalOutcomeMissing(ctx: QueryCtx, op: Doc<"operations">) {
+  if (op.state !== "failed" || !FISCAL_WRITES.includes(op.task.scope)) return false;
+  for (const table of [
+    "issuances",
+    "issuanceCancellations",
+    "nfeIssuances",
+    "nfeCancellations",
+    "nfeVoidings",
+  ] as const) {
+    const request = await ctx.db
+      .query(table)
+      .withIndex("by_operationId", (q) => q.eq("operationId", op._id))
+      .unique();
+    if (request) return request.state === "processing";
+  }
+  return false;
+}
+/**
  * An operation whose source is an issuance publishes only that issuance's XML: no project, grant,
  * key or person is read, but the organization must still be open and hot, and the deployment must
  * serve the environment for the company (`companyScopeAccess`).

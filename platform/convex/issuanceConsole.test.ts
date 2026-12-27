@@ -221,6 +221,40 @@ describe("emissão pelo console", () => {
     expect(await f.t.run((ctx) => ctx.db.query("issuanceCancellations").collect())).toHaveLength(1);
   });
 
+  it("Operação e suporte sabe da falha sem desfecho do fisco, e só dela (#1518)", async () => {
+    const f = await fixture();
+    const issuanceId = (await request(f.owner, f.where, "sem-desfecho"))
+      .issuanceId as Id<"issuances">;
+    const operationId = (await f.t.run((ctx) => ctx.db.get("issuances", issuanceId)))!.operationId;
+    const noOutcome = async (id: Id<"operations">) =>
+      (
+        await f.owner.query(api.observability.operation, {
+          organizationId: f.where.organizationId,
+          operationId: id,
+        })
+      ).noOutcome;
+    const fail = (id: Id<"operations">) =>
+      f.t.run((ctx) => ctx.db.patch("operations", id, { state: "failed" }));
+    expect(await noOutcome(operationId)).toBe(false);
+    await fail(operationId);
+    expect(await noOutcome(operationId)).toBe(true);
+    await f.t.run((ctx) => ctx.db.patch("operations", operationId, { state: "queued" }));
+    await drive(f.t, issuanceId);
+    // The fiscal outcome is recorded: a failure after it is only the operation's.
+    await fail(operationId);
+    expect(await noOutcome(operationId)).toBe(false);
+    await f.owner.mutation(api.issuanceConsole.cancel, {
+      ...f.where,
+      idempotencyKey: "c-sem-desfecho",
+      issuanceId,
+      reasonCode: "1",
+      reason: "Serviço emitido em duplicidade",
+    });
+    const cancelling = (await f.t.run((ctx) => ctx.db.query("issuanceCancellations").first()))!;
+    await fail(cancelling.operationId);
+    expect(await noOutcome(cancelling.operationId)).toBe(true);
+  });
+
   it("cada linha da lista diz o que o detalhe diz da emissão", async () => {
     const f = await fixture();
     const cancel = (issuanceId: string, key: string, reason = "Serviço emitido em duplicidade") =>
@@ -285,9 +319,9 @@ describe("emissão pelo console", () => {
     expect(
       Object.fromEntries(Object.entries(ids).map(([name, id]) => [name, labels.get(id)])),
     ).toEqual({
-      queued: "Aceita, na fila",
+      queued: "Na fila",
       authorized: "Autorizada",
-      cancelling: "Cancelamento em andamento",
+      cancelling: "Cancelamento aguardando o fisco",
       // A rejected cancellation leaves the note authorized; the detail's note says why.
       refused: "Autorizada",
       cancelled: "Cancelada",
@@ -304,6 +338,22 @@ describe("emissão pelo console", () => {
         state,
       });
       expect(filtered.page).toEqual(rows.filter((row) => row.state === state));
+    }
+    // A stopped cancellation reads the same in the row and in the detail (#1518).
+    for (const [state, label] of [
+      ["paused", "Cancelamento pausado"],
+      ["failed", "Cancelamento falhou · sem desfecho"],
+    ] as const) {
+      await f.t.run(async (ctx) => {
+        const note = (await ctx.db.get("issuances", cancelling as Id<"issuances">))!;
+        const pending = (await ctx.db.get("issuanceCancellations", note.cancellationId!))!;
+        await ctx.db.patch("operations", pending.operationId, { state });
+      });
+      const row = (await list(f.owner, f.where)).page.find((item) => item.id === cancelling)!;
+      expect(issuanceStatus(row).label).toBe(label);
+      expect(issuanceStatus((await detail(f.owner, f.where, cancelling)).issuance)).toEqual(
+        issuanceStatus(row),
+      );
     }
   });
 });

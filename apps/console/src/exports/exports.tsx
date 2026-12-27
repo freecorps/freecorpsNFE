@@ -668,7 +668,9 @@ function Conference({ conference, competence }: { conference: Conference; compet
           { key: "cancelled", term: "Canceladas", value: count(conference.cancelled) },
           { key: "processing", term: "Aguardando o fisco", value: count(processing) },
           ...(paused ? [{ key: "paused", term: "Pausadas", value: count(paused) }] : []),
-          ...(failed ? [{ key: "failed", term: "Sem desfecho", value: count(failed) }] : []),
+          ...(failed
+            ? [{ key: "failed", term: "Falharam · sem desfecho", value: count(failed) }]
+            : []),
           { key: "rejected", term: "Rejeitadas", value: count(conference.rejected) },
           // Só aparecem quando há o que conferir; o aviso abaixo explica o lote incompleto.
           ...(cancelling
@@ -724,7 +726,7 @@ function Conference({ conference, competence }: { conference: Conference; compet
                 ? `${paused} ${plural(paused, "nota pausada precisa", "notas pausadas precisam")} de uma pessoa para seguir`
                 : "",
               failed
-                ? `${failed} ${plural(failed, "nota terminou", "notas terminaram")} sem desfecho`
+                ? `${failed} ${plural(failed, "nota falhou", "notas falharam")} sem desfecho`
                 : "",
               cancelling
                 ? `${cancelling} ${plural(cancelling, "cancelamento aguarda", "cancelamentos aguardam")} o fisco`

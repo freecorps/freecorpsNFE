@@ -123,6 +123,7 @@ const domains: [name: string, modules: string[]][] = [
       "operations",
       "lib/operationAccess",
       "lib/operationCore",
+      "lib/operationLabels",
       "lib/operationRecovery",
       "lib/operationValues",
     ],

@@ -217,7 +217,7 @@ function messages(
           action: "environment",
           reason:
             "O Sandbox não consulta a Receita: a consulta fiscal está desligada neste ambiente.",
-          todo: "Nada a fazer aqui. Para testar com notas, use Importar XML.",
+          todo: "Nada é obrigatório no teste. “Retomar captura” é opcional e só repete esta tentativa. Para testar com notas, use Importar XML.",
         },
     SOURCE_CONSUMPTION_BLOCKED: {
       action: "resume",
@@ -590,7 +590,7 @@ const nfseMessages = (production: boolean | null): Record<string, CaptureMessage
         action: "environment",
         reason:
           "O Sandbox não consulta o Ambiente Nacional da NFS-e: a consulta fiscal está desligada neste ambiente.",
-        todo: "Nada a fazer aqui. A captura de NFS-e lê notas reais em Produção.",
+        todo: "Nada é obrigatório no teste. “Retomar captura” é opcional e só repete esta tentativa. A captura de NFS-e lê notas reais em Produção.",
       },
   CAPTURE_FISCAL_DENIED: {
     action: "resume",
@@ -797,6 +797,8 @@ export type CaptureSituation =
   | "active"
   | "paused"
   | "attention"
+  /** The Sandbox does not query the source: it stopped, and nobody has to act (#1518). */
+  | "test-stopped"
   | "halted"
   | "terms";
 export type SituationTone = "neutral" | "success" | "warning";
@@ -810,6 +812,7 @@ const situations: Record<CaptureSituation, { label: string; said: string; tone: 
     said: "precisa de atenção",
     tone: "warning",
   },
+  "test-stopped": { label: "Captura de teste parada", said: "parada no teste", tone: "neutral" },
   halted: { label: "Parada pela Freecorps", said: "parada pela Freecorps", tone: "neutral" },
   terms: { label: "Aguardando novos termos", said: "aguardando novos termos", tone: "warning" },
 };

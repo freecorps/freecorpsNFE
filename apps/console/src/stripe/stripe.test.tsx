@@ -244,7 +244,7 @@ describe("ambiente da conexão nova (#1516)", () => {
     "em Produção com a emissão real %s, explica e não promete nota",
     (release) => {
       open("production", companies, { release });
-      expect(screen.getByText(/A emissão real não está liberada para esta empresa/)).toBeTruthy();
+      expect(screen.getByText(/A emissão real não está ativada para esta empresa/)).toBeTruthy();
       expect(screen.queryByText(/com validade fiscal/)).toBeNull();
       expect(screen.queryByRole("button", { name: "Criar conexão" })).toBeNull();
     },

@@ -29,7 +29,7 @@ import { captureReleaseState } from "./lib/fiscalCaptureRelease";
 import { nfseCaptureReleaseState } from "./lib/nfseCaptureRelease";
 import { SWITCH_OFF, humanAccess, keyInForce, originOf, recordOrigin } from "./lib/operationAccess";
 import { operationSummary } from "./lib/operationValues";
-import { effectPossible, resumeDenial, summary } from "./lib/operationCore";
+import { effectPossible, fiscalOutcomeMissing, resumeDenial, summary } from "./lib/operationCore";
 import { armRetention } from "./lib/operationalRetention";
 import { CHAIN_LIMITS, logChainError } from "./lib/chainGuard";
 import { armRecoverySweep } from "./lib/operationRecovery";
@@ -54,6 +54,8 @@ export const operation = query({
     resumeDenial: v.union(v.string(), v.null()),
     /** The effect may already have happened: asking for it again could repeat it. */
     effectPossible: v.boolean(),
+    /** It failed and left its fiscal request without the tax authority's outcome (`fiscalOutcomeMissing`). */
+    noOutcome: v.boolean(),
     /** An integration's operation is paused and resumed only through its API (`requireConsoleRecord`). */
     origin: recordOrigin,
   }),
@@ -67,6 +69,7 @@ export const operation = query({
       ...safe,
       resumeDenial: op.state === "paused" ? await resumeDenial(ctx, op) : null,
       effectPossible: await effectPossible(ctx, op),
+      noOutcome: await fiscalOutcomeMissing(ctx, op),
       origin: await originOf(ctx, op),
     };
   },

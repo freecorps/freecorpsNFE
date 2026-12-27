@@ -9,6 +9,10 @@ import { usePaginatedQuery, useQuery } from "../lib/convex-query";
 import { operationFailure as failure } from "./operation-messages";
 import { api } from "../../../../platform/convex/_generated/api";
 import type { Doc, Id } from "../../../../platform/convex/_generated/dataModel";
+import {
+  FAILED_NO_OUTCOME,
+  operationLabels,
+} from "../../../../platform/convex/lib/operationLabels";
 import type { Organization } from "../organizations/organizations";
 import { formatDateTime, formatInteger, plural, todayInBrasilia } from "../lib/format";
 import { integrationManaged, useMinute } from "../lib/product-components";
@@ -55,7 +59,6 @@ import {
   PageHeader,
   SkeletonBlock,
   StatusBadge,
-  type Tone,
 } from "../ui/layout";
 
 const HOUR = 3_600_000;
@@ -220,14 +223,14 @@ function MonitorStopped({
         {archived
           ? "Monitor parado: empresa arquivada"
           : withdrawn
-            ? "Monitor parado: captura retirada"
+            ? "Monitor parado: captura desativada"
             : "Monitor parado: acesso revogado"}
       </h4>
       <p>
         {archived
           ? `Parou em ${formatDateTime(stopped.at)}, porque a empresa está arquivada e não recebe operações novas. O monitor não volta sozinho: com a empresa ativa de novo, salve-o para voltar a acompanhar.`
           : withdrawn
-            ? `Parou em ${formatDateTime(stopped.at)}, quando a empresa ficou sem captura liberada em Produção, de NF-e ou de NFS-e. Os documentos já capturados continuam disponíveis. O monitor não volta sozinho: com uma das duas ou a emissão real liberada, salve-o para voltar a acompanhar.`
+            ? `Parou em ${formatDateTime(stopped.at)}, quando a empresa ficou sem captura ativada em Produção, de NF-e ou de NFS-e. Os documentos já capturados continuam disponíveis. O monitor não volta sozinho: com uma das duas ou a emissão real ativada, salve-o para voltar a acompanhar.`
             : `Parou em ${formatDateTime(stopped.at)}: o responsável, o projeto ou a concessão da empresa perdeu o acesso. Escolha um responsável com acesso e salve o monitor de novo.`}
       </p>
     </Callout>
@@ -647,15 +650,6 @@ function Investigation({
     </section>
   );
 }
-const operationStates: Record<string, [Tone, string]> = {
-  queued: ["info", "Na fila"],
-  running: ["info", "Em execução"],
-  retry_wait: ["warning", "Aguardando nova tentativa"],
-  reconciling: ["warning", "Em reconciliação"],
-  paused: ["neutral", "Pausada"],
-  succeeded: ["success", "Concluída"],
-  failed: ["danger", "Falha definitiva"],
-};
 /**
  * Por que a operação pausada não retoma, pelo código de `observability.operation` ou da recusa do
  * comando. Quando o efeito pode já ter acontecido, nada aqui manda fazer outro pedido: ele poderia
@@ -682,7 +676,8 @@ function OperationControl({
   const [busy, setBusy] = useState(false),
     [error, setError] = useState("");
   if (!op) return <SkeletonBlock label="Carregando operação…" lines={2} />;
-  const [tone, label] = operationStates[op.state] ?? ["neutral", op.state];
+  const { tone } = operationLabels[op.state];
+  const label = op.noOutcome ? FAILED_NO_OUTCOME : operationLabels[op.state].label;
   return (
     <Card
       flat
@@ -723,6 +718,12 @@ function OperationControl({
           <Callout tone="warning">
             Resultado externo incerto. Retomar inicia a reconciliação: a operação consulta o fisco
             ou o destino antes de qualquer reenvio e não repete o efeito às cegas.
+          </Callout>
+        ) : null}
+        {op.noOutcome ? (
+          <Callout tone="warning">
+            A operação terminou sem resposta registrada do fisco, e o efeito dela pode ter
+            acontecido. Procure o suporte antes de fazer um novo pedido.
           </Callout>
         ) : null}
         {error && !op.resumeDenial ? (
