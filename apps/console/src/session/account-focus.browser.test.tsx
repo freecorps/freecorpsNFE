@@ -106,7 +106,13 @@ describe("verificação em duas etapas na conta", () => {
     await userEvent.tab();
     await userEvent.keyboard("{Enter}");
     await expect.element(title).toHaveFocus();
-    await expect.element(screen.getByText("Verificação em duas etapas ativa.")).toBeVisible();
+    await expect
+      .element(
+        screen.getByText(
+          "Verificação em duas etapas ativa. As outras sessões da sua conta foram encerradas.",
+        ),
+      )
+      .toBeVisible();
   });
 
   it("desativar encerra a sessão usada, e a página remontada mostra o desfecho com o foco", async () => {

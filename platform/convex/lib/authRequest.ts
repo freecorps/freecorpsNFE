@@ -228,12 +228,29 @@ export async function prepareAuthRequest(
       )
     )
       headers.delete(name);
+  // No trusted device skips the second factor (`auth.ts`), not even one from before the refusal.
+  for (const name of ["cookie", "better-auth-cookie"]) {
+    const cookies = headers.get(name);
+    if (cookies?.includes("trust_device"))
+      headers.set(name, cookies.replace(/[^;]*trust_device[^;]*;?/g, ""));
+  }
   if (ip) headers.set(authProxyHeaders.ip, ip);
   return new Request(request.url, {
     method: request.method,
     headers,
     ...(request.method === "POST" ? { body: new Uint8Array(body) } : {}),
   });
+}
+
+/** Takes an accepted authenticator code out of use; false when it was already taken. */
+export async function claimTotpCode(ctx: GenericCtx<DataModel>, userId: string, code: string) {
+  if (!("runMutation" in ctx)) throw new Error("Second factor requires a write context");
+  // Better Auth accepts a code for 90 seconds: its own 30, the previous and the next.
+  const { ok } = await limiter.limit(ctx, "totp-code", {
+    key: await digest(`${userId}|${code}`),
+    config: { kind: "token bucket", rate: 1, capacity: 1, period: 90_000 },
+  });
+  return ok;
 }
 
 /** Account mail one address may receive per UTC day, across every route and IP. */

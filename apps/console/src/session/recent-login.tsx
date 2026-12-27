@@ -81,7 +81,7 @@ export function useRecentLogin() {
         const refusal = await verifySecondFactor(code, backup, login.current.client);
         if (refusal) {
           switched.current = null;
-          return secondFactorMessage(refusal.status);
+          return secondFactorMessage(refusal);
         }
         login.current.adopt();
         await switchedSession;
