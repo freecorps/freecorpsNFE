@@ -1337,8 +1337,9 @@ it("o cancelamento retido não diz que aguarda o registro; em andamento e encerr
     ["paused", "Pausado", /tentativas foram suspensas sem confirmar o cancelamento/],
     ["failed", "Falhou · sem desfecho", /pode estar cancelada ou não. Procure o suporte/],
   ] as const) {
-    show("viewer", { operationState }, []);
+    show("viewer", { operationId: "op-cancel", operationState }, []);
     expect(screen.getByText(badge)).toBeTruthy();
+    expect(screen.getByText("op-cancel")).toBeTruthy();
     expect(screen.getByText(note)).toBeTruthy();
     expect(screen.queryByText("Em andamento")).toBeNull();
     expect(screen.queryByText(/aguarda o registro do evento/)).toBeNull();

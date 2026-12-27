@@ -40,6 +40,7 @@ import {
   nfeSequenceView,
   nfeVoidingView as nfeVoidingViewValidator,
 } from "./lib/nfeIssuanceValues";
+import { operationStateOf, processingOperationState } from "./lib/issuanceCore";
 import { deny, limitOrganizationAction, requireMembership } from "./lib/organizationAccess";
 import { ensureConsoleProject } from "./lib/projectAccess";
 import { releaseNfeEventHold, requestNfeCancellation, requestNfeVoiding } from "./nfeEvents";
@@ -427,7 +428,7 @@ export const detail = query({
       const pending = row.state === "processing";
       const decided = !!row.hold || !!row.release;
       const op = pending || decided ? await ctx.db.get("operations", row.operationId) : null;
-      cancellations.push({ ...item, operationState: pending ? (op?.state ?? null) : null });
+      cancellations.push({ ...item, operationState: pending ? operationStateOf(op) : null });
       if (!decided) continue;
       cancellationDecisions.push({
         cancellationId: row._id,
@@ -436,12 +437,13 @@ export const detail = query({
     }
     const { voidingId } = (await ctx.db.get("nfeIssuances", view.id))!;
     const voiding = voidingId ? await ctx.db.get("nfeVoidings", voidingId) : null;
-    const voidingOp =
-      voiding?.state === "processing" ? await ctx.db.get("operations", voiding.operationId) : null;
     return {
       ...view,
       cancellations,
-      voiding: view.voiding && { ...view.voiding, operationState: voidingOp?.state ?? null },
+      voiding: view.voiding && {
+        ...view.voiding,
+        operationState: voiding && (await processingOperationState(ctx, voiding)),
+      },
       cancellationDecisions,
       voidingHeld: !!voiding && isHeld(voiding),
     };

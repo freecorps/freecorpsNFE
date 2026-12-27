@@ -10,7 +10,11 @@ import type { NfeScope } from "./nfe-profile";
 import type { Organization } from "../organizations/organizations";
 
 /** Cancelar e inutilizar a NF-e (#1030): o foco e o diálogo, com evento e foco reais. */
-const org = { role: "owner" } as const;
+const org = {
+  role: "owner",
+  slug: "equipe",
+  capabilities: { manageOrganization: true },
+} as const;
 const scope = { organizationId: "org", companyId: "company" } as unknown as NfeScope;
 const NOW = Date.parse("2026-12-10T20:00:00-03:00");
 type View = Parameters<typeof NfeCancellationCard>[0]["view"];

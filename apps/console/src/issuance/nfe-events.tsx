@@ -18,7 +18,7 @@ import {
   type FieldErrors,
 } from "../lib/field";
 import { formatBrasiliaInstant, formatBRL, formatDateTime } from "../lib/format";
-import { useNow } from "../lib/product-components";
+import { CopyButton, SupportLink, useNow } from "../lib/product-components";
 import type { Organization } from "../organizations/organizations";
 import { Button } from "../ui/button";
 import { ConfirmDialog } from "../ui/dialog";
@@ -26,6 +26,7 @@ import { FormField, Input, Textarea, useFieldErrors } from "../ui/form";
 import { Callout, Card, DescriptionList, SkeletonBlock, StatusBadge } from "../ui/layout";
 import { CursorPager, firstPage, type PageCursor } from "../ui/pagination";
 import { formatBytes } from "../billing/usage-format";
+import type { UsageOrg } from "../billing/usage-messages";
 import { NfeArtifactDownload } from "./nfe-artifact-download";
 import { nfeCodeLabel, refusalReasons } from "./nfe-codes";
 import { nfeFieldMessages, refusedField, SERIES_HELP, type NfeScope } from "./nfe-profile";
@@ -82,6 +83,26 @@ const EventState = ({
   ) : (
     <StatusBadge tone={eventStates[state][1]}>{eventStates[state][0]}</StatusBadge>
   );
+
+/** What the support needs from a stopped request: the issuance's own reference is another one. */
+const StoppedReference = ({
+  org,
+  request,
+  held,
+}: {
+  org: Pick<Organization, "role"> & UsageOrg;
+  request: { state: string; operationId: string; operationState: string | null };
+  held: boolean;
+}) =>
+  !held &&
+  request.state === "processing" &&
+  (request.operationState === "failed" || request.operationState === "paused") ? (
+    <p className="company-row__meta fiscal-key">
+      Referência do pedido: <code>{request.operationId}</code>
+      <CopyButton value={request.operationId} label="Copiar referência do pedido" />
+      <SupportLink org={org} reference={request.operationId} />
+    </p>
+  ) : null;
 
 /** Owner, admin or operator ask for one cancellation or voiding; the server checks it again. */
 export const canRequestNfeEvents = (org: Pick<Organization, "role">) =>
@@ -605,7 +626,7 @@ export function NfeCancellationCard({
   scope,
   view,
 }: {
-  org: Pick<Organization, "role">;
+  org: Pick<Organization, "role"> & UsageOrg;
   scope: NfeScope;
   view: View;
 }) {
@@ -642,6 +663,7 @@ export function NfeCancellationCard({
                 <p className="company-row__meta">
                   {formatDateTime(item.createdAt)} · {item.justification}
                 </p>
+                <StoppedReference org={org} request={item} held={isHeldCancellation(view, item)} />
                 {item.protocol ? (
                   <p className="company-row__meta ui-mono">{protocolText(item.protocol)}</p>
                 ) : null}
@@ -686,7 +708,7 @@ export function NfeCancellationCard({
             {held
               ? "O pedido está retido, e só um proprietário ou administrador encerra a retenção. Enquanto isso, a NF-e continua autorizada aqui e não aceita outro pedido de cancelamento."
               : processing?.operationState === "failed"
-                ? "A operação terminou sem resposta registrada do autorizador: a NF-e pode estar cancelada ou não. Procure o suporte."
+                ? "A operação terminou sem resposta registrada do autorizador: a NF-e pode estar cancelada ou não. Procure o suporte com a referência do pedido."
                 : processing?.operationState === "paused"
                   ? "As tentativas foram suspensas sem confirmar o cancelamento. A retomada consulta antes de reenviar."
                   : "O pedido foi aceito e aguarda o registro do evento. A NF-e continua autorizada até lá."}
@@ -760,7 +782,7 @@ const stoppedVoidings: Record<string, string> = {
   paused:
     "As tentativas foram suspensas sem confirmar a inutilização. A retomada consulta antes de reenviar.",
   failed:
-    "A operação terminou sem resposta registrada do autorizador: o número pode estar inutilizado ou não. Procure o suporte.",
+    "A operação terminou sem resposta registrada do autorizador: o número pode estar inutilizado ou não. Procure o suporte com a referência do pedido, que está na lista de inutilizações da empresa.",
 };
 
 /** The voiding of a rejected issuance's number, and the form that asks for it. */
@@ -932,7 +954,7 @@ export function NfeVoidings({
   hidden,
   onInterrupted,
 }: {
-  org: Pick<Organization, "role">;
+  org: Pick<Organization, "role"> & UsageOrg;
   scope: NfeScope;
   demonstration: boolean;
   held?: boolean;
@@ -1030,6 +1052,7 @@ export function NfeVoidings({
                 <p className="company-row__meta">
                   {formatDateTime(row.createdAt)} · {row.justification}
                 </p>
+                <StoppedReference org={org} request={row} held={!!row.decision.hold} />
                 {row.protocol ? (
                   <p className="company-row__meta">
                     <span className="ui-mono">{protocolText(row.protocol)}</span>
