@@ -16542,7 +16542,7 @@
                   "competence": {
                     "type": "string",
                     "maxLength": 16,
-                    "description": "Mês de competência, AAAA-MM."
+                    "description": "Mês de competência, AAAA-MM, até o mês da emissão em Brasília."
                   },
                   "issueDate": {
                     "description": "Data civil da emissão em Brasília, AAAA-MM-DD.",
@@ -16637,11 +16637,12 @@
                             "const": "foreign"
                           },
                           "nif": {
+                            "description": "Número de identificação fiscal no país do tomador, até 40 caracteres. Informe nif ou nifAbsence, exatamente um dos dois.",
                             "type": "string",
                             "maxLength": 80
                           },
                           "nifAbsence": {
-                            "description": "Sem NIF: 1 dispensado, 2 não exigido.",
+                            "description": "Motivo da ausência do NIF, no lugar de nif: 1 dispensado do NIF, 2 não exigência do NIF.",
                             "type": "integer",
                             "minimum": 1,
                             "maximum": 2
@@ -42055,7 +42056,7 @@
               "competence": {
                 "type": "string",
                 "maxLength": 16,
-                "description": "Mês de competência, AAAA-MM."
+                "description": "Mês de competência, AAAA-MM, até o mês da emissão em Brasília."
               },
               "issueDate": {
                 "description": "Data civil da emissão em Brasília, AAAA-MM-DD.",
@@ -42150,11 +42151,12 @@
                         "const": "foreign"
                       },
                       "nif": {
+                        "description": "Número de identificação fiscal no país do tomador, até 40 caracteres. Informe nif ou nifAbsence, exatamente um dos dois.",
                         "type": "string",
                         "maxLength": 80
                       },
                       "nifAbsence": {
-                        "description": "Sem NIF: 1 dispensado, 2 não exigido.",
+                        "description": "Motivo da ausência do NIF, no lugar de nif: 1 dispensado do NIF, 2 não exigência do NIF.",
                         "type": "integer",
                         "minimum": 1,
                         "maximum": 2

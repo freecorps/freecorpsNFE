@@ -1,0 +1,2 @@
+- O exemplo `nfse-issuance.ts` pede a competência pelo mês de Brasília. Antes usava o mês em UTC, e a API recusava o pedido com `ISSUANCE_COMPETENCE_FUTURE` das 21h à meia-noite do último dia do mês (#1367).
+- O guia de emissão de NFS-e e a referência da API explicam `nifAbsence`, o motivo da ausência do NIF do tomador no exterior, e que o pedido leva `nif` ou `nifAbsence`, exatamente um dos dois (#1367).

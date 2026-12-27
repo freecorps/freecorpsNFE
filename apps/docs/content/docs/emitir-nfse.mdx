@@ -111,11 +111,11 @@ chamada com ela devolve a mesma emissão, sem reservar outro número.
 | Campo          | Regra                                                                                                     |
 | -------------- | --------------------------------------------------------------------------------------------------------- |
 | `activityCode` | O código de uma atividade do perfil de emissão                                                            |
-| `competence`   | `AAAA-MM`, até o mês da emissão                                                                           |
+| `competence`   | `AAAA-MM`, até o mês da emissão no horário de Brasília                                                    |
 | `issueDate`    | Opcional, `AAAA-MM-DD` no horário de Brasília. Padrão: hoje. Não pode ser futura                          |
 | `invoiceDate`  | Só na exportação cuja regra de câmbio usa a data da fatura, e então obrigatória: `AAAA-MM-DD`, não futura |
 | `market`       | `domestic` ou `export`                                                                                    |
-| `taker`        | `national`, com CPF ou CNPJ válido e endereço, ou `foreign`, com NIF e endereço completo no exterior      |
+| `taker`        | `national`, com CPF ou CNPJ válido e endereço, ou `foreign` ([Tomador no exterior](#tomador-exterior))    |
 | `amount`       | Texto com até duas casas. `BRL` no mercado interno; `USD`, `CAD`, `EUR` ou `GBP` na exportação            |
 | `issRate`      | Alíquota de ISS em %, texto, maior que 0 e até 5. Optante do Simples sem retenção não informa             |
 | `issWithheld`  | ISS retido pelo tomador. Exige tomador com CNPJ                                                           |
@@ -124,6 +124,34 @@ chamada com ela devolve a mesma emissão, sem reservar outro número.
 Se a empresa tem regime especial de tributação e a nota segue para a Sefin Nacional, omita `issRate` e envie `issWithheld: false`. A Sefin não permite alíquota nem retenção de ISS nesse caso.
 
 Valor e alíquota são sempre texto. Um número JSON é recusado com `INVALID_REQUEST`, nunca arredondado. Erros de regra fiscal trazem um código específico e, quando há, `error.field` com o caminho do campo.
+
+### Tomador no exterior [#tomador-exterior]
+
+A nota de exportação (`market: "export"`) exige tomador `foreign`; a do mercado interno, `national`. O tomador `foreign` leva o endereço completo no exterior e exatamente um destes campos:
+
+| Campo        | Quando enviar                                                                                                             |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------- |
+| `nif`        | O tomador tem NIF, o número de identificação fiscal no país dele, como o EIN nos Estados Unidos. Texto, até 40 caracteres |
+| `nifAbsence` | A nota sai sem NIF, e o número diz o motivo: `1`, o tomador é dispensado do NIF; `2`, o NIF não é exigido                 |
+
+```json title="Tomador sem NIF"
+{
+  "kind": "foreign",
+  "nifAbsence": 2,
+  "name": "Synthetic Buyer Inc.",
+  "address": {
+    "country": "US",
+    "city": "New York",
+    "postalCode": "10001",
+    "state": "NY",
+    "street": "Synthetic Avenue",
+    "number": "100",
+    "district": "N/A"
+  }
+}
+```
+
+Com os dois campos, ou sem nenhum, a API responde `ISSUANCE_TAKER_NIF_INVALID`. O motivo vai na nota como você o informou; na dúvida entre `1` e `2`, confirme com o contador.
 
 ### Câmbio da exportação [#cambio]
 
