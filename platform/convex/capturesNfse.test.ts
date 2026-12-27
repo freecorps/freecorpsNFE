@@ -5,6 +5,7 @@ import { api, internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import {
   CHAVE,
+  CHAVE_102,
   LETTERED_CHAVE,
   LETTERED_CNPJ,
   PRESTADOR_CNPJ,
@@ -263,35 +264,38 @@ describe("fila no sandbox", () => {
     expect(await usageOf(f.t, "documents")).toHaveLength(1);
   });
 
-  it("publica a nota recebida de um prestador com letras no CNPJ, e o evento dele (#1374)", async () => {
+  it.each([
+    ["um prestador com letras no CNPJ (#1374)", LETTERED_CHAVE, LETTERED_CNPJ, "taker"],
+    ["uma chave do leiaute 1.02, com letras no código", CHAVE_102, PRESTADOR_CNPJ, "issuer"],
+  ])("publica a nota recebida de %s, e o evento dela", async (_name, key, issuer, companyRole) => {
     const f = await sandbox();
     const xml = nfseXml(
       {
         ...nationalInput,
         layout: "nfse-1.01-prodrest-20261124",
-        prest: { ...nationalInput.prest, cnpj: LETTERED_CNPJ },
+        prest: { ...nationalInput.prest, cnpj: issuer },
         toma: { ...campinasInput.toma, tipo: "CNPJ", cpfCnpj: PRESTADOR_CNPJ } as DpsInput["toma"],
       },
       undefined,
-      LETTERED_CHAVE,
+      key,
     );
     await f.answer(
       page([
         { nsu: 1, xml },
-        { nsu: 2, xml: eventXml({ key: LETTERED_CHAVE, author: LETTERED_CNPJ }), type: "EVENTO" },
+        { nsu: 2, xml: eventXml({ key, author: issuer }), type: "EVENTO" },
       ]),
     );
     await f.step();
     expect(await processEnvelopes(f.t)).toEqual(["IMPORTED", "IMPORTED"]);
     const [doc, ...rest] = await documents(f.t);
     expect(rest).toEqual([]);
-    expect(doc).toMatchObject({ model: "nfse", fiscalKey: LETTERED_CHAVE });
+    expect(doc).toMatchObject({ model: "nfse", fiscalKey: key });
     const version = await f.t.run((ctx) =>
       ctx.db.get("documentVersions", doc!.publishedVersionId!),
     );
     expect(JSON.parse(version!.result!)).toMatchObject({
-      companyRole: "taker",
-      document: { key: LETTERED_CHAVE, issuer: { document: LETTERED_CNPJ } },
+      companyRole,
+      document: { key, issuer: { document: issuer } },
     });
   });
 

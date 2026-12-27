@@ -61,6 +61,8 @@ webhook, `resource.documentId` não muda o envelope, e as duas o ignoram.
 No 10.0.0, `accessKey` da emissão NFS-e aceita as letras do CNPJ do emitente
 (#1374). A 0.3.0 e a 0.2.0 só conhecem dígitos e recusam com `INVALID_RESPONSE`
 a emissão que as traz, possível hoje só no sandbox, e a página que a contém.
+`accessKey` e a chave da NFS-e em `documents/1` também aceitam as letras do código
+aleatório do leiaute 1.02, nas posições 46 a 49.
 
 O 10.0.0 também traz `cancellationUnread` no resumo do documento (#1056), só com
 `true` e só na NFS-e cujo cancelamento o fisco confirmou sem devolver o evento

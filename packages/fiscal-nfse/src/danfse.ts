@@ -385,8 +385,10 @@ export function readNfseForDanfse(nfseXml: string): DanfseData {
   const inf = first(doc, "infNFSe");
   const infDps = first(inf, "infDPS");
   if (!inf || !infDps) return fail("DANFSE_XML_INVALID", "XML sem infNFSe ou sem a DPS.");
-  // TSIdNFSe da NT 009: o CNPJ do emitente na chave pode ser alfanumérico.
-  const chave = /^NFS(\d{9}[0-9A-Z]{14}\d{27})$/.exec(inf.getAttribute("Id") ?? "")?.[1];
+  // TSIdNFSe da NT 009: letras no CNPJ do emitente e, no leiaute 1.02, no código aleatório.
+  const chave = /^NFS(\d{9}[0-9A-Z]{14}\d{22}[0-9A-Z]{4}\d)$/.exec(
+    inf.getAttribute("Id") ?? "",
+  )?.[1];
   if (!chave) return fail("DANFSE_XML_INVALID", "infNFSe sem Id com a chave de acesso.");
   const tpAmb = own(infDps, "tpAmb");
   if (tpAmb !== "1" && tpAmb !== "2") return fail("DANFSE_XML_INVALID", "tpAmb ausente na DPS.");

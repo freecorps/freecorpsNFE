@@ -13376,8 +13376,8 @@
                 },
                 {
                   "type": "string",
-                  "pattern": "^[0-9]{8}(?:[0-9]{13}|2[0-9A-Z]{12})[0-9]{29}$",
-                  "description": "Chave de acesso da NFS-e nacional, 50 posições, com letras maiúsculas só no CNPJ alfanumérico do emitente (ADR 0018)."
+                  "pattern": "^[0-9]{8}(?:[0-9]{13}|2[0-9A-Z]{12})[0-9]{24}[0-9A-Z]{4}[0-9]$",
+                  "description": "Chave de acesso da NFS-e nacional, 50 posições, com letras maiúsculas só no CNPJ alfanumérico do emitente e no código aleatório, posições 46 a 49 (ADR 0018)."
                 },
                 {
                   "type": "string",
@@ -32287,8 +32287,8 @@
                   },
                   {
                     "type": "string",
-                    "pattern": "^[0-9]{8}(?:[0-9]{13}|2[0-9A-Z]{12})[0-9]{29}$",
-                    "description": "Chave de acesso da NFS-e nacional, 50 posições, com letras maiúsculas só no CNPJ alfanumérico do emitente (ADR 0018)."
+                    "pattern": "^[0-9]{8}(?:[0-9]{13}|2[0-9A-Z]{12})[0-9]{24}[0-9A-Z]{4}[0-9]$",
+                    "description": "Chave de acesso da NFS-e nacional, 50 posições, com letras maiúsculas só no CNPJ alfanumérico do emitente e no código aleatório, posições 46 a 49 (ADR 0018)."
                   },
                   {
                     "type": "string",
@@ -32349,8 +32349,8 @@
                         },
                         {
                           "type": "string",
-                          "pattern": "^[0-9]{8}(?:[0-9]{13}|2[0-9A-Z]{12})[0-9]{29}$",
-                          "description": "Chave de acesso da NFS-e nacional, 50 posições, com letras maiúsculas só no CNPJ alfanumérico do emitente (ADR 0018)."
+                          "pattern": "^[0-9]{8}(?:[0-9]{13}|2[0-9A-Z]{12})[0-9]{24}[0-9A-Z]{4}[0-9]$",
+                          "description": "Chave de acesso da NFS-e nacional, 50 posições, com letras maiúsculas só no CNPJ alfanumérico do emitente e no código aleatório, posições 46 a 49 (ADR 0018)."
                         },
                         {
                           "type": "string",
@@ -32557,8 +32557,8 @@
                       },
                       {
                         "type": "string",
-                        "pattern": "^[0-9]{8}(?:[0-9]{13}|2[0-9A-Z]{12})[0-9]{29}$",
-                        "description": "Chave de acesso da NFS-e nacional, 50 posições, com letras maiúsculas só no CNPJ alfanumérico do emitente (ADR 0018)."
+                        "pattern": "^[0-9]{8}(?:[0-9]{13}|2[0-9A-Z]{12})[0-9]{24}[0-9A-Z]{4}[0-9]$",
+                        "description": "Chave de acesso da NFS-e nacional, 50 posições, com letras maiúsculas só no CNPJ alfanumérico do emitente e no código aleatório, posições 46 a 49 (ADR 0018)."
                       },
                       {
                         "type": "string",
@@ -33526,8 +33526,8 @@
                           },
                           {
                             "type": "string",
-                            "pattern": "^[0-9]{8}(?:[0-9]{13}|2[0-9A-Z]{12})[0-9]{29}$",
-                            "description": "Chave de acesso da NFS-e nacional, 50 posições, com letras maiúsculas só no CNPJ alfanumérico do emitente (ADR 0018)."
+                            "pattern": "^[0-9]{8}(?:[0-9]{13}|2[0-9A-Z]{12})[0-9]{24}[0-9A-Z]{4}[0-9]$",
+                            "description": "Chave de acesso da NFS-e nacional, 50 posições, com letras maiúsculas só no CNPJ alfanumérico do emitente e no código aleatório, posições 46 a 49 (ADR 0018)."
                           }
                         ]
                       },
@@ -33656,7 +33656,7 @@
                       },
                       "key": {
                         "type": "string",
-                        "pattern": "^[0-9]{8}(?:[0-9]{13}|2[0-9A-Z]{12})[0-9]{29}$",
+                        "pattern": "^[0-9]{8}(?:[0-9]{13}|2[0-9A-Z]{12})[0-9]{24}[0-9A-Z]{4}[0-9]$",
                         "description": "chNFSe: a chave da NFS-e nacional a que o evento pertence."
                       },
                       "environment": {
@@ -33730,8 +33730,8 @@
                         "anyOf": [
                           {
                             "type": "string",
-                            "pattern": "^[0-9]{8}(?:[0-9]{13}|2[0-9A-Z]{12})[0-9]{29}$",
-                            "description": "Chave de acesso da NFS-e nacional, 50 posições, com letras maiúsculas só no CNPJ alfanumérico do emitente (ADR 0018)."
+                            "pattern": "^[0-9]{8}(?:[0-9]{13}|2[0-9A-Z]{12})[0-9]{24}[0-9A-Z]{4}[0-9]$",
+                            "description": "Chave de acesso da NFS-e nacional, 50 posições, com letras maiúsculas só no CNPJ alfanumérico do emitente e no código aleatório, posições 46 a 49 (ADR 0018)."
                           },
                           {
                             "type": "null"
@@ -34710,8 +34710,8 @@
                               },
                               {
                                 "type": "string",
-                                "pattern": "^[0-9]{8}(?:[0-9]{13}|2[0-9A-Z]{12})[0-9]{29}$",
-                                "description": "Chave de acesso da NFS-e nacional, 50 posições, com letras maiúsculas só no CNPJ alfanumérico do emitente (ADR 0018)."
+                                "pattern": "^[0-9]{8}(?:[0-9]{13}|2[0-9A-Z]{12})[0-9]{24}[0-9A-Z]{4}[0-9]$",
+                                "description": "Chave de acesso da NFS-e nacional, 50 posições, com letras maiúsculas só no CNPJ alfanumérico do emitente e no código aleatório, posições 46 a 49 (ADR 0018)."
                               }
                             ]
                           },
@@ -34811,8 +34811,8 @@
                               },
                               {
                                 "type": "string",
-                                "pattern": "^[0-9]{8}(?:[0-9]{13}|2[0-9A-Z]{12})[0-9]{29}$",
-                                "description": "Chave de acesso da NFS-e nacional, 50 posições, com letras maiúsculas só no CNPJ alfanumérico do emitente (ADR 0018)."
+                                "pattern": "^[0-9]{8}(?:[0-9]{13}|2[0-9A-Z]{12})[0-9]{24}[0-9A-Z]{4}[0-9]$",
+                                "description": "Chave de acesso da NFS-e nacional, 50 posições, com letras maiúsculas só no CNPJ alfanumérico do emitente e no código aleatório, posições 46 a 49 (ADR 0018)."
                               }
                             ]
                           },
@@ -34997,8 +34997,8 @@
                       },
                       {
                         "type": "string",
-                        "pattern": "^[0-9]{8}(?:[0-9]{13}|2[0-9A-Z]{12})[0-9]{29}$",
-                        "description": "Chave de acesso da NFS-e nacional, 50 posições, com letras maiúsculas só no CNPJ alfanumérico do emitente (ADR 0018)."
+                        "pattern": "^[0-9]{8}(?:[0-9]{13}|2[0-9A-Z]{12})[0-9]{24}[0-9A-Z]{4}[0-9]$",
+                        "description": "Chave de acesso da NFS-e nacional, 50 posições, com letras maiúsculas só no CNPJ alfanumérico do emitente e no código aleatório, posições 46 a 49 (ADR 0018)."
                       },
                       {
                         "type": "string",
@@ -35966,8 +35966,8 @@
                           },
                           {
                             "type": "string",
-                            "pattern": "^[0-9]{8}(?:[0-9]{13}|2[0-9A-Z]{12})[0-9]{29}$",
-                            "description": "Chave de acesso da NFS-e nacional, 50 posições, com letras maiúsculas só no CNPJ alfanumérico do emitente (ADR 0018)."
+                            "pattern": "^[0-9]{8}(?:[0-9]{13}|2[0-9A-Z]{12})[0-9]{24}[0-9A-Z]{4}[0-9]$",
+                            "description": "Chave de acesso da NFS-e nacional, 50 posições, com letras maiúsculas só no CNPJ alfanumérico do emitente e no código aleatório, posições 46 a 49 (ADR 0018)."
                           }
                         ]
                       },
@@ -36096,7 +36096,7 @@
                       },
                       "key": {
                         "type": "string",
-                        "pattern": "^[0-9]{8}(?:[0-9]{13}|2[0-9A-Z]{12})[0-9]{29}$",
+                        "pattern": "^[0-9]{8}(?:[0-9]{13}|2[0-9A-Z]{12})[0-9]{24}[0-9A-Z]{4}[0-9]$",
                         "description": "chNFSe: a chave da NFS-e nacional a que o evento pertence."
                       },
                       "environment": {
@@ -36170,8 +36170,8 @@
                         "anyOf": [
                           {
                             "type": "string",
-                            "pattern": "^[0-9]{8}(?:[0-9]{13}|2[0-9A-Z]{12})[0-9]{29}$",
-                            "description": "Chave de acesso da NFS-e nacional, 50 posições, com letras maiúsculas só no CNPJ alfanumérico do emitente (ADR 0018)."
+                            "pattern": "^[0-9]{8}(?:[0-9]{13}|2[0-9A-Z]{12})[0-9]{24}[0-9A-Z]{4}[0-9]$",
+                            "description": "Chave de acesso da NFS-e nacional, 50 posições, com letras maiúsculas só no CNPJ alfanumérico do emitente e no código aleatório, posições 46 a 49 (ADR 0018)."
                           },
                           {
                             "type": "null"
@@ -37150,8 +37150,8 @@
                               },
                               {
                                 "type": "string",
-                                "pattern": "^[0-9]{8}(?:[0-9]{13}|2[0-9A-Z]{12})[0-9]{29}$",
-                                "description": "Chave de acesso da NFS-e nacional, 50 posições, com letras maiúsculas só no CNPJ alfanumérico do emitente (ADR 0018)."
+                                "pattern": "^[0-9]{8}(?:[0-9]{13}|2[0-9A-Z]{12})[0-9]{24}[0-9A-Z]{4}[0-9]$",
+                                "description": "Chave de acesso da NFS-e nacional, 50 posições, com letras maiúsculas só no CNPJ alfanumérico do emitente e no código aleatório, posições 46 a 49 (ADR 0018)."
                               }
                             ]
                           },
@@ -37251,8 +37251,8 @@
                               },
                               {
                                 "type": "string",
-                                "pattern": "^[0-9]{8}(?:[0-9]{13}|2[0-9A-Z]{12})[0-9]{29}$",
-                                "description": "Chave de acesso da NFS-e nacional, 50 posições, com letras maiúsculas só no CNPJ alfanumérico do emitente (ADR 0018)."
+                                "pattern": "^[0-9]{8}(?:[0-9]{13}|2[0-9A-Z]{12})[0-9]{24}[0-9A-Z]{4}[0-9]$",
+                                "description": "Chave de acesso da NFS-e nacional, 50 posições, com letras maiúsculas só no CNPJ alfanumérico do emitente e no código aleatório, posições 46 a 49 (ADR 0018)."
                               }
                             ]
                           },
@@ -38670,7 +38670,7 @@
                             },
                             "key": {
                               "type": "string",
-                              "pattern": "^[0-9]{8}(?:[0-9]{13}|2[0-9A-Z]{12})[0-9]{29}$",
+                              "pattern": "^[0-9]{8}(?:[0-9]{13}|2[0-9A-Z]{12})[0-9]{24}[0-9A-Z]{4}[0-9]$",
                               "description": "chNFSe: a chave da NFS-e nacional a que o evento pertence."
                             },
                             "environment": {
@@ -38744,8 +38744,8 @@
                               "anyOf": [
                                 {
                                   "type": "string",
-                                  "pattern": "^[0-9]{8}(?:[0-9]{13}|2[0-9A-Z]{12})[0-9]{29}$",
-                                  "description": "Chave de acesso da NFS-e nacional, 50 posições, com letras maiúsculas só no CNPJ alfanumérico do emitente (ADR 0018)."
+                                  "pattern": "^[0-9]{8}(?:[0-9]{13}|2[0-9A-Z]{12})[0-9]{24}[0-9A-Z]{4}[0-9]$",
+                                  "description": "Chave de acesso da NFS-e nacional, 50 posições, com letras maiúsculas só no CNPJ alfanumérico do emitente e no código aleatório, posições 46 a 49 (ADR 0018)."
                                 },
                                 {
                                   "type": "null"
@@ -40646,8 +40646,8 @@
                                 },
                                 {
                                   "type": "string",
-                                  "pattern": "^[0-9]{8}(?:[0-9]{13}|2[0-9A-Z]{12})[0-9]{29}$",
-                                  "description": "Chave de acesso da NFS-e nacional, 50 posições, com letras maiúsculas só no CNPJ alfanumérico do emitente (ADR 0018)."
+                                  "pattern": "^[0-9]{8}(?:[0-9]{13}|2[0-9A-Z]{12})[0-9]{24}[0-9A-Z]{4}[0-9]$",
+                                  "description": "Chave de acesso da NFS-e nacional, 50 posições, com letras maiúsculas só no CNPJ alfanumérico do emitente e no código aleatório, posições 46 a 49 (ADR 0018)."
                                 }
                               ]
                             },
@@ -40776,7 +40776,7 @@
                             },
                             "key": {
                               "type": "string",
-                              "pattern": "^[0-9]{8}(?:[0-9]{13}|2[0-9A-Z]{12})[0-9]{29}$",
+                              "pattern": "^[0-9]{8}(?:[0-9]{13}|2[0-9A-Z]{12})[0-9]{24}[0-9A-Z]{4}[0-9]$",
                               "description": "chNFSe: a chave da NFS-e nacional a que o evento pertence."
                             },
                             "environment": {
@@ -40850,8 +40850,8 @@
                               "anyOf": [
                                 {
                                   "type": "string",
-                                  "pattern": "^[0-9]{8}(?:[0-9]{13}|2[0-9A-Z]{12})[0-9]{29}$",
-                                  "description": "Chave de acesso da NFS-e nacional, 50 posições, com letras maiúsculas só no CNPJ alfanumérico do emitente (ADR 0018)."
+                                  "pattern": "^[0-9]{8}(?:[0-9]{13}|2[0-9A-Z]{12})[0-9]{24}[0-9A-Z]{4}[0-9]$",
+                                  "description": "Chave de acesso da NFS-e nacional, 50 posições, com letras maiúsculas só no CNPJ alfanumérico do emitente e no código aleatório, posições 46 a 49 (ADR 0018)."
                                 },
                                 {
                                   "type": "null"
@@ -42478,8 +42478,8 @@
                     "anyOf": [
                       {
                         "type": "string",
-                        "pattern": "^[0-9]{8}(?:[0-9]{13}|2[0-9A-Z]{12})[0-9]{29}$",
-                        "description": "Chave de acesso da NFS-e nacional, 50 posições, com letras maiúsculas só no CNPJ alfanumérico do emitente (ADR 0018)."
+                        "pattern": "^[0-9]{8}(?:[0-9]{13}|2[0-9A-Z]{12})[0-9]{24}[0-9A-Z]{4}[0-9]$",
+                        "description": "Chave de acesso da NFS-e nacional, 50 posições, com letras maiúsculas só no CNPJ alfanumérico do emitente e no código aleatório, posições 46 a 49 (ADR 0018)."
                       },
                       {
                         "type": "null"
@@ -42940,8 +42940,8 @@
                       "anyOf": [
                         {
                           "type": "string",
-                          "pattern": "^[0-9]{8}(?:[0-9]{13}|2[0-9A-Z]{12})[0-9]{29}$",
-                          "description": "Chave de acesso da NFS-e nacional, 50 posições, com letras maiúsculas só no CNPJ alfanumérico do emitente (ADR 0018)."
+                          "pattern": "^[0-9]{8}(?:[0-9]{13}|2[0-9A-Z]{12})[0-9]{24}[0-9A-Z]{4}[0-9]$",
+                          "description": "Chave de acesso da NFS-e nacional, 50 posições, com letras maiúsculas só no CNPJ alfanumérico do emitente e no código aleatório, posições 46 a 49 (ADR 0018)."
                         },
                         {
                           "type": "null"
@@ -43395,8 +43395,8 @@
                 "anyOf": [
                   {
                     "type": "string",
-                    "pattern": "^[0-9]{8}(?:[0-9]{13}|2[0-9A-Z]{12})[0-9]{29}$",
-                    "description": "Chave de acesso da NFS-e nacional, 50 posições, com letras maiúsculas só no CNPJ alfanumérico do emitente (ADR 0018)."
+                    "pattern": "^[0-9]{8}(?:[0-9]{13}|2[0-9A-Z]{12})[0-9]{24}[0-9A-Z]{4}[0-9]$",
+                    "description": "Chave de acesso da NFS-e nacional, 50 posições, com letras maiúsculas só no CNPJ alfanumérico do emitente e no código aleatório, posições 46 a 49 (ADR 0018)."
                   },
                   {
                     "type": "null"
@@ -45051,8 +45051,8 @@
                     "anyOf": [
                       {
                         "type": "string",
-                        "pattern": "^[0-9]{8}(?:[0-9]{13}|2[0-9A-Z]{12})[0-9]{29}$",
-                        "description": "Chave de acesso da NFS-e nacional, 50 posições, com letras maiúsculas só no CNPJ alfanumérico do emitente (ADR 0018)."
+                        "pattern": "^[0-9]{8}(?:[0-9]{13}|2[0-9A-Z]{12})[0-9]{24}[0-9A-Z]{4}[0-9]$",
+                        "description": "Chave de acesso da NFS-e nacional, 50 posições, com letras maiúsculas só no CNPJ alfanumérico do emitente e no código aleatório, posições 46 a 49 (ADR 0018)."
                       },
                       {
                         "type": "null"

@@ -256,7 +256,7 @@ Para separar as duas, olhe o formato de `summary.key`, presente em todo document
 
 | Campo                  | NFS-e nacional                                                                                  | NFS-e ABRASF (legada)                          |
 | ---------------------- | ----------------------------------------------------------------------------------------------- | ---------------------------------------------- |
-| `summary.key`          | 50 posições, só dígitos salvo as letras do CNPJ do emitente                                     | Começa com `nfse:`                             |
+| `summary.key`          | 50 posições, com letras só no CNPJ do emitente e nas posições 46 a 49                           | Começa com `nfse:`                             |
 | `summary.source`       | `issued-xml` na emitida, `distribution-xml` na capturada                                        | `imported-xml`                                 |
 | `payload.kind`         | `service-invoice` ou, enquanto só há evento, `service-invoice-event`                            | `service-invoice`                              |
 | `companyRole`          | `issuer`, `taker` ou `intermediary`; ausente no evento ou quando o XML não identifica a empresa | Ausente                                        |
