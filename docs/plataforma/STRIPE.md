@@ -417,12 +417,15 @@ confirmação:
 - em Produção, a nota já pedida e ainda não autorizada segue
   [a regra da liberação](ISSUANCE.md#liberação-da-emissão-real); a única que
   volta a andar sozinha depois da confirmação é a que já tinha sido enviada e
-  que o fisco não encontra;
+  que o fisco não encontra. Numa espera longa, a operação dela esgota as
+  consultas e pausa com `RECONCILIATION_REQUIRED`: confirmar não a retoma, e
+  alguém a retoma em Operação e suporte;
 - o reembolso segue `refundPolicy`, como sempre.
 
 Confirmar é um Proprietário ou Administrador salvar a conexão ativa; em
 `production`, com a emissão liberada antes. A nova liberação muda a versão da
-conexão, então a tela aberta antes dela recebe conflito em vez de confirmar.
+conexão, inclusive da que já esperava, então a tela aberta antes dela recebe
+conflito em vez de confirmar.
 Repetir o ciclo mantém a espera e o primeiro motivo, e salvar com a empresa
 arquivada só edita. O Painel mostra a espera e o motivo na conexão, e a tela da
 emissão real conta as que esperam. A API REST, os webhooks e os e-mails não

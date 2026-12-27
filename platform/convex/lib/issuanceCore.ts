@@ -448,8 +448,8 @@ export const PRODUCTION_TARGET = "sefin-nacional";
  * transport. It holds for an issuance (or its cancellation) in `production`, frozen with
  * `producao` for `sefin-nacional`, on the hosted site, for a company of the same organization
  * whose fiscal issuance was released at least once and is neither blocked by Freecorps nor cut
- * for the deployment. A first submission needs the release to hold and, when a Stripe connection asked
- * for it, the connection not to wait for confirmation (#1355). A cancellation of an
+ * for the deployment. A first submission needs the release to hold and, when a Stripe connection
+ * asked for it, the same release that accepted it (`askedBefore`, #1355). A cancellation of an
  * authorized invoice, and the reconciliation of an issuance already submitted (a consultation,
  * never a resend: `productionResendAllowed`), go on after the company withdraws it. A block or the
  * general cut stops everything. Read by the executor before every attempt and by the vault when it
@@ -474,26 +474,38 @@ export async function productionTransportAllowed(
   });
   if (state !== "released" && state !== "withdrawn") return false;
   if (purpose === "cancel" || issuance.submissions > 0) return true;
-  return state === "released" && !(await sourceHeld(ctx, issuance));
+  return state === "released" && !(await askedBefore(ctx, issuance));
 }
 
+const stripeSource = async (ctx: QueryCtx, issuance: Doc<"issuances">) =>
+  (await ctx.db.get("operations", issuance.operationId))?.sourceStripeConnectionId;
+
 /**
- * Asked by a Stripe connection that waits for confirmation (#1355). The release that accepted the
- * issuance is over, and for what the connection asked under it the new one does not hold yet: as
- * while withdrawn, nothing is sent, and what was already sent is only consulted.
+ * Asked by a Stripe connection under a release that is over (#1355). Confirming the connection, or
+ * turning it off and on, does not send it: a person releases the charge again. While a release
+ * holds, its row was last written when it was turned on.
  */
+async function askedBefore(ctx: QueryCtx, issuance: Doc<"issuances">) {
+  if (!(await stripeSource(ctx, issuance))) return false;
+  const release = await issuanceRelease(ctx, {
+    _id: issuance.companyId,
+    organizationId: issuance.organizationId,
+  });
+  return !release || issuance.createdAt < release.updatedAt;
+}
+
+/** Asked by a Stripe connection that waits for confirmation: what was sent is only consulted. */
 async function sourceHeld(ctx: QueryCtx, issuance: Doc<"issuances">) {
-  const op = await ctx.db.get("operations", issuance.operationId);
-  const connection = op?.sourceStripeConnectionId
-    ? await ctx.db.get("stripeConnections", op.sourceStripeConnectionId)
-    : null;
+  const id = await stripeSource(ctx, issuance);
+  const connection = id && (await ctx.db.get("stripeConnections", id));
   return !!connection && awaitsConfirmation(connection);
 }
 
 /**
  * Whether an issuance already submitted may be sent again after the authority answered that the
  * DPS does not exist. Sending again is a new invoice as far as the release goes: in `production`
- * it needs the release to hold; elsewhere nothing changes. Read right before the resend.
+ * it needs the release to hold and its Stripe connection, if any, confirmed (#1355); elsewhere
+ * nothing changes. Read right before the resend.
  */
 export async function productionResendAllowed(ctx: QueryCtx, issuance: Doc<"issuances">) {
   return (

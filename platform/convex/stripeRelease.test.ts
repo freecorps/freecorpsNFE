@@ -275,6 +275,26 @@ describe("conexão Stripe ligada durante a retirada da emissão real (#1355)", (
     expect(await f.retry(event)).toBe("OK");
   });
 
+  it.each(["confirmada", "desligada e religada"])(
+    "a emissão ainda não enviada também não sai sozinha com a conexão já %s",
+    async (how) => {
+      const f = await site();
+      await f.enable();
+      const id = await f.connect();
+      const { event, issuanceId, operationId } = await accepted(f, id, 1);
+      await f.disable();
+      if (how !== "confirmada") await f.save(id, { active: false });
+      await f.enable();
+      await f.save(id);
+      const fake = authority(f);
+      fake.track(issuanceId);
+      await f.drive(operationId, 3);
+      expect(fake.calls()).toEqual([]);
+      expect(await f.issuanceRow(issuanceId)).toMatchObject({ state: "rejected" });
+      expect(await f.retry(event)).toBe("OK");
+    },
+  );
+
   it("a emissão já enviada só é consultada até a confirmação, sem reenvio", async () => {
     const f = await site();
     await f.enable();
@@ -348,7 +368,7 @@ describe("conexão Stripe ligada durante a retirada da emissão real (#1355)", (
     expect(await f.deliver(sandbox, 1)).toMatchObject({ state: "issued" });
   });
 
-  it("a que já esperava pela empresa reativada continua com esse motivo, sem gravar outra vez", async () => {
+  it("a que já esperava pela empresa reativada continua com esse motivo, e a tela aberta antes conflita", async () => {
     const f = await site();
     await f.enable();
     const id = await f.connect();
@@ -356,7 +376,11 @@ describe("conexão Stripe ligada durante a retirada da emissão real (#1355)", (
     await companyCommand(f.t, f.ids.companyId, "reactivate");
     const waiting = await f.row(id);
     await f.enable();
-    expect(await f.row(id)).toEqual(waiting);
+    expect(await f.row(id)).toMatchObject({
+      awaitingConfirmationAt: waiting.awaitingConfirmationAt,
+      version: waiting.version + 1,
+    });
+    expect(await code(f.save(id, { seen: waiting.version }))).toBe("STRIPE_CONNECTION_CHANGED");
     expect(await f.held()).toHaveLength(1);
     expect(await f.listed()).toMatchObject([{ reactivated: true, releasedAgain: false }]);
   });
@@ -400,5 +424,11 @@ describe("conexão Stripe ligada durante a retirada da emissão real (#1355)", (
     const admin = await person(f.t, f.ids.organizationId, "admin", f.session);
     await f.save(id, { client: admin });
     expect((await f.status()).stripe).toMatchObject({ on: 1, awaiting: 0 });
+    // Without the project's access nobody can save it: the screen asks for nothing.
+    await f.t.run(async (ctx) => {
+      for (const grant of await ctx.db.query("projectCompanies").collect())
+        await ctx.db.patch("projectCompanies", grant._id, { active: false });
+    });
+    expect((await f.status()).stripe).toEqual({ on: 0, awaiting: 0, projects: [] });
   });
 });

@@ -25,8 +25,8 @@ export const stripeTables = {
     /**
      * Since when it waits for a person to confirm it, after its company was reactivated (#1040) or
      * its real issuance was released again (#1355).
-     * It stays `active`: what it accepted ends and refunds count, but no new charge is issued
-     * (`awaitsConfirmation`). Only saving the connection clears it.
+     * It stays `active`: refunds count and what it accepted ends (in production, by
+     * `productionTransportAllowed`), but no new charge is issued (`awaitsConfirmation`). Only saving the connection clears it.
      */
     awaitingConfirmationAt: v.optional(v.number()),
     /** Why it waits; absent, its company was reactivated. */

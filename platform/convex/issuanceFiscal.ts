@@ -33,6 +33,7 @@ import {
 } from "./lib/organizationAccess";
 import { closureOf } from "./lib/organizationClosure";
 import { awaitsConfirmation, connectionsOn, holdConnections } from "./lib/stripeAccess";
+import { integrationStateOf } from "./lib/operationAccess";
 import { requireActivePlan } from "./lib/usageCore";
 import { clockOf } from "./lib/clock";
 
@@ -209,10 +210,14 @@ async function memberCompany(
 /**
  * The company's production Stripe connections that are on, for the release screen: turning the
  * issuance on leaves them waiting for a person (#1355). The projects are named only to owners and
- * admins, who confirm there; `awaiting` first, so the link opens one that waits.
+ * admins, who confirm there; `awaiting` first, so the link opens one that waits. One whose project
+ * lost the company is left out: nobody can save it, and it does not issue.
  */
 async function productionConnections(ctx: QueryCtx, company: Doc<"companies">, withNames: boolean) {
-  const on = await connectionsOn(ctx, company._id, "production");
+  const on: Doc<"stripeConnections">[] = [];
+  for (const each of await connectionsOn(ctx, company._id, "production"))
+    if ((await integrationStateOf(ctx, each, "documents:issue")) !== "access_revoked")
+      on.push(each);
   const awaiting = on.filter(awaitsConfirmation);
   const projects: { id: Id<"projects">; name: string }[] = [];
   if (withNames)

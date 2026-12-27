@@ -948,7 +948,7 @@ describe("empresa reativada, conexão à espera de confirmação (#1040)", () =>
     const text = () => screen.getByText("Conexão parada").closest(".ui-callout")!.textContent;
     page([failed], org, waiting);
     expect(text()).toMatch(
-      /emissão real foi ativada de novo.*não saem sozinhos.*libera cada um.*você conferir/,
+      /emissão real foi ativada de novo.*não saem sozinhos.*libera cada um.*nota já enviada.*retome-a.*você conferir/,
     );
     expect(screen.getByLabelText(/Entendo que reativar/)).toBeTruthy();
     expect(screen.queryByRole("button", { name: /Tentar novamente/ })).toBeNull();

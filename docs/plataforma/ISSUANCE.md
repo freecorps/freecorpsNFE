@@ -84,7 +84,10 @@ congelado e o estado da liberação da empresa (`issuanceReleaseState`). O
 executor a lê antes de cada tentativa e o cofre a lê ao entregar o A1, então
 os dois nunca discordam. Se ela fecha antes de uma tentativa que não enviou
 nada, a emissão termina rejeitada com `ISSUANCE_TRANSPORT_DISABLED`, de vez e
-sem reconciliação.
+sem reconciliação. A nota pedida por uma conexão Stripe tem uma condição a
+mais nas colunas "Nota nova" e "Reenvio após 404": a liberação que a aceitou
+ainda valer e a conexão não esperar confirmação, nessa ordem
+([Liberação da emissão real](#liberação-da-emissão-real)).
 
 | Estado da liberação | Nota nova | Cancelamento | Reconciliação sem reenvio | Reenvio após 404 | Leitura |
 | ------------------- | --------- | ------------ | ------------------------- | ---------------- | ------- |
@@ -224,11 +227,13 @@ sozinha na liberação seguinte: por decisão do dono do projeto (#1355), espera
 confirmação de um proprietário ou administrador, como na
 [empresa reativada](STRIPE.md#à-espera-de-confirmação). Nada emite por uma
 liberação sem uma confirmação posterior a ela. O corte geral não passa por
-isso, porque a liberação que volta é a mesma. A espera vale também para a nota
-que a conexão pediu antes da retirada: sem envio, ela termina rejeitada com
-`ISSUANCE_TRANSPORT_DISABLED`; já enviada, só é consultada, e o reenvio espera a
-confirmação (prova: `platform/convex/stripeRelease.test.ts` › "a emissão aceita
-antes da retirada e ainda não enviada não sai pela liberação nova"). As
+isso, porque a liberação que volta é a mesma. A nota que a conexão pediu numa
+liberação anterior e ainda não foi enviada termina rejeitada com
+`ISSUANCE_TRANSPORT_DISABLED`, mesmo que a conexão já tenha sido confirmada ou
+desligada e religada, e uma pessoa libera a cobrança de novo (prova:
+`platform/convex/stripeRelease.test.ts` › "a emissão aceita antes da retirada e
+ainda não enviada não sai pela liberação nova"). Já enviada, só é consultada, e
+o reenvio espera a confirmação. As
 conexões que emitiam quando a regra entrou no ar não mudaram: só uma liberação
 posterior as deixa à espera.
 

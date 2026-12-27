@@ -16,8 +16,8 @@ type Scope = Pick<
  * Its company was reactivated (#1040), or its real issuance released again (#1355), and nobody
  * confirmed the connection yet. Not a reason to refuse in `connectionAccess` or `executionAllowed`,
  * which also let accepted work end and a refund cancel its NFS-e: only a new issuance is refused,
- * where it would be asked for (`stripe.ts`) and, in production, where it would be sent
- * (`productionTransportAllowed`).
+ * where it would be asked for (`stripe.ts`) and, in production, where it would be sent again
+ * (`productionResendAllowed`).
  */
 export const awaitsConfirmation = (
   connection: Pick<Doc<"stripeConnections">, "active" | "awaitingConfirmationAt">,
@@ -41,8 +41,8 @@ export async function connectionsOn(
 }
 
 /**
- * Leaves connections waiting for a person, after the caller's access check. One already waiting is
- * not written again and keeps its cause. The new version refuses a form opened before.
+ * Leaves connections waiting for a person, after the caller's access check. One already waiting
+ * keeps its date and cause. The new version refuses a form opened before.
  */
 export async function holdConnections(
   ctx: MutationCtx,
@@ -52,13 +52,13 @@ export async function holdConnections(
 ) {
   const now = Date.now();
   for (const connection of connections) {
-    if (awaitsConfirmation(connection)) continue;
+    const waiting = awaitsConfirmation(connection);
     await ctx.db.patch("stripeConnections", connection._id, {
-      awaitingConfirmationAt: now,
-      awaitingConfirmationCause: cause,
+      ...(waiting ? {} : { awaitingConfirmationAt: now, awaitingConfirmationCause: cause }),
       version: connection.version + 1,
       updatedAt: now,
     });
+    if (waiting) continue;
     const project = await ctx.db.get("projects", connection.projectId);
     if (project)
       await integrationAudit(ctx, project, actorUserId, "stripe.connection_held", connection._id);

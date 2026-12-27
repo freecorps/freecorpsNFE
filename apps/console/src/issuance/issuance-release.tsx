@@ -239,33 +239,35 @@ export function IssuanceRelease({
   const { stripe } = status;
   if (status.state === "released")
     return (
-      <div className="capture-release">
-        <p className="capture-release__line">
-          <strong>Emissão real ativa</strong>
-          {status.updatedAt !== null ? (
-            <span> desde {formatDateTime(status.updatedAt)}</span>
-          ) : null}
-          {status.canManage ? (
-            <>
-              {" · "}
-              <Button variant="link" onClick={() => setDisabling(true)}>
-                Desativar
-              </Button>
-            </>
-          ) : null}
-        </p>
-        {status.acceptedTerms ? (
-          <p className="ui-help">
-            {termsDay(status.acceptedTerms.version)
-              ? `Termos de ${termsDay(status.acceptedTerms.version)}`
-              : "Termos"}{" "}
-            aceitos
-            {status.acceptedTerms.acceptedBy
-              ? ` por ${status.acceptedTerms.acceptedBy}`
-              : ""} em{" "}
-            {formatDateTime(status.acceptedTerms.acceptedAt)}.
+      <div className="ui-stack">
+        <div className="capture-release">
+          <p className="capture-release__line">
+            <strong>Emissão real ativa</strong>
+            {status.updatedAt !== null ? (
+              <span> desde {formatDateTime(status.updatedAt)}</span>
+            ) : null}
+            {status.canManage ? (
+              <>
+                {" · "}
+                <Button variant="link" onClick={() => setDisabling(true)}>
+                  Desativar
+                </Button>
+              </>
+            ) : null}
           </p>
-        ) : null}
+          {status.acceptedTerms ? (
+            <p className="ui-help">
+              {termsDay(status.acceptedTerms.version)
+                ? `Termos de ${termsDay(status.acceptedTerms.version)}`
+                : "Termos"}{" "}
+              aceitos
+              {status.acceptedTerms.acceptedBy
+                ? ` por ${status.acceptedTerms.acceptedBy}`
+                : ""} em{" "}
+              {formatDateTime(status.acceptedTerms.acceptedAt)}.
+            </p>
+          ) : null}
+        </div>
         {confirmation}
         {stripe.awaiting ? (
           <StripeNote
