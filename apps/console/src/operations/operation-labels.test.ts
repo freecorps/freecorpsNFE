@@ -385,8 +385,8 @@ it("o uso do certificado diz de qual captura, evento ou emissão é (#1245)", ()
 });
 
 it("o registro com nome que o backend não grava mais continua com título", () => {
-  expect(actionTitle("issuance.production_enabled")).toBe("Emissão em produção liberada");
-  expect(actionTitle("issuance.production_disabled")).toBe("Emissão em produção bloqueada");
+  expect(actionTitle("issuance.production_enabled")).toBe("Emissão real ativada");
+  expect(actionTitle("issuance.production_disabled")).toBe("Emissão real bloqueada");
 });
 
 it("título de código gravado pela operação ou pela atenção da captura", () => {
@@ -402,4 +402,12 @@ it("título de código gravado pela operação ou pela atenção da captura", ()
 it("arquivar e reativar a empresa têm título próprio na auditoria (#1040)", () => {
   expect(actionTitle("company.archived")).toBe("Empresa arquivada");
   expect(actionTitle("company.reactivated")).toBe("Empresa reativada");
+});
+
+it("rejeição é do fisco, e emissão e captura são ativadas e desativadas, como na tela (#1518)", () => {
+  expect(actionTitle("issuance.cancel_rejected")).toBe("Cancelamento de NFS-e rejeitado");
+  expect(actionTitle("issuance.cancellation_rejected")).toBe("Cancelamento de NFS-e rejeitado");
+  expect(actionTitle("issuance.fiscal_released")).toBe("Emissão real ativada");
+  expect(actionTitle("issuance.fiscal_withdrawn")).toBe("Emissão real desativada");
+  expect(actionTitle("capture.release_withdrawn")).toBe("Captura desativada");
 });

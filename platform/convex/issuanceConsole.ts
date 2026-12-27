@@ -18,6 +18,7 @@ import {
   issuanceAccess,
   issuanceListRow,
   issuanceView,
+  processingOperationState,
   publishedDocumentId,
   productionRequestAllowed,
   scopedIssuance,
@@ -27,6 +28,7 @@ import {
 } from "./lib/issuanceCore";
 import {
   cancelReason,
+  cancellationView,
   issuanceEventKind,
   issuanceInput,
   issuanceListView,
@@ -358,7 +360,14 @@ const MAX_EVENTS = 100;
 export const detail = query({
   args: { ...companyScopeFields, issuanceId: v.string() },
   returns: v.object({
-    issuance: issuanceViewValidator,
+    // The operation of a cancellation still in processing (#1518) is the console's only: the REST
+    // view keeps its contract.
+    issuance: issuanceViewValidator.extend({
+      cancellation: v.union(
+        cancellationView.extend({ operationState: v.union(v.string(), v.null()) }),
+        v.null(),
+      ),
+    }),
     snapshot: v.object({
       acceptedAt: v.number(),
       dhEmi: v.string(),
@@ -416,7 +425,14 @@ export const detail = query({
     const taker = snapshot.taker;
     return {
       // Only once published, as in the REST: before that the document would not open.
-      issuance: { ...view, documentId: await publishedDocumentId(ctx, row) },
+      issuance: {
+        ...view,
+        documentId: await publishedDocumentId(ctx, row),
+        cancellation: view.cancellation && {
+          ...view.cancellation,
+          operationState: await processingOperationState(ctx, view.cancellation),
+        },
+      },
       snapshot: {
         acceptedAt: snapshot.acceptedAt,
         dhEmi: snapshot.dhEmi,

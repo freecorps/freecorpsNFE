@@ -175,7 +175,7 @@ it("lista com dados: processing nunca parece sucesso, valores e datas em pt-BR",
   work();
   const table = screen.getByRole("table", { name: "Emissões NF-e" });
   expect(within(table).getByRole("button", { name: "NF-e série 1 nº 7" })).toBeTruthy();
-  expect(within(table).getByText("Processando · na fila")).toBeTruthy();
+  expect(within(table).getByText("Na fila")).toBeTruthy();
   expect(within(table).queryByText("Autorizada")).toBeNull();
   expect(within(table).getByText("10/12/2026")).toBeTruthy();
   expect(within(table).getByText("R$ 1.234,50")).toBeTruthy();
@@ -542,6 +542,12 @@ it("o detalhe de uma emissão rejeitada mostra os motivos e nenhum protocolo de 
   expect(screen.getByText(/falha no schema XML/)).toBeTruthy();
   expect(screen.getByText("Esta emissão não tem protocolo registrado.")).toBeTruthy();
   expect(screen.queryByText("Autorizada")).toBeNull();
+});
+
+it("a NF-e que falhou sem resposta diz o mesmo no selo e na linha da operação (#1518)", () => {
+  state.queries["nfeIssuanceConsole:detail"] = { ...issuance, operationState: "failed" };
+  render(<NfeIssuanceDetail org={org} scope={scope} issuanceId="nfe-1" showHeld={showHeld} />);
+  expect(screen.getAllByText("Falhou · sem desfecho").length).toBeGreaterThan(1);
 });
 
 it("o XML que não pôde ser assinado mostra o texto, sem repetir o código como motivo (#1256)", () => {
@@ -1237,6 +1243,31 @@ it("o detalhe diz que o pedido está retido e leva até onde ele se resolve", ()
   expect(showHeld).toHaveBeenCalledOnce();
 });
 
+it.each([
+  ["paused", "Pausado", /tentativas foram suspensas sem confirmar a inutilização/],
+  ["failed", "Falhou · sem desfecho", /pode estar inutilizado ou não. Procure o suporte/],
+])(
+  "a inutilização parada (%s) não se passa por em andamento (#1518)",
+  (operationState, badge, note) => {
+    state.queries["nfeIssuanceConsole:detail"] = {
+      ...issuance,
+      state: "rejected",
+      voiding: { state: "processing", protocol: null, code: null, operationState },
+    };
+    render(
+      <NfeIssuanceDetail
+        org={withRole("viewer")}
+        scope={scope}
+        issuanceId="nfe-1"
+        showHeld={showHeld}
+      />,
+    );
+    expect(screen.getByText(badge)).toBeTruthy();
+    expect(screen.getByText(note)).toBeTruthy();
+    expect(screen.queryByText(/aguardando a homologação do autorizador/)).toBeNull();
+  },
+);
+
 it("o cancelamento retido não diz que aguarda o registro; em andamento e encerrado seguem iguais (#1301)", () => {
   const request = {
     id: "cancel-1",
@@ -1299,6 +1330,22 @@ it("o cancelamento retido não diz que aguarda o registro; em andamento e encerr
     expect(screen.getByText("Em andamento")).toBeTruthy();
     expect(screen.getByText(/aguarda o registro do evento/)).toBeTruthy();
     expect(screen.queryByText("Retido")).toBeNull();
+  }
+
+  // Parado sem retenção, não se passa por em andamento (#1518).
+  for (const [operationState, badge, note] of [
+    ["paused", "Pausado", /tentativas foram suspensas sem confirmar o cancelamento/],
+    ["failed", "Falhou · sem desfecho", /pode estar cancelada ou não. Procure o suporte/],
+  ] as const) {
+    show("viewer", { operationId: "op-cancel", operationState }, []);
+    expect(screen.getByText(badge)).toBeTruthy();
+    expect(screen.getByText("op-cancel")).toBeTruthy();
+    expect(screen.getByText(note)).toBeTruthy();
+    expect(screen.queryByText("Em andamento")).toBeNull();
+    expect(screen.queryByText(/aguarda o registro do evento/)).toBeNull();
+    show("viewer", { operationState }, [decision]);
+    expect(screen.getByText("Retido")).toBeTruthy();
+    expect(screen.queryByText(badge)).toBeNull();
   }
 
   // Encerrada, a decisão ainda traz a retenção que a motivou.

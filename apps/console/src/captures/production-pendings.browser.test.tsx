@@ -161,7 +161,7 @@ describe("atalho da tarefa de captura (#1510)", () => {
   });
   it.each([
     ["Iniciar a captura", true],
-    ["Autorizar a captura", false],
+    ["Ativar a captura", false],
   ])(
     "no Sandbox, “%s” abre o endereço de Produção, que oferece a troca",
     async (label, authorized) => {

@@ -1057,8 +1057,8 @@ export async function scopedIssuance(ctx: QueryCtx, scope: CompanyIssuanceScope,
 export const operationStateOf = (op: Doc<"operations"> | null) => op?.state ?? "failed";
 
 /**
- * The operation's state for a list row: read only while the issuance is processing, the one
- * state whose label depends on it; null once the state is final.
+ * The operation's state for a list row: read only while the issuance (or its cancellation) is
+ * processing, the one state whose label depends on it; null once the state is final.
  */
 export async function processingOperationState(
   ctx: QueryCtx,
@@ -1200,7 +1200,12 @@ export async function issuanceListRow(
     id: issuance._id,
     state: issuance.state,
     operationState: await processingOperationState(ctx, issuance),
-    cancellation: cancellation ? { state: cancellation.state } : null,
+    cancellation: cancellation
+      ? {
+          state: cancellation.state,
+          operationState: await processingOperationState(ctx, cancellation),
+        }
+      : null,
     transport: issuance.transport,
     target: issuance.target,
     series: issuance.series,

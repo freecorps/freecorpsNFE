@@ -130,11 +130,11 @@ async function onlySwitchesOff() {
 }
 
 it.each([
-  ["capture_withdrawn", /a captura de NF-e dela não está liberada/, "sem webhooks em Produção"],
+  ["capture_withdrawn", /a captura de NF-e dela não está ativada/, "sem webhooks em Produção"],
   [
     "nfse_capture_withdrawn",
     /ainda recebem os das NFS-e já capturadas/,
-    "captura de NFS-e não liberada",
+    "captura de NFS-e não ativada",
   ],
 ] as const)(
   "%s: lista os destinos só para desativar e excluir (#1012, #1040, #1134)",

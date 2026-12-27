@@ -51,7 +51,7 @@ resposta traz:
 
 | Campo            | O que diz                                                                                                                                                                |
 | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `ready`          | `true` quando nada da organização, da empresa, do perfil, do certificado ou da liberação recusaria o pedido                                                              |
+| `ready`          | `true` quando nada da organização, da empresa, do perfil, do certificado ou da ativação da emissão real recusaria o pedido                                               |
 | `blockers`       | O que falta, na ordem em que o pedido recusa. `code` é o erro que a emissão responderia; `cause`, o motivo; `message`, o texto para mostrar                              |
 | `fiscalValidity` | `false` no sandbox, onde a nota é simulada; `true` só em produção                                                                                                        |
 | `profile`        | As atividades do perfil de emissão, cujo `code` vai em `activityCode`, se o pedido precisa de `issuerEmail`, quando leva `issRate` e se a exportação exige `invoiceDate` |
@@ -180,7 +180,7 @@ O ID indica a primeira versão que dá para consultar. Se o cancelamento for pub
 
 Uma emissão antiga, autorizada antes de as notas emitidas entrarem em documentos, ou uma cuja publicação falhou, fica sem `documentId`. A busca por chave em <Op id="listDocuments" /> também não a encontra. Baixe o XML e o DANFSe dela por `issuance.artifacts`, como acima.
 
-Para o fechamento contábil, o painel exporta de uma vez os XMLs das notas de uma competência: em Emissões NFS-e, escolha a empresa e o ambiente e use "Exportar XMLs da competência". O mês é o da competência da nota, não o da emissão nem o do pagamento. O pacote fica em Exportações por 24 horas, com um ZIP dos XMLs originais, sem alteração (as autorizadas em `autorizadas/`; as canceladas e seus eventos em `canceladas/`), e um relatório `.csv` de conferência: cada nota com situação, valores em reais e, na exportação, moeda e valor de origem, as somas por moeda e as pendências. A nota que parou na plataforma sai como "Pausada" ou "Sem desfecho", separada das que aguardam o fisco. No Sandbox, o nome dos arquivos e o relatório dizem que o conteúdo não tem validade fiscal. O lote só sai pelo painel; a API não tem essa rota.
+Para o fechamento contábil, o painel exporta de uma vez os XMLs das notas de uma competência: em Emissões NFS-e, escolha a empresa e o ambiente e use "Exportar XMLs da competência". O mês é o da competência da nota, não o da emissão nem o do pagamento. O pacote fica em Exportações por 24 horas, com um ZIP dos XMLs originais, sem alteração (as autorizadas em `autorizadas/`; as canceladas e seus eventos em `canceladas/`), e um relatório `.csv` de conferência: cada nota com situação, valores em reais e, na exportação, moeda e valor de origem, as somas por moeda e as pendências. A nota que parou na plataforma sai como "Pausada" ou "Falhou · sem desfecho", separada das que aguardam o fisco. No Sandbox, o nome dos arquivos e o relatório dizem que o conteúdo não tem validade fiscal. O lote só sai pelo painel; a API não tem essa rota.
 
 ## Cancelar [#cancelar]
 

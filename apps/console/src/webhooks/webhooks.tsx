@@ -75,7 +75,7 @@ function EndpointState({ endpoint }: { endpoint: Pick<Endpoint, "state" | "refus
 }
 const labels: Record<WebhookEventType, string> = {
   "connection.attention_required": "Captura precisa de aten\u00e7\u00e3o",
-  "connection.release_withdrawn": "Captura retirada",
+  "connection.release_withdrawn": "Captura desativada",
   "connection.history_limited": "Perda aceita na captura",
   "document.received": "Documento recebido",
   "document.updated": "Documento atualizado",
@@ -169,9 +169,9 @@ export function webhookError(error: unknown, action: WebhookAction) {
 const productionBlockers: Record<Exclude<Grant["webhookProduction"], "served">, string> = {
   demonstration: "A empresa de demonstração só tem Sandbox.",
   capture_withdrawn:
-    "Esta empresa não tem mais webhooks em Produção: a captura de NF-e dela não está liberada. Os destinos voltam com uma nova liberação; até lá, eles só podem ser desativados ou excluídos.",
+    "Esta empresa não tem mais webhooks em Produção: a captura de NF-e dela não está ativada. Os destinos voltam com uma nova ativação; até lá, eles só podem ser desativados ou excluídos.",
   nfse_capture_withdrawn:
-    "A captura de NFS-e desta empresa não está liberada em Produção. Os destinos que assinam eventos de documento ainda recebem os das NFS-e já capturadas. Fora o aviso da retirada, os outros eventos param. Até uma nova liberação, eles só podem ser desativados ou excluídos.",
+    "A captura de NFS-e desta empresa não está ativada em Produção. Os destinos que assinam eventos de documento ainda recebem os das NFS-e já capturadas. Fora o aviso da desativação, os outros eventos param. Até uma nova ativação, eles só podem ser desativados ou excluídos.",
   never_released:
     "Esta empresa não tem Produção: nenhuma captura (NF-e ou NFS-e) nem a emissão real foi ativada para ela.",
 };
@@ -298,7 +298,7 @@ export function Webhooks({
                     {g.archived ? " · arquivada" : ""}
                     {webhookProductionBlocker(g, environment)
                       ? g.webhookProduction === "nfse_capture_withdrawn"
-                        ? " · captura de NFS-e não liberada"
+                        ? " · captura de NFS-e não ativada"
                         : ` · sem webhooks em ${environmentNames[environment]}`
                       : webhookCompanyBlocker(g, environment)
                         ? " · sem permissão de webhooks"

@@ -4,6 +4,10 @@ import type { FunctionReturnType } from "convex/server";
 import { api } from "../../../../platform/convex/_generated/api";
 import { formatIsoDateTime } from "../../../../packages/fiscal-core/src/display";
 import { checkJustification } from "../../../../packages/fiscal-nfe/src/issuance/justification";
+import {
+  FAILED_NO_OUTCOME,
+  operationLabels,
+} from "../../../../platform/convex/lib/operationLabels";
 import { useQuery } from "../lib/convex-query";
 import { errorCode, messageForError } from "../lib/errors";
 import {
@@ -14,7 +18,7 @@ import {
   type FieldErrors,
 } from "../lib/field";
 import { formatBrasiliaInstant, formatBRL, formatDateTime } from "../lib/format";
-import { useNow } from "../lib/product-components";
+import { CopyButton, SupportLink, useNow } from "../lib/product-components";
 import type { Organization } from "../organizations/organizations";
 import { Button } from "../ui/button";
 import { ConfirmDialog } from "../ui/dialog";
@@ -22,6 +26,7 @@ import { FormField, Input, Textarea, useFieldErrors } from "../ui/form";
 import { Callout, Card, DescriptionList, SkeletonBlock, StatusBadge } from "../ui/layout";
 import { CursorPager, firstPage, type PageCursor } from "../ui/pagination";
 import { formatBytes } from "../billing/usage-format";
+import type { UsageOrg } from "../billing/usage-messages";
 import { NfeArtifactDownload } from "./nfe-artifact-download";
 import { nfeCodeLabel, refusalReasons } from "./nfe-codes";
 import { nfeFieldMessages, refusedField, SERIES_HELP, type NfeScope } from "./nfe-profile";
@@ -53,10 +58,13 @@ const eventStates: Record<Cancellation["state"], [string, "neutral" | "success" 
 const RELEASED = "NFE_HOLD_RELEASED";
 const EventState = ({
   state,
+  operation,
   code,
   held,
 }: {
   state: Cancellation["state"];
+  /** Of the request's own operation: a pending one that stopped says so (#1518). */
+  operation: string | null;
   code?: string | null;
   /**
    * Waiting for a person's decision, not for the authority. Required, so that no request is shown
@@ -68,9 +76,33 @@ const EventState = ({
     <StatusBadge tone="warning">Retido</StatusBadge>
   ) : state === "rejected" && code === RELEASED ? (
     <StatusBadge tone="neutral">Encerrado por decisão</StatusBadge>
+  ) : state === "processing" && operation === "failed" ? (
+    <StatusBadge tone={operationLabels.failed.tone}>{FAILED_NO_OUTCOME}</StatusBadge>
+  ) : state === "processing" && operation === "paused" ? (
+    <StatusBadge tone={operationLabels.paused.tone}>Pausado</StatusBadge>
   ) : (
     <StatusBadge tone={eventStates[state][1]}>{eventStates[state][0]}</StatusBadge>
   );
+
+/** What the support needs from a stopped request: the issuance's own reference is another one. */
+const StoppedReference = ({
+  org,
+  request,
+  held,
+}: {
+  org: Pick<Organization, "role"> & UsageOrg;
+  request: { state: string; operationId: string; operationState: string | null };
+  held: boolean;
+}) =>
+  !held &&
+  request.state === "processing" &&
+  (request.operationState === "failed" || request.operationState === "paused") ? (
+    <p className="company-row__meta fiscal-key">
+      Referência do pedido: <code>{request.operationId}</code>
+      <CopyButton value={request.operationId} label="Copiar referência do pedido" />
+      <SupportLink org={org} reference={request.operationId} />
+    </p>
+  ) : null;
 
 /** Owner, admin or operator ask for one cancellation or voiding; the server checks it again. */
 export const canRequestNfeEvents = (org: Pick<Organization, "role">) =>
@@ -594,7 +626,7 @@ export function NfeCancellationCard({
   scope,
   view,
 }: {
-  org: Pick<Organization, "role">;
+  org: Pick<Organization, "role"> & UsageOrg;
   scope: NfeScope;
   view: View;
 }) {
@@ -602,7 +634,8 @@ export function NfeCancellationCard({
   const releaseHold = useMutation(api.nfeIssuanceConsole.releaseHold);
   const [open, setOpen] = useState(false);
   const focus = useReturnFocus();
-  const pending = view.cancellations.some((c) => c.state === "processing");
+  const processing = view.cancellations.find((c) => c.state === "processing");
+  const pending = !!processing;
   const held = view.cancellations.some((c) => isHeldCancellation(view, c));
   const authorizedAt = view.protocol?.receivedAt ? Date.parse(view.protocol.receivedAt) : NaN;
   const deadline = authorizedAt + CANCEL_WINDOW_MS;
@@ -622,6 +655,7 @@ export function NfeCancellationCard({
                   Pedido {item.sequence}{" "}
                   <EventState
                     state={item.state}
+                    operation={item.operationState}
                     code={item.code}
                     held={isHeldCancellation(view, item)}
                   />
@@ -629,6 +663,7 @@ export function NfeCancellationCard({
                 <p className="company-row__meta">
                   {formatDateTime(item.createdAt)} · {item.justification}
                 </p>
+                <StoppedReference org={org} request={item} held={isHeldCancellation(view, item)} />
                 {item.protocol ? (
                   <p className="company-row__meta ui-mono">{protocolText(item.protocol)}</p>
                 ) : null}
@@ -672,7 +707,11 @@ export function NfeCancellationCard({
           <p className="ui-help">
             {held
               ? "O pedido está retido, e só um proprietário ou administrador encerra a retenção. Enquanto isso, a NF-e continua autorizada aqui e não aceita outro pedido de cancelamento."
-              : "O pedido foi aceito e aguarda o registro do evento. A NF-e continua autorizada até lá."}
+              : processing?.operationState === "failed"
+                ? "A operação terminou sem resposta registrada do autorizador: a NF-e pode estar cancelada ou não. Procure o suporte com a referência do pedido."
+                : processing?.operationState === "paused"
+                  ? "As tentativas foram suspensas sem confirmar o cancelamento. A retomada consulta antes de reenviar."
+                  : "O pedido foi aceito e aguarda o registro do evento. A NF-e continua autorizada até lá."}
           </p>
         ) : null}
         {view.state === "authorized" && !pending ? (
@@ -738,6 +777,14 @@ const voidingStates: Record<NonNullable<View["voiding"]>["state"], string> = {
   rejected: "Inutilização rejeitada.",
 };
 
+/** A pending voiding whose operation stopped. */
+const stoppedVoidings: Record<string, string> = {
+  paused:
+    "As tentativas foram suspensas sem confirmar a inutilização. A retomada consulta antes de reenviar.",
+  failed:
+    "A operação terminou sem resposta registrada do autorizador: o número pode estar inutilizado ou não. Procure o suporte com a referência do pedido, que está na lista de inutilizações da empresa.",
+};
+
 /** The voiding of a rejected issuance's number, and the form that asks for it. */
 export function NfeVoidingCard({
   org,
@@ -769,11 +816,17 @@ export function NfeVoidingCard({
                 term: "Situação",
                 value: (
                   <span className="fiscal-situation" aria-live="polite">
-                    <EventState state={view.voiding.state} held={view.voidingHeld} />
+                    <EventState
+                      state={view.voiding.state}
+                      operation={view.voiding.operationState}
+                      held={view.voidingHeld}
+                    />
                     <span className="fiscal-note">
                       {view.voidingHeld
                         ? "Inutilização retida: a resposta do autorizador não registra nem libera o número. A retenção se resolve na lista de inutilizações da empresa, por um proprietário ou administrador."
-                        : voidingStates[view.voiding.state]}
+                        : (view.voiding.state === "processing" &&
+                            stoppedVoidings[view.voiding.operationState ?? ""]) ||
+                          voidingStates[view.voiding.state]}
                     </span>
                   </span>
                 ),
@@ -901,7 +954,7 @@ export function NfeVoidings({
   hidden,
   onInterrupted,
 }: {
-  org: Pick<Organization, "role">;
+  org: Pick<Organization, "role"> & UsageOrg;
   scope: NfeScope;
   demonstration: boolean;
   held?: boolean;
@@ -991,6 +1044,7 @@ export function NfeVoidings({
                   {rangeOf(row)}{" "}
                   <EventState
                     state={row.state}
+                    operation={row.operationState}
                     code={row.code}
                     held={row.state === "processing" && !!row.decision.hold}
                   />
@@ -998,6 +1052,7 @@ export function NfeVoidings({
                 <p className="company-row__meta">
                   {formatDateTime(row.createdAt)} · {row.justification}
                 </p>
+                <StoppedReference org={org} request={row} held={!!row.decision.hold} />
                 {row.protocol ? (
                   <p className="company-row__meta">
                     <span className="ui-mono">{protocolText(row.protocol)}</span>

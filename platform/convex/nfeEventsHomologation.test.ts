@@ -748,7 +748,10 @@ describe("encerramento da retenção por decisão (#919)", () => {
       f.owner.query(api.nfeIssuanceConsole.detail, { ...panel(f), issuanceId: refused.id });
     // Aceita e ainda sem resposta do autorizador: em andamento, não retida.
     expect((await heldPage(f)).page).toEqual([]);
-    expect(await detail()).toMatchObject({ voiding: { state: "processing" }, voidingHeld: false });
+    expect(await detail()).toMatchObject({
+      voiding: { state: "processing", operationState: "queued" },
+      voidingHeld: false,
+    });
 
     await drive(f.t, voiding.operationId as Id<"operations">, 20);
     await copies(f, voiding.id, 25, (row, n) => ({
@@ -762,7 +765,9 @@ describe("encerramento da retenção por decisão (#919)", () => {
     expect(held).toMatchObject({ page: [{ id: voiding.id }], nextCursor: null });
     expect(await detail()).toMatchObject({ voidingHeld: true });
     // A REST continua com a mesma forma: a retenção é só do painel.
-    expect(Object.keys(await nfeView(f, refused.id))).not.toContain("voidingHeld");
+    const shown = await nfeView(f, refused.id);
+    expect(Object.keys(shown)).not.toContain("voidingHeld");
+    expect(Object.keys(shown.voiding!)).not.toContain("operationState");
 
     await release(f.owner, panel(f), { voidingId: voiding.id });
     expect(await heldPage(f)).toEqual({ page: [], nextCursor: null });
@@ -880,6 +885,7 @@ describe("encerramento da retenção por decisão (#919)", () => {
       f.owner.query(api.nfeIssuanceConsole.detail, { ...panel(f), issuanceId: done.id });
     const held = await detail();
     const cancellationId = held.cancellations[0]!.id;
+    expect(held.cancellations[0]).toMatchObject({ operationState: "paused" });
     expect(held.cancellationDecisions).toEqual([
       {
         cancellationId,
@@ -889,14 +895,20 @@ describe("encerramento da retenção por decisão (#919)", () => {
         current: true,
       },
     ]);
-    // A REST continua com a mesma forma: a decisão é só do painel.
-    expect(Object.keys(await nfeView(f, done.id))).not.toContain("cancellationDecisions");
+    // A REST continua com a mesma forma: a decisão e o estado da operação são só do painel.
+    const shown = await nfeView(f, done.id);
+    expect(Object.keys(shown)).not.toContain("cancellationDecisions");
+    expect(Object.keys(shown.cancellations[0]!)).not.toContain("operationState");
 
     expect(await release(f.owner, panel(f), { cancellationId })).toEqual({ reused: false });
     expect(await release(f.owner, panel(f), { cancellationId })).toEqual({ reused: true });
     const closed = await detail();
     expect(closed).toMatchObject({ state: "authorized" });
-    expect(closed.cancellations[0]).toMatchObject({ state: "rejected", code: "NFE_HOLD_RELEASED" });
+    expect(closed.cancellations[0]).toMatchObject({
+      state: "rejected",
+      code: "NFE_HOLD_RELEASED",
+      operationState: null,
+    });
     expect(closed.cancellationDecisions[0]!.release).toMatchObject({
       heldCode: "NFE_EVENT_MISMATCH",
     });

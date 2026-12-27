@@ -210,7 +210,7 @@ sequência (`exportParts.format`):
 
 O relatório vai para fora do Painel, em geral ao contador, e por isso se explica
 sozinho (#1514). A nota cuja operação parou sai como em Emissões ("Pausada",
-"Sem desfecho"), separada das que estão com o fisco: ela não anda sem uma
+"Falhou · sem desfecho"), separada das que estão com o fisco: ela não anda sem uma
 pessoa. O cancelamento parado fica na observação da nota, que segue autorizada,
 e no resumo. No sandbox, o nome dos arquivos, a coluna `ambiente` e o
 resumo dizem que o conteúdo não tem validade fiscal; em produção os nomes não

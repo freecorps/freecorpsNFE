@@ -244,7 +244,7 @@ describe("ambiente da conexão nova (#1516)", () => {
     "em Produção com a emissão real %s, explica e não promete nota",
     (release) => {
       open("production", companies, { release });
-      expect(screen.getByText(/A emissão real não está liberada para esta empresa/)).toBeTruthy();
+      expect(screen.getByText(/A emissão real não está ativada para esta empresa/)).toBeTruthy();
       expect(screen.queryByText(/com validade fiscal/)).toBeNull();
       expect(screen.queryByRole("button", { name: "Criar conexão" })).toBeNull();
     },
@@ -946,7 +946,7 @@ describe("eventos recebidos", () => {
         "encerrado sem transporte",
         outcome({ state: "rejected", sent: false, code: "ISSUANCE_TRANSPORT_DISABLED" }),
         "Cancelamento não enviado",
-        /sem ir ao fisco.*sem transporte fiscal liberado.*Resolvido o motivo, abra a DPS/,
+        /sem ir ao fisco.*sem transporte fiscal disponível.*Resolvido o motivo, abra a DPS/,
       ],
       ["gravado pela plataforma anterior", undefined, "", /foi pedido ao fisco/],
     ])("%s", (_, cancellation, badge, text) => {

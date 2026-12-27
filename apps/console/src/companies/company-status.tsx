@@ -254,7 +254,7 @@ export function CompanyStatus({
       description={
         archived
           ? undefined
-          : "Importar XML não exige certificado. Certificado e perfil de emissão não ligam a produção, que depende de liberação para a empresa."
+          : "Importar XML não exige certificado. Certificado e perfil de emissão não ligam a produção: a emissão real e a captura são ativadas à parte, empresa por empresa."
       }
     >
       {archived ? null : (

@@ -353,13 +353,13 @@ describe("lote de XMLs das NFS-e por competência", () => {
       expect(row[name]![note]).not.toContain("Aguardando");
     }
     expect(row.cancelling![note]).toBe("Cancelamento aguardando o fisco");
-    expect(row.cancelPaused![note]).toBe("Cancelamento pausado na plataforma");
-    expect(row.cancelFailed![note]).toBe("Cancelamento sem desfecho");
+    expect(row.cancelPaused![note]).toBe("Cancelamento pausado");
+    expect(row.cancelFailed![note]).toBe("Cancelamento falhou · sem desfecho");
     expect(summary.split("\r\n")).toEqual(
       expect.arrayContaining([
         "Aguardando o fisco;1;;;",
         "Pausadas;1;;;",
-        "Sem desfecho;1;;;",
+        "Falharam · sem desfecho;1;;;",
         "Cancelamentos aguardando o fisco;1;;;",
         "Cancelamentos parados na plataforma;2;;;",
       ]),

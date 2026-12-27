@@ -2,6 +2,7 @@ import { v, type Infer } from "convex/values";
 import { add, decimal } from "@freecorps/fiscal-core";
 import type { ProductEnvironment } from "./environmentAccess";
 import type { nfseConference } from "./exportSchema";
+import { FAILED_NO_OUTCOME, operationLabels, pendingCancellationLabel } from "./operationLabels";
 
 /**
  * Export of the NFS-e a company issued in one competence (#746), for the accounting close. It
@@ -119,8 +120,8 @@ const situations: Record<NfseEntry["state"] | "paused" | "failed", string> = {
   authorized: "Autorizada",
   cancelled: "Cancelada",
   processing: "Aguardando o fisco",
-  paused: "Pausada",
-  failed: "Sem desfecho",
+  paused: operationLabels.paused.label,
+  failed: FAILED_NO_OUTCOME,
   rejected: "Rejeitada",
 };
 /** The file leaves the console for someone else: it says by itself that it has no fiscal value. */
@@ -166,13 +167,7 @@ export const reportHeader = () => `﻿${line(REPORT_COLUMNS)}`;
 function notes(entry: NfseEntry, available: boolean) {
   const out: string[] = [];
   if (entry.state === "authorized" && entry.cancellation === "processing")
-    out.push(
-      entry.stopped === "paused"
-        ? "Cancelamento pausado na plataforma"
-        : entry.stopped === "failed"
-          ? "Cancelamento sem desfecho"
-          : "Cancelamento aguardando o fisco",
-    );
+    out.push(pendingCancellationLabel(entry.stopped));
   if (entry.state === "authorized" && entry.cancellation === "rejected")
     out.push("Cancelamento rejeitado pelo fisco");
   if (entry.state === "processing")
@@ -294,7 +289,7 @@ export function reportSummary(conference: NfseConference, environment: ProductEn
     ]),
     line(["XML indisponível", String(conference.unavailable), "", "", ""]),
     line(["Pausadas", String(paused), "", "", ""]),
-    line(["Sem desfecho", String(failed), "", "", ""]),
+    line(["Falharam · sem desfecho", String(failed), "", "", ""]),
     line(["Cancelamentos parados na plataforma", String(cancellationStopped), "", "", ""]),
     line(["Ambiente", environments[environment], "", "", ""]),
     ...totals.map((row) =>

@@ -201,6 +201,7 @@ import type * as lib_nfseProfileValues from "../lib/nfseProfileValues.js";
 import type * as lib_observabilitySchema from "../lib/observabilitySchema.js";
 import type * as lib_operationAccess from "../lib/operationAccess.js";
 import type * as lib_operationCore from "../lib/operationCore.js";
+import type * as lib_operationLabels from "../lib/operationLabels.js";
 import type * as lib_operationRecovery from "../lib/operationRecovery.js";
 import type * as lib_operationSources from "../lib/operationSources.js";
 import type * as lib_operationValues from "../lib/operationValues.js";
@@ -551,6 +552,7 @@ declare const fullApi: ApiFromModules<{
   "lib/observabilitySchema": typeof lib_observabilitySchema;
   "lib/operationAccess": typeof lib_operationAccess;
   "lib/operationCore": typeof lib_operationCore;
+  "lib/operationLabels": typeof lib_operationLabels;
   "lib/operationRecovery": typeof lib_operationRecovery;
   "lib/operationSources": typeof lib_operationSources;
   "lib/operationValues": typeof lib_operationValues;

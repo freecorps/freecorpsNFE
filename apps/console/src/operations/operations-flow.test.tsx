@@ -337,6 +337,7 @@ describe("com os dois ambientes (#1508)", () => {
       generation: 1,
       resumeDenial: null,
       effectPossible: false,
+      noOutcome: false,
       origin: { kind: "console", integration: null },
     };
     render(inEnvironment("production"));
@@ -623,9 +624,9 @@ it("monitor parado pela retirada não atribui a parada a uma só captura (#1197)
     ],
   };
   render(inEnvironment("production"));
-  expect(screen.getByText("Monitor parado: captura retirada")).toBeTruthy();
-  expect(screen.getByText(/sem captura liberada em Produção, de NF-e ou de NFS-e/)).toBeTruthy();
-  expect(screen.getByText(/uma das duas ou a emissão real liberada/)).toBeTruthy();
+  expect(screen.getByText("Monitor parado: captura desativada")).toBeTruthy();
+  expect(screen.getByText(/sem captura ativada em Produção, de NF-e ou de NFS-e/)).toBeTruthy();
+  expect(screen.getByText(/uma das duas ou a emissão real ativada/)).toBeTruthy();
 });
 
 describe("monitor de empresa arquivada (#1040)", () => {
@@ -666,7 +667,7 @@ describe("monitor de empresa arquivada (#1040)", () => {
     });
     render(<Operations org={org} contextKey="ctx" />);
     expect(screen.getByText("Monitor parado: empresa arquivada")).toBeTruthy();
-    expect(screen.queryByText(/acesso revogado|captura retirada/)).toBeNull();
+    expect(screen.queryByText(/acesso revogado|captura desativada/)).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: /^Editar monitor/ }));
     const enabled = screen.getByLabelText<HTMLInputElement>(/Monitor ativo/);
     expect([enabled.checked, enabled.disabled]).toEqual([false, true]);
@@ -698,6 +699,7 @@ describe("a operação pausada só oferece o que o servidor aceita (#1040, #1517
       generation: 2,
       resumeDenial: null,
       effectPossible: false,
+      noOutcome: false,
       origin: { kind: "console", integration: null },
       ...fields,
     };
@@ -705,6 +707,14 @@ describe("a operação pausada só oferece o que o servidor aceita (#1040, #1517
     return screen.getByRole("heading", { name: /^Operação: / }).closest("section")!;
   };
   const control = () => screen.queryByRole("button", { name: /^(Retomar|Pausar) operação$/ });
+
+  it("a falha sem desfecho do fisco diz as duas coisas e não manda pedir de novo (#1518)", () => {
+    const card = show({ state: "failed", noOutcome: true });
+    expect(screen.getByRole("heading", { name: "Operação: Falhou · sem desfecho" })).toBeTruthy();
+    expect(card.textContent).toContain("Procure o suporte antes de fazer um novo pedido");
+    cleanup();
+    expect(show({ state: "failed", noOutcome: false }).textContent).not.toMatch(/desfecho|fisco/);
+  });
 
   it("sem recusa, oferece retomar", () => {
     show({ uncertain: true });
@@ -795,6 +805,7 @@ it("o envio de NF-e sem resposta aparece com texto, na operação e na auditoria
     generation: 1,
     resumeDenial: null,
     effectPossible: false,
+    noOutcome: false,
     origin: { kind: "console", integration: null },
   };
   render(<Operations org={org} contextKey="ctx" />);
@@ -896,6 +907,7 @@ it("a Situação da operação mostra o texto do código, e o desconhecido conti
       generation: 1,
       resumeDenial: null,
       effectPossible: false,
+      noOutcome: false,
       origin: { kind: "console", integration: null },
     };
     const { unmount } = render(<Operations org={org} contextKey="ctx" />);
@@ -926,7 +938,7 @@ it("a linha antiga da captura não mostra o motivo que ela tinha antes do passo 
     ["Captura pausada", by, undefined],
     ["Captura pausada", `${by} · Pausada por uma pessoa`, "PAUSED_BY_USER"],
     ["Captura retomada", by, undefined],
-    ["Liberação da captura retirada", by, undefined],
+    ["Captura desativada", by, undefined],
     ["Consulta da captura iniciada", by, undefined],
     [
       "Captura avançou o ponto de leitura",

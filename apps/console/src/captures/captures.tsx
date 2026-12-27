@@ -179,11 +179,14 @@ const haltedStream = (stream: Stream) =>
 /** Waiting for new terms (#428): the stream stays active and comes back once they are accepted. */
 const termsStream = (stream: Stream) =>
   stream.state === "active" && stream.code === "CAPTURE_TERMS_PENDING";
+/** Stopped because the Sandbox queries no source (#1518): nobody has to act. */
+const sandboxWithoutSource = (stream: Stream, production: boolean) =>
+  stream.state === "attention" && attentionMessage(stream, production).action === "environment";
 /**
  * The capture's situation in one badge: the same words for the panel, the announcement and, in
  * Produção, the list of companies and the company's header (#433, #1133).
  */
-function situation(stream: Stream | null) {
+function situation(stream: Stream | null, production: boolean) {
   return captureSituation(
     !stream
       ? "none"
@@ -191,7 +194,9 @@ function situation(stream: Stream | null) {
         ? "halted"
         : termsStream(stream)
           ? "terms"
-          : stream.state,
+          : sandboxWithoutSource(stream, production)
+            ? "test-stopped"
+            : stream.state,
   );
 }
 /** "22/10 14:03 (respondida)": the last query, answered or not, in one value (#432). */
@@ -215,6 +220,7 @@ export function lastQuery(
 /** The value of "Próxima consulta automática"; a stopped capture has none (#431, #432). */
 function nextQuery(stream: Stream, now: number, production: boolean) {
   if (stream.state === "paused") return "Nenhuma: consultas automáticas pausadas";
+  if (sandboxWithoutSource(stream, production)) return "Nenhuma: o Sandbox não consulta a fonte";
   if (stream.state === "attention")
     return production && resumesByItself(stream.code)
       ? "Nenhuma: a captura volta sozinha quando a causa for resolvida"
@@ -567,7 +573,7 @@ function Capture({
       ? `Use até ${GAP_REASON_MAX} caracteres. Retire ${reasonLength - GAP_REASON_MAX}.`
       : undefined;
   const paused = stream.state === "paused";
-  const badge = situation(stream);
+  const badge = situation(stream, production);
   const resume = resumeOffer(stream, production, now);
   const certificateTab = {
     to: "/app/$organizationSlug/companies/$companyId",
@@ -669,6 +675,14 @@ function Capture({
       {writable && controlled && !archived && stream.state === "active" && blocked ? (
         <DisabledReason id={`${id}-sync-reason`}>{blocked}</DisabledReason>
       ) : null}
+      {/* Only next to the button: who does not see it is not told of it (#1518). */}
+      {writable &&
+      controlled &&
+      !archived &&
+      resume !== "none" &&
+      sandboxWithoutSource(stream, production) ? (
+        <p className="ui-help">“Retomar captura” é opcional e só repete esta tentativa.</p>
+      ) : null}
       {writable && controlled && !archived && resume === "later" ? (
         <DisabledReason id={`${id}-resume-reason`}>
           {`A Receita só aceita uma nova consulta deste CNPJ a partir de ${formatShortDateTime(stream.nextAllowedAt, now)}. O botão é liberado nesse horário.`}
@@ -694,8 +708,15 @@ function Capture({
           <DescriptionList
             items={[
               {
-                term: "Documentos recebidos da fonte",
-                value: <span className="capture-number">{formatInteger(stream.received)}</span>,
+                term: "Registros recebidos da fonte",
+                value: (
+                  <>
+                    <span className="capture-number">{formatInteger(stream.received)}</span>
+                    <span className="fiscal-note">
+                      Conta registros, e não notas: cada resumo, XML ou evento conta um.
+                    </span>
+                  </>
+                ),
               },
               {
                 term: "Fila na fonte",
@@ -970,7 +991,7 @@ function QueryHistory({
           },
           {
             key: "documents",
-            header: "Documentos recebidos",
+            header: "Registros recebidos",
             align: "end",
             cell: (entry) => (
               <span className="capture-number">
@@ -1081,7 +1102,7 @@ function SituationNotice({
   // Quota and plan: the reason by the person's role, with the way to Uso e plano.
   return (
     <Explained
-      tone="warning"
+      tone={sandboxWithoutSource(stream, production) ? "info" : "warning"}
       message={message}
       reason={
         !isUsageCode(stream.code) ? undefined : captureQuota(stream) !== "queries" &&
@@ -1401,7 +1422,7 @@ function useSituationAnnouncement(
 ) {
   const keyed = entries.map((entry) => {
     if (!entry) return null;
-    const badge = situation(entry.stream);
+    const badge = situation(entry.stream, entry.production);
     // The Freecorps cut over (#601) changes the reason without changing the code: said too.
     const attention =
       entry.stream?.state === "attention"

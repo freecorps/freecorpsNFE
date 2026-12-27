@@ -345,7 +345,14 @@ export const issuanceListView = v.object({
   /** Only while `processing`: a final state is its own label. */
   operationState: v.union(v.string(), v.null()),
   /** Of the last cancellation, only for an authorized issuance. */
-  cancellation: v.union(v.object({ state: cancellationState }), v.null()),
+  cancellation: v.union(
+    v.object({
+      state: cancellationState,
+      /** Of the cancellation's operation, only while `processing`. */
+      operationState: v.union(v.string(), v.null()),
+    }),
+    v.null(),
+  ),
   transport: transportMode,
   target: v.string(),
   series: v.string(),

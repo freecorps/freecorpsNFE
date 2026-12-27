@@ -9,6 +9,7 @@ import { ConvexError } from "convex/values";
 import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "../../../../platform/convex/_generated/api";
+import { pendingCancellationLabel } from "../../../../platform/convex/lib/operationLabels";
 import type { Id } from "../../../../platform/convex/_generated/dataModel";
 import type { Organization } from "../organizations/organizations";
 import { formatBytes } from "../billing/usage-format";
@@ -162,8 +163,18 @@ export function issuanceAction(
   origin?: Detail["origin"],
 ): { label: string; cancel: boolean } {
   if (view.state === "authorized") {
-    if (view.cancellation?.state === "processing")
-      return { label: "Nenhuma: aguarde o registro do evento de cancelamento.", cancel: false };
+    if (view.cancellation?.state === "processing") {
+      const stopped = view.cancellation.operationState;
+      return {
+        label:
+          stopped === "paused"
+            ? "Um Administrador ou Proprietário retoma o cancelamento em Operação e suporte; o pedido por uma integração, só ela retoma, pela API."
+            : stopped === "failed"
+              ? "Procure o suporte com a referência do cancelamento."
+              : "Nenhuma: aguarde o registro do evento de cancelamento.",
+        cancel: false,
+      };
+    }
     return canCancel
       ? { label: "Cancelar a NFS-e, na seção Cancelamento.", cancel: true }
       : {
@@ -1238,7 +1249,7 @@ export function IssuanceDetail({
           ])}
         />
       </Section>
-      <Cancellation scope={scope} detail={detail} />
+      <Cancellation org={org} scope={scope} detail={detail} />
       <Section id="issuance-artifacts-section" title="Arquivos">
         <div className="ui-stack">
           {view.artifacts.length ? (
@@ -1338,7 +1349,15 @@ function cancellationSummary(detail: Detail): Omit<ProductionSummaryItems, "reas
   };
 }
 
-function Cancellation({ scope, detail }: { scope: IssuanceScope; detail: Detail }) {
+function Cancellation({
+  org,
+  scope,
+  detail,
+}: {
+  org?: Organization;
+  scope: IssuanceScope;
+  detail: Detail;
+}) {
   const cancellation = detail.issuance.cancellation;
   const [open, setOpen] = useState(false);
   const opener = useRef<HTMLButtonElement>(null),
@@ -1356,7 +1375,7 @@ function Cancellation({ scope, detail }: { scope: IssuanceScope; detail: Detail 
                 [
                   "Situação",
                   cancellation.state === "processing"
-                    ? "Em andamento, aguardando o registro do evento"
+                    ? pendingCancellationLabel(cancellation.operationState)
                     : cancellation.state === "registered"
                       ? cancellation.alreadyRegistered
                         ? "Registrado (o fisco já tinha o evento)"
@@ -1368,6 +1387,19 @@ function Cancellation({ scope, detail }: { scope: IssuanceScope; detail: Detail 
                   `nº ${cancellation.sequence} · ${formatDateTime(cancellation.createdAt)}`,
                 ],
                 ["Motivo", `${cancelReasons[cancellation.reasonCode]}: ${cancellation.reason}`],
+                // The reference above is the issuance's: a stopped cancellation has its own.
+                ...(cancellation.state === "processing"
+                  ? [
+                      [
+                        "Referência do cancelamento",
+                        <span className="fiscal-key">
+                          <code>{cancellation.operationId}</code>
+                          <CopyButton value={cancellation.operationId} label="Copiar referência" />
+                          <SupportLink org={org} reference={cancellation.operationId} />
+                        </span>,
+                      ] as [string, ReactNode],
+                    ]
+                  : []),
               ])}
             />
             {cancellation.state === "registered" &&

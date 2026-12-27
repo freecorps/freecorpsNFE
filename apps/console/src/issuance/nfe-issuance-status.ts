@@ -1,10 +1,14 @@
 import type { FunctionReturnType } from "convex/server";
 import type { api } from "../../../../platform/convex/_generated/api";
+import {
+  FAILED_NO_OUTCOME,
+  operationLabels,
+} from "../../../../platform/convex/lib/operationLabels";
 
 // No React here: the platform's tests compare the label of a list row with the detail's.
 type View = FunctionReturnType<typeof api.nfeIssuanceConsole.detail>;
 
-type Tone = "success" | "warning" | "danger" | "neutral";
+type Tone = "success" | "warning" | "danger" | "neutral" | "info";
 /**
  * The state shown to the person. "Autorizada" only once the simulated authority's answer was
  * persisted; while the operation runs, the label says what is pending, never success. Without
@@ -64,38 +68,33 @@ export function nfeIssuanceStatus(
   switch (view.operationState) {
     case "queued":
       return {
-        label: "Processando · na fila",
-        tone: "neutral",
+        ...operationLabels.queued,
         note: "Pedido aceito, série e número reservados. A transmissão começa em seguida.",
       };
     case "running":
       return {
-        label: "Processando · transmitindo",
-        tone: "neutral",
+        ...operationLabels.running,
         note: "A NF-e está sendo montada, assinada ou enviada. Aguardando a resposta do autorizador.",
       };
     case "retry_wait":
       return {
-        label: "Processando · nova tentativa",
-        tone: "warning",
+        ...operationLabels.retry_wait,
         note: "O envio não terminou e será repetido automaticamente.",
       };
     case "reconciling":
       return {
-        label: "Processando · em reconciliação",
-        tone: "warning",
+        ...operationLabels.reconciling,
         note: "A resposta do autorizador não chegou. A plataforma consulta a NF-e antes de qualquer reenvio; não emita de novo.",
       };
     case "paused":
       return {
-        label: "Processando · pausada",
-        tone: "danger",
+        ...operationLabels.paused,
         note: "As tentativas foram suspensas. Quem cuida da integração retoma pela API; a retomada consulta antes de reenviar.",
       };
     case "failed":
       return {
-        label: "Processando · sem desfecho",
-        tone: "danger",
+        label: FAILED_NO_OUTCOME,
+        tone: operationLabels.failed.tone,
         note: "A operação terminou sem resposta registrada do autorizador. Procure o suporte antes de emitir de novo.",
       };
     default:

@@ -583,7 +583,7 @@ describe("painel", () => {
     expect(
       Object.fromEntries(Object.entries(ids).map(([name, id]) => [name, labels.get(id)])),
     ).toEqual({
-      queued: "Processando · na fila",
+      queued: "Na fila",
       authorized: "Autorizada",
       rejected: "Rejeitada",
       denied: "Denegada",

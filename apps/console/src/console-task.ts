@@ -265,7 +265,7 @@ export function stepAction(
     }),
     certificate: () => company("certificado", "Enviar o certificado"),
     profile: () => company("fiscal", "Configurar o perfil"),
-    authorize: () => company("captura", "Autorizar a captura"),
+    authorize: () => company("captura", "Ativar a captura"),
     start: () => company("captura", "Iniciar a captura"),
     project: () => integrations("Criar o projeto"),
     key: () => integrations("Criar a chave"),

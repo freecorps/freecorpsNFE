@@ -20,9 +20,9 @@ const nfseCodes: Readonly<Record<string, string>> = {
   NFSE_XML_LIMIT: "XML acima do tamanho que o painel guarda",
   PTAX_UNAVAILABLE: "Cotação PTAX indisponível",
   ISSUANCE_TRANSPORT_DISABLED:
-    "Emissão sem transporte fiscal liberado, ou pedida antes da liberação atual",
+    "Emissão sem transporte fiscal disponível, ou pedida antes da ativação atual da emissão real",
   ISSUANCE_RESEND_BLOCKED:
-    "Reenvio não saiu: emissão sem liberação para reenviar, com um envio anterior",
+    "Reenvio não saiu: emissão real sem ativação que permita reenviar, com um envio anterior",
   ISSUANCE_TARGET_INVALID: "Destino do envio não configurado para esta emissão",
   ISSUANCE_CHANGED: "Emissão alterada durante a tentativa",
   CERTIFICATE_UNAVAILABLE: "Certificado indisponível",
