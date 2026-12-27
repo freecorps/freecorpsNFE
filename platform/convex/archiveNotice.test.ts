@@ -234,6 +234,7 @@ describe("Aviso do Sandbox ou sem plano parado com Produção (ADR 0014, §3)", 
       // 26/11/2026 at 23:30 in Brasília.
       closeAt: Date.UTC(2026, 10, 27, 2, 30),
       siteUrl: "https://console.example.invalid/app",
+      operator: null,
     });
     expect(mail.subject).toBe("A organização Parada será encerrada a partir de 26/11/2026");
     expect(mail.text).toContain("sem plano pago, está há 12 meses sem atividade");

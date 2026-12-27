@@ -282,6 +282,7 @@ describe("E-mail do aviso", () => {
       // 26/11/2026 at 23:30 in Brasília.
       closeAt: Date.UTC(2026, 10, 27, 2, 30),
       siteUrl: "https://console.example.invalid/app",
+      operator: null,
     });
     expect(mail.subject).toBe("A organização Sandbox será encerrada a partir de 26/11/2026");
     expect(mail.text).toContain(

@@ -20,6 +20,11 @@ volta ao remetente. A [allowlist](#destinatários-e-respostas-uniformes), o
 [proxy assinado e os limites](#proxy-assinado-e-limites) valem para os dois
 provedores.
 
+O nome do serviço e o endereço de suporte dos e-mails aos clientes são os da
+Freecorps, salvo numa [instalação própria](instalacao-propria.md#convex-cloud-e-servidor-próprio-hospedado)
+com `ACCOUNT_EMAIL_NAME` e `ACCOUNT_EMAIL_SUPPORT`. O hospedado não define
+nenhuma das duas.
+
 Quem opera escolhe o provedor em `EMAIL_MODE`. Só as variáveis do provedor
 escolhido contam; as do outro são ignoradas, e `disabled` não aceita nenhuma.
 Modos parciais, credenciais remanescentes com envio desligado e provedores

@@ -11,6 +11,7 @@ import {
 } from "./_generated/server";
 import { requirePlatformEnvironment } from "./environment";
 import { sendNoticeMail, STUCK_LIST } from "./archiveNotice";
+import { mailVoice, type MailOperator } from "./lib/accountMail";
 import { sandboxOnly } from "./fiscalGuard";
 import {
   CHECKOUT_UNCONFIRMED,
@@ -428,7 +429,7 @@ export const deliver = internalAction({
       organizationId: claimed.organizationId,
       type: "sandbox-closure-notice",
       otp: noticeId,
-      message: (siteUrl) => sandboxClosureMail({ ...claimed, siteUrl }),
+      message: (siteUrl, operator) => sandboxClosureMail({ ...claimed, siteUrl, operator }),
     });
     if (outcome.state !== "sent" && outcome.state !== "skipped")
       console.warn(
@@ -514,19 +515,21 @@ export function sandboxClosureMail(notice: {
   kind: Kind;
   closeAt: number;
   siteUrl: string;
+  operator: MailOperator;
 }) {
+  const voice = mailVoice(notice.operator);
   const date = brasiliaDate(notice.closeAt);
   const link = `${new URL(notice.siteUrl).origin}/app/${encodeURIComponent(notice.slug)}`;
   const exportDays = EXPORT_WINDOW / ARCHIVE_DAY;
   const why =
     notice.kind === "free_idle"
       ? [
-          `A organização ${notice.organization}, sem plano pago, está há 12 meses sem atividade na Freecorps Fiscal. A partir de ${date}, a Freecorps vai encerrá-la.`,
+          `A organização ${notice.organization}, sem plano pago, está há 12 meses sem atividade ${voice.at}. A partir de ${date}, ${voice.company} vai encerrá-la.`,
           "",
           `Você tem até ${date}, ${FREE_IDLE_EXPORT_DAYS} dias contados deste aviso, para exportar os XMLs e os demais dados. No encerramento, a organização e os dados dela, inclusive os documentos fiscais, são apagados, sem novo prazo para exportar. A guarda das notas exigida em lei é obrigação do emitente e do destinatário. A conta de cada pessoa continua.`,
         ]
       : [
-          `A organização ${notice.organization} não tem documento com validade fiscal e está há ${SANDBOX_IDLE_DAYS} dias sem atividade na Freecorps Fiscal. A partir de ${date}, a Freecorps vai encerrá-la.`,
+          `A organização ${notice.organization} não tem documento com validade fiscal e está há ${SANDBOX_IDLE_DAYS} dias sem atividade ${voice.at}. A partir de ${date}, ${voice.company} vai encerrá-la.`,
           "",
           `Depois do encerramento, a exportação fica disponível por ${exportDays} dias; em seguida, a organização e os dados dela são apagados. A conta de cada pessoa continua.`,
         ];

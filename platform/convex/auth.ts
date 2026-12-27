@@ -59,7 +59,7 @@ export function capSessionRenewal(
 
 export function createAuth(ctx: GenericCtx<DataModel>, provision = false) {
   const { local, installation, accounts, siteUrl, convexSiteUrl } = requirePlatformEnvironment();
-  const senderName = accountSenderName(installation);
+  const senderName = accountSenderName(installation, accounts.operator);
   // registerRoutesLazy creates this instance for one HTTP request. Better Auth
   // awaits mail but swallows callback errors; retain a safe outcome for the wrapper.
   const delivery = { failure: false };
@@ -242,6 +242,7 @@ export function createAuth(ctx: GenericCtx<DataModel>, provision = false) {
                           service: accounts.service,
                           from: accounts.from,
                           senderName,
+                          operator: accounts.operator,
                           allowedRecipients: accounts.allowedRecipients,
                         },
                   );

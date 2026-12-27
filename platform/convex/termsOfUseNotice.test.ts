@@ -363,6 +363,8 @@ describe("Aviso por e-mail de versão nova dos termos de uso (#594)", () => {
     const first = await organization(t, "Primeira", ["owner", "admin", "viewer"]);
     const second = await organization(t, "Segunda", ["owner"]);
     installationMail();
+    vi.stubEnv("ACCOUNT_EMAIL_NAME", "Notas Exemplo");
+    vi.stubEnv("ACCOUNT_EMAIL_SUPPORT", "ajuda@operator.invalid");
     const sent: string[][] = [];
     vi.stubGlobal(
       "fetch",
@@ -370,6 +372,8 @@ describe("Aviso por e-mail de versão nova dos termos de uso (#594)", () => {
         if (typeof init.body !== "string") throw new Error("Expected JSON request");
         const body = JSON.parse(init.body);
         sent.push(body.to);
+        // An installation of its own signs the notice (#1394).
+        expect(body.from).toBe('"Notas Exemplo" <sender@operator.invalid>');
         return Response.json({ id: "email-1" });
       }),
     );

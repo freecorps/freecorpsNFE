@@ -10,6 +10,9 @@ export const accountEnvironmentNames = [
   "MAIL_API_KEY",
   "ACCOUNT_EMAIL_FROM",
   "ACCOUNT_EMAIL_RECIPIENTS",
+  // Who runs an installation of its own, as its e-mails say it; absent, Freecorps.
+  "ACCOUNT_EMAIL_NAME",
+  "ACCOUNT_EMAIL_SUPPORT",
 ];
 
 /** The Freecorps account, the Email Sending account when `CLOUDFLARE_EMAIL_ACCOUNT_ID` is absent. */
@@ -40,6 +43,25 @@ export function mailServiceOf(env) {
   return null;
 }
 
+const emailAddress = /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/;
+
+/**
+ * The name and the support address of whoever runs an installation of its own, or null for
+ * Freecorps. Both or neither: one alone would mix the operator with Freecorps in the same e-mail.
+ * @param {Record<string, string | undefined>} env
+ * @returns {{ name: string; support: string } | null}
+ */
+function mailOperatorOf(env) {
+  const name = (env.ACCOUNT_EMAIL_NAME ?? "").trim();
+  const support = (env.ACCOUNT_EMAIL_SUPPORT ?? "").trim();
+  if (!name && !support) return null;
+  if (env.APP_ENV !== "installation")
+    throw new Error("The e-mail name and support are only allowed in the installation profile");
+  if (!/^[^"\\<>\r\n]{1,80}$/.test(name) || !emailAddress.test(support))
+    throw new Error("The e-mail name and support must be set together and be valid");
+  return { name, support };
+}
+
 /** @param {Record<string, string | undefined>} env */
 export function accountPolicy(env, local = false) {
   const proxy = env.AUTH_PROXY_MODE ?? "disabled";
@@ -60,6 +82,7 @@ export function accountPolicy(env, local = false) {
       allowedRecipients,
       from: "",
       service: null,
+      operator: null,
       secret: "",
     };
   }
@@ -87,16 +110,15 @@ export function accountPolicy(env, local = false) {
         .split(",")
         .map((email) => email.trim().toLowerCase())
         .filter(Boolean);
-  const email = /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/;
   if (
     enabled &&
     (proxy !== "signed" ||
       !service ||
-      !email.test(from) ||
+      !emailAddress.test(from) ||
       (!open &&
         (recipients.length < 1 ||
           recipients.length > 10 ||
-          recipients.some((value) => !email.test(value)))))
+          recipients.some((value) => !emailAddress.test(value)))))
   )
     throw new Error(
       "Controlled email requires a signed proxy, a dedicated provider and 1-10 recipients or *",
@@ -116,6 +138,7 @@ export function accountPolicy(env, local = false) {
     from,
     /** @type {ReturnType<typeof mailServiceOf>} */
     service,
+    operator: mailOperatorOf(env),
     secret,
   };
 }

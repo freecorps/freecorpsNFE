@@ -1,5 +1,13 @@
 import { afterEach, expect, it, vi } from "vite-plus/test";
-import { accountSenderName, createAccountMailProvider, deliverMail } from "./accountMail";
+import {
+  accountSenderName,
+  createAccountMailProvider,
+  deliverMail,
+  type AccountMessage,
+  type MailOperator,
+} from "./accountMail";
+import { delinquencyMail } from "../delinquency";
+import { sandboxClosureMail } from "../sandboxClosure";
 const message = {
   email: "recipient@development.invalid",
   otp: "12345678",
@@ -20,12 +28,13 @@ const service = {
   apiKey: "synthetic-key",
 };
 const accepted = () => Response.json({ id: "email-1" });
-function remote(extra: { siteUrl?: string } = {}) {
+function remote({ operator = null, ...extra }: { siteUrl?: string; operator?: MailOperator } = {}) {
   return createAccountMailProvider({
     provider: "remote",
     service,
     from: "sender@development.invalid",
-    senderName: accountSenderName(false),
+    senderName: accountSenderName(operator !== null, operator),
+    operator,
     allowedRecipients: [message.email],
     ...extra,
   });
@@ -77,7 +86,45 @@ it("tells the current address about an e-mail change without a code, and where t
     subject: "Pedido de troca do e-mail da sua conta na Freecorps Fiscal",
   });
   expect(body.text).toContain("https://console.development.invalid/forgot-password");
+  expect(body.text).toContain("escreva para suporte@nfe.freecorps.com.br.");
   expect(body.text).not.toMatch(/\d{8}/);
+});
+it("an installation of its own names its operator and its support, never Freecorps (#1394)", async () => {
+  const fetch = vi.fn().mockImplementation(async () => accepted());
+  vi.stubGlobal("fetch", fetch);
+  const operator = { name: "Notas Exemplo", support: "ajuda@operator.invalid" };
+  const provider = remote({ operator });
+  const purposes: [AccountMessage["type"], string, string][] = [
+    ["email-verification", message.otp, "Verifique seu e-mail em Notas Exemplo"],
+    ["forget-password", message.otp, "Recuperação de acesso a Notas Exemplo"],
+    ["email-change", message.otp, "Confirme seu novo e-mail em Notas Exemplo"],
+    ["organization-invitation", "a".repeat(64), "Convite para uma organização em Notas Exemplo"],
+    ["email-change-notice", "", "Pedido de troca do e-mail da sua conta em Notas Exemplo"],
+  ];
+  for (const [type, otp, subject] of purposes) {
+    await provider.send({ ...message, type, otp });
+    const body = JSON.parse(fetch.mock.lastCall?.[1].body);
+    expect(body).toMatchObject({ subject, from: '"Notas Exemplo" <sender@development.invalid>' });
+    expect(JSON.stringify(body)).not.toMatch(/freecorps/i);
+  }
+  const notice = JSON.parse(fetch.mock.lastCall?.[1].body);
+  expect(notice.text).toContain("escreva para ajuda@operator.invalid.");
+  expect(notice.html).toContain("escreva para ajuda@operator.invalid.");
+  const about = {
+    organization: "Cliente",
+    slug: "cliente",
+    closeAt: Date.UTC(2026, 10, 27),
+    siteUrl: "https://console.operator.invalid",
+    operator,
+  };
+  for (const { text } of [
+    sandboxClosureMail({ ...about, kind: "free_idle" }),
+    sandboxClosureMail({ ...about, kind: "sandbox" }),
+    delinquencyMail({ ...about, mail: "due", dueAt: Date.UTC(2026, 9, 27) }),
+  ]) {
+    expect(text).toMatch(/Notas Exemplo (vai encerrá-la|encerra a organização)/);
+    expect(text).not.toMatch(/freecorps/i);
+  }
 });
 it("posts to the mail service with the deployment's key and explicit recipients", async () => {
   const fetch = vi.fn().mockImplementation(async () => accepted());

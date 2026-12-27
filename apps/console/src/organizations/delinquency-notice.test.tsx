@@ -64,6 +64,7 @@ describe("Aviso da organização com plano vencido sem pagamento (#1041)", () =>
         organization: "Equipe",
         slug: "equipe",
         siteUrl: "https://console.example.invalid",
+        operator: null,
       }).subject,
     ).toContain("encerrada em 06/04/2027");
     expect(screen.getByRole("link", { name: "Ver opções em Cobrança" }).getAttribute("href")).toBe(

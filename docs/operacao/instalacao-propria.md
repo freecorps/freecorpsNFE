@@ -188,6 +188,16 @@ e-mail. O modo desabilitado não conserva credenciais do provedor. Não há SMTP
 genérico. Consulte [e-mail](email.md#destinatários-e-respostas-uniformes)
 para as respostas uniformes, o proxy assinado e os limites.
 
+Configure também `ACCOUNT_EMAIL_NAME`, o nome do seu serviço, e
+`ACCOUNT_EMAIL_SUPPORT`, o endereço de suporte da sua operação. As duas vão
+juntas: uma só, ou um valor inválido, derruba a configuração. Sem elas, os
+e-mails saem em nome da Freecorps Fiscal e mandam o cliente escrever para o
+suporte da Freecorps, que não opera a sua instalação. O nome vale também para o
+aplicativo autenticador das duas etapas. Os avisos de versão nova dos termos e
+da política continuam citando a Freecorps no texto, porque os documentos são
+dela. O painel e a documentação pública também mostram o nome e o suporte da
+Freecorps; nenhuma variável muda isso.
+
 Depois de conferir o alvo, na pasta `platform`, usando caminhos absolutos:
 
 ```powershell
