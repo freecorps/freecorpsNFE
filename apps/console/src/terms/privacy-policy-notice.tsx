@@ -41,22 +41,14 @@ function dismiss(version: string) {
   }
 }
 
-/** "a versão de 11/12/2026 passa a valer em 10/01/2027 e a de 13/12/2026, em 12/01/2027". */
-function sentence(pending: ReturnType<typeof pendingPrivacyPolicies>) {
-  const parts = pending.map((entry, index) =>
-    index === 0
-      ? `a versão de ${formatIsoDate(entry.since)} passa a valer em ${formatIsoDate(entry.effective)}`
-      : `a de ${formatIsoDate(entry.since)}, em ${formatIsoDate(entry.effective)}`,
-  );
-  return parts.length === 1 ? parts[0]! : `${parts.slice(0, -1).join(", ")} e ${parts.at(-1)!}`;
-}
-
 /**
  * The console notice that section 9 of the privacy policy promises (#788): from the day a version
  * is published until the day it takes effect, every member reads in the organization's pages which
- * version changes and when, with the link to `/privacidade`. Nobody accepts the policy, so the
- * notice asks for nothing and closes; closed, it stays closed in this browser until a newer version
- * is published. It leaves by itself at midnight in Brasília of the last version's day.
+ * version changes and when, with the link to `/privacidade`. With several waiting, it names only the
+ * last one to take effect and says that others come before it (#1155): the page lists their days.
+ * Nobody accepts the policy, so the notice asks for nothing and closes; closed, it stays closed in
+ * this browser until a newer version is published. It leaves by itself at midnight in Brasília of
+ * the last version's day.
  */
 export function PrivacyPolicyNotice({
   now: given,
@@ -72,9 +64,9 @@ export function PrivacyPolicyNotice({
   );
   const now = given ?? clock;
   const pending = pendingPrivacyPolicies(todayInBrasilia(now), archive);
-  const newest = pending.at(-1)?.version;
+  const newest = pending.at(-1);
   const [closed, setClosed] = useState(dismissed);
-  if (!newest || closed === newest) return null;
+  if (!newest || closed === newest.version) return null;
   return (
     <div className="gestao-closure">
       <Callout
@@ -82,8 +74,8 @@ export function PrivacyPolicyNotice({
         title="Nova política de privacidade"
         dismissLabel="Fechar aviso da política de privacidade"
         onDismiss={() => {
-          dismiss(newest);
-          setClosed(newest);
+          dismiss(newest.version);
+          setClosed(newest.version);
         }}
         actions={
           <Link className="ui-link" to="/privacidade">
@@ -92,10 +84,11 @@ export function PrivacyPolicyNotice({
         }
       >
         <p>
-          A política de privacidade da Freecorps Fiscal muda: {sentence(pending)}.{" "}
-          {pending.length === 1
+          A versão de {formatIsoDate(newest.since)} passa a valer em{" "}
+          {formatIsoDate(newest.effective)}.{" "}
+          {pending[0]!.effective === newest.effective
             ? "Até lá, vale a versão em vigor hoje."
-            : "Até a primeira dessas datas, vale a versão em vigor hoje."}
+            : "Outras mudanças passam a valer antes; as datas estão na página da política."}
         </p>
       </Callout>
     </div>
