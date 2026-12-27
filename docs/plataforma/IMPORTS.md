@@ -234,9 +234,14 @@ alcançar todos; não houve preenchimento dos antigos. Lote sem a marca é anter
 a ela, e o sino lê as operações dele. Um lote ABRASF antigo é um arquivo e um desfecho
 (`NFSE_BATCH_IMPORTED`), mesmo quando todas as notas voltaram `DUPLICATE`.
 
-"Reprocessar" só aparece para um arquivo importado ou recusado por um
-processador anterior: uma recusa do conteúdo com o processador atual repetiria
-o resultado. Uma recusa do leitor (`XML_EVENT_UNSUPPORTED`,
+"Retomar processamento" só aparece no arquivo pausado que o servidor aceitaria
+retomar: `imports.selected` responde `resumable` pela mesma regra que
+`operations.control` aplica (`resumeDenial`), e o painel não a repete. O pausado
+que não retoma oferece "Reprocessar", que abre outra operação com o original
+guardado e deixa a anterior pausada no histórico; o `import.completed` do lote
+não sai nesse caminho ([WEBHOOKS.md](WEBHOOKS.md)). Fora disso, "Reprocessar" só
+aparece para um arquivo importado ou recusado por um processador anterior: uma
+recusa do conteúdo com o processador atual repetiria o resultado. Uma recusa do leitor (`XML_EVENT_UNSUPPORTED`,
 `XML_SCHEMA_UNSUPPORTED`) também não oferece o botão, porque o processador não
 muda quando o parser muda; para ela existe
 [Reprocessar recusas técnicas](#recusas-técnicas-de-um-leitor-anterior).

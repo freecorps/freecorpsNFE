@@ -29,12 +29,14 @@ import {
 } from "./lib/operationValues";
 import {
   activeClaim,
+  attemptsExhausted,
   auditOperation,
   executionAllowed,
   finishAttempt,
   pauseOperation,
   pools,
   RESPONSE_LIMIT_BYTES,
+  resumeDenial,
   retryOperation,
   schedule,
   summary,
@@ -51,7 +53,7 @@ import { isSiteCaptureQuery, siteCapturePin } from "./lib/siteCapture";
 import { isCaptureProcessing } from "./lib/captureValues";
 import { DOCUMENT_PAUSED, isCapturedReprocess } from "./lib/importValues";
 import { isManifestTask } from "./lib/manifestationValues";
-import { admittedWhenArchived, refuseArchived, resumeRefused } from "./lib/companyArchive";
+import { admittedWhenArchived, refuseArchived } from "./lib/companyArchive";
 import { manifestManager, reservesCheck } from "./lib/manifestation";
 // Usage keys use the operation's first ID (ADR 0009, §5, item 5): the same after a rehydration.
 import { firstId } from "./lib/coldArchiveOrigin";
@@ -708,16 +710,11 @@ export async function controlOperation(
       await pauseOperation(ctx, op, "PAUSED_BY_USER", actor);
     return;
   }
-  if (op.state !== "paused") deny("OPERATION_CONFLICT");
-  if (!(await executionAllowed(ctx, op))) deny("ACCESS_REVOKED");
-  if (resumeRefused(op, (await ctx.db.get("companies", op.companyId))!)) deny("COMPANY_ARCHIVED");
-  if ((op.recoveryAttempts ?? 0) >= 12) deny("RECOVERY_BUDGET_EXHAUSTED");
-  if (op.uncertain && !op.task.reconciler) deny("RECONCILIATION_REQUIRED");
   // A manual retry neither resets the budget nor bypasses a persisted fiscal window.
-  const exhausted = op.attempts >= op.maxAttempts && !["response", "checkpoint"].includes(op.stage);
-  if (exhausted && !op.uncertain) deny("ATTEMPTS_EXHAUSTED");
+  const denial = await resumeDenial(ctx, op);
+  if (denial) deny(denial);
   await auditOperation(ctx, op, "retry_requested", actor);
-  if (exhausted) {
+  if (attemptsExhausted(op)) {
     // An uncertain effect with a reconciler is never abandoned: each manual resumption grants
     // exactly one reconciliation past the limit, keeping the attempt history and the recovery
     // budget. The reconciler consults before anything else; it never runs the executor.

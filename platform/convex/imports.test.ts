@@ -698,6 +698,200 @@ it("revogacao entre resultado e checkpoint impede publicacao na mesma transacao"
   ).toBeUndefined();
   expect((await f.t.run((ctx) => ctx.db.get("operations", op._id)))!.state).toBe("paused");
 });
+/** An operator's console batch of one file, accepted and still in the queue. */
+async function consoleImport() {
+  const f = await fixture();
+  const { organizationId, companyId } = f.scope;
+  const scope = { organizationId, companyId, environment: "sandbox" as const };
+  const operator = await person(f.t, organizationId, "operator", { companyId });
+  const batch = await operator.mutation(api.imports.reserve, {
+    ...scope,
+    key: "console",
+    files: [
+      {
+        name: "nota.xml",
+        size: f.bytes.length,
+        sha256: createHash("sha256").update(f.bytes).digest("hex"),
+      },
+    ],
+  });
+  const fileId = batch.fileIds[0]!;
+  const ticket = await operator.mutation(api.imports.upload, { fileId });
+  await f.t.fetch("/v1/import-upload", {
+    method: "POST",
+    headers: { "X-Upload-Token": ticket.token },
+    body: new Uint8Array(f.bytes),
+  });
+  const { operationId } = await operator.mutation(api.imports.confirm, { fileId });
+  const shown = async (client: Pick<PlatformTest, "query"> = operator) =>
+    (await client.query(api.imports.selected, { ...scope, batch: batch.importId }))!.files[0]!;
+  return { ...f, companyScope: scope, operator, batch, fileId, operationId, shown };
+}
+const answer = (call: Promise<unknown>) =>
+  call.then(
+    () => "OK",
+    (error: unknown) => denialCode(error),
+  );
+/** The operation gave up after its last attempt, with the row of that attempt. */
+const exhaust = (t: PlatformTest, operationId: Id<"operations">) =>
+  t.run(async (ctx) => {
+    const op = (await ctx.db.get("operations", operationId))!;
+    await ctx.db.insert("operationAttempts", {
+      operationId,
+      generation: op.generation,
+      fence: op.maxAttempts,
+      mode: "execute",
+      startedAt: 1,
+      finishedAt: 2,
+      code: "EXECUTION_LOST",
+    });
+    await ctx.db.patch("operations", operationId, {
+      state: "paused",
+      attempts: op.maxAttempts,
+      code: "ATTEMPTS_EXHAUSTED",
+    });
+  });
+it("o arquivo pausado diz se a retomada passa, pela mesma regra que a recusa (#1519)", async () => {
+  const f = await consoleImport();
+  const accepted = (await f.t.run((ctx) => ctx.db.get("operations", f.operationId)))!;
+  expect(await f.shown()).toMatchObject({ state: "queued", resumable: false });
+  const spent = { attempts: accepted.maxAttempts };
+  const told: Record<string, string | null> = {};
+  for (const [name, fields] of Object.entries({
+    "pausada por uma pessoa": { attempts: 1 },
+    "tentativas esgotadas": spent,
+    "esgotada com a resposta guardada": { ...spent, stage: "response" as const },
+    "esgotada e incerta": { ...spent, uncertain: true },
+    "recuperações esgotadas": { recoveryAttempts: 12 },
+    "acesso de quem pediu mudou": { sourceAccessVersion: "revogado" },
+  })) {
+    const { _id, _creationTime, ...fresh } = accepted;
+    await f.t.run((ctx) =>
+      ctx.db.replace("operations", f.operationId, { ...fresh, state: "paused", ...fields }),
+    );
+    const file = await f.shown();
+    told[name] = await answer(
+      f.operator.mutation(api.operations.control, {
+        operationId: f.operationId,
+        action: "retry",
+        expectedGeneration: file.generation,
+      }),
+    );
+    expect([name, file.resumable]).toEqual([name, told[name] === "OK"]);
+  }
+  expect(told).toEqual({
+    "pausada por uma pessoa": "OK",
+    "tentativas esgotadas": "ATTEMPTS_EXHAUSTED",
+    "esgotada com a resposta guardada": "OK",
+    "esgotada e incerta": "OK",
+    "recuperações esgotadas": "RECOVERY_BUDGET_EXHAUSTED",
+    "acesso de quem pediu mudou": "ACCESS_REVOKED",
+  });
+});
+it("reprocessar o arquivo que não retoma publica uma vez e preserva a operação esgotada (#1519)", async () => {
+  const f = await consoleImport();
+  await exhaust(f.t, f.operationId);
+  const original = () =>
+    f.t.run(async (ctx) => ({
+      operation: await ctx.db.get("operations", f.operationId),
+      attempts: await ctx.db
+        .query("operationAttempts")
+        .withIndex("by_operationId_and_generation_and_fence", (q) =>
+          q.eq("operationId", f.operationId),
+        )
+        .collect(),
+    }));
+  const before = await original();
+  expect(before.attempts).toHaveLength(1);
+  const { organizationId, companyId } = f.companyScope;
+  const viewer = await person(f.t, organizationId, "viewer", { companyId });
+  const stranger = await person(f.t, organizationId, "operator");
+  const request = (client: Pick<PlatformTest, "mutation">) =>
+    client.mutation(api.importProcessing.reprocess, { fileId: f.fileId, key: "again" });
+  expect(await answer(request(viewer))).toBe("SCOPE_DENIED");
+  expect(await answer(request(stranger))).toBe("NOT_FOUND");
+  expect(
+    await answer(
+      viewer.mutation(api.operations.control, {
+        operationId: f.operationId,
+        action: "retry",
+        expectedGeneration: before.operation!.generation,
+      }),
+    ),
+  ).toBe("SCOPE_DENIED");
+  expect((await f.shown(viewer)).operationId).toBe(f.operationId);
+
+  const first = await request(f.operator);
+  expect(await request(f.operator)).toEqual({ operationId: first.operationId, reused: true });
+  expect(first.operationId).not.toBe(f.operationId);
+  await f.t.action(internal.operationWorker.run, {
+    operationId: first.operationId,
+    generation: 1,
+  });
+  // The answer lost and asked again after the end is still the same request.
+  expect(await request(f.operator)).toEqual({ operationId: first.operationId, reused: true });
+  expect(await f.shown()).toMatchObject({ state: "succeeded", code: "IMPORTED", resumable: false });
+  expect(await original()).toEqual(before);
+  const rows = await f.t.run(async (ctx) => ({
+    operations: (await ctx.db.query("operations").collect()).filter(
+      (op) => op.task.workload === "import",
+    ).length,
+    documents: (await ctx.db.query("fiscalDocuments").collect()).length,
+    versions: (await ctx.db.query("documentVersions").collect()).length,
+  }));
+  expect(rows).toEqual({ operations: 2, documents: 1, versions: 1 });
+});
+it("lote reprocessado com a chave nova publica o documento, mas import.completed não sai (#1519)", async () => {
+  const f = await fixture(),
+    batch = await f.reserve();
+  await f.upload(batch);
+  const { operationId } = await f.confirm(batch);
+  // The key was rotated with the file in the queue: another key in force, this one revoked.
+  const secret = `fnfe_${"c".repeat(43)}`;
+  await f.t.run(async (ctx) => {
+    const { _id, _creationTime, ...key } = (await ctx.db.get("apiKeys", f.scope.keyId))!;
+    await ctx.db.insert("apiKeys", { ...key, keyHash: await hashApiKey(secret) });
+    await ctx.db.patch("apiKeys", f.scope.keyId, { revokedAt: Date.now() });
+  });
+  await f.t.action(internal.operationWorker.run, { operationId, generation: 1 });
+  const call = async (path: string, method: string, body?: unknown) => {
+    const response = await f.t.fetch(path, {
+      method,
+      headers: {
+        Authorization: `Bearer ${secret}`,
+        "X-Environment": "sandbox",
+        "Content-Type": "application/json",
+        "Idempotency-Key": "rotated",
+      },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    });
+    return { status: response.status, body: await response.json() };
+  };
+  const file = async () => (await call(`/v1/imports/${batch.importId}`, "GET")).body.data.files[0];
+  const paused = await file();
+  expect(paused).toMatchObject({ state: "paused", code: "ACCESS_REVOKED" });
+  // The console's field stays out of the public contract.
+  expect(paused).not.toHaveProperty("resumable");
+  const retry = await call(`/v1/operations/${operationId}/retry`, "POST", {
+    expectedGeneration: paused.generation,
+  });
+  expect(retry.body.error.code).toBe("ACCESS_REVOKED");
+  const again = await call(
+    `/v1/imports/${batch.importId}/files/${batch.fileIds[0]}/reprocess`,
+    "POST",
+    {},
+  );
+  expect(again.status).toBe(200);
+  await f.t.action(internal.operationWorker.run, {
+    operationId: again.body.data.operationId,
+    generation: 1,
+  });
+  await f.t.mutation(internal.imports.complete, { importId: batch.importId });
+  expect(await file()).toMatchObject({ state: "succeeded", code: "IMPORTED" });
+  const events = await f.t.run((ctx) => ctx.db.query("outboxEvents").collect());
+  expect(events.map((event) => event.type)).toContain("document.received");
+  expect(events.map((event) => event.type)).not.toContain("import.completed");
+});
 it("outro artefato da mesma chave conserva hash e resultado sem sobrescrever o publicado", async () => {
   const f = await fixture(),
     a = await f.reserve();

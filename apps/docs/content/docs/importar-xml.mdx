@@ -47,6 +47,16 @@ devolve a mesma operação.
 
 Depois de confirmar, acompanhe <Op id="getOperation" /> até `succeeded`, ou espere o webhook `import.completed`. Consulte com intervalo crescente, de 1 segundo até uns 10: a chave aceita 60 chamadas por minuto, somadas todas as que ela faz, e um 429 traz o `Retry-After` a esperar. <Op id="getImport" /> mostra o resultado de cada arquivo e o `documentId` criado.
 
+<Callout type="warn" title="Quando o webhook import.completed não vem">
+  O `import.completed` espera a operação original de cada arquivo. Se uma delas parar em `paused`,
+  ele só sai depois que ela for retomada e terminar. Se <Op id="retryOperation" /> recusar a
+  retomada, por exemplo com `ACCESS_REVOKED` porque a chave de API foi trocada com o arquivo na
+  fila, use <Op id="reprocessImport" /> e acompanhe o novo `operationId` com{" "}
+  <Op id="getOperation" />. O documento é publicado, mas o `import.completed` dessa importação não
+  será enviado. Por isso, não dependa só do webhook: sem ele no prazo que você espera, consulte{" "}
+  <Op id="getImport" />.
+</Callout>
+
 No SDK, a partir da 0.4.0, [`client.importXml`](/docs/sdk#fluxos) faz as quatro chamadas e a espera numa só, e retoma a mesma importação quando repetido com a mesma chave.
 
 ## Com curl, chamada a chamada [#curl]

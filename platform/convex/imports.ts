@@ -66,12 +66,17 @@ export const reservationArgs = { ...scopeFields, key: v.string(), files: v.array
 /**
  * What the console needs beyond the REST summary, so it offers only the actions that make sense:
  * who created the batch (the console changes only its own) and, per file, the processor that
- * produced the visible result (reprocessing with the same processor repeats the same answer).
+ * produced the visible result (reprocessing with the same processor repeats the same answer) and
+ * whether its paused operation can be resumed (`resumeDenial`).
  */
 const consoleImportResult = v.object({
   ...importResult.fields,
   files: v.array(
-    v.object({ ...fileResult.fields, processorVersion: v.union(v.string(), v.null()) }),
+    v.object({
+      ...fileResult.fields,
+      processorVersion: v.union(v.string(), v.null()),
+      resumable: v.boolean(),
+    }),
   ),
   origin: recordOrigin,
   currentProcessor: v.string(),

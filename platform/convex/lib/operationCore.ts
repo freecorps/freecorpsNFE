@@ -3,7 +3,7 @@ import { armRetention } from "./operationalRetention";
 import { Workpool, type WorkId } from "@convex-dev/workpool";
 import { ConvexError, type Infer } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
-import type { MutationCtx } from "../_generated/server";
+import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { components, internal } from "../_generated/api";
 import {
   backoff,
@@ -16,6 +16,8 @@ import { companyScopeAccess, projectAccess } from "./operationAccess";
 import { nfseCancelDocumentTask, nfseDocumentTask } from "./issuanceValues";
 import { findCompany } from "./companyAccess";
 import { certificateUsable } from "./certificateAccess";
+import { clockOf } from "./clock";
+import { resumeRefused } from "./companyArchive";
 import { releaseUsageLease } from "./usageCore";
 import { isConsoleProject } from "./projectAccess";
 import { isSiteCapture, releaseSourceAllowed, releaseSourceFor } from "./siteCapture";
@@ -200,7 +202,7 @@ export const answerStored = (op: Pick<Doc<"operations">, "stage">) =>
  * serve the environment for the company (`companyScopeAccess`).
  */
 async function issuanceSourceAllowed(
-  ctx: MutationCtx,
+  ctx: QueryCtx,
   op: Doc<"operations">,
   issuanceId: Id<"issuances">,
 ) {
@@ -216,21 +218,33 @@ async function issuanceSourceAllowed(
     (issuance.state === "authorized" || issuance.state === "cancelled")
   );
 }
-/** What keeps a paused operation from ever resuming, besides access (`controlOperation`). */
-export function resumptionSpent(op: Doc<"operations">) {
-  if ((op.recoveryAttempts ?? 0) >= 12) return true;
-  if (op.uncertain) return !op.task.reconciler;
-  return op.attempts >= op.maxAttempts && !["response", "checkpoint"].includes(op.stage);
+/** The operation has no attempt left to call its executor; a stored answer needs none. */
+export const attemptsExhausted = (op: Doc<"operations">) =>
+  op.attempts >= op.maxAttempts && !answerStored(op);
+function spentCode(op: Doc<"operations">) {
+  if ((op.recoveryAttempts ?? 0) >= 12) return "RECOVERY_BUDGET_EXHAUSTED";
+  if (op.uncertain) return op.task.reconciler ? null : "RECONCILIATION_REQUIRED";
+  return attemptsExhausted(op) ? "ATTEMPTS_EXHAUSTED" : null;
 }
-export async function executionAllowed(ctx: MutationCtx, op: Doc<"operations">) {
+/** What keeps a paused operation from ever resuming, besides access (`resumeDenial`). */
+export const resumptionSpent = (op: Doc<"operations">) => spentCode(op) !== null;
+/**
+ * Why resuming a paused operation is refused, or null when it passes: the rule `controlOperation`
+ * applies and the import screen asks before offering "Retomar processamento" (#1519).
+ */
+export async function resumeDenial(ctx: QueryCtx, op: Doc<"operations">) {
+  if (op.state !== "paused") return "OPERATION_CONFLICT";
+  if (!(await executionAllowed(ctx, op))) return "ACCESS_REVOKED";
+  if (resumeRefused(op, (await ctx.db.get("companies", op.companyId))!)) return "COMPANY_ARCHIVED";
+  return spentCode(op);
+}
+/** In a query, without a clock, a deadline counts once its job persisted it (`clockOf`). */
+export async function executionAllowed(ctx: QueryCtx, op: Doc<"operations">) {
+  const now = clockOf(ctx);
   // An issuance whose answer is stored sends nothing more, so its A1 may have expired or been
   // replaced meanwhile: the tax authority already has the note, which must get its document (#1066).
   const usesCertificate = !(op.task.workload === "issuance" && answerStored(op));
-  if (
-    usesCertificate &&
-    op.certificate &&
-    !(await certificateUsable(ctx, op, op.certificate, Date.now()))
-  )
+  if (usesCertificate && op.certificate && !(await certificateUsable(ctx, op, op.certificate, now)))
     return false;
   try {
     if (op.sourceIssuanceId) return await issuanceSourceAllowed(ctx, op, op.sourceIssuanceId);
@@ -268,7 +282,7 @@ export async function executionAllowed(ctx: MutationCtx, op: Doc<"operations">) 
     }
     if (!op.sourceKeyId) return false;
     const key = await ctx.db.get("apiKeys", op.sourceKeyId);
-    return !!key && key.revokedAt === null && key.expiresAt > Date.now();
+    return !!key && key.revokedAt === null && (now === null || key.expiresAt > now);
   } catch (error) {
     const data: unknown = error instanceof ConvexError ? error.data : null;
     if (data && typeof data === "object" && "code" in data && data.code === "NOT_FOUND")

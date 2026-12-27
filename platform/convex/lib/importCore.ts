@@ -3,6 +3,7 @@ import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { QueryCtx, MutationCtx } from "../_generated/server";
 import { keyAccess, humanAccess } from "./operationAccess";
+import { resumeDenial } from "./operationCore";
 import { completeImport } from "./webhookOutbox";
 import { deny, requireUser, type Proven } from "./organizationAccess";
 import { importResult, importTask, MAX_IMPORT_FILES, UPLOAD_TTL } from "./importValues";
@@ -174,15 +175,22 @@ export async function importSummary(
 ): Promise<Infer<typeof importResult>> {
   return renderInline(await importSummaryPlan(ctx, batch, includeResults));
 }
-/** O Painel mostra o processador da mesma versão visível, sem relê-la nem carregar o resultado. */
+/**
+ * O Painel mostra o processador da mesma versão visível, sem relê-la nem carregar o resultado, e
+ * só oferece retomar a operação pausada que `operations.control` aceitaria (#1519).
+ */
 export async function selectedImportSummary(ctx: QueryCtx, batch: Doc<"imports">) {
-  const { plan, visible } = await prepareSummary(ctx, batch, false);
+  const { plan, visible, operations } = await prepareSummary(ctx, batch, false);
+  const resumable = await Promise.all(
+    operations.map(async (op) => op?.state === "paused" && (await resumeDenial(ctx, op)) === null),
+  );
   const summary = renderInline<Infer<typeof importResult>>(plan);
   return {
     ...summary,
     files: summary.files.map((file, index) => ({
       ...file,
       processorVersion: visible[index]?.processorVersion ?? null,
+      resumable: resumable[index]!,
     })),
   };
 }
@@ -208,6 +216,7 @@ function entryNumber(entry: Doc<"documentVersions">) {
 async function prepareSummary(ctx: QueryCtx, batch: Doc<"imports">, includeResults: boolean) {
   const files = await batchFiles(ctx, batch);
   const versions: (Doc<"documentVersions"> | null)[] = [];
+  const operations: (Doc<"operations"> | null)[] = [];
   const summary = {
     id: batch._id,
     ...originalId(batch),
@@ -216,6 +225,7 @@ async function prepareSummary(ctx: QueryCtx, batch: Doc<"imports">, includeResul
       files.map(async (file, index) => {
         const { op, visible, state, code } = await fileOutcome(ctx, file);
         versions[index] = visible;
+        operations[index] = op;
         // Uma versão com documento próprio não é o lote ABRASF que agrupa notas filhas.
         const entries =
           visible && !visible.documentId
@@ -258,7 +268,7 @@ async function prepareSummary(ctx: QueryCtx, batch: Doc<"imports">, includeResul
     if (file.result === true)
       needs.push(await contentNeed(ctx, `f${index}`, versions[index]!, { result: true }));
   const plan = { renderer: "importSummary", data: { summary }, needs };
-  return { plan, visible: versions };
+  return { plan, visible: versions, operations };
 }
 /** Schedules the release of what the batch's files still reserve at `at` (`imports.expire`). */
 export async function armImportExpiry(ctx: MutationCtx, importId: Id<"imports">, at: number) {

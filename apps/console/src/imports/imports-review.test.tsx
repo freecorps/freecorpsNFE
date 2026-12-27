@@ -19,6 +19,7 @@ const state = vi.hoisted(() => ({
   history: [] as Array<Record<string, unknown>>,
   recent: [] as Array<Record<string, unknown>>,
   refused: { count: 0, more: false },
+  operation: { state: "queued" },
   result: {
     id: "old-batch",
     createdAt: 1,
@@ -69,13 +70,15 @@ vi.mock("convex/react", () => ({
           ? state.detail
           : getFunctionName(fn) === "importHistory:get"
             ? state.history
-            : getFunctionName(fn) === "imports:recent"
-              ? state.recent
-              : getFunctionName(fn) === "documents:unclassifiedCount"
-                ? state.refused
-                : getFunctionName(fn) === "documents:unclassified"
-                  ? { page: [], nextCursor: null }
-                  : [];
+            : getFunctionName(fn) === "operations:get"
+              ? state.operation
+              : getFunctionName(fn) === "imports:recent"
+                ? state.recent
+                : getFunctionName(fn) === "documents:unclassifiedCount"
+                  ? state.refused
+                  : getFunctionName(fn) === "documents:unclassified"
+                    ? { page: [], nextCursor: null }
+                    : [];
   },
   usePaginatedQuery: () => ({ results: [], status: "Exhausted", loadMore: vi.fn() }),
 }));
@@ -97,6 +100,7 @@ afterEach(() => {
   state.recent = [];
   state.refused = { count: 0, more: false };
   state.detail = undefined;
+  state.operation = { state: "queued" };
 });
 
 it("blocks submission and file selection until new-import navigation commits", async () => {
@@ -233,7 +237,14 @@ it("never reads a paused, refused or unsent batch as concluded (#507)", () => {
 it("diz a espera só no botão clicado e não repete o pedido no clique duplo (#1361)", async () => {
   const succeeded = { state: "succeeded", code: "IMPORTED", processorVersion: "xml-import/3" };
   state.result.files = [
-    { id: "paused", name: "pausado.xml", state: "paused", code: null, operationId: "op" },
+    {
+      id: "paused",
+      name: "pausado.xml",
+      state: "paused",
+      code: null,
+      operationId: "op",
+      resumable: true,
+    },
     { id: "done", name: "pronto.xml", ...succeeded },
     { id: "other", name: "outro.xml", ...succeeded },
   ];
@@ -263,6 +274,85 @@ it("diz a espera só no botão clicado e não repete o pedido no clique duplo (#
   });
   expect(retry.textContent).toBe("Retomar processamento de pausado.xml");
   expect(again.textContent).toBe("Reprocessar pronto.xml");
+});
+
+describe("arquivo pausado (#1519)", () => {
+  const paused = (code: string, resumable: boolean) => ({
+    id: "file",
+    name: "nota.xml",
+    state: "paused",
+    code,
+    operationId: "op",
+    generation: 7,
+    processorVersion: null,
+    resumable,
+  });
+  const show = (props: { writable: boolean; archived?: boolean }) =>
+    render(<ImportFlow scope={scope} organizationSlug="organization" {...props} />);
+  const actions = () =>
+    screen
+      .queryAllByRole("button", { name: /^(Retomar processamento|Reprocessar)/ })
+      .map((button) => button.textContent);
+
+  it.each([
+    ["PAUSED_BY_USER", true, "Pausada por uma pessoa", "Retomar processamento de nota.xml"],
+    ["ATTEMPTS_EXHAUSTED", false, "Pausada: tentativas esgotadas", "Reprocessar nota.xml"],
+    ["RECOVERY_BUDGET_EXHAUSTED", false, "Pausada: recuperações esgotadas", "Reprocessar nota.xml"],
+    [
+      "ACCESS_REVOKED",
+      false,
+      "O acesso à empresa mudou durante o processamento",
+      "Reprocessar nota.xml",
+    ],
+  ])("%s mostra a frase e só a ação que o servidor aceita", (code, resumable, text, action) => {
+    state.result.files = [paused(code, resumable)];
+    show({ writable: true });
+    expect(screen.getByText(text)).toBeTruthy();
+    expect(actions()).toEqual([action]);
+  });
+
+  it("não oferece ação a quem só lê nem no lote de uma integração", () => {
+    state.result.files = [paused("ATTEMPTS_EXHAUSTED", false)];
+    show({ writable: false });
+    expect(screen.getByText("Pausada: tentativas esgotadas")).toBeTruthy();
+    expect(actions()).toEqual([]);
+    cleanup();
+    state.result.origin = { kind: "integration", integration: "ERP" };
+    show({ writable: true });
+    expect(actions()).toEqual([]);
+  });
+
+  it("na empresa arquivada, diz que reativar é o caminho para reprocessar", () => {
+    state.result.files = [paused("ATTEMPTS_EXHAUSTED", false)];
+    show({ writable: true, archived: true });
+    expect(actions()).toEqual([]);
+    expect(screen.getByText(/Reative a empresa para reprocessar o arquivo/)).toBeTruthy();
+  });
+
+  it("repete a mesma chave após a falha e usa outra só quando o reprocesso também parou", async () => {
+    state.result.files = [paused("ATTEMPTS_EXHAUSTED", false)];
+    state.mutate.mockRejectedValueOnce(new Error("conexão perdida"));
+    state.mutate.mockResolvedValue({ operationId: "second", reused: false });
+    show({ writable: true });
+    const press = () =>
+      act(async () => {
+        fireEvent.click(screen.getByRole("button", { name: "Reprocessar nota.xml" }));
+      });
+    await press();
+    await press();
+    // The requested operation is on its way: another press asks for nothing.
+    await press();
+    expect(state.mutate).toHaveBeenCalledTimes(2);
+    state.operation = { state: "paused" };
+    cleanup();
+    show({ writable: true });
+    await press();
+    await press();
+    const keys = state.mutate.mock.calls.map(([, args]) => (args as { key: string }).key);
+    expect(keys[1]).toBe(keys[0]);
+    expect(keys).toHaveLength(4);
+    expect(keys[3]).not.toBe(keys[2]);
+  });
 });
 
 it.each([

@@ -1,0 +1,1 @@
+- Em Importar XML, o arquivo com processamento pausado diz o motivo em português, só oferece "Retomar processamento" quando a retomada é possível e, quando não é, oferece "Reprocessar" com o XML já guardado. A documentação avisa ao integrador que `import.completed` não é enviado para a importação cujo arquivo pausado foi reprocessado em vez de retomado (#1519).
