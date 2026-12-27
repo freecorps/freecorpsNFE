@@ -104,12 +104,7 @@ async function requireProductionGate(
   if (await productionGateRefusal(ctx, scope, purpose)) deny("ISSUANCE_PRODUCTION_DISABLED");
 }
 
-async function existingOperation(
-  ctx: MutationCtx,
-  scope: IssuanceScope,
-  name: string,
-  key: string,
-) {
+async function existingOperation(ctx: QueryCtx, scope: IssuanceScope, name: string, key: string) {
   return ctx.db
     .query("idempotencyRecords")
     .withIndex("by_organizationId_and_projectId_and_name_and_key", (q) =>
@@ -122,12 +117,24 @@ async function existingOperation(
     .unique();
 }
 
-async function issuanceOfOperation(ctx: MutationCtx, operationId: Id<"operations">) {
-  const issuance = await ctx.db
+const byOperation = (ctx: QueryCtx, operationId: Id<"operations">) =>
+  ctx.db
     .query("issuances")
     .withIndex("by_operationId", (q) => q.eq("operationId", operationId))
     .unique();
-  return issuance ?? deny("NOT_FOUND");
+const issuanceOfOperation = async (ctx: MutationCtx, operationId: Id<"operations">) =>
+  (await byOperation(ctx, operationId)) ?? deny("NOT_FOUND");
+
+/**
+ * The issuance a key of the project asked for. Keys are the project's, whatever the company: one
+ * of another company or environment is not the caller's. Call it after the caller's access check.
+ */
+export async function issuanceOfKey(ctx: QueryCtx, scope: IssuanceScope, key: string) {
+  const record = await existingOperation(ctx, scope, issueTask.name, key);
+  const issuance = record ? await byOperation(ctx, record.operationId) : null;
+  return issuance?.companyId === scope.companyId && issuance.environment === scope.environment
+    ? issuance
+    : null;
 }
 
 /** Certificate pinned to the operation when the DPS leaves for a real tax authority. */

@@ -4125,6 +4125,348 @@ describe("conexão Stripe", () => {
     });
   });
 
+  describe("corrigir o tomador depois da rejeição (#1352)", () => {
+    const corrected = {
+      kind: "foreign" as const,
+      nif: "987654321",
+      name: "Tomador Corrigido Inc.",
+      address: {
+        country: "CA",
+        city: "Ottawa",
+        postalCode: "K1A 0B1",
+        state: "ON",
+        street: "Example Street",
+        number: "42",
+        district: "N/A",
+      },
+    };
+    const step = async (f: Fixture) => {
+      vi.runOnlyPendingTimers();
+      await f.t.finishInProgressScheduledFunctions();
+    };
+    const configure = async (
+      f: Fixture,
+      client: Fixture["owner"],
+      id: Id<"stripeConnections">,
+      active: boolean,
+      overrides: Partial<StripeConnectionConfig> = {},
+    ) => {
+      const c = (await f.t.run((ctx) => ctx.db.get("stripeConnections", id)))!;
+      await client.mutation(api.stripe.updateConnection, {
+        connectionId: id,
+        expectedVersion: c.version,
+        name: c.name,
+        config: { ...c.config, ...overrides },
+        active,
+      });
+    };
+    /** An invoice the simulator rejected, and the people of the organization. */
+    async function rejected(overrides: Partial<StripeConnectionConfig> = {}) {
+      const f = await fixture();
+      const id = await connect(f, overrides);
+      const lines = { data: [{ description: "Teste [simular:rejeicao]" }] };
+      await deliver(f, id, invoicePaid({ lines }));
+      const first = (await issuances(f))[0]!;
+      await drive(f.t, first.operationId);
+      expect(await issuances(f)).toMatchObject([{ state: "rejected" }]);
+      // Each delivery and rejection takes days of the clock: the sessions last past them.
+      const organizationId = f.scope.organizationId;
+      const session = { sessionExpiresAt: Date.now() + 365 * 24 * 3600_000 };
+      const owner = await person(f.t, organizationId, "owner", session);
+      const operator = await person(f.t, organizationId, "operator", {
+        ...session,
+        companyId: f.scope.companyId,
+      });
+      const eventId = (await events(f))[0]!._id;
+      const complete = (client: Pick<Fixture["owner"], "mutation">, taker = corrected) =>
+        code(client.mutation(api.stripe.completeEvent, { eventId, taker }));
+      const retry = (client: Pick<Fixture["owner"], "mutation">) =>
+        code(client.mutation(api.stripe.retryEvent, { eventId }));
+      const listed = async () => {
+        const page = await owner.query(api.stripe.listEvents, {
+          connectionId: id,
+          paginationOpts: { numItems: 5, cursor: null },
+        });
+        return page.page.find((e) => e.id === eventId)!;
+      };
+      return { f, id, first, owner, operator, eventId, complete, retry, listed };
+    }
+
+    it("emite com os dados corrigidos, guarda a rejeitada no histórico, e o reembolso acha a que valeu", async () => {
+      const { f, id, first, owner, operator, eventId, complete, listed } = await rejected();
+      // The form starts from what the rejected NFS-e was sent with.
+      expect(await listed()).toMatchObject({
+        taker: { kind: "foreign", nif: "123456789", address: { number: "548", city: "Toronto" } },
+        issuance: { id: first._id },
+        previous: [],
+      });
+      await configure(f, owner, id, true, { description: "Licença de uso" });
+      expect(await complete(operator)).toBe("OK");
+      expect(await events(f)).toMatchObject([{ state: "queued", attempt: 1, taker: corrected }]);
+      expect(await listed()).toMatchObject({ issuance: null, previous: [{ id: first._id }] });
+      await step(f);
+      const second = (await issuances(f))[1]!;
+      expect((JSON.parse(second.snapshot) as FrozenSnapshot).taker).toEqual(corrected);
+      expect(second.number).toBe(first.number + 1);
+      await drive(f.t, second.operationId);
+      expect((await issuances(f)).map((i) => i.state)).toEqual(["rejected", "authorized"]);
+      expect(await listed()).toMatchObject({
+        issuance: { id: second._id, state: "authorized" },
+        previous: [{ id: first._id, series: first.series, number: first.number }],
+      });
+      expect(await complete(operator)).toBe("STRIPE_EVENT_NOT_RELEASABLE");
+      await deliver(f, id, refund());
+      const [charge, reversal] = await events(f);
+      expect(charge).toMatchObject({ _id: eventId, refundAction: "suggested" });
+      expect(reversal).toMatchObject({ code: "CANCEL_SUGGESTED", issuanceId: second._id });
+      const written = await f.t.run(async (ctx) => [
+        await ctx.db.query("operationalAudit").collect(),
+        await ctx.db.query("issuanceEvents").collect(),
+      ]);
+      expect(written.flat().length).toBeGreaterThan(0);
+      expect(JSON.stringify(written)).not.toMatch(/Tomador Corrigido|987654321|Example Street/);
+    });
+
+    it.each(["em processamento", "incerta", "autorizada", "em cancelamento", "cancelada"])(
+      "com a emissão anterior %s, corrigir e tentar de novo são recusados sem mexer no evento",
+      async (situation) => {
+        const { f, first, operator, complete, retry } = await rejected();
+        await f.t.run(async (ctx) => {
+          const states = {
+            autorizada: "authorized",
+            "em cancelamento": "authorized",
+            cancelada: "cancelled",
+          } as const;
+          const state = states[situation as keyof typeof states] ?? "processing";
+          const { _id, _creationTime, ...row } = first;
+          const cancellationId =
+            situation === "em cancelamento"
+              ? await ctx.db.insert("issuanceCancellations", {
+                  organizationId: row.organizationId,
+                  projectId: row.projectId,
+                  companyId: row.companyId,
+                  environment: row.environment,
+                  issuanceId: _id,
+                  operationId: row.operationId,
+                  sequence: 1,
+                  reasonCode: "9",
+                  reason: "Cancelamento sintético",
+                  requestedAt: "2026-10-08T12:00:00-03:00",
+                  state: "processing",
+                  submissions: 1,
+                  createdAt: NOW,
+                  updatedAt: NOW,
+                })
+              : undefined;
+          await ctx.db.patch("issuances", _id, { state, cancellationId });
+          if (situation === "incerta")
+            await ctx.db.patch("operations", row.operationId, {
+              state: "reconciling",
+              uncertain: true,
+            });
+        });
+        const before = await events(f);
+        expect(await complete(operator)).toBe("STRIPE_EVENT_NOT_RELEASABLE");
+        expect(await retry(operator)).toBe("STRIPE_EVENT_NOT_RELEASABLE");
+        expect(await events(f)).toEqual(before);
+        expect(await issuances(f)).toHaveLength(1);
+      },
+    );
+
+    it("clique duplo e duas pessoas ao mesmo tempo fazem um pedido só, com os dados do primeiro", async () => {
+      const { f, operator, owner, complete, retry } = await rejected();
+      const other = { ...corrected, name: "Outro Tomador Inc." };
+      const answers = await Promise.all([
+        complete(operator),
+        complete(operator),
+        complete(owner, other),
+        retry(owner),
+      ]);
+      expect(answers.toSorted()).toEqual(["OK", ...Array(3).fill("STRIPE_EVENT_NOT_RELEASABLE")]);
+      await step(f);
+      expect(await complete(owner, other)).toBe("STRIPE_EVENT_NOT_RELEASABLE");
+      expect(await events(f)).toMatchObject([{ state: "issued", attempt: 1, taker: corrected }]);
+      expect(await issuances(f)).toHaveLength(2);
+    });
+
+    it("a cobrança que outra conexão emitiu depois da rejeição não ganha segunda nota", async () => {
+      const { f, first, owner, operator, complete, listed } = await rejected();
+      const other = { ...f, owner };
+      const b = await connect({
+        ...other,
+        where: { ...f.where, projectId: await otherProject(other) },
+      });
+      await deliver(f, b, invoicePaid());
+      expect(await issuances(f)).toHaveLength(2);
+      expect(await complete(operator)).toBe("OK");
+      await step(f);
+      expect(await issuances(f)).toHaveLength(2);
+      expect(await listed()).toMatchObject({
+        state: "ignored",
+        code: "DUPLICATE_CHARGE",
+        previous: [{ id: first._id }],
+      });
+    });
+
+    it("a tentativa gasta por outro pedido só é pulada depois que a nota dele é rejeitada", async () => {
+      const { f, id, first, operator, eventId, complete, retry, listed } = await rejected();
+      // The integrator's system reissued with the next key of the charge and its own data.
+      const { config: settings } = (await f.t.run((ctx) => ctx.db.get("stripeConnections", id)))!;
+      const { charge } = (await events(f))[0]!;
+      const plan = planIssuance({ config: settings, charge: charge! });
+      if (plan.kind !== "ready") throw new Error(plan.kind);
+      await f.t.run(async (ctx) => {
+        const key = (await ctx.db.get("apiKeys", f.scope.keyId))!;
+        await ctx.db.patch("apiKeys", key._id, {
+          scopes: [...key.scopes, "documents:issue"],
+          expiresAt: Date.now() + 365 * 24 * 3600_000,
+        });
+      });
+      const response = await f.t.fetch("/v1/issuances", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${f.apiKey}`,
+          "X-Environment": "sandbox",
+          "Content-Type": "application/json",
+          "Idempotency-Key": `stripe:${charge!.id}:1`,
+        },
+        body: JSON.stringify({
+          companyId: f.scope.companyId,
+          ...plan.input,
+          description: "Outro [simular:rejeicao]",
+        }),
+      });
+      expect(response.status).toBe(202);
+      const second = (await issuances(f))[1]!;
+      // It may still become a note: neither correcting nor retrying issues past it.
+      for (const release of [complete, retry]) {
+        expect(await release(operator)).toBe("OK");
+        await step(f);
+        expect(await listed()).toMatchObject({ state: "failed", code: "IDEMPOTENCY_CONFLICT" });
+      }
+      expect(await issuances(f)).toHaveLength(2);
+      await drive(f.t, second.operationId);
+      expect(await retry(operator)).toBe("OK");
+      await step(f);
+      const third = (await issuances(f))[2]!;
+      expect(await events(f)).toMatchObject([
+        { _id: eventId, state: "issued", attempt: 2, issuanceId: third._id },
+      ]);
+      expect((JSON.parse(third.snapshot) as FrozenSnapshot).taker).toEqual(corrected);
+      expect(await listed()).toMatchObject({ previous: [{ id: second._id }, { id: first._id }] });
+    });
+
+    it.each(["issued", "pending_data"] as const)(
+      "a correção em %s passa direto da tentativa que outra conexão do projeto teve rejeitada",
+      async (state) => {
+        const { f, first, owner, operator, eventId, complete, listed } = await rejected();
+        const b = await connect({ ...f, owner });
+        const lines = { data: [{ description: "Teste [simular:rejeicao]" }] };
+        await deliver(f, b, invoicePaid({ lines }));
+        const other = (await events(f)).find((e) => e.connectionId === b)!;
+        expect(other).toMatchObject({ state: "issued", issuanceId: first._id });
+        const taker = { ...corrected, name: "Outro Tomador Inc." };
+        await operator.mutation(api.stripe.completeEvent, { eventId: other._id, taker });
+        await step(f);
+        const second = (await issuances(f))[1]!;
+        await drive(f.t, second.operationId);
+        if (state === "pending_data")
+          await f.t.run((ctx) =>
+            ctx.db.patch("stripeEvents", eventId, { state, issuanceId: undefined }),
+          );
+        expect(await complete(operator)).toBe("OK");
+        await step(f);
+        const third = (await issuances(f))[2]!;
+        expect(await listed()).toMatchObject({
+          state: "issued",
+          issuance: { id: third._id },
+          previous: [{ id: second._id }, { id: first._id }],
+        });
+      },
+    );
+
+    it.each([
+      ["desligada", "STRIPE_CONNECTION_DISABLED"],
+      ["com a concessão revogada", "STRIPE_CONNECTION_REVOKED"],
+      ["com a concessão refeita", "STRIPE_CONNECTION_UNCONFIRMED"],
+      ["em Produção sem a emissão liberada", "ISSUANCE_PRODUCTION_DISABLED"],
+    ])("conexão %s: recusa antes de mexer na rejeitada e na retida", async (what, refusal) => {
+      const { f, id, operator, owner, complete, retry } = await rejected();
+      const noAddress = { name: "Sem Endereço", address: { country: "CA" } };
+      await deliver(f, id, checkout({ customer_details: noAddress }));
+      const grant = (await f.t.run(async (ctx) =>
+        (await ctx.db.query("projectCompanies").collect()).find(
+          (g) => g.projectId === f.where.projectId && g.companyId === f.where.companyId,
+        ),
+      ))!;
+      if (what === "desligada") await configure(f, owner, id, false);
+      else if (what.startsWith("em Produção")) {
+        await releaseGate(f, false);
+        await f.t.run(async (ctx) => {
+          await ctx.db.patch("stripeConnections", id, { environment: "production" });
+          for (const e of await ctx.db.query("stripeEvents").collect())
+            await ctx.db.patch("stripeEvents", e._id, { environment: "production" });
+          await ctx.db.patch("projectCompanies", grant._id, {
+            environments: ["sandbox", "production"],
+          });
+        });
+        production("enabled");
+      } else
+        await f.t.run((ctx) =>
+          ctx.db.patch(
+            "projectCompanies",
+            grant._id,
+            what.endsWith("refeita") ? { accessEpoch: grant.accessEpoch + 1 } : { active: false },
+          ),
+        );
+      const before = await events(f);
+      const held = before[1]!;
+      expect(held).toMatchObject({ state: "pending_data" });
+      const eventId = held._id;
+      const taker = corrected;
+      expect([
+        await complete(operator),
+        await retry(operator),
+        await code(operator.mutation(api.stripe.completeEvent, { eventId, taker })),
+        await code(operator.mutation(api.stripe.retryEvent, { eventId })),
+      ]).toEqual(Array(4).fill(refusal));
+      expect(await events(f)).toEqual(before);
+      if (what !== "desligada") return;
+      await configure(f, owner, id, true);
+      expect(await complete(operator)).toBe("OK");
+    });
+
+    it("operador e administrador corrigem; desenvolvedor, leitor e outra organização não", async () => {
+      const { f, operator, complete } = await rejected();
+      const organizationId = f.scope.organizationId;
+      const access = { companyId: f.scope.companyId };
+      const foreign = await f.t.mutation(internal.testing.operationProof.prepare, {
+        keyHash: "outra-organizacao",
+        suffix: "outra-organizacao",
+      });
+      const before = await events(f);
+      expect([
+        await complete(await person(f.t, organizationId, "developer", access)),
+        await complete(await person(f.t, organizationId, "viewer", access)),
+        await complete(await person(f.t, organizationId, "operator")),
+        await complete(await person(f.t, foreign.organizationId, "owner")),
+        await complete(f.t),
+      ]).toEqual(["SCOPE_DENIED", "SCOPE_DENIED", "NOT_FOUND", "NOT_FOUND", "NOT_FOUND"]);
+      // A bad correction is refused with its field only, never the value typed.
+      const typed = { ...corrected, address: { ...corrected.address, country: "Canadá" } };
+      const refusal = operator.mutation(api.stripe.completeEvent, {
+        eventId: before[0]!._id,
+        taker: typed,
+      });
+      await expect(refusal).rejects.toMatchObject({
+        data: { code: "ISSUANCE_FIELD_INVALID", field: "taker.address.country" },
+      });
+      await expect(refusal).rejects.not.toThrow(/Canadá|Tomador Corrigido/);
+      expect(await events(f)).toEqual(before);
+      expect(await complete(await person(f.t, organizationId, "admin"))).toBe("OK");
+    });
+  });
+
   it("para de emitir quando a concessão é revogada, e conceder de novo não reativa", async () => {
     const f = await fixture();
     const id = await connect(f);

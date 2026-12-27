@@ -44,14 +44,18 @@ export const errorMessages: Record<string, string> = {
   STRIPE_EVENT_NOT_RELEASABLE:
     "Este evento não pode mais ser liberado: ele já mudou de situação. Confira a lista.",
   STRIPE_CONNECTION_UNCONFIRMED:
-    "A empresa foi reativada, e a cobrança espera um proprietário ou administrador salvar a conexão ativa. Depois disso, use “Tentar novamente”.",
+    "A conexão precisa de confirmação: a cobrança espera um proprietário ou administrador salvar a conexão ativa. Depois disso, libere a cobrança na lista de eventos.",
+  STRIPE_CONNECTION_DISABLED:
+    "A conexão está desativada e não emite. Um proprietário ou administrador precisa ativá-la na configuração antes de liberar uma cobrança.",
+  STRIPE_CONNECTION_REVOKED:
+    "A conexão está sem acesso à empresa. Um proprietário ou administrador precisa restabelecer a concessão ou reativar o projeto, e salvar a conexão, antes de liberar uma cobrança.",
   STRIPE_CHARGE_REVERSED:
     "Esta cobrança foi reembolsada ou perdeu a disputa no Stripe: ela não vira nota.",
   SCOPE_DENIED:
     "Seu papel ou a concessão do projeto não permite esta ação. Conexões Stripe são criadas e configuradas por proprietários e administradores; completar e reenviar eventos exige papel de Operador, Administrador ou Proprietário.",
   ISSUANCE_DEMONSTRATION_DENIED: "A empresa de demonstração não emite NFS-e.",
   ISSUANCE_PRODUCTION_DISABLED:
-    "A emissão real não está liberada para esta empresa, e em Produção a conexão só é criada ou reativada com ela liberada. Veja a situação em Emissão NFS-e, em Produção.",
+    "A emissão real não está liberada para esta empresa. Sem ela, a conexão de Produção não emite nem pode ser criada ou reativada. Veja a situação em Emissão NFS-e, em Produção.",
   GRANT_DENIED: `A concessão da empresa neste projeto precisa de ${scopeLabels["documents:issue"]} (documents:issue) no ambiente da conexão.`,
   ENVIRONMENT_DENIED: "Este ambiente não está concedido à empresa neste projeto.",
   PROJECT_DISABLED: "Reative o projeto antes de configurar a conexão.",
@@ -88,6 +92,13 @@ export const stopReason = (c: Pick<Connection, "reactivated">) =>
   c.reactivated
     ? "A conexão espera confirmação desde que a empresa foi reativada. Pagamentos ficam registrados em espera, e reembolsos continuam valendo."
     : "O acesso do projeto a esta empresa foi revogado e concedido de novo, ou o projeto foi desativado e reativado.";
+
+/** The refusal of the server when a charge is released on a connection in this state. */
+export const releaseRefusals: Partial<Record<Connection["state"], string>> = {
+  disabled: errorMessages.STRIPE_CONNECTION_DISABLED,
+  access_revoked: errorMessages.STRIPE_CONNECTION_REVOKED,
+  needs_confirmation: errorMessages.STRIPE_CONNECTION_UNCONFIRMED,
+};
 
 /** Live state of the endpoint, from the connection's last event and last signature failure. */
 export function connectionStatus(

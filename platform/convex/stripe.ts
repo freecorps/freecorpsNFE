@@ -11,11 +11,12 @@ import {
   type MutationCtx,
   type QueryCtx,
 } from "./_generated/server";
-import { requestCancellation, requestIssuance } from "./issuance";
+import { issuanceOfKey, requestCancellation, requestIssuance } from "./issuance";
 import { companyArchived, refuseArchived } from "./lib/companyArchive";
 import { normalizeIssuanceInput, productionRequestAllowed } from "./lib/issuanceCore";
 import { hasControl } from "./lib/nfseProfileRules";
 import { CANCEL_SCOPE, ISSUE_SCOPE, issuanceState, issuanceTaker } from "./lib/issuanceValues";
+import type { FrozenSnapshot } from "./lib/issuanceDps";
 import { exchangeRuleIn, nfseProfileOf } from "./lib/nfseProfile";
 import { municipalityState } from "./lib/nfseProfileRules";
 import {
@@ -552,6 +553,7 @@ const eventView = v.object({
   charge: v.union(stripeCharge, v.null()),
   reversal: v.union(stripeReversal, v.null()),
   missing: v.array(v.string()),
+  /** What a person completed; on a rejected NFS-e, what it was sent with, for the correction. */
   taker: v.union(issuanceTaker, v.null()),
   issuance: v.union(
     v.object({
@@ -564,6 +566,8 @@ const eventView = v.object({
     }),
     v.null(),
   ),
+  /** NFS-e of this charge the tax authority rejected before the current attempt, newest first. */
+  previous: v.array(v.object({ id: v.id("issuances"), series: v.string(), number: v.number() })),
   refundAction: v.union(stripeRefundAction, v.null()),
   cancellation: v.union(stripeCancellation, v.null()),
   /** A full refund or lost dispute reached this charge: it is never issued again. */
@@ -575,6 +579,33 @@ const eventView = v.object({
 /** People read the events like the issuances of the company (ADR 0005), whatever the project. */
 async function readAccess(ctx: QueryCtx, connection: Doc<"stripeConnections">) {
   await humanAccess(ctx, { ...connection, task: { scope: ISSUE_SCOPE } }, false);
+}
+
+/** Idempotency key of the charge's issuance: each rejection opens the next attempt. */
+const issuanceKey = (chargeId: string, attempt = 0) =>
+  attempt ? `stripe:${chargeId}:${attempt}` : `stripe:${chargeId}`;
+
+/** Attempts of a charge listed at once; the older ones stay in the company's issuances. */
+const MAX_PREVIOUS = 10;
+/**
+ * The rejected NFS-e of the earlier attempts, found by their keys: the row links only the current
+ * one, and the rows that lost the link before (#1352) are found too.
+ */
+async function previousOf(ctx: QueryCtx, event: Doc<"stripeEvents">) {
+  const { charge, attempt = 0 } = event;
+  if (!charge) return [];
+  const found = await Promise.all(
+    Array.from({ length: Math.min(attempt, MAX_PREVIOUS) }, (_, i) =>
+      issuanceOfKey(ctx, event, issuanceKey(charge.id, attempt - 1 - i)),
+    ),
+  );
+  return found.flatMap((i) => (i ? [{ id: i._id, series: i.series, number: i.number }] : []));
+}
+function takerSent({ snapshot }: Doc<"issuances">): Infer<typeof issuanceTaker> {
+  const { taker } = JSON.parse(snapshot) as FrozenSnapshot;
+  if (taker.kind === "foreign") return taker;
+  const { documentType: _, ...national } = taker;
+  return national;
 }
 
 export const listEvents = query({
@@ -616,7 +647,8 @@ export const listEvents = query({
             charge: e.charge ?? null,
             reversal: e.reversal ?? null,
             missing: e.missing ?? [],
-            taker: e.taker ?? null,
+            taker:
+              e.charge && issuance?.state === "rejected" ? takerSent(issuance) : (e.taker ?? null),
             issuance: issuance
               ? {
                   id: issuance._id,
@@ -627,6 +659,7 @@ export const listEvents = query({
                   code: issuance.code ?? null,
                 }
               : null,
+            previous: await previousOf(ctx, e),
             refundAction: e.refundAction ?? null,
             cancellation: await cancellationOutcome(ctx, e, issuance),
             reversed: Boolean(e.charge && e.refundEventId),
@@ -639,10 +672,22 @@ export const listEvents = query({
   },
 });
 
+/** Why a connection that is not `active` releases nothing, as `integrationStateOf` tells it. */
+const STOPPED = {
+  disabled: "STRIPE_CONNECTION_DISABLED",
+  access_revoked: "STRIPE_CONNECTION_REVOKED",
+  needs_confirmation: "STRIPE_CONNECTION_UNCONFIRMED",
+} as const;
+
 /**
  * A person with write access to the company releases a held charge: completing the taker
- * (`pending_data`), retrying after a refusal (`failed`), or issuing again after the NFS-e was
- * rejected by the tax authority. The issuance still goes out under the connection's grant.
+ * (`pending_data`), retrying after a refusal (`failed`), or issuing again, with the taker as sent
+ * or corrected, after the NFS-e was rejected by the tax authority. The issuance still goes out
+ * under the connection's grant.
+ *
+ * What would refuse the issuance for the connection itself is refused here, before the event is
+ * touched (#1040, #1352): in the step, the release would already have spent an attempt and
+ * unlinked the rejected NFS-e. Read from the event only after the access check.
  */
 async function releaseAccess(ctx: MutationCtx, eventId: Id<"stripeEvents">) {
   const event = await ctx.db.get("stripeEvents", eventId);
@@ -653,14 +698,48 @@ async function releaseAccess(ctx: MutationCtx, eventId: Id<"stripeEvents">) {
     { ...event, task: { scope: ISSUE_SCOPE } },
     true,
   );
-  // Here, not only in the step: the release itself moves the event to a new attempt (#1040).
   refuseArchived(company);
   const connection = await ctx.db.get("stripeConnections", event.connectionId);
-  if (connection && awaitsConfirmation(connection)) deny("STRIPE_CONNECTION_UNCONFIRMED");
+  if (!connection) return deny("NOT_FOUND");
+  if (awaitsConfirmation(connection)) deny("STRIPE_CONNECTION_UNCONFIRMED");
+  const state = await integrationStateOf(ctx, connection, ISSUE_SCOPE);
+  if (state !== "active") deny(STOPPED[state]);
+  if (
+    connection.environment === "production" &&
+    !(await productionRequestAllowed(ctx, company, "issue"))
+  )
+    deny("ISSUANCE_PRODUCTION_DISABLED");
   if (!event.charge) deny("STRIPE_EVENT_NOT_RELEASABLE");
   // A refunded or lost charge is never issued, whoever releases it.
   if (await reversed(ctx, event)) deny("STRIPE_CHARGE_REVERSED");
-  return { event, user };
+  return { event, user, connection };
+}
+/**
+ * What releasing the event writes, besides who did it. A held charge has no NFS-e and may go. One
+ * already asked for goes again only with its NFS-e rejected, the one state that proves there is no
+ * note: processing, uncertain, authorized or cancelled is refused. Whoever releases second, twice
+ * or at the same time, finds the event `queued` and is refused too.
+ *
+ * The attempt moves past every rejected NFS-e of the company in the environment, also those that another connection of the project
+ * or the API asked for with the same keys: with other data, their key would refuse this charge
+ * forever. It stops at a key whose NFS-e may stand, and the issuance answers by it.
+ */
+async function releaseOf(
+  ctx: QueryCtx,
+  event: Doc<"stripeEvents">,
+): Promise<Partial<Doc<"stripeEvents">>> {
+  const issued = event.state === "issued";
+  if (issued) {
+    const issuance = event.issuanceId ? await ctx.db.get("issuances", event.issuanceId) : null;
+    if (issuance?.state !== "rejected") return deny("STRIPE_EVENT_NOT_RELEASABLE");
+  } else if (event.state !== "pending_data" && event.state !== "failed")
+    return deny("STRIPE_EVENT_NOT_RELEASABLE");
+  const spent = event.attempt ?? 0;
+  let attempt = issued ? spent + 1 : spent;
+  const rejectedAt = async (n: number) =>
+    (await issuanceOfKey(ctx, event, issuanceKey(event.charge!.id, n)))?.state === "rejected";
+  while (await rejectedAt(attempt)) attempt += 1;
+  return attempt === spent ? {} : { attempt, issuanceId: undefined };
 }
 async function requeue(
   ctx: MutationCtx,
@@ -684,12 +763,9 @@ export const completeEvent = mutation({
   args: { eventId: v.id("stripeEvents"), taker: issuanceTaker },
   returns: v.null(),
   handler: async (ctx, args) => {
-    const { event, user } = await releaseAccess(ctx, args.eventId);
-    if (event.state !== "pending_data" && event.state !== "failed")
-      deny("STRIPE_EVENT_NOT_RELEASABLE");
+    const { event, user, connection } = await releaseAccess(ctx, args.eventId);
+    const release = await releaseOf(ctx, event);
     // Refuse a bad taker now, with the issuance's own codes, rather than as a failed event later.
-    const connection = await ctx.db.get("stripeConnections", event.connectionId);
-    if (!connection) return deny("NOT_FOUND");
     const plan = planIssuance({
       config: connection.config,
       charge: event.charge!,
@@ -697,7 +773,7 @@ export const completeEvent = mutation({
     });
     if (plan.kind !== "ready") return deny(plan.kind === "pending" ? "INVALID_REQUEST" : plan.code);
     normalizeIssuanceInput(plan.input);
-    await requeue(ctx, event, { taker: args.taker, completedBy: user._id });
+    await requeue(ctx, event, { ...release, taker: args.taker, completedBy: user._id });
     return null;
   },
 });
@@ -707,24 +783,14 @@ export const retryEvent = mutation({
   returns: v.null(),
   handler: async (ctx, args) => {
     const { event, user } = await releaseAccess(ctx, args.eventId);
-    if (event.state === "pending_data" || event.state === "failed") {
-      await requeue(ctx, event, {
-        completedBy: user._id,
-        // Retrying a charge held by the scope is the person vouching that the whole charge belongs
-        // to this connection (#745). Completing the taker is not.
-        ...(event.state === "failed" && event.code?.startsWith("STRIPE_SCOPE_")
-          ? { scopeConfirmedBy: user._id }
-          : {}),
-      });
-      return null;
-    }
-    const issuance = event.issuanceId ? await ctx.db.get("issuances", event.issuanceId) : null;
-    if (event.state !== "issued" || issuance?.state !== "rejected")
-      deny("STRIPE_EVENT_NOT_RELEASABLE");
     await requeue(ctx, event, {
-      attempt: (event.attempt ?? 0) + 1,
-      issuanceId: undefined,
+      ...(await releaseOf(ctx, event)),
       completedBy: user._id,
+      // Retrying a charge held by the scope is the person vouching that the whole charge belongs
+      // to this connection (#745). Completing the taker is not.
+      ...(event.state === "failed" && event.code?.startsWith("STRIPE_SCOPE_")
+        ? { scopeConfirmedBy: user._id }
+        : {}),
     });
     return null;
   },
@@ -1562,9 +1628,6 @@ export const issueEvent = internalMutation({
       refuseArchived((await ctx.db.get("companies", connection.companyId))!);
       deny("STRIPE_CONNECTION_UNCONFIRMED");
     }
-    const key = event.attempt
-      ? `stripe:${event.charge.id}:${event.attempt}`
-      : `stripe:${event.charge.id}`;
     const { issuance } = await requestIssuance(
       ctx,
       {
@@ -1573,7 +1636,7 @@ export const issueEvent = internalMutation({
         companyId: connection.companyId,
         environment: connection.environment,
       },
-      key,
+      issuanceKey(event.charge.id, event.attempt),
       plan.input,
       undefined,
       connection._id,
