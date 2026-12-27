@@ -1209,6 +1209,13 @@ describe("visualizador de XML de NF-e", () => {
         ),
       ),
     ).toBe("field");
+    const abroad = (id: string) =>
+      bytesOf(demo.replace("</emit>", `</emit><dest><idEstrangeiro>${id}</idEstrangeiro></dest>`));
+    const page = renderToStaticMarkup(
+      createElement(NfeView, { name: "exemplo.xml", nfe: view(abroad("12345678901")) }),
+    );
+    expect(parse(page).body.textContent).toContain("Id. estrangeiro12345678901");
+    expect(view(abroad("")).recipient).toMatchObject({ kind: "idEstrangeiro", document: "" });
     // A protocol of another key keeps the note readable but never shows its status.
     expect(view(fixture("protocol-mismatch.xml")).protocol).toEqual({ matches: false });
     expect(view(fixture("invoice-authorized.xml")).protocol).toMatchObject({

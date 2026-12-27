@@ -70,6 +70,26 @@ describe("shared NF-e corpus", () => {
     expect(identity(badIssuer)).toBe("NFE_KEY_CNPJ_INVALID");
     expect(identity(key.slice(0, 20) + "65" + key.slice(22, 43))).toBe("NFE_MODEL_MISMATCH");
   });
+  it("reads an NF-e to a recipient abroad, whose idEstrangeiro stays in the original (#1384)", () => {
+    const abroad = (ids: string) =>
+      processNfe(
+        Buffer.from(
+          nfeXml({
+            edit: (xml) => xml.replace("<dest><CNPJ>11444777000161</CNPJ>", `<dest>${ids}`),
+          }),
+        ),
+      );
+    for (const id of ["<idEstrangeiro>12345678901</idEstrangeiro>", "<idEstrangeiro/>"]) {
+      const { checks, parsing } = abroad(id);
+      expect(checks.parsing.status).toBe("passed");
+      expect(checks.xsd.status).toBe("passed");
+      expect(checks.identity.status).toBe("passed");
+      expect(parsing!.document).toMatchObject({ kind: "invoice", recipient: null });
+      expect(parsing!.metadata.unsupportedFields).toContain("infNFe.dest.idEstrangeiro");
+    }
+    const both = abroad("<CPF>52998224725</CPF><idEstrangeiro>12345678901</idEstrangeiro>");
+    expect(both.checks.parsing.code).toBe("XML_FIELD_INVALID");
+  });
   it("matches the key month to the declared issue date, not the event date", () => {
     const summary = fixture("summary-authorized")
       .toString()

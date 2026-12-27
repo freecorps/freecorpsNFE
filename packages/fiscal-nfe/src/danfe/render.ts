@@ -53,7 +53,7 @@ import { readNfeForDanfe, type DanfeData, type DanfeEvidence, type DanfeItem } f
  * evidências passarem a produzir outro PDF; serve de chave de cache para quem guarda o arquivo.
  * Um catálogo de XSD novo também a muda: a nota que ele passa a aceitar perde a marca.
  */
-export const DANFE_GENERATOR_VERSION = "10";
+export const DANFE_GENERATOR_VERSION = "11";
 
 const X = PAGE.margin;
 const TOP = PAGE.height - PAGE.margin;
@@ -1080,7 +1080,9 @@ function drawFirstPageBlocks(
   section("DESTINATÁRIO / REMETENTE", [
     [
       { label: "NOME / RAZÃO SOCIAL", value: r?.name ?? "", weight: 5 },
-      { label: "CNPJ / CPF", value: formatDocument(r?.document ?? null), weight: 2 },
+      r?.foreign
+        ? { label: "ID. ESTRANGEIRO", value: r.document ?? "", weight: 2 }
+        : { label: "CNPJ / CPF", value: formatDocument(r?.document ?? null), weight: 2 },
       { label: "DATA DA EMISSÃO", value: issued.date, weight: 1.3, align: "center" },
     ],
     [
@@ -1091,7 +1093,12 @@ function drawFirstPageBlocks(
     ],
     [
       { label: "MUNICÍPIO", value: r?.city ?? "", weight: 3 },
-      { label: "FONE / FAX", value: formatPhone(r?.phone ?? null), weight: 1.5 },
+      {
+        label: "FONE / FAX",
+        // Telefone do exterior não tem DDD: com 10 ou 11 dígitos, a máscara o partiria errado.
+        value: r?.uf === "EX" ? (r.phone ?? "") : formatPhone(r?.phone ?? null),
+        weight: 1.5,
+      },
       { label: "UF", value: r?.uf ?? "", weight: 0.5, align: "center" },
       { label: "INSCRIÇÃO ESTADUAL", value: r?.ie ?? "", weight: 2 },
       { label: "HORA DA SAÍDA / ENTRADA", value: moved.time, weight: 1.3, align: "center" },

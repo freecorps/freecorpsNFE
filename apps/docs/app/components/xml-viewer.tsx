@@ -197,7 +197,11 @@ export function XmlViewer() {
 }
 
 const partyDocument = (party: ViewedParty) =>
-  party.kind === "CNPJ" ? formatCnpj(party.document) : formatCpf(party.document);
+  party.kind === "CNPJ"
+    ? formatCnpj(party.document)
+    : party.kind === "CPF"
+      ? formatCpf(party.document)
+      : party.document || "Não informado";
 
 function Fields({ items }: { items: Array<[term: string, value: ReactNode] | null> }) {
   return (
@@ -224,7 +228,10 @@ function Party({ title, party }: { title: string; party: ViewedParty }) {
       <Fields
         items={[
           ["Nome", party.name],
-          [party.kind, <span className="xml-viewer__mono">{partyDocument(party)}</span>],
+          [
+            party.kind === "idEstrangeiro" ? "Id. estrangeiro" : party.kind,
+            <span className="xml-viewer__mono">{partyDocument(party)}</span>,
+          ],
           ["Inscrição estadual", party.stateRegistration],
           ["Município", place || null],
         ]}

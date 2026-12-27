@@ -12,6 +12,8 @@ export type { DanfeEvidence, DanfeStatus };
 export interface DanfeParty {
   name: string;
   document: string | null;
+  /** `document` é o `idEstrangeiro`: texto livre, que não leva máscara nem rótulo de CNPJ ou CPF. */
+  foreign: boolean;
   ie: string | null;
   street: string;
   district: string;
@@ -170,9 +172,11 @@ function party(node: Node | null, address: string): DanfeParty | null {
   const street = [read(ender, "xLgr"), read(ender, "nro"), read(ender, "xCpl")]
     .filter(Boolean)
     .join(", ");
+  const taxId = read(node, "CNPJ") ?? read(node, "CPF");
   return {
     name: read(node, "xNome") ?? "",
-    document: read(node, "CNPJ") ?? read(node, "CPF") ?? read(node, "idEstrangeiro"),
+    document: taxId ?? read(node, "idEstrangeiro"),
+    foreign: taxId === null && one(node, "idEstrangeiro") !== null,
     ie: read(node, "IE"),
     street,
     district: read(ender, "xBairro") ?? "",
