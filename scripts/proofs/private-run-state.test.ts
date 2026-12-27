@@ -19,26 +19,12 @@ it.skipIf(process.platform !== "win32")(
   () => {
     const dir = mkdtempSync(join(tmpdir(), "private-state-acl-")),
       path = join(dir, "state.json");
-    const script = `
-$ErrorActionPreference = 'Stop'
-$path = [Environment]::GetEnvironmentVariable('FNFE_TEST_ACL_PATH')
-$acl = Get-Acl -LiteralPath $path
-$everyone = [Security.Principal.SecurityIdentifier]::new('S-1-1-0')
-$rule = [Security.AccessControl.FileSystemAccessRule]::new($everyone, 'ReadAndExecute', 'ContainerInherit,ObjectInherit', 'None', 'Allow')
-$acl.AddAccessRule($rule)
-Set-Acl -LiteralPath $path -AclObject $acl
-`;
     try {
-      execFileSync(
-        "powershell.exe",
-        [
-          "-NoProfile",
-          "-NonInteractive",
-          "-EncodedCommand",
-          Buffer.from(script, "utf16le").toString("base64"),
-        ],
-        { env: { ...process.env, FNFE_TEST_ACL_PATH: dir }, windowsHide: true, stdio: "pipe" },
-      );
+      // S-1-1-0 is Everyone; icacls does not load PowerShell modules, which break under pwsh.
+      execFileSync("icacls.exe", [dir, "/grant", "*S-1-1-0:(OI)(CI)RX"], {
+        windowsHide: true,
+        stdio: "pipe",
+      });
       writePrivateState(path, { synthetic: "privado: ação 🔒" });
       // The native stream validates its own DACL and performs IO without reopening the path.
       expect(readPrivateState(path)).toEqual({ synthetic: "privado: ação 🔒" });

@@ -26,12 +26,14 @@ export function npmRunner() {
   }
   const cli = candidates.find((path) => path?.endsWith("npm-cli.js") && existsSync(path));
   if (!cli) throw new Error("Instale npm junto do Node para provar o consumidor independente");
-  return (args, cwd, env = process.env) =>
+  return (args, cwd, env = process.env, stdio) =>
     execFileSync(node, [cli, ...args], {
       cwd,
       env,
       encoding: "utf8",
-      windowsHide: true,
+      stdio,
+      // With the terminal inherited, npm must reach it to ask the 2FA code.
+      windowsHide: stdio !== "inherit",
       maxBuffer: 16 * 1024 * 1024,
     });
 }
