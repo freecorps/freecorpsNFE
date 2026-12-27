@@ -59,6 +59,8 @@ const national = {
 };
 const foreign = {
   kind: "foreign" as const,
+  // Exactly one of `nif` (the tax id in the taker's country) and `nifAbsence`, the reason for not
+  // having it: 1 when the taker is exempt from the NIF, 2 when the NIF is not required.
   nifAbsence: 2,
   name: "Synthetic Buyer Inc.",
   address: {
@@ -108,6 +110,18 @@ if (!activity)
 // A provider in the Simples states the ISS rate only with withholding; the others always do.
 const issRate = !exporting && readiness.profile.issRate === "always" ? { issRate: "2" } : {};
 
+// The API refuses a competence after the issue month in Brasília. A UTC date is already in the
+// next month from 21:00 in Brasília on the last day, so take the month in that time zone.
+const brasiliaMonth = (now: Date) => {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: "America/Sao_Paulo",
+    year: "numeric",
+    month: "2-digit",
+  }).formatToParts(now);
+  const part = (type: "year" | "month") => parts.find((item) => item.type === type)?.value;
+  return `${part("year")}-${part("month")}`;
+};
+
 let issuance;
 try {
   issuance = (
@@ -119,7 +133,7 @@ try {
         body: {
           companyId,
           activityCode: activity.code,
-          competence: new Date().toISOString().slice(0, 7),
+          competence: brasiliaMonth(new Date()),
           issuerEmail: "fiscal@prestador.example",
           market: exporting ? "export" : "domestic",
           taker: exporting ? foreign : national,

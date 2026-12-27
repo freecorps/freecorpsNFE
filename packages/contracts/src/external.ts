@@ -886,14 +886,20 @@ const nationalTaker = object({
 });
 const foreignTaker = object({
   kind: z.literal("foreign"),
-  nif: field(80).optional(),
+  nif: field(80)
+    .optional()
+    .describe(
+      "Número de identificação fiscal no país do tomador, até 40 caracteres. Informe nif ou nifAbsence, exatamente um dos dois.",
+    ),
   nifAbsence: z
     .number()
     .int()
     .min(1)
     .max(2)
     .optional()
-    .describe("Sem NIF: 1 dispensado, 2 não exigido."),
+    .describe(
+      "Motivo da ausência do NIF, no lugar de nif: 1 dispensado do NIF, 2 não exigência do NIF.",
+    ),
   name: field(600),
   email: field(160).optional(),
   // The DPS XSD requires the whole address abroad (TCEnderExt and TCEndereco). Empty or too long
