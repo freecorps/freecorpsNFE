@@ -408,8 +408,7 @@ espera e volta a emitir sozinho. Mantenha o campo e a trava, ou desligue as
 conexões em espera e limpe o campo antes de reverter.
 
 Completar e tentar de novo são recusados com `COMPANY_ARCHIVED` antes de mexer
-no evento. Se a recusa viesse só da emissão, a nova tentativa de uma nota
-rejeitada já teria subido `attempt` e perdido o vínculo com ela. O primeiro
+no evento, como em [Liberar um evento](#liberar-um-evento). O primeiro
 segredo de assinatura também é recusado, porque é ele que abre o recebimento.
 Editar, trocar o segredo e desligar a conexão seguem permitidos.
 
@@ -457,7 +456,7 @@ Customer existente), ou o evento fica pendente. Mudar os gatilhos entre a
 chegada do checkout e a da fatura pode deixar o pagamento sem nota ou com duas.
 
 A chave de idempotência da emissão é `stripe:{in_…|cs_…}`, no namespace do
-projeto. Depois de uma rejeição do fisco, "Tentar novamente" usa
+projeto. Depois de uma rejeição do fisco, corrigir ou tentar de novo usa
 `stripe:{id}:{n}`, porque o número rejeitado já foi gasto. O cancelamento usa
 `stripe-cancel:{ch_…|dp_…}` com motivo 9.
 
@@ -503,6 +502,27 @@ Uma pessoa com escrita na empresa (`owner`, `admin`, `operator`) completa o
 tomador de um evento pendente ou com falha (`stripe.completeEvent`) ou tenta de
 novo (`stripe.retryEvent`). A emissão continua saindo sob a concessão da
 conexão, e quem liberou fica em `completedBy`.
+
+Depois da rejeição do fisco, as duas valem de novo: "Corrigir dados" abre o
+formulário com o tomador que foi na nota rejeitada, e "Tentar novamente" repete
+o pedido (#1352). Só a NFS-e `rejected` prova que não há nota; em processamento,
+incerta, autorizada, em cancelamento ou cancelada, as duas são recusadas. Quem
+libera em segundo lugar encontra o evento na fila e também é recusado (prova:
+`platform/convex/stripe.test.ts` › "clique duplo e duas pessoas ao mesmo tempo
+fazem um pedido só, com os dados do primeiro"). Corrigir pelo formulário de
+Emissões criaria uma nota fora da linha do Stripe, que o reembolso não acha.
+
+A conexão que não emite é recusada antes de mexer no evento: desativada
+(`STRIPE_CONNECTION_DISABLED`), sem acesso à empresa
+(`STRIPE_CONNECTION_REVOKED`), à espera de confirmação
+(`STRIPE_CONNECTION_UNCONFIRMED`) ou de `production` sem a emissão liberada
+(`ISSUANCE_PRODUCTION_DISABLED`). Se a recusa viesse só da emissão, a nova
+tentativa já teria subido `attempt` e desfeito a ligação com a nota rejeitada.
+
+A linha liga só a nota da tentativa atual, a que o reembolso cancela. As
+rejeitadas antes dela são achadas pela chave de idempotência de cada tentativa,
+o que também recupera as que perderam a ligação antes da #1352; as 10 últimas
+aparecem no evento, e todas ficam em Emissões.
 
 Quem não é membro da organização da conexão, ao chamar pelo id de uma conexão
 ou de um evento (editar, trocar o segredo, listar, completar ou liberar),
