@@ -1158,7 +1158,7 @@ export const operationDocs: { [K in RouteName]: RouteDoc<K> } = {
   reprocessImport: {
     summary: "Reprocessar arquivo",
     description:
-      "Aceita o processamento do original já armazenado na versão atual do processador, sem novo envio. Exige `Idempotency-Key`; o resultado anterior é preservado no histórico.",
+      "Aceita o processamento do original já armazenado na versão atual do processador, sem novo envio. Exige `Idempotency-Key`; o resultado anterior é preservado no histórico. Serve também ao arquivo cuja operação está em `paused` e não pode ser retomada, como depois da troca da chave de API. Nesse caso `import.completed` não é enviado para a importação, porque ele depende da operação original de cada arquivo: acompanhe o `operationId` devolvido aqui.",
     example: {
       request: { path: { importId: ids.import, fileId: ids.file }, query: none, body: none },
       response: ok(accepted),

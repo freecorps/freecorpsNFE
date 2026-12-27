@@ -11,7 +11,8 @@ export async function certificateUsable(
   ctx: QueryCtx,
   scope: { organizationId: Id<"organizations">; companyId: Id<"companies"> },
   pin: { id: Id<"certificates">; version: number },
-  now: number,
+  /** `null` in a query (`clockOf`): `certificates.expire` persists the end of the validity. */
+  now: number | null,
 ) {
   const [head, cert] = await Promise.all([
     certificateHead(ctx, scope.companyId),
@@ -26,8 +27,7 @@ export async function certificateUsable(
     cert.state === "active" &&
     !!cert.envelope &&
     !!cert.metadata &&
-    cert.metadata.notBefore <= now &&
-    cert.metadata.notAfter > now
+    (now === null || (cert.metadata.notBefore <= now && cert.metadata.notAfter > now))
   );
 }
 export async function certificateAudit(

@@ -50,6 +50,7 @@ it("o lote de 20 arquivos com diagnóstico grande inclui o processador no Painel
     after.files.map((file, index) => ({
       ...file,
       processorVersion: index === 0 ? "xml-import/3" : `sintético-${index}`,
+      resumable: false,
     })),
   );
   expect(

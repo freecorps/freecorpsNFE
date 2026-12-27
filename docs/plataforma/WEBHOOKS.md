@@ -167,6 +167,15 @@ até sua primeira mudança notificada. Versão do envelope e versão do recurso
 são coisas distintas. Uma importação concluída tem versão 1; reprocessamento
 de um arquivo não reabre o lote original. Operação pausada ainda não terminou.
 
+O lote confere a operação original de cada arquivo, a da confirmação. Se uma
+delas pausou e não pode mais ser retomada, como na troca da chave de API com
+arquivos na fila, reprocessar o arquivo publica o documento e emite os eventos
+`document.*` cabíveis, mas `import.completed` não sai para aquele lote. O
+integrador acompanha o `operationId` do reprocessamento ou
+`GET /v1/imports/{id}`, que mostra a operação mais recente (prova:
+`platform/convex/imports.test.ts` › "lote reprocessado com a chave nova publica
+o documento, mas import.completed não sai (#1519)").
+
 Uma repetição da publicação ou ingestão equivalente não cria outro evento de
 documento. Uma nova reserva de importação tem seu próprio evento de conclusão,
 mesmo quando contém um documento já conhecido. Alterações técnicas de

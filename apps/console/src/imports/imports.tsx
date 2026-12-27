@@ -1,4 +1,5 @@
 import { operationFailure } from "../operations/operation-messages";
+import { codes } from "../operations/operation-codes";
 import { fileReprocessError, importCodeMessages, importRequestError } from "./import-messages";
 import { RefusedFiles } from "./refused-files";
 import {
@@ -299,7 +300,7 @@ export function fileOutcome(file: { state: string; code: string | null }): FileO
         tone: "warning",
         title: "Processamento pausado",
         code,
-        hint: code ? (importCodeMessages[code] ?? "") : "",
+        hint: code ? (importCodeMessages[code] ?? codes[code] ?? "") : "",
       };
     case "failed":
       return {
@@ -1582,13 +1583,20 @@ function ImportDetail(props: ImportDetailProps) {
 }
 /**
  * Reprocessing reads the same original again: worth it after a processor update, or to refresh
- * an imported document; a content refusal with the current processor would fail the same way.
+ * an imported document; a content refusal with the current processor would fail the same way. A
+ * paused file the server would not resume has no other way on.
  */
 export function reprocessChoice(
-  file: { state: string; code: string | null; processorVersion: string | null },
+  file: Pick<Result["files"][number], "state" | "code" | "processorVersion" | "resumable">,
   outcome: FileOutcome,
   currentProcessor: string,
 ): { offer: boolean; reason: string } {
+  if (file.state === "paused" && file.resumable === false)
+    return {
+      offer: true,
+      reason:
+        "Este processamento não pode ser retomado. “Reprocessar” abre outro com o XML já guardado, sem novo envio.",
+    };
   if (file.state !== "succeeded") return { offer: false, reason: "" };
   // The ABRASF reader is retired: the server refuses to reprocess an imported NFS-e batch.
   if (file.code === "NFSE_BATCH_IMPORTED")
@@ -1659,13 +1667,22 @@ function ProcessingActions({
   const choice = reprocessChoice(file, outcome, currentProcessor);
   const reprocess = useMutation(api.importProcessing.reprocess),
     control = useMutation(api.operations.control);
-  const [key] = useState(() => crypto.randomUUID());
+  const [requestKey, setRequestKey] = useState(() => crypto.randomUUID());
   const [operationId, setOperationId] = useState<Id<"operations"> | null>(null),
     [busy, setBusy] = useState<"reprocess" | "retry" | null>(null),
     [error, setError] = useState<ReactNode>("");
   const [expanded, setExpanded] = useState(false);
   const operation = useOperation(operationId);
+  // The reprocessing itself may stop for good: only then another press is another request.
+  const stopped = operation?.state === "paused";
   async function processAgain() {
+    let key = requestKey;
+    if (operationId && stopped) {
+      key = crypto.randomUUID();
+      setRequestKey(key);
+      // From here on a lost answer is asked again with this key, not with one more.
+      setOperationId(null);
+    }
     setBusy("reprocess");
     setError("");
     try {
@@ -1707,7 +1724,7 @@ function ProcessingActions({
       setBusy(null);
     }
   }
-  const resumable = writable && file.state === "paused";
+  const resumable = writable && file.state === "paused" && file.resumable;
   const reprocessable = writable && !archived && choice.offer;
   return (
     <>
@@ -1731,7 +1748,7 @@ function ProcessingActions({
           {reprocessable ? (
             <Button
               size="sm"
-              disabled={busy !== null || disabled || !!operationId}
+              disabled={busy !== null || disabled || (!!operationId && !stopped)}
               loading={busy === "reprocess"}
               loadingLabel={
                 <>
@@ -1746,6 +1763,11 @@ function ProcessingActions({
         </div>
       ) : null}
       {writable && !archived && choice.reason ? <p className="ui-help">{choice.reason}</p> : null}
+      {writable && archived && file.state === "paused" && !file.resumable ? (
+        <p className="ui-help">
+          Este processamento não pode ser retomado. Reative a empresa para reprocessar o arquivo.
+        </p>
+      ) : null}
       {operation ? (
         <p role="status" className="ui-help">
           Reprocessamento: {operationStates[operation.state] ?? "situação não reconhecida"}.

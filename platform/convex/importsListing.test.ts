@@ -24,7 +24,7 @@ it("keeps REST complete, leaves results out of the console queries and loads one
   expect(f.full).toEqual(expected);
   const rest = (await f.result(f.batch)) as typeof f.full;
   expect(typeof rest.files[0]!.result).toBe("string");
-  // The console's view adds who created the batch and the processor of each visible result; the
+  // The console's view adds who created the batch and, per file, its processor and `resumable`; the
   // REST summary (`get`, `/v1/imports/{id}`) keeps its contract.
   const projectName = await f.t.run(
     async (ctx) => (await ctx.db.get("projects", f.integration.projectId))!.name,
@@ -33,7 +33,11 @@ it("keeps REST complete, leaves results out of the console queries and loads one
     ...value,
     origin: { kind: "integration", integration: projectName },
     currentProcessor: "xml-import/3",
-    files: value.files.map((file) => ({ ...file, processorVersion: "xml-import/3" })),
+    files: value.files.map((file) => ({
+      ...file,
+      processorVersion: "xml-import/3",
+      resumable: false,
+    })),
   });
   expect(
     await f.owner.query(api.imports.selected, { ...f.scope, batch: f.batch.importId }),
