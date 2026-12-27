@@ -11,11 +11,15 @@ import { Button } from "../ui/button";
 export function RouteError({ error, reset }: ErrorComponentProps) {
   const router = useRouter();
   const retry = () => {
-    keepPlace();
     retrySections();
     reset();
     // A chunk or a load that failed is fetched again; a page that threw renders again.
     void router.invalidate();
+  };
+  // Only for the click: a retry that comes with the network leaves the focus where it is.
+  const pressRetry = () => {
+    keepPlace();
+    retry();
   };
   // Leaving by the menu too: the section would open next time on the failure it kept.
   useEffect(() => retrySections, []);
@@ -43,10 +47,10 @@ export function RouteError({ error, reset }: ErrorComponentProps) {
       <Notice
         eyebrow="Conexão"
         title="Esta página não carregou: sem conexão com a internet"
-        action={<Button onClick={retry}>Tentar novamente</Button>}
+        action={<Button onClick={pressRetry}>Tentar novamente</Button>}
       >
         Ela abre sozinha quando a conexão voltar. Você continua no painel e nada foi alterado.
       </Notice>
     );
-  return <ErrorNotice error={error} onRetry={retry} />;
+  return <ErrorNotice error={error} onRetry={pressRetry} />;
 }

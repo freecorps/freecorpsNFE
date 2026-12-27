@@ -609,9 +609,8 @@ desmonta o cache e fecha todas as assinaturas na hora.
 Uma consulta que falha sai do cache na hora da falha (`DropFailures`), e
 "Tentar novamente" pergunta de novo ao servidor. Fechar no clique não bastaria:
 o cliente Convex guarda a última resposta até o servidor confirmar que ninguém
-assina a consulta. O botão chama o `reset` do `ErrorBoundary` (ou o `retry` do
-`RouteError`), que também leva o foco ao título anterior quando o botão some
-(`keepPlace`).
+assina a consulta. O clique também leva o foco ao título anterior
+quando o botão some (`keepPlace`, no `ErrorBoundary` e no `RouteError`).
 
 O shell, a lista de organizações, a conta, `organizations.context` e a busca
 do seletor de empresa ficam fora dele, em `convex/react`: o cache devolveria a
