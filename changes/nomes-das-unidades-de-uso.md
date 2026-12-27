@@ -1,0 +1,2 @@
+- Em Uso e plano, a linha que contava NFS-e e NF-e autorizadas passa de "NFS-e emitidas" a "Notas emitidas", e a explicação cita as duas (#1515).
+- As cotas têm o mesmo nome nas ofertas de plano, no consumo, na contratação e nos preços do site: "Arquivos importados" no lugar de "Importações", "Consultas de captura" e "Operações simultâneas". A contagem não mudou (#1515).

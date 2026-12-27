@@ -159,7 +159,7 @@ it("a plan with a notes quota shows notes in Production and files and queries in
   const imports = card("Arquivos importados");
   expect(imports.querySelector(".gestao-metric__value")?.textContent).toBe("150na cota de notas");
   expect(within(imports).queryByText(/% usado/)).toBeNull();
-  expect(within(card("Capturas admitidas")).getByText("na cota de notas")).toBeTruthy();
+  expect(within(card("Consultas de captura")).getByText("na cota de notas")).toBeTruthy();
   expect(screen.queryByText(/ficam paradas/)).toBeNull();
   inEnvironment("sandbox");
   // Produção reached its notes limit: the Sandbox says so above its own balance.
@@ -169,6 +169,18 @@ it("a plan with a notes quota shows notes in Production and files and queries in
   );
   expect(within(card("Documentos únicos")).getByText("sem cota")).toBeTruthy();
   expect(screen.queryByRole("article", { name: "Notas novas" })).toBeNull();
+});
+
+// #1515: `issuances` counts both notes, and the plan facts name the limits as "Escolha seu plano" does.
+it("issued notes count NFS-e and NF-e, and the plan names its limits as the offers do", () => {
+  overview({ issuances: [2, 0] }, {});
+  const issued = card("Notas emitidas");
+  expect(issued.querySelector(".gestao-metric__value")?.textContent).toBe("2sem cota");
+  const [plain, technical] = issued.querySelectorAll(".gestao-metric__about p");
+  expect(plain?.textContent).toMatch(/^Cada NFS-e ou NF-e autorizada conta uma vez/);
+  expect(technical?.textContent).toMatch(/^Uma unidade por NFS-e ou NF-e autorizada/);
+  expect(card("Consultas de captura")).toBeTruthy();
+  expect(screen.getByText("Operações simultâneas").nextElementSibling?.textContent).toBe("2");
 });
 
 describe("período de consumo", () => {

@@ -10,60 +10,52 @@ import { useProductEnvironment } from "../lib/product-environment";
 import { FormField, Select } from "../ui/form";
 import { Icon, type IconName } from "../ui/icons";
 import { counted, formatBytes, usedPercent } from "./usage-format";
+import { usageNames } from "./usage-names";
 import { planEnded, planLimit } from "../../../../platform/convex/lib/usageValues";
 import { PlanCardContext, Plans } from "./plans";
 import { PlanBilling, PlanCardAction, type CardRequest } from "./plans-billing";
 import { Callout, Page, PageHeader, SkeletonBlock, StatusBadge } from "../ui/layout";
 
-/** Título, explicação em linguagem de usuário e o critério técnico de contagem, em detalhe. */
-const descriptions: Record<string, [string, string, string]> = {
+/** Explicação em linguagem de usuário e o critério técnico de contagem; o nome vem de `usageNames`. */
+const descriptions: Record<Row["metric"], [string, string]> = {
   imports: [
-    "Arquivos importados",
-    "Cada arquivo XML ou lote enviado e aceito conta uma vez.",
+    "Cada arquivo XML enviado e aceito conta uma vez: uma importação com dez arquivos conta dez.",
     "Um arquivo confirmado. Nova tentativa da mesma intenção não conta novamente.",
   ],
   documents: [
-    "Documentos únicos",
     "Notas diferentes que entraram na plataforma. Reenviar a mesma nota não soma.",
     "Identidades documentais publicadas pela primeira vez na medição. Duplicatas não somam.",
   ],
   captures: [
-    "Capturas admitidas",
     "Cada busca automática de notas no fisco conta uma vez, mesmo se precisar ser conferida de novo.",
     "Uma consulta lógica de distribuição. Reconciliação da mesma intenção não cria outra unidade.",
   ],
   registry: [
-    "Consultas de CNPJ",
     "Cada consulta de CNPJ feita a uma fonte externa conta, inclusive quando a resposta não chegou com certeza. Consultas já guardadas não somam.",
     "Despachos à fonte, incluindo resultado incerto. Respostas de cache não somam.",
   ],
   bytes: [
-    "Volume recebido",
     "Tamanho dos arquivos enviados neste período, não o total guardado desde o início.",
     "Bytes dos originais e lotes brutos aceitos no período. Não representa todo o estoque histórico.",
   ],
   deliveries: [
-    "Avisos por webhook",
     "Cada aviso enviado ao seu sistema conta uma vez por destino. Novas tentativas do mesmo aviso não somam.",
     "Um evento por destino. Retentativas e reenvios da mesma entrega não somam.",
   ],
   attempts: [
-    "Tentativas técnicas",
     "Quantas vezes a plataforma executou ou repetiu trabalho em segundo plano. Serve para acompanhar a operação e não tem cota.",
     "Execuções, retomadas e tentativas de webhook. Medição operacional, sem cota comercial.",
   ],
   issuances: [
-    "NFS-e emitidas",
-    "Cada NFS-e autorizada conta uma vez, inclusive no simulador do sandbox. Recusas, novas tentativas e cancelamentos não somam. Sem cota.",
-    "Uma unidade por NFS-e autorizada. Rejeições, retentativas e cancelamentos não somam. Medição sem cota.",
+    "Cada NFS-e ou NF-e autorizada conta uma vez, inclusive no simulador do Sandbox. Recusas, novas tentativas e cancelamentos não somam. Sem cota.",
+    "Uma unidade por NFS-e ou NF-e autorizada. Rejeições, retentativas e cancelamentos não somam. Medição sem cota.",
   ],
 };
 /**
  * Em Produção, um plano com cota de notas (o Essencial, ADR 0010) conta os documentos únicos como
  * notas novas e limita por elas as importações e as consultas de captura.
  */
-const notesDescription: [string, string, string] = [
-  "Notas novas",
+const notesDescription: [string, string] = [
   "Cada nota que entrou em Produção neste mês, por importação ou captura, conta uma vez por empresa. Resumo, XML completo e eventos da mesma nota contam uma vez só. Ao chegar ao limite, novas importações e consultas de captura são recusadas; o que já foi aceito entra inteiro.",
   "Uma nota nova por empresa, publicada pela primeira vez na medição: a NF-e pela chave de acesso, a NFS-e pelo número. Reprocessamento, resumo, XML completo e eventos da mesma nota não somam; a mesma nota em outra empresa soma. Os reservados são arquivos de importação aguardando processamento: cada um ocupa uma nota até ser processado ou expirar.",
 ];
@@ -284,7 +276,7 @@ function PlanSummary({
               }`
             : `${formatBrasiliaInstant(plan.startsAt)} até ${formatBrasiliaInstant(plan.endsAt)}`,
       },
-      { term: "Concorrência", value: formatInteger(plan.concurrency) },
+      { term: usageNames.concurrency, value: formatInteger(plan.concurrency) },
     );
   facts.push(
     updated
@@ -385,10 +377,9 @@ function Metric({
   const share = limit === null ? 0 : usedPercent(used, limit);
   const bytes = row.metric === "bytes";
   const amount = (value: number) => (bytes ? formatBytes(value) : formatInteger(value));
-  const [title, plain, technical] =
-    row.metric === "documents" && byNotes(plan, environment)
-      ? notesDescription
-      : descriptions[row.metric]!;
+  const notes = row.metric === "documents" && byNotes(plan, environment);
+  const title = usageNames[notes ? "notes" : row.metric];
+  const [plain, technical] = notes ? notesDescription : descriptions[row.metric];
   const id = `usage-${environment}-${row.metric}`;
   const split = bytes
     ? `${formatBytes(row.committed)} confirmados e ${formatBytes(row.reserved)} reservados`

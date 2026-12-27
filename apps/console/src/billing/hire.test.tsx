@@ -119,7 +119,9 @@ it("o resumo antes de pagar conta o que o plano limita em Produção, como Uso e
   }
   // The others have no quota of notes: imports are the limit in Production too.
   show();
-  expect(included()).toBe("Produção fiscal, 5 empresas, 5 membros e 1.000 importações por mês");
+  expect(included()).toBe(
+    "Produção fiscal, 5 empresas, 5 membros e 1.000 arquivos importados por mês",
+  );
 });
 
 it("sem saber se o Checkout vencido foi pago, a tela diz o que houve e deixa tentar de novo (#1231)", async () => {

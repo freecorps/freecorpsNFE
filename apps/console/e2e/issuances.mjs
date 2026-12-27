@@ -343,7 +343,7 @@ await withLocalBrowser(root, "issuances", async () => {
     await page.setViewportSize({ width: 1440, height: 1000 });
 
     await page.goto(`${site}/app/${slug}/usage`);
-    await page.getByRole("heading", { name: "NFS-e emitidas" }).waitFor();
+    await page.getByRole("heading", { name: "Notas emitidas" }).waitFor();
     await capture("12-uso");
     const usage = await call("query", "usage:overview", {
       organizationId: org.id,
