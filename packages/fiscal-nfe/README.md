@@ -178,7 +178,8 @@ Rejeita DTD, entidades declaradas, outras instruções de processamento e encodi
 incompatível. Limites: 2 MiB, profundidade 64, 50.000 elementos e 990 itens.
 A contagem de profundidade e elementos lê o texto uma vez, antes de qualquer
 parser, e recusa como `XML_MALFORMED` comentário, CDATA, instrução de
-processamento, tag ou valor de atributo sem fechamento.
+processamento, tag ou valor de atributo sem fechamento. O texto de um
+comentário ou CDATA não conta como declaração nem como instrução.
 Schemas vêm exclusivamente do catálogo em memória; `schemaLocation` recebido
 nunca determina download ou leitura de arquivo.
 

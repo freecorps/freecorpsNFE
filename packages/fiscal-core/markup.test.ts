@@ -22,6 +22,12 @@ describe("scanMarkup", () => {
       expect(scanMarkup(xml, limits)).toBe("declaration");
     },
   );
+  it("reports an instruction other than the XML declaration only when asked", () => {
+    const strict = { ...limits, refuseInstructions: true };
+    expect(scanMarkup("<a><?p?></a>", limits)).toBeNull();
+    expect(scanMarkup("<a><?p?></a>", strict)).toBe("instruction");
+    expect(scanMarkup('<?xml version="1.0"?><a><!--<?p?>--></a>', strict)).toBeNull();
+  });
   it.each([
     ["an unclosed comment", "<a><!-- </a>"],
     ["an unclosed attribute value", '<a x="1></a>'],
