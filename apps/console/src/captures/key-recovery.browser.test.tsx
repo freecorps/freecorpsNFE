@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import { page } from "vite-plus/test/browser";
+import { page, userEvent } from "vite-plus/test/browser";
 import { api } from "../../../../platform/convex/_generated/api";
 import { accessKeyDigit } from "../../../../packages/fiscal-core/src/accessKey";
 import { FakeConvex, render } from "../../test/render";
@@ -75,6 +75,33 @@ describe("recuperar NF-e pela chave (#549)", () => {
       )
       .toBeVisible();
     expect(convex.calls).toEqual([]);
+  });
+
+  it("durante o pedido o campo não muda; recusado, o motivo sai ao digitar outra chave", async () => {
+    const convex = new FakeConvex();
+    sandbox(convex);
+    let fail: (error: Error) => void = () => undefined;
+    convex.handle(
+      api.captures.recoverKey,
+      () => new Promise<never>((_, reject) => (fail = reject)),
+    );
+    await using screen = await render(<Captures org={operator} companyId={"company" as never} />, {
+      convex,
+    });
+    const field = screen.getByLabelText("Chave de acesso da NF-e");
+    await field.fill(KEY);
+    await screen.getByRole("button", { name: "Recuperar NF-e" }).click();
+    await expect.element(screen.getByRole("button", { name: "Enviando…" })).toBeVisible();
+    await field.click();
+    await userEvent.keyboard("{End}9");
+    await expect.element(field).toHaveValue(KEY);
+    fail(new Error("conexão caiu"));
+    const reason = screen.getByText(/a mesma chave reaproveita o pedido/);
+    await expect.element(reason).toBeVisible();
+    await field.click();
+    await userEvent.keyboard("{End}9");
+    await expect.element(field).toHaveValue(`${KEY}9`);
+    await expect.element(reason).not.toBeInTheDocument();
   });
 
   it("no celular, a chave inteira e o desfecho cabem sem rolagem lateral", async () => {

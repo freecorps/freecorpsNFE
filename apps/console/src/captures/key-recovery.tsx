@@ -314,12 +314,12 @@ export function KeyRecovery({
   const [value, setValue] = useState(""),
     [fieldError, setFieldError] = useState<string | undefined>(),
     [busy, setBusy] = useState(false),
-    [failure, setFailure] = useState<unknown>(null),
-    /**
-     * The idempotency key of the last request that got no answer: sending the same access key
-     * again reuses it, so a lost answer never becomes a second query.
-     */
-    [pending, setPending] = useState<{ accessKey: string; key: string } | null>(null);
+    [failure, setFailure] = useState<unknown>(null);
+  /**
+   * The idempotency key of each access key whose request was not accepted yet: sending it again
+   * reuses the key, even after asking another note, so a lost answer never becomes a second query.
+   */
+  const pending = useRef(new Map<string, string>());
   async function submit() {
     setFailure(null);
     const checked = checkKeyInput(value);
@@ -329,13 +329,13 @@ export function KeyRecovery({
       return;
     }
     setFieldError(undefined);
-    const key = pending?.accessKey === checked.key ? pending.key : globalThis.crypto.randomUUID();
-    setPending({ accessKey: checked.key, key });
+    const key = pending.current.get(checked.key) ?? globalThis.crypto.randomUUID();
+    pending.current.set(checked.key, key);
     setBusy(true);
     try {
       const { operationId } = await recover({ ...scope, accessKey: checked.key, key });
       if (!mounted.current) return;
-      setPending(null);
+      pending.current.delete(checked.key);
       setValue("");
       onFollow(operationId);
       // The button waited disabled and lost the focus; the state is said by the live region.
@@ -344,7 +344,7 @@ export function KeyRecovery({
       if (!mounted.current) return;
       const code = error instanceof ConvexError ? String(error.data?.code) : "";
       if (code === "INVALID_REQUEST") {
-        setPending(null);
+        pending.current.delete(checked.key);
         setFieldError("A chave não passou na conferência do servidor. Confira-a no DANFE.");
         document.getElementById(id)?.focus();
       } else setFailure(error);
@@ -406,11 +406,14 @@ export function KeyRecovery({
               <Input
                 {...controlProps(id, fieldError, true)}
                 value={value}
+                // The answer clears the field or explains the key in it: it stays the one sent.
+                readOnly={busy}
                 autoComplete="off"
                 spellCheck={false}
                 onChange={(event) => {
                   setValue(event.target.value);
-                  if (fieldError) setFieldError(undefined);
+                  setFieldError(undefined);
+                  setFailure(null);
                 }}
               />
             </FormField>
