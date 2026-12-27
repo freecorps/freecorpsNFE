@@ -8,8 +8,8 @@ import type { FunctionReturnType } from "convex/server";
 import { membershipRoleLabels } from "@freecorps/contracts/organizations";
 import { api } from "../../../../platform/convex/_generated/api";
 import { authClient } from "./auth";
-import { forgetOrganization } from "./session-handoff";
-import { Button } from "../ui/button";
+import { forgetOrganization, rememberEmail } from "./session-handoff";
+import { Button, buttonClass } from "../ui/button";
 import { FormField, Input, invalidFields, useFieldErrors, useStepFocus } from "../ui/form";
 import { checkFields, codeDigits } from "./account-validation";
 import { Callout, Card, Page, PageHeader, SkeletonBlock } from "../ui/layout";
@@ -81,13 +81,14 @@ export function AccountSettings() {
     <Page>
       <PageHeader
         title="Minha conta"
-        description="Seu nome, o e-mail de acesso, a verificação em duas etapas e a exclusão da conta."
+        description="Seu nome, o e-mail de acesso, a senha, a verificação em duas etapas e a exclusão da conta."
       />
       <div className="gestao-narrow-page gestao-narrow-page--cards">
         {session ? (
           <>
             <NameCard name={session.name} />
             <EmailCard email={session.email} />
+            <PasswordCard email={session.email} />
             <TwoFactorCard />
             <DeleteCard email={session.email} />
           </>
@@ -342,6 +343,39 @@ function EmailCard({ email }: { email: string }) {
         )}
         {dialog}
       </div>
+    </Card>
+  );
+}
+
+/** The password changes only through the e-mail recovery (`auth.ts`): here is the way to it. */
+function PasswordCard({ email }: { email: string }) {
+  const recovery = useQuery(api.account.capabilities)?.emailRecovery;
+  return (
+    <Card
+      title="Senha"
+      description={
+        recovery === false
+          ? undefined
+          : "A troca é feita com um código enviado ao e-mail de acesso e encerra todas as sessões abertas, inclusive esta."
+      }
+    >
+      {recovery === false ? (
+        <Callout title="Este painel não troca a senha">
+          A troca exige um código enviado ao e-mail de acesso, e este painel não envia e-mails de
+          conta. Para trocar a senha, peça a quem administra o painel que ative o envio de e-mails
+          de conta.
+        </Callout>
+      ) : (
+        <div>
+          <Link
+            className={buttonClass({ variant: "primary" })}
+            to="/forgot-password"
+            onClick={() => rememberEmail(email)}
+          >
+            Trocar senha
+          </Link>
+        </div>
+      )}
     </Card>
   );
 }

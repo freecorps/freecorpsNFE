@@ -1,0 +1,1 @@
+- Minha conta tem a seção Senha, que leva à troca por código enviado ao e-mail de acesso, já preenchido. Depois da troca, "Entrar" abre o login também no navegador que estava com a conta aberta (#1156).

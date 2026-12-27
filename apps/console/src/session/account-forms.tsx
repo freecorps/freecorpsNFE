@@ -216,6 +216,9 @@ export function AccountForm({ mode }: { mode: Mode }) {
         return;
       }
       rememberEmail(email);
+      // The server ended every session. Better Auth does not ask again after this route: with the old
+      // one still held here, "Entrar" would lead to an invalid session instead of the login (#1156).
+      if (step === "reset-password") authClient.$store.notify("$sessionSignal");
       if (step === "signup") {
         setSignupPassword(password);
         setDone(true);
