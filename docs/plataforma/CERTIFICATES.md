@@ -40,8 +40,11 @@ envio mais recente pode ativar. Validação atrasada ou perda da permissão do
 autor resulta em `rejected`. Envio incompleto é rejeitado depois de um prazo
 curto e seu envelope removido. Expiração materializa `expired`; desativação produz
 `revoked`, remove o envelope e preserva metadados/auditoria. Envelopes
-substituídos ficam retidos até desativação explícita. Backups anteriores
-conservam cópias conforme a retenção operacional.
+substituídos ficam retidos até desativação explícita ou até o encerramento da
+organização, que revoga todos os certificados dela no início da janela de
+exportação, inclusive substituídos, vencidos e em validação (prova:
+`platform/convex/certificates.test.ts` › "closing the organization revokes its certificates at the start of the export window, and only its own (#1364)").
+Backups anteriores conservam cópias conforme a retenção operacional.
 
 Empresa arquivada (#1040) recusa envio novo com `COMPANY_ARCHIVED`. Um envio já
 reservado termina a validação, e desativar e reempacotar continuam permitidos.

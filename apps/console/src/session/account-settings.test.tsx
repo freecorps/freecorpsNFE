@@ -2,6 +2,7 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vite-plus/test";
 import { getFunctionName } from "convex/server";
+import { ConvexError } from "convex/values";
 
 const state = vi.hoisted(() => ({
   name: "Ana Sintética",
@@ -106,6 +107,82 @@ it("com organizações, a exclusão dá lugar à lista do que falta resolver em 
   rerender(<AccountSettings />);
   expect(screen.getAllByRole("listitem")).toHaveLength(3);
   expect(screen.queryByText("Há mais organizações além destas.")).toBeNull();
+});
+
+const DAY = 86_400_000;
+const closedAt = (exportUntil: number, waiting = false) => ({
+  organizationId: "o9",
+  name: "Encerrada",
+  slug: "encerrada",
+  role: "owner",
+  onlyOwner: true,
+  closure: { exportUntil, purgeBy: exportUntil + 7 * DAY, waiting },
+});
+
+it("organização já encerrada mostra o prazo e não pede para encerrar de novo (#1364)", () => {
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 5, 15, 12) });
+  try {
+    const exportUntil = new Date(2026, 6, 15, 12).getTime();
+    state.deletion = { blockers: [closedAt(exportUntil)], more: false };
+    const { rerender } = render(<AccountSettings />);
+    expect(screen.getByText("Organização já encerrada")).toBeTruthy();
+    expect(screen.getByText(/Não é preciso encerrar de novo nem sair/)).toBeTruthy();
+    expect(screen.queryByText(/transfira a propriedade ou encerre/)).toBeNull();
+    expect(screen.getByRole("listitem").textContent).toContain(
+      "Exportação disponível até 15/07/2026, 12:00. Em seguida os dados são excluídos, com prazo até 22/07/2026, 12:00.",
+    );
+    expect(screen.queryByRole("button", { name: "Excluir conta" })).toBeNull();
+
+    // With an open one too, only the open one asks for something.
+    const open = { ...closedAt(0), organizationId: "o1", name: "Padaria", closure: null };
+    state.deletion = { blockers: [closedAt(exportUntil), open], more: false };
+    rerender(<AccountSettings />);
+    expect(screen.getByText(/saia de todas as organizações ativas/)).toBeTruthy();
+    expect(
+      screen.getAllByRole("listitem").map((item) => /prazo até/.test(item.textContent)),
+    ).toEqual([false, true]);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("sem data certa para o expurgo, a tela diz isso em vez de prometer (#1364)", () => {
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 5, 15, 12) });
+  try {
+    const now = Date.now();
+    const row = (item: ReturnType<typeof closedAt>) => {
+      state.deletion = { blockers: [item], more: false };
+      render(<AccountSettings />);
+      const { textContent } = screen.getByRole("listitem");
+      cleanup();
+      return textContent;
+    };
+    expect(row(closedAt(now + DAY, true))).toMatch(/arquivo econômico e ainda não tem data certa/);
+    expect(row(closedAt(now - DAY))).toMatch(/já começou, com prazo até 21\/06\/2026, 12:00/);
+    expect(row(closedAt(now - 8 * DAY))).toMatch(
+      /passou do prazo, que era 14\/06\/2026, 12:00, e ainda não tem data certa/,
+    );
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("a recusa do servidor por organização encerrada diz a data, ou que ela não é certa (#1364)", async () => {
+  state.deletion = { blockers: [], more: false };
+  render(<AccountSettings />);
+  const attempt = async (data: Record<string, unknown>) => {
+    state.remove.mockRejectedValueOnce(new ConvexError(data as Record<string, string>));
+    fireEvent.change(screen.getByLabelText(/Para confirmar, digite o e-mail da conta/), {
+      target: { value: "ana@exemplo.invalid" },
+    });
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Excluir conta" })));
+    return screen.getByRole("alert").textContent;
+  };
+  const code = "ACCOUNT_AWAITS_PURGE";
+  expect(await attempt({ code, availableAt: new Date(2026, 6, 22, 12).getTime() })).toMatch(
+    /já foi encerrada.*com prazo até 22\/07\/2026, 12:00/,
+  );
+  expect(await attempt({ code })).toMatch(/já foi encerrada.*não há data certa/);
 });
 
 it("excluir a conta encerra a sessão deste navegador e leva ao login", async () => {

@@ -262,6 +262,19 @@ nenhum caminho altere o nome sem as cópias.
    houver membership ativo, `account:remove` recusa com
    `ACCOUNT_HAS_MEMBERSHIPS`, e a tela mostra o que falta, conforme o
    art. 18, § 4º.
+
+   Encerrar não libera a conta na hora (#1364). O membership continua ativo
+   durante a janela, porque é ele que dá acesso à exportação, e ninguém mais sai
+   nem é removido: ele termina no fim do expurgo, que começa em `exportUntil` e
+   tem prazo até `purgeBy`. Isso vale para o owner e para os demais membros. Até
+   lá, a tela mostra as duas datas e `account:remove` recusa com
+   `ACCOUNT_AWAITS_PURGE`, com o último `purgeBy` em `availableAt`. Quando o
+   expurgo espera o arquivo econômico ou já passou do prazo, não há data certa:
+   a tela diz isso e a recusa vem sem `availableAt`. Uma retenção legal não adia
+   esse passo, porque guarda só as classes conservadas (prova:
+   `platform/convex/accountRights.test.ts` › "a closed organization blocks the deletion with its own deadline until the purge, for the owner and for a member (#1364)").
+   Um pedido recebido pelo canal nesse intervalo é respondido com essas datas.
+
 2. **Excluir.** O titular digita o e-mail da conta e confirma.
    `account:remove` relista os memberships ativos na mesma transação que
    apaga, então um aceite de convite concorrente conflita em vez de passar.

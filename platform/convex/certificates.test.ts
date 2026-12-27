@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
 import { randomBytes } from "node:crypto";
 import { api, internal } from "./_generated/api";
+import type { Id } from "./_generated/dataModel";
 import { syntheticCertificate } from "../../tests/helpers/certificates";
+import { settle } from "../../tests/helpers/closure";
 import { consoleProjectFor } from "../../tests/helpers/console";
 import { certificateUsable } from "./lib/certificateAccess";
 import { abandonBeforeEffect, executionAllowed } from "./lib/operationCore";
@@ -573,4 +575,91 @@ it("an attempt whose certificate use was completed cannot be abandoned as one th
   ).toBe(false);
   expect((await attemptRow(fourth))?.effectAt).toBeTypeOf("number");
   await expect(abandon()).rejects.toThrow("may have left");
+});
+it("closing the organization revokes its certificates at the start of the export window, and only its own (#1364)", async () => {
+  const f = await fixture();
+  const validate = (id: Id<"certificates">) =>
+    f.t.action(internal.certificateWorker.validate, { id });
+  const replaced = await f.upload();
+  await validate(replaced);
+  const active = await f.upload();
+  await validate(active);
+  const wrong = await f.upload("wrong");
+  await validate(wrong);
+  // Enough versions for more than one page, and an upload still being validated at the closure.
+  await f.t.run(async (ctx) => {
+    const { _id, _creationTime, ...row } = (await ctx.db.get("certificates", replaced))!;
+    for (let version = 10; version < 40; version++)
+      await ctx.db.insert("certificates", { ...row, version, state: "expired" });
+  });
+  const pending = await f.upload();
+  // A certificate of another organization, copied from this one.
+  const outsider = await signedIn(f.t);
+  const other = await outsider.client.mutation(api.organizations.create, {
+    name: "Outra organização",
+    slug: `other-${crypto.randomUUID()}`,
+  });
+  const foreign = await f.t.run(async (ctx) => {
+    const { _id, _creationTime, ...row } = (await ctx.db.get("certificates", active))!;
+    return ctx.db.insert("certificates", { ...row, organizationId: other.organizationId });
+  });
+  const { organizationId, companyId } = f.scope;
+  const own = () =>
+    f.t.run(async (ctx) =>
+      (await ctx.db.query("certificates").collect()).filter(
+        (cert) => cert.organizationId === organizationId,
+      ),
+    );
+  const revocations = () =>
+    f.t.run(async (ctx) =>
+      (await ctx.db.query("certificateAudit").collect()).filter(
+        (row) => row.action === "revocation",
+      ),
+    );
+  const { slug } = (await f.t.run((ctx) => ctx.db.get("organizations", organizationId)))!;
+  await f.owner.client.mutation(api.organizationClosure.close, {
+    organizationId,
+    confirmation: slug,
+  });
+  await settle(f);
+
+  const closed = await own();
+  expect(closed).toHaveLength(34);
+  expect(closed.filter((cert) => cert.envelope)).toEqual([]);
+  // A refused upload never had a usable credential: its history stays as it was.
+  expect(closed.filter((cert) => cert.state !== "revoked").map((cert) => cert._id)).toEqual([
+    wrong,
+  ]);
+  expect(closed.find((cert) => cert._id === active)!.metadata).toMatchObject({
+    cnpj: "00000000000191",
+  });
+  const head = await f.t.run((ctx) =>
+    ctx.db
+      .query("certificateHeads")
+      .withIndex("by_companyId", (q) => q.eq("companyId", companyId))
+      .unique(),
+  );
+  expect(head?.activeId).toBeUndefined();
+  expect(await revocations()).toHaveLength(33);
+  expect((await revocations()).every((row) => row.result === "revoked")).toBe(true);
+
+  // The validation already queued finds nothing to activate, and running the job again adds nothing.
+  await f.t.mutation(internal.certificates.finish, {
+    id: pending,
+    metadata: closed.find((cert) => cert._id === active)!.metadata!,
+  });
+  const closure = (await f.t.run((ctx) => ctx.db.query("organizationClosures").first()))!;
+  expect(closure).toMatchObject({ state: "closing", revoked: true });
+  await f.t.run((ctx) => ctx.db.patch("organizationClosures", closure._id, { revoked: false }));
+  await f.t.mutation(internal.organizationClosure.revoke, {
+    closureId: closure._id,
+    phase: 0,
+    cursor: null,
+  });
+  await settle(f);
+  expect(await own()).toEqual(closed);
+  expect(await revocations()).toHaveLength(33);
+  const untouched = await f.t.run((ctx) => ctx.db.get("certificates", foreign));
+  expect(untouched).toMatchObject({ state: "active" });
+  expect(untouched!.envelope).toBeDefined();
 });

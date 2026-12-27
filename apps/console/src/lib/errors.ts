@@ -11,6 +11,13 @@ export const errorCode = (error: unknown) => errorData(error, "code");
 /** O campo do pedido que a recusa do servidor nomeou (`field: "url"`, #314), ou "". */
 export const errorField = (error: unknown) => errorData(error, "field");
 
+/** A data que o servidor deu na recusa (`availableAt`), ou `null` quando ele não tem uma certa. */
+export function errorAvailableAt(error: unknown): number | null {
+  const data: unknown = error instanceof ConvexError ? error.data : null;
+  const value = data && typeof data === "object" && "availableAt" in data ? data.availableAt : null;
+  return typeof value === "number" ? value : null;
+}
+
 /** What a form shows when the person closes the password dialog of `useRecentLogin` unconfirmed. */
 export const RECENT_LOGIN_MESSAGE = "Confirme a senha da sua conta para concluir esta ação.";
 

@@ -847,8 +847,9 @@ function CloseOrganization({ org }: { org: Organization }) {
       {dialog}
       <form className="ui-form" onSubmit={submit} aria-busy={busy} {...fields.props}>
         <p className="gestao-help">
-          O encerramento desativa na hora as operações, os projetos, as chaves de API, os webhooks e
-          os convites. Durante 30 dias, proprietários e administradores podem exportar os dados.{" "}
+          O encerramento desativa na hora as operações, os projetos, as chaves de API, os webhooks,
+          os certificados e os convites. Durante 30 dias, proprietários e administradores podem
+          exportar os dados.{" "}
           {unguarded
             ? "Em seguida, a organização e os dados dela, inclusive os documentos fiscais, são excluídos em até 7 dias: exporte antes os XMLs que precisar guardar. A guarda das notas exigida em lei é obrigação do emitente e do destinatário. A Freecorps conserva os registros comerciais, de cobrança e de acesso pelos prazos da política de privacidade."
             : "Em seguida, cadastro, membros, certificados, projetos e chaves são excluídos em até 7 dias. Documentos fiscais, operações e registros de cobrança continuam guardados pelos prazos legais."}

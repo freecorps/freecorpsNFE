@@ -212,7 +212,7 @@ function ClosureNotice({
       >
         <p>
           O encerramento foi solicitado em {formatDateTime(closure.requestedAt)}. Novas operações,
-          chaves de API, webhooks e convites foram desativados.
+          chaves de API, webhooks, certificados e convites foram desativados.
         </p>
         <p>
           {open

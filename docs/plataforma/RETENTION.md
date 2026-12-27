@@ -270,8 +270,16 @@ O encerramento grava `organizationClosures` e vale na mesma transação: o
 console recusa as funções da organização com `ORGANIZATION_CLOSED`, as chaves
 de API passam a receber `INVALID_API_KEY` e as operações em andamento perdem
 o acesso. Em seguida, uma tarefa em lotes desativa projetos, revoga as chaves,
-desativa webhooks e monitores e revoga convites abertos. Antes dessa tarefa,
+desativa webhooks e monitores, revoga convites abertos e revoga os
+certificados, com o envelope cifrado apagado na hora
+([CERTIFICATES.md](CERTIFICATES.md#acesso-e-estados)). Antes dessa tarefa,
 a conferência e o aceite de convite já recusam com `INVITATION_UNAVAILABLE`.
+O encerramento não tem volta, então nada disso é refeito. Uma emissão ou um
+cancelamento ainda incerto no fisco para no próprio encerramento, com o
+resultado incerto registrado, e não na revogação do A1 (prova:
+`platform/convex/issuanceRestricted.test.ts` › "%s incerta para no encerramento da organização, com o A1 ainda ativo; revogá-lo depois não muda nada (#1364)").
+A organização cuja tarefa terminou antes da #1364 fica com o envelope, sem uso
+possível, até o expurgo dela.
 
 Quando ninguém consegue entrar para encerrar (sobras sintéticas de teste de
 carga, organizações de teste), a Freecorps usa a função interna
