@@ -1,4 +1,4 @@
-import { useId } from "react";
+import { useEffect, useId, useRef } from "react";
 import { scopesWithoutRestRoute, type IntegrationScope } from "@freecorps/contracts/projects";
 import { Button } from "../ui/button";
 import { CopyButton } from "../ui/copy-button";
@@ -191,7 +191,10 @@ export function ScopePicker({
 /** The console's single copy control lives in `ui/`. */
 export { CopyButton };
 
-/** A secret shown once: visible warning, copy action and explicit discard. */
+/**
+ * A secret shown once: visible warning, copy action and explicit discard. It takes the place of the
+ * form that asked for it and the focus with it: it is the one thing to act on now.
+ */
 export function OneTimeSecret({
   id,
   label,
@@ -205,6 +208,8 @@ export function OneTimeSecret({
   created: string;
   onDone: () => void;
 }) {
+  const field = useRef<HTMLInputElement>(null);
+  useEffect(() => field.current?.focus(), []);
   return (
     <div className="ui-stack">
       <Callout tone="success" role="status">
@@ -222,6 +227,7 @@ export function OneTimeSecret({
         </label>
         <div className="gestao-secret">
           <input
+            ref={field}
             id={id}
             className="ui-input"
             readOnly

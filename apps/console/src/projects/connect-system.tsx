@@ -1324,10 +1324,6 @@ function KeyStep({
   const [name, setName] = useState<string | null>(null);
   const nameField = useRef<HTMLInputElement>(null);
   useEffect(() => {
-    // The secret is the one thing to act on now: take the focus there.
-    if (secret.secret) document.getElementById("connect-secret")?.focus();
-  }, [secret.secret]);
-  useEffect(() => {
     // "Gerar outra chave" replaces itself with the form: continue at its first field.
     if (another) nameField.current?.focus();
   }, [another]);

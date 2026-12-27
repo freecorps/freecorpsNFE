@@ -1,8 +1,9 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useMutation } from "convex/react";
 import { ErrorBoundary } from "../lib/route-errors";
 import { usePaginatedQuery } from "../lib/convex-query";
 import { More, useFilledPage } from "../lib/load-more";
+import { useOpenForm } from "../lib/open-form";
 import { STRIPE_CONNECTIONS_PAGE_SIZE, stripeConnectionsArgs } from "../lib/page-queries";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "../../../../platform/convex/_generated/api";
@@ -72,6 +73,8 @@ export function StripeConnections({
   const connections = list.results;
   const [selectedId, setSelectedId] = useState<string>(),
     [creating, setCreating] = useState(false);
+  const createRef = useRef<HTMLButtonElement>(null);
+  useOpenForm(creating, "stripe-company", () => createRef.current);
   const manager = MANAGERS.includes(org.role);
   // An archived company (#1040) takes no new connection.
   const issuing = grants.filter((g) => !g.archived && g.scopes.includes("documents:issue"));
@@ -123,6 +126,7 @@ export function StripeConnections({
         description="Emita NFS-e a cada cobrança paga no Stripe. O Stripe chama a plataforma direto: o seu sistema não precisa escutar o Stripe nem guardar os dados fiscais do cliente."
         actions={
           <Button
+            ref={createRef}
             variant="primary"
             icon="plus"
             disabled={creating || Boolean(createReason)}

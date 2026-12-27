@@ -25,6 +25,7 @@ import {
   UNTITLED_ACTION,
 } from "./operation-labels";
 import { More } from "../lib/load-more";
+import { useOpenForm } from "../lib/open-form";
 import {
   AUDIT_PAGE_SIZE,
   auditArgs,
@@ -291,7 +292,14 @@ export function Operations({ org, contextKey }: { org: Organization; contextKey:
   const [removing, setRemoving] = useState<Doc<"operationalMonitors"> | null>(null);
   const monitorList = useRef<HTMLDivElement>(null);
   const navigate = useNavigate();
-  const [editing, setEditing] = useState<Doc<"operationalMonitors"> | "new" | null>(null);
+  // A new object on each click: the button of a form already open takes the focus back to it.
+  const [editing, setEditing] = useState<{ existing?: Doc<"operationalMonitors"> } | null>(null);
+  // The company and the project of a saved monitor do not change: its first field is the owner.
+  useOpenForm(
+    editing,
+    editing?.existing ? "monitor-owner" : "monitor-project",
+    () => monitorList.current,
+  );
   const monitors = overview?.monitors ?? [];
   const names = useNames(org, contextKey, {
     actors: monitors.map((m) => m.ownerMembershipId),
@@ -346,7 +354,7 @@ export function Operations({ org, contextKey }: { org: Organization; contextKey:
           title="Monitoramento e alertas"
           description="Até 20 escopos por organização. Avaliação a cada minuto enquanto o monitor estiver ativo."
           actions={
-            <Button variant="primary" icon="plus" onClick={() => setEditing("new")}>
+            <Button variant="primary" icon="plus" onClick={() => setEditing({})}>
               Configurar monitoramento
             </Button>
           }
@@ -354,10 +362,14 @@ export function Operations({ org, contextKey }: { org: Organization; contextKey:
           <div className="gestao-stack" ref={monitorList} tabIndex={-1}>
             {editing ? (
               <MonitorForm
-                key={editing === "new" ? "new" : `${editing._id}:${editing.generation}`}
+                key={
+                  editing.existing
+                    ? `${editing.existing._id}:${editing.existing.generation}`
+                    : "new"
+                }
                 org={org}
                 contextKey={contextKey}
-                existing={editing === "new" ? undefined : editing}
+                existing={editing.existing}
                 archivedCompanies={overview.archivedCompanies}
                 defaults={overview.defaults}
                 onClose={() => setEditing(null)}
@@ -389,7 +401,7 @@ export function Operations({ org, contextKey }: { org: Organization; contextKey:
                     <StatusBadge tone={m.enabled ? "success" : "neutral"}>
                       {m.enabled ? "Monitor ativo" : "Monitor pausado"}
                     </StatusBadge>
-                    <Button size="sm" onClick={() => setEditing(m)}>
+                    <Button size="sm" onClick={() => setEditing({ existing: m })}>
                       {"Editar monitor "}
                       <span className="ui-visually-hidden">{monitorRow(m)}</span>
                     </Button>

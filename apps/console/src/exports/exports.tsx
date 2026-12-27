@@ -398,6 +398,13 @@ function ExportRow({
     </li>
   );
 }
+function PartHash({ value }: { value: string }) {
+  return (
+    <span className="fiscal-note">
+      SHA-256 <code className="ui-mono">{value}</code>
+    </span>
+  );
+}
 function Parts({ exportId }: { exportId: Id<"documentExports"> }) {
   const { results, status, loadMore } = usePaginatedQuery(
     api.exports.parts,
@@ -429,13 +436,14 @@ function Parts({ exportId }: { exportId: Id<"documentExports"> }) {
                     part.id,
                     [part],
                     "application/gzip",
-                    `export-${exportId}-${part.sequence}.jsonl.gz`,
+                    // Counted from 1, as on the button; the sequence of the API starts at 0.
+                    `export-${exportId}-${part.sequence + 1}.jsonl.gz`,
                   )
                 }
               >
                 {`Baixar parte ${part.sequence + 1}`}
               </DownloadButton>
-              <code title="SHA-256">{part.sha256}</code>
+              <PartHash value={part.sha256} />
             </li>
           ))}
         </ul>
@@ -770,7 +778,7 @@ function NfseParts({
                     ? "Baixar XMLs (.zip)"
                     : `Baixar XMLs, parte ${index + 1} de ${zips.length} (.zip)`}
                 </DownloadButton>
-                <code title="SHA-256">{part.sha256}</code>
+                <PartHash value={part.sha256} />
               </li>
             ))}
           </ul>

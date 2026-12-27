@@ -17,6 +17,7 @@ import { useAsyncAction, useSecretOnce } from "../lib/async-action";
 import { errorCode } from "../lib/errors";
 import { formatDateTime, plural } from "../lib/format";
 import { More } from "../lib/load-more";
+import { secretWaits, useOpenForm } from "../lib/open-form";
 import { Button } from "../ui/button";
 import { DataTable, type Column } from "../ui/data-table";
 import { ConfirmDialog } from "../ui/dialog";
@@ -71,9 +72,15 @@ export function Keys({
   const keys = usePaginatedQuery(api.keys.list, projectListArgs({ org, contextKey }, project.id), {
     initialNumItems: KEYS_PAGE_SIZE,
   });
-  const [form, setForm] = useState<Key | "new" | null>(null);
+  // A new object on each click: the button of a form already open takes the focus back to it.
+  const [form, setForm] = useState<{ previous?: Key } | null>(null);
   const [revoking, setRevoking] = useState<Key | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
+  // A rotated key keeps its button, now disabled: the focus goes to the list.
+  useOpenForm(form, "key-name", () => listRef.current);
+  function open(next: { previous?: Key }) {
+    if (!secretWaits("secret-once")) setForm(next);
+  }
   const revoke = useMutation(api.keys.revoke);
   const blocker = createKeyBlocker({
     projectActive: project.state === "active",
@@ -156,7 +163,7 @@ export function Keys({
                 size="sm"
                 disabled={Boolean(reason)}
                 aria-describedby={reason ? `rotation-${k.id}` : undefined}
-                onClick={() => setForm(k)}
+                onClick={() => open({ previous: k })}
               >
                 {"Rotacionar "}
                 <span className="ui-visually-hidden">{k.name}</span>
@@ -176,11 +183,11 @@ export function Keys({
     <>
       {form && (
         <KeyForm
-          key={form === "new" ? "new" : form.id}
+          key={form.previous?.id ?? "new"}
           org={org}
           project={project}
           grants={grants}
-          previous={form === "new" ? undefined : form}
+          previous={form.previous}
           close={() => setForm(null)}
         />
       )}
@@ -194,7 +201,7 @@ export function Keys({
               icon="plus"
               disabled={Boolean(blocker)}
               aria-describedby={blocker ? "create-key-blocker" : undefined}
-              onClick={() => setForm("new")}
+              onClick={() => open({})}
             >
               Criar chave
             </Button>

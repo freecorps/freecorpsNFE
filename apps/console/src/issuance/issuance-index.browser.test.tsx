@@ -1,7 +1,7 @@
 // O índice das seções gruda no topo e a âncora para abaixo dele. O quanto ele cobre sai da quebra
 // de linha e do que mais fica fixo no topo, que só o navegador calcula.
 import { afterEach, expect, it } from "vite-plus/test";
-import { page } from "vite-plus/test/browser";
+import { page, userEvent } from "vite-plus/test/browser";
 import { api } from "../../../../platform/convex/_generated/api";
 import { FakeConvex, render } from "../../test/render";
 import { AppShell } from "../organizations/app-shell";
@@ -101,3 +101,16 @@ for (const size of [320, 390, 1280])
     expect(box.top).toBeGreaterThanOrEqual(fixed);
     expect(document.documentElement.scrollWidth).toBe(size);
   });
+
+it("o pedido de cancelamento abre no primeiro campo e devolve o foco ao botão (#1363)", async () => {
+  const convex = new FakeConvex();
+  convex.answer(api.issuanceConsole.detail, detail);
+  await using _screen = await render(<IssuanceDetail scope={scope} issuanceId="i1" />, { convex });
+  const open = page.getByRole("button", { name: "Cancelar NFS-e", exact: true });
+  await expect.element(open).toBeVisible();
+  (open.element() as HTMLElement).focus();
+  await userEvent.keyboard("{Enter}");
+  await expect.element(page.getByLabelText("Motivo", { exact: true })).toHaveFocus();
+  await page.getByRole("button", { name: "Voltar", exact: true }).click();
+  await expect.element(open).toHaveFocus();
+});

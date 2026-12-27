@@ -71,6 +71,7 @@ import {
   groupKey,
 } from "../lib/format";
 import { More } from "../lib/load-more";
+import { useOpenForm } from "../lib/open-form";
 import { Button, buttonClass } from "../ui/button";
 import { Icon } from "../ui/icons";
 import { DataTable, type Column } from "../ui/data-table";
@@ -1324,10 +1325,14 @@ function cancellationSummary(detail: Detail): Omit<ProductionSummaryItems, "reas
 function Cancellation({ scope, detail }: { scope: IssuanceScope; detail: Detail }) {
   const cancellation = detail.issuance.cancellation;
   const [open, setOpen] = useState(false);
+  const opener = useRef<HTMLButtonElement>(null),
+    area = useRef<HTMLDivElement>(null);
+  // The form takes the button's place. An accepted request takes the button away too.
+  useOpenForm(open && detail.canCancel, "cancel-reason-code", () => opener.current ?? area.current);
   if (!cancellation && !detail.canCancel) return null;
   return (
     <Section id="issuance-cancellation-section" title="Cancelamento">
-      <div className="fiscal-stack">
+      <div ref={area} tabIndex={-1} className="fiscal-stack">
         {cancellation && (
           <>
             <DescriptionList
@@ -1394,7 +1399,7 @@ function Cancellation({ scope, detail }: { scope: IssuanceScope; detail: Detail 
             />
           ) : (
             <div className="ui-actions">
-              <Button onClick={() => setOpen(true)}>
+              <Button ref={opener} onClick={() => setOpen(true)}>
                 {cancellation?.state === "rejected" ? "Pedir novo cancelamento" : "Cancelar NFS-e"}
               </Button>
             </div>

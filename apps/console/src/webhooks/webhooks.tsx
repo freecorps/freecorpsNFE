@@ -16,6 +16,7 @@ import { api } from "../../../../platform/convex/_generated/api";
 import type { Id } from "../../../../platform/convex/_generated/dataModel";
 import type { Organization } from "../organizations/organizations";
 import { More } from "../lib/load-more";
+import { secretWaits, useOpenForm } from "../lib/open-form";
 import { MAX_RESENDS } from "../../../../platform/convex/lib/webhookValues";
 import { formatDateTimeSeconds, plural } from "../lib/format";
 import { attemptText, deliveryCodes, httpStatusOf } from "./delivery-codes";
@@ -390,6 +391,9 @@ function EndpointList({
     });
   }
   const [creating, setCreating] = useState(false);
+  const createRef = useRef<HTMLButtonElement>(null);
+  if (offOnly && creating) setCreating(false);
+  useOpenForm(creating, "webhook-create-name", () => createRef.current);
   // The destination being deleted, then deleted: while the server answers, the list may lose it
   // before the selection is cleared, and that is not an unavailable destination.
   const [removal, setRemoval] = useState<Removal | null>(null);
@@ -419,6 +423,7 @@ function EndpointList({
           variant={selected === e.id ? "secondary" : "ghost"}
           aria-pressed={selected === e.id}
           onClick={() => {
+            if (secretWaits("webhook-secret")) return;
             setCreating(false);
             setRemoval(null);
             setSelected(e.id);
@@ -443,11 +448,13 @@ function EndpointList({
         actions={
           offOnly ? null : (
             <Button
+              ref={createRef}
               variant="primary"
               icon="plus"
               disabled={creating || Boolean(eventsBlocker)}
               aria-describedby={eventsBlocker ? "webhook-events-blocker" : undefined}
               onClick={() => {
+                if (secretWaits("webhook-secret")) return;
                 setSelected();
                 setRemoval(null);
                 setCreating(true);
@@ -496,7 +503,7 @@ function EndpointList({
           }
         />
       </Card>
-      {creating && !offOnly ? (
+      {creating ? (
         <EndpointForm
           key="create"
           scope={scope}
@@ -719,6 +726,11 @@ export function EndpointDetail({
     webhookError(failure, acting.current),
   );
   const area = useRef<HTMLDivElement>(null);
+  // Off only, the forms leave for good: they do not come back by themselves.
+  if (offOnly && editing) setEditing(false);
+  if (offOnly && rotating) setRotating(false);
+  useOpenForm(editing, "webhook-edit-name", () => area.current);
+  useOpenForm(rotating, "webhook-overlap", () => area.current);
   function act(kind: "test" | "toggle" | "confirm") {
     setNotice("");
     acting.current = kind === "test" ? "test" : "save";
@@ -858,7 +870,9 @@ export function EndpointDetail({
                 <Button
                   disabled={busy}
                   aria-expanded={rotating}
-                  onClick={() => setRotating(!rotating)}
+                  onClick={() => {
+                    if (!secretWaits("webhook-secret")) setRotating(!rotating);
+                  }}
                 >
                   Rotacionar segredo
                 </Button>
@@ -897,7 +911,7 @@ export function EndpointDetail({
               {notice}
             </Callout>
           ) : null}
-          {editing && !offOnly ? (
+          {editing ? (
             <EndpointForm
               nested
               scope={scope}
@@ -906,9 +920,7 @@ export function EndpointDetail({
               close={() => setEditing(false)}
             />
           ) : null}
-          {rotating && !offOnly ? (
-            <Rotation endpoint={endpoint} close={() => setRotating(false)} />
-          ) : null}
+          {rotating ? <Rotation endpoint={endpoint} close={() => setRotating(false)} /> : null}
         </div>
       </Card>
       <ConfirmDialog
