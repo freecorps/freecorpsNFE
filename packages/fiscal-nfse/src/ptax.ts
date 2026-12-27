@@ -21,7 +21,7 @@ import type { NfseTransport } from "./http.js";
 const OLINDA = "https://olinda.bcb.gov.br/olinda/servico/PTAX/versao/v1/odata";
 export const PTAX_RATE_SCALE = 6;
 const LOOKBACK_DAYS = 10;
-const ZERO = /^0+(?:\.0+)?$/;
+const ZERO = /^-?0+(?:\.0+)?$/;
 
 /** Cotação do boletim usada na conversão: `cotacaoVenda` ou `cotacaoCompra`. */
 export type PtaxSide = "sale" | "purchase";
@@ -83,9 +83,12 @@ export function parsePtaxBulletins(body: string, side: PtaxSide = "sale"): strin
   const value = (data as { value?: unknown } | null)?.value;
   if (!Array.isArray(value))
     return fail("PTAX_RESPONSE_INVALID", "Resposta da PTAX sem a lista de boletins.");
+  // Só a lista vazia é "dia sem boletim"; item malformado faria a busca recuar de data.
+  if (value.some((item) => typeof item !== "object" || item === null))
+    return fail("PTAX_RESPONSE_INVALID", "Resposta da PTAX com boletim malformado.");
   const bulletins = value as Record<string, unknown>[];
   const chosen =
-    bulletins.find((b) => b?.tipoBoletim === "Fechamento") ?? bulletins[bulletins.length - 1];
+    bulletins.find((b) => b.tipoBoletim === "Fechamento") ?? bulletins[bulletins.length - 1];
   if (!chosen) return null;
   // Boletim publicado sem a cotação pedida não é "dia sem boletim": recuar
   // pegaria a cotação de outro dia sem ninguém saber.
@@ -150,7 +153,8 @@ export const ptaxSaleForIssue = (currency: string, issueDate: string, transport:
 /**
  * Converte um valor na moeda original para BRL: produto exato em 2 casas,
  * half-up (padrão) ou truncado. `amount` aceita até 2 casas e `rate` até 6,
- * como o legado.
+ * como o legado. Zero é recusado na entrada; o produto que arredonda para
+ * "0.00" é devolvido, e só ocorre com taxa menor que 1.
  */
 export function convertToBrl(
   amount: string,
