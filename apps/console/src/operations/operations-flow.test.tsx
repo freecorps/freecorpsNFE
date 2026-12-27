@@ -297,6 +297,30 @@ describe("com os dois ambientes (#1508)", () => {
     expect(screen.queryByRole("form", { name: "Configuração do monitor" })).toBeNull();
   });
 
+  it("a resposta que chega depois fecha só o formulário que a pediu", async () => {
+    const view = render(inEnvironment("sandbox"));
+    const open = () => fireEvent.click(screen.getByRole("button", { name: /^Editar monitor/ }));
+    const form = () => screen.queryByRole("form", { name: "Configuração do monitor" });
+    let answer = (_id: string) => {};
+    const send = () => {
+      state.mutate.mockReturnValueOnce(new Promise<string>((resolve) => (answer = resolve)));
+      fireEvent.click(screen.getByRole("button", { name: "Salvar monitor" }));
+    };
+    // Its own button clicked again while it is being sent: the same form, which closes.
+    open();
+    send();
+    open();
+    await act(async () => answer("mon-s"));
+    expect(form()).toBeNull();
+    // The form of the other environment, opened meanwhile, stays.
+    open();
+    send();
+    view.rerender(inEnvironment("production"));
+    open();
+    await act(async () => answer("mon-s"));
+    expect(form()).toBeTruthy();
+  });
+
   it("as notificações, a operação e a trilha dizem de qual ambiente é cada linha", () => {
     state.search = { ref: "op1" };
     state.queries["observability:investigate"] = ["sandbox", "production", undefined].map(

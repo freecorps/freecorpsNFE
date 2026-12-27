@@ -279,6 +279,10 @@ function ReferenceForm({
     </form>
   );
 }
+type Editing = { environment: ProductEnvironment; existing?: Doc<"operationalMonitors"> };
+/** Which form is open: another click on its own button keeps it, with what was typed. */
+const formKey = ({ environment, existing }: Editing) =>
+  existing ? `${existing._id}:${existing.generation}` : `new:${environment}`;
 export function Operations({ org, contextKey }: { org: Organization; contextKey: string }) {
   const { environment, confirmed } = useScreenEnvironment();
   const overview = useQuery(
@@ -295,10 +299,7 @@ export function Operations({ org, contextKey }: { org: Organization; contextKey:
   const monitorList = useRef<HTMLDivElement>(null);
   const navigate = useNavigate();
   // A new object on each click: the button of a form already open takes the focus back to it.
-  const [editing, setEditing] = useState<{
-    environment: ProductEnvironment;
-    existing?: Doc<"operationalMonitors">;
-  } | null>(null);
+  const [editing, setEditing] = useState<Editing | null>(null);
   // An open form belongs to the environment it was opened in: switching in the sidebar closes it.
   if (editing && editing.environment !== environment) setEditing(null);
   // The company and the project of a saved monitor do not change: its first field is the owner.
@@ -372,19 +373,17 @@ export function Operations({ org, contextKey }: { org: Organization; contextKey:
           <div className="gestao-stack" ref={monitorList} tabIndex={-1}>
             {editing ? (
               <MonitorForm
-                key={
-                  editing.existing
-                    ? `${editing.existing._id}:${editing.existing.generation}`
-                    : "new"
-                }
+                key={formKey(editing)}
                 org={org}
                 contextKey={contextKey}
                 environment={editing.environment}
                 existing={editing.existing}
                 archivedCompanies={overview.archivedCompanies}
                 defaults={overview.defaults}
-                // An answer that arrives late never closes a form opened after it.
-                onClose={() => setEditing((open) => (open === editing ? null : open))}
+                // An answer that arrives late never closes another form opened after it.
+                onClose={() =>
+                  setEditing((open) => (open && formKey(open) !== formKey(editing) ? open : null))
+                }
               />
             ) : null}
             {!shown.length ? (
