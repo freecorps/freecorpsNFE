@@ -149,6 +149,44 @@ describe("verificação em duas etapas na conta", () => {
   });
 });
 
+// #1378: `maxLength` cortava o último dígito do código colado com espaço. Só o navegador de verdade
+// aplica o limite ao texto que entra de uma vez.
+describe("código colado com espaços", () => {
+  const paste = (text: string) => document.execCommand("insertText", false, text);
+
+  it.each(["verify-email", "reset-password"] as const)(
+    "%s guarda os oito dígitos",
+    async (mode) => {
+      await using screen = await render(<AccountForm mode={mode} />, { convex: server() });
+      const code = screen.getByLabelText("Código de oito dígitos");
+      await code.click();
+      paste(" 1234 5678 ");
+      await expect.element(code).toHaveValue("12345678");
+    },
+  );
+
+  it("a troca do e-mail guarda os oito dígitos", async () => {
+    await using screen = await render(settings, { convex: server() });
+    await screen.getByLabelText("Novo e-mail").fill("nova@exemplo.invalid");
+    await userEvent.keyboard("{Enter}");
+    const code = screen.getByLabelText("Código enviado para nova@exemplo.invalid");
+    await expect.element(code).toHaveFocus();
+    paste(" 1234 5678 ");
+    await expect.element(code).toHaveValue("12345678");
+  });
+
+  it("o código do aplicativo guarda os seis dígitos", async () => {
+    auth.enable.mockResolvedValue(enabled);
+    await using screen = await render(settings, { convex: server() });
+    await screen.getByRole("button", { name: "Ativar" }).click();
+    await userEvent.keyboard(`${typed}{Enter}`);
+    const code = screen.getByLabelText("Código do aplicativo autenticador");
+    await code.click();
+    paste("  123 456 ");
+    await expect.element(code).toHaveValue("123456");
+  });
+});
+
 describe("troca do e-mail de acesso", () => {
   it("Enviar código leva ao código, e Usar outro e-mail volta ao endereço", async () => {
     await using screen = await render(settings, { convex: server() });

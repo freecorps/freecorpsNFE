@@ -1,0 +1,2 @@
+- O código de verificação colado com espaços entra inteiro no cadastro, na redefinição de senha, na troca do e-mail de acesso e na verificação em duas etapas (#1378).
+- O login e o cadastro só falam em e-mail autorizado quando a instalação restringe quem pode criar conta (#1378).

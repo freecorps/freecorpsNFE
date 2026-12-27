@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { authClient } from "./auth";
+import { codeDigits } from "./account-validation";
 import { refusedCode, secondFactorMessage } from "./second-factor";
 import { Button } from "../ui/button";
 import { FormField, Input, useFieldErrors, useStepFocus } from "../ui/form";
@@ -188,7 +189,7 @@ export function TwoFactorCard() {
       return;
     setBusy(true);
     try {
-      const result = await authClient.twoFactor.verifyTotp({ code: code.replace(/\s/g, "") });
+      const result = await authClient.twoFactor.verifyTotp({ code });
       if (result.error)
         return setError(
           fields.place(
@@ -314,10 +315,9 @@ export function TwoFactorCard() {
                 {...fields.control("two-factor-code")}
                 autoComplete="one-time-code"
                 inputMode="numeric"
-                maxLength={8}
                 value={code}
                 disabled={busy}
-                onChange={(event) => setCode(event.target.value)}
+                onChange={(event) => setCode(codeDigits(event.target.value, 6))}
               />
             </FormField>
             <div className="ui-actions">

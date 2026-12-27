@@ -7,6 +7,13 @@ export type FieldErrors = Partial<Record<AccountField, string>>;
 
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
+/**
+ * The digits of a typed or pasted code: an e-mail or an app gives it with spaces around or in the
+ * middle. Its field has no `maxLength`, which would cut the pasted text before this.
+ */
+export const codeDigits = (value: string, length: number) =>
+  value.replace(/\D/g, "").slice(0, length);
+
 export function checkFields(
   values: Partial<Record<AccountField, string>>,
   options: { newPassword?: boolean } = {},

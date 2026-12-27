@@ -235,7 +235,8 @@ convite em Membros troca o formulário por um aviso (a rota
 `/accept-invitation` continua aberta para convites já enviados); sem
 `emailChange`, Minha conta mostra o e-mail atual sem os formulários da troca;
 sem `registration`, o login diz que o painel não aceita novas contas nem
-recupera a senha por e-mail ([email.md](../operacao/email.md)).
+recupera a senha por e-mail; só com `openRegistration` falso o login e o
+cadastro falam em e-mail autorizado ([email.md](../operacao/email.md)).
 
 O sino, o Início e, no Sandbox, a aba Captura assinam `consoleHome.alerts` com
 os mesmos argumentos (`alertsArgs`), para manter uma assinatura só (#569). O sino
