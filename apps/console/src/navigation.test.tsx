@@ -670,7 +670,6 @@ it("Emissões NF-e com Produção escolhida oferece a troca em toda a área, e o
     expect(sandboxAsked()).toEqual([]);
   }
   fireEvent.click(screen.getByRole("button", { name: "Trocar para o Sandbox" }));
-  fireEvent.click(await screen.findByRole("button", { name: "Entendi" }));
   await screen.findByRole("heading", { level: 1, name: "NF-e série 1 nº 7" });
   // The published document opens in the environment of the issuance, now the one chosen.
   await act(async () => {
