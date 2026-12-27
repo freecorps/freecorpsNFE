@@ -26,6 +26,9 @@ export interface CteFiscalSituation {
  */
 const AUTHORIZED = ["100", "150"];
 const DENIED = ["110", "301"];
+/** The authority answered this attempt without authorizing or denying the use: the CT-e is none. */
+export const cteAttemptRejected = (protocol: { status: string } | null) =>
+  protocol !== null && ![...AUTHORIZED, ...DENIED].includes(protocol.status);
 /** 135 "Evento registrado e vinculado a CT-e"; 136 registers without linking, and changes nothing. */
 const LINKED = "135";
 function canonical(value: unknown): string {
@@ -118,6 +121,11 @@ export function deriveCteSituation(evidence: readonly ProcessedCte[]): CteFiscal
       result.excluded.push({ id, reason: "EVENT_DOES_NOT_CHANGE_FISCAL_STATUS" });
       continue;
     }
+    // As in the NF-e, a rejected attempt claims nothing about the CT-e resent under the same key.
+    if (doc.kind !== "event" && cteAttemptRejected(doc.protocol)) {
+      result.excluded.push({ id, reason: "PROTOCOL_DOES_NOT_AUTHORIZE" });
+      continue;
+    }
     keys.add(doc.key);
     environments.add(doc.environment);
     if (doc.kind === "event") {
@@ -141,12 +149,11 @@ export function deriveCteSituation(evidence: readonly ProcessedCte[]): CteFiscal
     if (doc.issuer.name) claim("ISSUER_NAME", doc.issuer.name);
     if (item.signature.referenceSha256) claim("SIGNED_CONTENT", item.signature.referenceSha256);
     if (doc.protocol?.digest) claim("DOCUMENT_DIGEST", doc.protocol.digest.replace(/\s/g, ""));
-    const status = doc.protocol?.status;
-    if (status && AUTHORIZED.includes(status)) {
+    // The fiscal evidence check passed, so the protocol is there.
+    if (AUTHORIZED.includes(doc.protocol!.status)) {
       add(id, "authorized");
       protocols.add(doc.protocol!.number!);
-    } else if (status && DENIED.includes(status)) add(id, "denied");
-    else result.excluded.push({ id, reason: "PROTOCOL_DOES_NOT_AUTHORIZE" });
+    } else add(id, "denied");
   }
   for (const [field, values] of immutable)
     if (values.size > 1) result.conflicts.push("IMMUTABLE_CLAIM_CONFLICT:" + field);

@@ -15,6 +15,7 @@ export {
 export { normalizeCte } from "./cte/normalize.js";
 export {
   CTE_RULE_VERSION,
+  cteAttemptRejected,
   cteEvidenceIdentity,
   deriveCteSituation,
   type CteFiscalSituation,

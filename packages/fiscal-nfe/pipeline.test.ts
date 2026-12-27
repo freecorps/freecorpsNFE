@@ -13,6 +13,7 @@ import {
 import { LIMITS } from "./src/xml";
 import { accessKeyDigit } from "./src/identity";
 import { proveExcludedEvents } from "../../scripts/lib/nfe-situation-proof.mjs";
+import { nfeXml, type FixtureOptions } from "./tests/danfeFixtures";
 
 const process = (id: string) =>
   processNfe(fixture(id), { source: "synthetic", evaluatedAt: corpus.evaluatedAt });
@@ -383,6 +384,35 @@ describe("deterministic preserved fiscal situation", () => {
         reason: "EVENT_DOES_NOT_CHANGE_FISCAL_STATUS",
       });
     }
+  });
+  it("a rejected attempt claims nothing about the note authorized later under the same key", () => {
+    const processed = (options: FixtureOptions) => processNfe(Buffer.from(nfeXml(options)));
+    const rejected = processed({
+        protocol: { cStat: "225", nProt: null, digVal: null },
+        edit: (nfe) => nfe.replace("<vNF>1234567.89</vNF>", "<vNF>999.99</vNF>"),
+      }),
+      authorized = processed({});
+    expect(rejected.checks).toMatchObject({
+      signature: { status: "passed" },
+      fiscalEvidence: { status: "passed" },
+    });
+    const excluded = [
+      { id: rejected.metadata!.originalSha256, reason: "PROTOCOL_DOES_NOT_AUTHORIZE" },
+    ];
+    for (const order of [
+      [rejected, authorized],
+      [authorized, rejected],
+    ])
+      expect(deriveFiscalSituation(order)).toEqual({
+        ...deriveFiscalSituation([authorized]),
+        reportedStatus: "authorized",
+        excluded,
+      });
+    expect(deriveFiscalSituation([rejected])).toMatchObject({
+      reportedStatus: "unknown",
+      key: null,
+      excluded,
+    });
   });
   it("does not hide unsigned fiscal origin or let deduplication depend on order", () => {
     const original = process("invoice-authorized"),

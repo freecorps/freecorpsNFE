@@ -223,7 +223,9 @@ denegação. Resumo usa sua situação declarada. Cancelamento aceito 135/155
 prevalece sobre autorização; ciência, CC-e e manifestações não mudam esse
 estado. Resposta 136 sem vínculo e rejeição/duplicidade não apagam aceitação.
 Esses eventos excluídos também não contribuem identidade, autor, instante ou
-outras declarações para conflitos. A correção conserva `nfe-status/1`, conforme
+outras declarações para conflitos. O mesmo vale para a nota cujo protocolo não
+autoriza nem denega (#1381): a nota reenviada depois da rejeição usa a mesma
+chave e pode ter outro conteúdo. A correção conserva `nfe-status/1`, conforme
 essa regra já especificada; resultados persistidos não são reescritos, e os
 recibos históricos continuam reproduzíveis pelo SHA que os produziu.
 

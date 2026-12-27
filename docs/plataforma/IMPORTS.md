@@ -96,6 +96,10 @@ de bytes identifica artefatos, sem deduplicação global entre clientes.
 Resumo pode evoluir para NF-e completa. Bytes idênticos recebem `DUPLICATE`;
 outro XML completo da mesma identidade recebe `ARTIFACT_CONFLICT`, preserva
 ambos os artefatos e mantém a versão publicada anterior para conferência.
+A NF-e, NFC-e ou CT-e com protocolo de rejeição não é a nota: o resumo ou o XML
+autorizado da mesma chave toma o lugar dela, e ela nunca toma o deles (#1381).
+Um documento cuja versão publicada é uma rejeição importada antes dessa regra
+se corrige ao reprocessar o arquivo rejeitado e depois o autorizado.
 
 NF-e completa aceita emitente ou destinatário como empresa participante.
 Resumo exige o emitente conhecido; evento aceita autor ou emitente da chave.

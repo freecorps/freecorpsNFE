@@ -5,11 +5,13 @@ import {
   processNfe,
   deriveFiscalSituation,
   fiscalEvidenceIdentity,
+  nfeAttemptRejected,
   PARSER_VERSION,
   RULE_VERSION,
 } from "@freecorps/fiscal-nfe";
 import {
   CTE_PARSER_VERSION,
+  cteAttemptRejected,
   cteEvidenceIdentity,
   deriveCteSituation,
   processCte,
@@ -128,7 +130,14 @@ export const execute = internalAction({
       ...(!accepted ? { tpAmb: (doc ? declaredOf(doc) : scannedTpAmb(bytes)) ?? undefined } : {}),
       code,
       kind: doc?.kind ?? "unknown",
-      completeness: !accepted ? -1 : doc?.kind === "invoice" ? 2 : doc?.kind === "summary" ? 1 : 0,
+      // A rejected attempt is not the note: its summary or its authorized XML takes the place.
+      completeness: !accepted
+        ? -1
+        : doc?.kind === "invoice" && !nfeAttemptRejected(doc.protocol)
+          ? 2
+          : doc?.kind === "summary"
+            ? 1
+            : 0,
       schema: processed.metadata?.versions.schema
         ? JSON.stringify(processed.metadata.versions.schema)
         : null,
@@ -269,7 +278,12 @@ async function importCte(
     ...(!accepted ? { tpAmb: (doc ? declaredOf(doc) : scannedTpAmb(bytes)) ?? undefined } : {}),
     code,
     kind,
-    completeness: !accepted ? -1 : kind === "transport" ? 2 : 0,
+    // A rejected attempt is not the CT-e: its authorized XML takes the place.
+    completeness: !accepted
+      ? -1
+      : doc?.kind !== "event" && !cteAttemptRejected(doc!.protocol)
+        ? 2
+        : 0,
     schema: processed.metadata?.versions.schema
       ? JSON.stringify(processed.metadata.versions.schema)
       : null,
