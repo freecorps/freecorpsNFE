@@ -35,6 +35,7 @@ import {
   issuanceListArgs,
   issuanceReleaseArgs,
   nfseProfileArgs,
+  scopeSearch,
 } from "../lib/page-queries";
 import { IssuanceForm, SimulatorTip } from "./issuance-form";
 import { CompetenceExport } from "./competence-export";
@@ -315,7 +316,9 @@ export function Issuances({ org, contextKey }: { org: Organization; contextKey: 
         org={org}
         contextKey={contextKey}
         selected={search.company ?? ""}
-        onSelect={(company) => change({ company })}
+        onSelect={(company) =>
+          change(scopeSearch({ companyId: company, environment: other ?? environment }))
+        }
         id="issuances-company"
         label="Empresa prestadora"
         picker={!detail}
@@ -323,7 +326,10 @@ export function Issuances({ org, contextKey }: { org: Organization; contextKey: 
       >
         {(company, scope) =>
           other ? (
-            <OtherEnvironment environment={other} what="uma emissão" />
+            <OtherEnvironment
+              environment={other}
+              what={search.issuance ? "uma emissão" : "emissões"}
+            />
           ) : (
             <IssuanceWork
               // Another company or environment is another context: its list and form start over.
@@ -428,7 +434,7 @@ export function IssuanceWork({
   const filters = filtersFrom(search),
     kept = filterSearch(filters);
   const setFilters = (next: IssuanceFilters) =>
-    change({ company: scope.companyId, ...filterSearch(next) }, { resetScroll: false });
+    change(scopeSearch(scope, filterSearch(next)), { resetScroll: false });
   const [correction, setCorrection] = useState<{ issuanceId: string; label: string } | null>(null);
   const canIssue = !archived && (selection?.canIssue ?? false);
   const { own } = useScreenEnvironment();
@@ -457,12 +463,11 @@ export function IssuanceWork({
     return <SkeletonBlock label="Carregando a empresa…" lines={2} />;
   const { transport } = selection;
   // Leaving an issuance returns to the list where it was; leaving the form, to its top.
-  const back = () =>
-    change({ company: scope.companyId, ...kept }, { resetScroll: !search.issuance });
+  const back = () => change(scopeSearch(scope, kept), { resetScroll: !search.issuance });
   const open = (issuance: string) => {
     setCorrection(null);
     list.leave();
-    change({ company: scope.companyId, env: scope.environment, issuance, ...kept });
+    change(scopeSearch(scope, { issuance, ...kept }));
   };
   const notes = (
     <>
@@ -531,7 +536,7 @@ export function IssuanceWork({
               canIssue={canIssue && !!profile}
               onCorrect={(issuanceId, label) => {
                 setCorrection({ issuanceId, label });
-                change({ company: scope.companyId, view: "new", ...kept });
+                change(scopeSearch(scope, { view: "new", ...kept }));
               }}
             />
           </ScopeBoundary>
@@ -589,7 +594,7 @@ export function IssuanceWork({
                     open={open}
                     create={() => {
                       setCorrection(null);
-                      change({ company: scope.companyId, view: "new", ...kept });
+                      change(scopeSearch(scope, { view: "new", ...kept }));
                     }}
                     actions={actions}
                   />

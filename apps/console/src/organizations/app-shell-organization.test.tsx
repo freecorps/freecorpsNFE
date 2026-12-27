@@ -90,10 +90,10 @@ vi.mock("@tanstack/react-router", async () => {
     useRouterState: ({
       select,
     }: {
-      select: (state: World & { location: { pathname: string } }) => unknown;
+      select: (state: World & { location: { pathname: string; search: object } }) => unknown;
     }) => {
       const now = useWorld();
-      return select({ ...now, location: { pathname: now.pathname } });
+      return select({ ...now, location: { pathname: now.pathname, search: {} } });
     },
   };
 });

@@ -227,11 +227,15 @@ describe("pedido de emissão NFS-e", () => {
     await stay();
     await expect.element(taker).toHaveValue("Tomador Sintético Ltda");
     await expect.element(picker).toHaveFocus();
-    expect(address(screen).search).toEqual({ company: ipe.id, view: "new" });
+    expect(address(screen).search).toEqual({
+      company: ipe.id,
+      env: "sandbox",
+      view: "new",
+    });
     await choose();
     await discard();
     await expect.element(list).toBeVisible();
-    expect(address(screen).search).toEqual({ company: jatoba.id });
+    expect(address(screen).search).toEqual({ company: jatoba.id, env: "sandbox" });
   });
 
   it("alterado, o Voltar pergunta; ficar repõe o endereço e sair volta à lista", async () => {
@@ -269,7 +273,27 @@ describe("pedido de emissão NFS-e", () => {
     await stay();
     await expect.poll(() => window.location.href).toBe(href);
     expect(window.history.state.__TSR_index).toBe(2);
-    expect(address(screen).search).toEqual({ company: ipe.id, view: "new" });
+    expect(address(screen).search).toEqual({
+      company: ipe.id,
+      env: "sandbox",
+      view: "new",
+    });
+    await expect.element(taker).toHaveValue("Tomador Sintético Ltda");
+  });
+
+  it("um pedido do outro ambiente no endereço pergunta, porque o aviso toma o lugar (#1512)", async () => {
+    const { path, ...options } = at();
+    await using screen = await render(<Console />, {
+      ...options,
+      path: `${path}&env=production&view=new`,
+    });
+    await screen.router.navigate({ href: path });
+    await openForm();
+    await taker.fill("Tomador Sintético Ltda");
+    const { href } = window.location;
+    window.history.go(-2);
+    await stay();
+    await expect.poll(() => window.location.href).toBe(href);
     await expect.element(taker).toHaveValue("Tomador Sintético Ltda");
   });
 

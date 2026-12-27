@@ -1,0 +1,1 @@
+- O endereço de Emissões NFS-e, Webhooks e Documentos mantém o ambiente ao filtrar, abrir, voltar e trocar de empresa. O link de um destino de webhook de Produção, aberto no Sandbox, diz de qual ambiente é e oferece a troca, em vez de "Destino indisponível". Escolher na lateral o ambiente do próprio endereço mantém os filtros (#1512).

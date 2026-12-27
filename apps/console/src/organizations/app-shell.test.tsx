@@ -81,8 +81,11 @@ vi.mock("@tanstack/react-router", async (importOriginal) => ({
   useNavigate: () => state.navigate,
   useBlocker: () => undefined,
   useRouter: () => state.router,
-  useRouterState: ({ select }: { select: (s: { location: { pathname: string } }) => unknown }) =>
-    select({ location: { pathname: state.pathname } }),
+  useRouterState: ({
+    select,
+  }: {
+    select: (s: { location: { pathname: string; search: object } }) => unknown;
+  }) => select({ location: { pathname: state.pathname, search: {} } }),
   useParams: () => {
     const slug = /^\/app\/([^/]+)/.exec(state.pathname)?.[1];
     return slug ? { organizationSlug: slug } : {};

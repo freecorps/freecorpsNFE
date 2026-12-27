@@ -1,5 +1,10 @@
 import { environmentNames, type ProductEnvironment } from "../lib/deployment";
-import { useScreenEnvironment } from "../lib/screen-environment";
+import { scopeSearch } from "../lib/page-queries";
+import {
+  OtherEnvironment,
+  useOtherEnvironment,
+  useScreenEnvironment,
+} from "../lib/screen-environment";
 import { UsageErrorNotice, isUsageCode } from "../billing/usage-errors";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useMutation } from "convex/react";
@@ -210,6 +215,7 @@ export function Webhooks({
     navigate = useNavigate();
   const company = search.company;
   const { environment } = useScreenEnvironment();
+  const other = useOtherEnvironment(search.env);
   const blockerOf = (g: Grant) =>
     webhookProductionBlocker(g, environment) || webhookCompanyBlocker(g, environment);
   // Every granted company is listed; the ones that cannot hold destinations say why. An archived
@@ -250,6 +256,12 @@ export function Webhooks({
         </Callout>
       </Card>
     );
+  if (other)
+    return (
+      <Card title="Webhooks">
+        <OtherEnvironment environment={other} what="destinos de webhook" />
+      </Card>
+    );
   return (
     <>
       <Card
@@ -272,7 +284,7 @@ export function Webhooks({
                   void navigate({
                     to: "/app/$organizationSlug/developer/$developerSection/$projectId",
                     params: { organizationSlug: org.slug, developerSection: "webhooks", projectId },
-                    search: { company: e.target.value },
+                    search: scopeSearch({ companyId: e.target.value, environment }),
                   })
                 }
               >
@@ -364,7 +376,7 @@ function EndpointList({
   /** The server serves the deliveries of this company and environment. */
   history: boolean;
 }) {
-  const { confirmed, own } = useScreenEnvironment();
+  const { confirmed } = useScreenEnvironment();
   const scope = {
     organizationId: org.id,
     projectId,
@@ -380,11 +392,7 @@ function EndpointList({
     void navigate({
       to: "/app/$organizationSlug/developer/$developerSection/$projectId",
       params: { organizationSlug: org.slug, developerSection: "webhooks", projectId },
-      search: {
-        company: grant.companyId,
-        endpoint,
-        env: own ? undefined : environment,
-      },
+      search: scopeSearch(scope, { endpoint }),
     });
   }
   const [creating, setCreating] = useState(false);

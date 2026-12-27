@@ -35,7 +35,7 @@ import {
   useOtherEnvironment,
   useScreenEnvironment,
 } from "../lib/screen-environment";
-import { companyScope } from "../lib/page-queries";
+import { companyScope, scopeSearch } from "../lib/page-queries";
 import { normalizeKeyInput } from "../lib/access-key-input";
 import { useAsyncAction } from "../lib/async-action";
 import { brasiliaDayEnd, brasiliaDayStart, plural } from "../lib/format";
@@ -203,6 +203,7 @@ export function Documents({ org, contextKey }: { org: Organization; contextKey: 
   const detail = !!search.document;
   const choice = useCompanyChoice(org, contextKey, search.company ?? "");
   const { environment, confirmed } = useScreenEnvironment();
+  const other = useOtherEnvironment(search.env);
   // The environment of the open company's list or document, for the title (#433); `null` while
   // no company's documents are shown.
   const shownEnvironment = openCompany(choice, { confirmed }) ? environment : null;
@@ -234,7 +235,7 @@ export function Documents({ org, contextKey }: { org: Organization; contextKey: 
                 {
                   ...search,
                   // The list of the document's environment, whatever the tab rule would pick.
-                  env: shownEnvironment ?? search.env,
+                  env: other ?? shownEnvironment ?? search.env,
                   document: undefined,
                   version: undefined,
                   aba: undefined,
@@ -273,7 +274,9 @@ export function Documents({ org, contextKey }: { org: Organization; contextKey: 
         org={org}
         contextKey={contextKey}
         selected={search.company ?? ""}
-        onSelect={(company) => change({ company })}
+        onSelect={(company) =>
+          change(scopeSearch({ companyId: company, environment: other ?? environment }))
+        }
         id="documents-company"
         label="Empresa dos documentos"
         picker={!detail}

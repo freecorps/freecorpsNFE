@@ -133,13 +133,16 @@ it("filtrar e limpar escrevem na URL, sem levar a página ao topo", () => {
   fireEvent.change(screen.getByLabelText("Pedida desde"), { target: { value: "2026-10-01" } });
   fireEvent.click(screen.getByRole("button", { name: "Filtrar" }));
   expect(change).toHaveBeenLastCalledWith(
-    { company: "company", state: "cancelled", from: "2026-10-01" },
+    { company: "company", env: "sandbox", state: "cancelled", from: "2026-10-01" },
     { resetScroll: false },
   );
   cleanup();
   const cleared = work({ company: "company", state: "cancelled" });
   fireEvent.click(screen.getByRole("button", { name: "Limpar filtros" }));
-  expect(cleared).toHaveBeenLastCalledWith({ company: "company" }, { resetScroll: false });
+  expect(cleared).toHaveBeenLastCalledWith(
+    { company: "company", env: "sandbox" },
+    { resetScroll: false },
+  );
 });
 
 it("voltar de uma emissão leva os filtros de volta à lista", () => {
@@ -147,7 +150,7 @@ it("voltar de uma emissão leva os filtros de volta à lista", () => {
   const change = work(search);
   fireEvent.click(screen.getByRole("button", { name: "Voltar à lista de emissões" }));
   expect(change).toHaveBeenLastCalledWith(
-    { company: "company", state: "authorized" },
+    { company: "company", env: "sandbox", state: "authorized" },
     { resetScroll: false },
   );
 });

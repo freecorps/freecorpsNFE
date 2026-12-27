@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { getFunctionName } from "convex/server";
 import { ConvexError } from "convex/values";
 import { RouterProvider } from "@tanstack/react-router";
@@ -20,6 +20,8 @@ const state = vi.hoisted(() => ({
   prewarmed: [] as Array<{ name: string; args: Record<string, unknown> }>,
   /** Answers that replace the default ones, by query; an `Error` is thrown, as Convex does. */
   answers: {} as Record<string, unknown>,
+  /** The rows of a paginated query, by name; empty by default. */
+  rows: {} as Record<string, unknown[]>,
 }));
 // Better Auth holds the session the transport was opened with.
 vi.mock("./session/auth", () => ({
@@ -68,7 +70,11 @@ vi.mock("convex/react", async (original) =>
     useConvexConnectionState: () => ({ isWebSocketConnected: true, connectionCount: 1 }),
     useMutation: () => vi.fn().mockResolvedValue(null),
     useAction: () => vi.fn().mockResolvedValue(null),
-    usePaginatedQuery: () => ({ results: [], status: "Exhausted", loadMore: vi.fn() }),
+    usePaginatedQuery: (reference: Parameters<typeof getFunctionName>[0]) => ({
+      results: state.rows[getFunctionName(reference)] ?? [],
+      status: "Exhausted",
+      loadMore: vi.fn(),
+    }),
     useQuery: (reference: Parameters<typeof getFunctionName>[0], args: unknown) => {
       if (args === "skip") return undefined;
       const name = getFunctionName(reference);
@@ -383,3 +389,230 @@ it("registro que não existe ou sem acesso leva de volta à lista, sem nova tent
   await screen.findByRole("heading", { level: 1, name: "Oficina Sintética" });
   quiet.mockRestore();
 }, 60_000);
+
+describe("o ambiente no endereço, com a lateral e o histórico do navegador (#1512)", () => {
+  const issuance = {
+    id: "is1",
+    series: "1",
+    number: "7",
+    nfseNumber: null,
+    market: "domestic",
+    target: "",
+    origin: { kind: "console" },
+    takerName: "Tomador Sintético",
+    issueDate: "2026-12-01",
+    competence: "2026-12-01",
+    state: "rejected",
+    rejections: [],
+    code: null,
+    transport: "producao",
+    amount: { value: "10.00", currency: "BRL" },
+  };
+  beforeEach(() => {
+    sessionStorage.clear();
+    vi.useFakeTimers({ toFake: ["Date"] });
+    state.rows = { "issuanceConsole:list": [issuance] };
+    state.answers = {
+      "deployment:current": { environment: "sandbox" },
+      "deployment:environments": ["sandbox", "production"],
+      "consoleCompany:context": { ...company, canRead: true, archived: false },
+      "documents:served": true,
+      "issuanceConsole:context": {
+        companyId: "c1",
+        company: { name: company.name, cnpj: company.cnpj, demonstration: false },
+        canIssue: false,
+        transport: "producao",
+        productionGate: { open: true, since: 0 },
+      },
+      "issuanceFiscal:status": {
+        available: true,
+        state: "released",
+        blocked: false,
+        updatedAt: 0,
+        canManage: false,
+        requirements: { declared: true, certificate: true, profile: true },
+        terms: "t",
+        acceptedTerms: null,
+        stripe: { on: 0, awaiting: 0, projects: [] },
+      },
+    };
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    sessionStorage.clear();
+    state.rows = {};
+  });
+  const address = () => `${router.state.location.pathname}${router.state.location.searchStr}`;
+  const search = () => router.state.location.search;
+  const press = (button: HTMLElement) =>
+    act(async () => {
+      fireEvent.click(button);
+    });
+  const back = () =>
+    act(async () => {
+      const landed = new Promise<void>((resolve) => {
+        const off = router.subscribe("onResolved", () => (off(), resolve()));
+      });
+      router.history.back();
+      await landed;
+    });
+  const forward = () =>
+    act(async () => {
+      const landed = new Promise<void>((resolve) => {
+        const off = router.subscribe("onResolved", () => (off(), resolve()));
+      });
+      router.history.forward();
+      await landed;
+    });
+  /** The choice in the sidebar, and the notice that follows it. */
+  async function choose(name: "Sandbox" | "Produção") {
+    await press(screen.getByRole("radio", { name }));
+    vi.setSystemTime(Date.now() + 1000);
+    await press(screen.getByRole("button", { name: "Entendi" }));
+  }
+  const chosen = () =>
+    screen.getAllByRole("radio").find((radio) => radio.getAttribute("aria-checked") === "true")
+      ?.textContent;
+
+  it("Emissões: filtrar, abrir e voltar mantêm o ambiente", async () => {
+    sessionStorage.setItem("fnfe:console-env:org", "production");
+    render(<RouterProvider router={router} />);
+    await go("/app/equipe/issuances?company=c1");
+    fireEvent.change(await screen.findByLabelText("Situação"), { target: { value: "rejected" } });
+    await press(screen.getByRole("button", { name: "Filtrar" }));
+    const list = { company: "c1", env: "production", state: "rejected" };
+    expect(search()).toEqual(list);
+    await press(screen.getByRole("button", { name: /DPS série 1 nº 7/ }));
+    expect(search()).toEqual({ ...list, issuance: "is1" });
+    await press(screen.getByRole("button", { name: "Voltar à lista de emissões" }));
+    expect(search()).toEqual(list);
+    await press(screen.getByRole("button", { name: "Limpar filtros" }));
+    expect(search()).toEqual({ company: "c1", env: "production" });
+  }, 60_000);
+
+  it.each([
+    ["issuances", "Situação", "state", "Sandbox", "sandbox", "Produção", "production"],
+    ["issuances", "Situação", "state", "Produção", "production", "Sandbox", "sandbox"],
+    ["documents", "Situação fiscal", "status", "Sandbox", "sandbox", "Produção", "production"],
+    ["documents", "Situação fiscal", "status", "Produção", "production", "Sandbox", "sandbox"],
+  ] as const)(
+    "%s (%s, %s): de %s para o outro e de volta, o aviso não prende e o filtro fica",
+    async (section, label, filter, from, env, to, other) => {
+      sessionStorage.setItem("fnfe:console-env:org", env);
+      const root = `/app/equipe/${section}`;
+      const filtered = `${root}?company=c1&env=${env}&${filter}=cancelled`;
+      render(<RouterProvider router={router} />);
+      await go(root);
+      await go(filtered);
+      await screen.findByLabelText(label);
+      await choose(to);
+      // The section starts over, without the notice of the environment just left.
+      expect(address()).toBe(root);
+      expect(screen.queryByText(`Endereço de ${from}`)).toBeNull();
+      await back();
+      expect(address()).toBe(filtered);
+      expect(chosen()).toBe(to);
+      expect(screen.getByText(`Endereço de ${from}`)).toBeTruthy();
+      // The address already is of the environment chosen now: it stays, filters included.
+      await choose(from);
+      expect(address()).toBe(filtered);
+      expect(screen.queryByText(`Endereço de ${from}`)).toBeNull();
+      expect(screen.getByLabelText<HTMLSelectElement>(label).value).toBe("cancelled");
+      await forward();
+      expect(address()).toBe(root);
+      expect(screen.queryByText(/^Endereço de /)).toBeNull();
+      // The notice's own button does the same.
+      await go(`${root}?company=c1&env=${other}&${filter}=cancelled`);
+      await press(screen.getByRole("button", { name: `Trocar para ${to}` }));
+      expect(search()).toEqual({ company: "c1", env: other, [filter]: "cancelled" });
+      expect(screen.getByLabelText<HTMLSelectElement>(label).value).toBe("cancelled");
+    },
+    60_000,
+  );
+
+  it.each([
+    ["issuances", "Empresa prestadora"],
+    ["documents", "Empresa dos documentos"],
+  ])(
+    "%s: escolher outra empresa mantém o ambiente",
+    async (section, label) => {
+      sessionStorage.setItem("fnfe:console-env:org", "production");
+      state.rows["companies:list"] = [{ ...company, id: "c2", name: "Outra Sintética" }];
+      render(<RouterProvider router={router} />);
+      await go(`/app/equipe/${section}?company=c1&env=production`);
+      const pick = async () => {
+        await press(await screen.findByRole("combobox", { name: label }));
+        await press(screen.getByRole("option", { name: /Outra Sintética/ }));
+      };
+      await pick();
+      expect(search()).toEqual({ company: "c2", env: "production" });
+      // The Início links to the list of an environment without a company: the choice keeps it.
+      await choose("Sandbox");
+      await go(`/app/equipe/${section}?env=production`);
+      await pick();
+      expect(search()).toEqual({ company: "c2", env: "production" });
+      expect(screen.getByText("Endereço de Produção")).toBeTruthy();
+    },
+    60_000,
+  );
+
+  it("Documentos: voltar à lista a partir do aviso fica no ambiente do documento", async () => {
+    render(<RouterProvider router={router} />);
+    await go("/app/equipe/documents?company=c1&env=production&status=cancelled&document=d1");
+    expect(await screen.findByText("Endereço de Produção")).toBeTruthy();
+    await press(screen.getByRole("button", { name: "Voltar à lista de documentos" }));
+    expect(search()).toEqual({ company: "c1", env: "production", status: "cancelled" });
+  }, 60_000);
+
+  it("Webhooks: o endereço de um destino abre só no ambiente dele, e a empresa trocada o mantém", async () => {
+    const grant = {
+      companyId: "c1",
+      name: company.name,
+      kind: "declared",
+      archived: false,
+      scopes: ["webhooks:manage"],
+      environments: ["sandbox", "production"],
+      offeredEnvironments: ["sandbox", "production"],
+      webhookProduction: "served",
+      version: 1,
+    };
+    state.rows["projects:companies"] = [
+      grant,
+      { ...grant, companyId: "c2", name: "Outra Sintética" },
+    ];
+    Object.assign(state.answers, {
+      "projects:get": {
+        id: "p1",
+        name: "ERP",
+        externalReference: "erp",
+        state: "active",
+        version: 1,
+        accessVersion: 1,
+      },
+      "webhooks:list": [],
+    });
+    const destination = "/app/equipe/developer/webhooks/p1?company=c1&env=production&endpoint=e1";
+    render(<RouterProvider router={router} />);
+    await go(destination);
+    await screen.findByText("Endereço de Produção");
+    expect(state.asked).not.toContain("webhooks:list");
+    expect(screen.queryByText(/Destino indisponível/)).toBeNull();
+    // The sidebar, as the notice's button, opens the destination of the address.
+    await choose("Produção");
+    expect(address()).toBe(destination);
+    expect(screen.queryByText("Endereço de Produção")).toBeNull();
+    expect(state.asked).toContain("webhooks:list");
+    await act(async () => {
+      fireEvent.change(screen.getByLabelText("Empresa do destino"), { target: { value: "c2" } });
+    });
+    expect(search()).toEqual({ company: "c2", env: "production" });
+    // The other way: the Sandbox starts the section over, and going back only offers the switch.
+    await choose("Sandbox");
+    expect(address()).toBe("/app/equipe/developer/webhooks");
+    await back();
+    expect(search()).toEqual({ company: "c2", env: "production" });
+    await press(screen.getByRole("button", { name: "Trocar para Produção" }));
+    expect(search()).toEqual({ company: "c2", env: "production" });
+    expect(screen.queryByText("Endereço de Produção")).toBeNull();
+  }, 60_000);
+});
