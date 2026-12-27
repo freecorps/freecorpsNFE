@@ -13,6 +13,8 @@ const state = vi.hoisted(() => ({
   asked: [] as unknown[],
   mutate: vi.fn(),
   environments: undefined as string[] | undefined,
+  /** The deployment's own environment. */
+  base: "sandbox" as "sandbox" | "production",
   /** The environment chosen in the shell. */
   environment: "sandbox" as "sandbox" | "production",
 }));
@@ -45,6 +47,7 @@ vi.mock("convex/react", () => ({
       state.asked.push(args);
       return state.byId;
     }
+    if (getFunctionName(fn) === "deployment:current") return { environment: state.base };
     return getFunctionName(fn) === "exports:environments" ? state.environments : undefined;
   },
 }));
@@ -75,8 +78,9 @@ beforeEach(() => {
   state.results = [];
   state.byId = undefined;
   state.asked = [];
-  state.environments = undefined;
+  state.environments = ["sandbox"];
   state.environment = "sandbox";
+  state.base = "sandbox";
   state.mutate.mockReset();
 });
 afterEach(() => {
@@ -235,6 +239,52 @@ it("em Produção na lateral, a exportação da organização é de Produção",
   state.results = [job({ environment: "production" })];
   view.rerender(<Exports org={org(true)} />);
   expect(screen.getByText("Ambiente").nextElementSibling!.textContent).toBe("Produção");
+});
+
+it("em Produção sem empresa liberada, o botão fica indisponível com o motivo (#1517)", () => {
+  state.environment = "production";
+  render(<Exports org={org(true)} />);
+  const button = screen.getByRole<HTMLButtonElement>("button", { name: "Exportar organização" });
+  expect(button.disabled).toBe(true);
+  const reason = document.getElementById(button.getAttribute("aria-describedby")!)!;
+  expect(reason.textContent).toMatch(/Nenhuma empresa desta organização.*Produção.*na lateral/);
+  // The empty list does not send the person to the button it cannot use.
+  expect(screen.queryByText(/Use “Exportar organização”/)).toBeNull();
+});
+
+it("enquanto o servidor não diz os ambientes, nada é confirmado nem recusado (#1517)", () => {
+  state.environment = "production";
+  state.environments = undefined;
+  render(<Exports org={org(true)} />);
+  const button = screen.getByRole<HTMLButtonElement>("button", { name: "Exportar organização" });
+  expect(button.disabled).toBe(false);
+  expect(screen.queryByText(/Nenhuma empresa desta organização/)).toBeNull();
+  fireEvent.click(button);
+  expect(
+    screen.getByRole<HTMLButtonElement>("button", { name: "Confirmar exportação" }).disabled,
+  ).toBe(true);
+});
+
+it.each([
+  ["sandbox", "sandbox", /Ambiente: Sandbox\. Documentos importados no Sandbox/],
+  ["production", "production", /Ambiente: Produção\. Os documentos de todas as empresas/],
+] as const)("o diálogo diz o ambiente mesmo quando só há um: %s (#1517)", (base, chosen, text) => {
+  state.base = base;
+  state.environment = chosen;
+  state.environments = [base];
+  render(<Exports org={org(true)} />);
+  fireEvent.click(screen.getByRole("button", { name: "Exportar organização" }));
+  expect(screen.getByText(text)).toBeTruthy();
+});
+
+it("a recusa do ambiente aponta para o seletor da lateral (#1517)", async () => {
+  state.mutate.mockRejectedValue(new ConvexError({ code: "ENVIRONMENT_DENIED" }));
+  render(<Exports org={org(true)} />);
+  fireEvent.click(screen.getByRole("button", { name: "Exportar organização" }));
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Confirmar exportação" }));
+  });
+  expect(screen.getByRole("alert").textContent).toMatch(/Escolha outro ambiente na lateral\.$/);
 });
 
 it("lote de NFS-e: pede a competência escolhida e propõe o mês anterior em Brasília", async () => {

@@ -4,7 +4,7 @@ import { usePaginatedQuery, useQuery } from "../lib/convex-query";
 import { environmentNames } from "../lib/deployment";
 import { downloadParts, ticketInTurn } from "./download-parts";
 import { Refused, downloadFailure } from "../lib/product-components";
-import { useProductEnvironment } from "../lib/product-environment";
+import { useScreenEnvironment } from "../lib/screen-environment";
 import { api } from "../../../../platform/convex/_generated/api";
 import type { Id } from "../../../../platform/convex/_generated/dataModel";
 import type { Organization } from "../organizations/organizations";
@@ -16,6 +16,7 @@ import {
   Callout,
   Card,
   DescriptionList,
+  DisabledReason,
   EmptyState,
   Page,
   PageHeader,
@@ -93,8 +94,9 @@ export function Exports({ org }: { org: Organization }) {
   );
   // The package is of the environment chosen in the shell (ADR 0007, §1). The list keeps every
   // request of the person, each with its environment.
-  // Sent as chosen: the server refuses an environment the organization does not serve.
-  const environment = useProductEnvironment().environment;
+  const { environment, confirmed, own } = useScreenEnvironment();
+  // The server's answer; `undefined` while it is on its way.
+  const served = confirmed ? environments?.includes(environment) : undefined;
   async function exportOrganization() {
     try {
       const job = await create({
@@ -119,7 +121,13 @@ export function Exports({ org }: { org: Organization }) {
         description="Originais, dados e histórico em partes verificáveis. Disponíveis por 24 horas após a solicitação."
         actions={
           manager ? (
-            <Button variant="primary" icon="download" onClick={() => setConfirming(true)}>
+            <Button
+              variant="primary"
+              icon="download"
+              disabled={served === false}
+              aria-describedby={served === false ? "export-organization-reason" : undefined}
+              onClick={() => setConfirming(true)}
+            >
               Exportar organização
             </Button>
           ) : null
@@ -134,19 +142,27 @@ export function Exports({ org }: { org: Organization }) {
           description={`O pacote reúne os documentos fiscais de ${org.name} publicados até agora, com versões, itens, eventos e XML originais. O preparo roda em segundo plano e os arquivos ficam disponíveis por 24 horas. Certificados, senhas e chaves ficam fora.`}
           confirmLabel="Confirmar exportação"
           busyLabel="Enviando…"
+          confirmDisabled={!served}
           onConfirm={exportOrganization}
         >
-          {environments && environments.length > 1 ? (
-            <p className="ui-help">
-              Ambiente: {environmentNames[environment]}.{" "}
-              {environment === "production"
-                ? "Documentos reais das empresas com uma captura (NF-e ou NFS-e) ou a emissão real ativada, inclusive as já desativadas."
-                : "Documentos importados no Sandbox e NFS-e do simulador."}
-            </p>
-          ) : null}
+          <p className="ui-help">
+            Ambiente: {environmentNames[environment]}.{" "}
+            {environment === "sandbox"
+              ? "Documentos importados no Sandbox e NFS-e do simulador."
+              : own
+                ? "Os documentos de todas as empresas da organização."
+                : "Documentos reais das empresas com uma captura (NF-e ou NFS-e) ou a emissão real ativada, inclusive as já desativadas."}
+          </p>
         </ConfirmDialog>
       ) : null}
       <div className="fiscal-stack">
+        {served === false ? (
+          <DisabledReason id="export-organization-reason">
+            Nenhuma empresa desta organização tem captura ou emissão real ativada em Produção, e por
+            isso não há documentos deste ambiente para exportar. Para exportar os do Sandbox, troque
+            o ambiente na lateral.
+          </DisabledReason>
+        ) : null}
         <p className="ui-help">
           O pacote contém os documentos fiscais da organização. Certificados, senhas e chaves ficam
           fora da exportação. Para exportar uma nota, abra o detalhe em Documentos. Os XMLs das
@@ -172,9 +188,11 @@ export function Exports({ org }: { org: Organization }) {
           icon="download"
           title={manager ? "Nenhuma exportação ainda" : "Você ainda não tem exportações"}
           description={
-            manager
-              ? "Use “Exportar organização” para gerar um pacote com todos os documentos, ou exporte uma nota pelo detalhe em Documentos."
-              : "Exportar a organização inteira é restrito a proprietários e administradores. Você pode exportar uma nota que consegue consultar: abra o detalhe em Documentos e use “Exportar documento e histórico”. Suas exportações aparecem aqui."
+            served === false
+              ? "As exportações que você solicitar aparecem aqui, com o ambiente de cada uma."
+              : manager
+                ? "Use “Exportar organização” para gerar um pacote com todos os documentos, ou exporte uma nota pelo detalhe em Documentos."
+                : "Exportar a organização inteira é restrito a proprietários e administradores. Você pode exportar uma nota que consegue consultar: abra o detalhe em Documentos e use “Exportar documento e histórico”. Suas exportações aparecem aqui."
           }
         />
       ) : (

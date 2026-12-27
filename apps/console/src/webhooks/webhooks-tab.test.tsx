@@ -268,3 +268,38 @@ it("entrega que o servidor reenvia mostra o botão, sem motivo de bloqueio", () 
   ).toBeTruthy();
   expect(screen.queryByText(/Ative o destino|reenvios desta entrega/)).toBeNull();
 });
+
+it("a empresa do endereço fora das concessões carregadas não é dada como indisponível (#1517)", () => {
+  state.search = { company: "c99" };
+  state.queries["deployment:current"] = { environment: "sandbox" };
+  const page = (complete: boolean) => (
+    <Webhooks
+      org={org}
+      projectId={"p1" as Props["projectId"]}
+      projectActive
+      grants={[grant({}) as Props["grants"][number]]}
+      complete={complete}
+    />
+  );
+  const view = render(page(false));
+  expect(screen.getByText(/não está entre as já carregadas/)).toBeTruthy();
+  expect(screen.queryByText(/Empresa indisponível/)).toBeNull();
+  view.rerender(page(true));
+  expect(screen.getByText(/Empresa indisponível neste projeto/)).toBeTruthy();
+});
+
+it("com mais concessões por carregar, não diz que todas as empresas estão arquivadas (#1517)", () => {
+  state.search = {};
+  state.queries["deployment:current"] = { environment: "sandbox" };
+  render(
+    <Webhooks
+      org={org}
+      projectId={"p1" as Props["projectId"]}
+      projectActive
+      grants={[grant({ archived: true }) as Props["grants"][number]]}
+      complete={false}
+    />,
+  );
+  expect(screen.getByText(/carregue mais empresas concedidas/)).toBeTruthy();
+  expect(screen.queryByText(/As empresas deste projeto estão arquivadas/)).toBeNull();
+});

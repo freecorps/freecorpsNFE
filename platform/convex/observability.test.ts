@@ -1,3 +1,17 @@
+import {
+  cancelEventTask,
+  cancelTask,
+  issueTask,
+  nfseCancelDocumentTask,
+  nfseDocumentTask,
+} from "./lib/issuanceValues";
+import {
+  nfeCancelDocumentTask,
+  nfeCancelTask,
+  nfeDocumentTask,
+  nfeIssueTask,
+  nfeVoidTask,
+} from "./lib/nfeIssuanceValues";
 import { consoleProjectFor } from "../../tests/helpers/console";
 import { beforeEach, afterEach, expect, it, vi } from "vite-plus/test";
 import { api, internal, components } from "./_generated/api";
@@ -5,8 +19,7 @@ import { hashApiKey } from "./lib/apiKeyCrypto";
 import { recordAudit, DAY } from "./lib/operationalAudit";
 import { defaultThresholds } from "./lib/operationalMetrics";
 import { OPERATION_SOURCES } from "./lib/operationSources";
-import { issueTask } from "./lib/issuanceValues";
-import { finishAttempt } from "./lib/operationCore";
+import { effectPossible, finishAttempt } from "./lib/operationCore";
 import { platformTest, signedIn } from "../../tests/helpers/platform";
 beforeEach(() => {
   vi.useFakeTimers();
@@ -1083,13 +1096,20 @@ it("a operação diz quando a retomada seria recusada, pela mesma regra do coman
   });
   const accepted = (await f.t.run((ctx) => ctx.db.get("operations", operationId)))!;
   const refused: string[] = [];
+  const spent = { attempts: accepted.maxAttempts };
   for (const archived of [true, false])
-    for (const [workload, stage, uncertain] of [
-      ["capture", "ready", false],
-      ["capture", "calling", true],
-      ["capture", "response", false],
-      ["capture", "checkpoint", false],
-      ["import", "ready", false],
+    for (const [workload, stage, uncertain, rest] of [
+      ["capture", "ready", false, {}],
+      ["capture", "calling", true, {}],
+      ["capture", "response", false, {}],
+      ["capture", "checkpoint", false, {}],
+      ["import", "ready", false, {}],
+      // The refusals that are not the company's (#1517).
+      ["import", "calling", false, spent],
+      ["import", "calling", true, spent],
+      ["import", "ready", false, { recoveryAttempts: 12 }],
+      ["import", "ready", false, { grantEpoch: accepted.grantEpoch + 1 }],
+      ["import", "response", false, { grantEpoch: accepted.grantEpoch + 1 }],
     ] as const) {
       await f.t.run(async (ctx) => {
         await ctx.db.patch("companies", f.scope.companyId, {
@@ -1099,7 +1119,12 @@ it("a operação diz quando a retomada seria recusada, pela mesma regra do coman
           state: "paused",
           stage,
           uncertain,
+          attempts: accepted.attempts,
+          maxAttempts: accepted.maxAttempts,
+          recoveryAttempts: accepted.recoveryAttempts,
+          grantEpoch: accepted.grantEpoch,
           task: { ...accepted.task, workload },
+          ...rest,
         });
       });
       const told = await f.client.query(api.observability.operation, {
@@ -1118,8 +1143,68 @@ it("a operação diz quando a retomada seria recusada, pela mesma regra do coman
           () => "OK",
           (error: { data?: { code?: string } }) => error.data?.code,
         );
-      expect(answer).toBe(told.resumeRefused ? "COMPANY_ARCHIVED" : "OK");
-      if (told.resumeRefused) refused.push(`${archived} ${workload} ${stage}`);
+      expect(answer).toBe(told.resumeDenial ?? "OK");
+      // A stored answer counts as an effect even when it is certain.
+      expect(told.effectPossible).toBe(uncertain || stage === "response" || stage === "checkpoint");
+      if (told.resumeDenial) refused.push(`${archived} ${workload} ${stage} ${told.resumeDenial}`);
     }
-  expect(refused).toEqual(["true capture ready"]);
+  const others = (archived: boolean) => [
+    `${archived} import calling ATTEMPTS_EXHAUSTED`,
+    `${archived} import ready RECOVERY_BUDGET_EXHAUSTED`,
+    `${archived} import ready ACCESS_REVOKED`,
+    `${archived} import response ACCESS_REVOKED`,
+  ];
+  expect(refused).toEqual([
+    "true capture ready COMPANY_ARCHIVED",
+    ...others(true),
+    ...others(false),
+  ]);
+  // Fiscal work: what publishes an answered request exists only after the effect (#1517).
+  const possible: Record<string, boolean> = {};
+  for (const task of [
+    issueTask,
+    nfseDocumentTask,
+    cancelTask,
+    nfseCancelDocumentTask,
+    cancelEventTask,
+    nfeIssueTask,
+    nfeDocumentTask,
+    nfeCancelTask,
+    nfeVoidTask,
+    nfeCancelDocumentTask,
+  ]) {
+    await f.t.run((ctx) =>
+      ctx.db.patch("operations", operationId, { stage: "ready", uncertain: false, task }),
+    );
+    possible[task.name] = await f.t.run(async (ctx) =>
+      effectPossible(ctx, (await ctx.db.get("operations", operationId))!),
+    );
+  }
+  expect(possible).toEqual({
+    [issueTask.name]: false,
+    [nfseDocumentTask.name]: true,
+    [cancelTask.name]: false,
+    [nfseCancelDocumentTask.name]: true,
+    [cancelEventTask.name]: true,
+    [nfeIssueTask.name]: false,
+    [nfeDocumentTask.name]: true,
+    [nfeCancelTask.name]: false,
+    [nfeVoidTask.name]: false,
+    [nfeCancelDocumentTask.name]: true,
+  });
+  await f.t.run((ctx) => ctx.db.patch("operations", operationId, { task: accepted.task }));
+  // An integration's operation: the panel's own command is refused, and the query says whose it is.
+  const told = await f.client.query(api.observability.operation, {
+    organizationId: f.scope.organizationId,
+    operationId,
+  });
+  expect(told.origin).toMatchObject({ kind: "integration", integration: expect.any(String) });
+  for (const action of ["pause", "retry"] as const)
+    await expect(
+      f.client.mutation(api.operations.control, {
+        operationId,
+        action,
+        expectedGeneration: told.generation,
+      }),
+    ).rejects.toThrow("INTEGRATION_RECORD");
 });

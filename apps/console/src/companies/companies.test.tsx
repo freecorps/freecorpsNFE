@@ -52,6 +52,7 @@ vi.mock("@tanstack/react-router", async (importOriginal) => ({
       href={`#${hash ?? ""}${search?.aba ? `?aba=${search.aba}` : ""}`}
       data-aba={search?.aba ?? ""}
       data-company={search?.company ?? ""}
+      data-env={search?.env ?? ""}
     >
       {children}
     </a>
@@ -590,6 +591,11 @@ describe("arquivar e reativar (#1040)", () => {
         .getAllByRole("link")
         .map((link) => link.textContent),
     ).toEqual(["aba Captura", "Emissões NFS-e", "Operação e suporte", "Projetos"]);
+    // The issuance that archiving turned off is this company's, in Produção (#1517).
+    expect(within(notice).getByRole("link", { name: "Emissões NFS-e" }).dataset).toMatchObject({
+      company: "c1",
+      env: "production",
+    });
     expect(notice.parentElement).toBe(document.activeElement);
   });
 

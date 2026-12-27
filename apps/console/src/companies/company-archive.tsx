@@ -5,6 +5,7 @@ import type { FunctionReturnType } from "convex/server";
 import { api } from "../../../../platform/convex/_generated/api";
 import { plural } from "../lib/format";
 import { useQuery } from "../lib/convex-query";
+import { scopeSearch } from "../lib/page-queries";
 import type { Organization } from "../organizations/organizations";
 import { Button, Callout, Card, ConfirmDialog } from "../ui";
 import { Loading, errorText } from "./company-feedback";
@@ -184,7 +185,11 @@ function TurnOn({
       <>
         Emissão em Produção:{" "}
         {at("Emissões NFS-e", (text) => (
-          <Link to="/app/$organizationSlug/issuances" params={params}>
+          <Link
+            to="/app/$organizationSlug/issuances"
+            params={params}
+            search={scopeSearch({ companyId: company.id, environment: "production" })}
+          >
             {text}
           </Link>
         ))}

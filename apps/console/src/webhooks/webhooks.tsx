@@ -205,11 +205,14 @@ export function Webhooks({
   projectId,
   projectActive,
   grants,
+  complete = true,
 }: {
   org: Organization;
   projectId: Id<"projects">;
   projectActive: boolean;
   grants: Grant[];
+  /** `false` while the project has grants not loaded yet. */
+  complete?: boolean;
 }) {
   const search = useSearch({ strict: false }),
     navigate = useNavigate();
@@ -306,8 +309,14 @@ export function Webhooks({
             </FormField>
             {!selected && !company ? (
               <p className="ui-help">
-                As empresas deste projeto estão arquivadas. Escolha uma para desativar ou excluir os
-                destinos dela.
+                {complete
+                  ? "As empresas deste projeto estão arquivadas. Escolha uma para desativar ou excluir os destinos dela."
+                  : "As empresas já carregadas estão arquivadas. Escolha uma para desativar ou excluir os destinos dela, ou carregue mais empresas concedidas no fim da página."}
+              </p>
+            ) : !selected && !complete ? (
+              <p className="ui-help">
+                A empresa deste endereço não está entre as já carregadas. Carregue mais empresas
+                concedidas no fim da página.
               </p>
             ) : !selected ? (
               <Callout tone="warning" role="alert">
