@@ -179,6 +179,71 @@ it("does not start an upload when its ticket arrives after leaving the page", as
   send.mockRestore();
 });
 
+describe("seleção recusada (#1376)", () => {
+  const xml = (name: string, read = async () => new ArrayBuffer(6), content = "<xml/>") => {
+    const file = new File([content], name);
+    Object.defineProperty(file, "arrayBuffer", { value: read });
+    return file;
+  };
+  const input = () => screen.getByLabelText("Arraste os XMLs aqui ou escolha os arquivos");
+  const choose = (...files: File[]) =>
+    act(async () => fireEvent.change(input(), { target: { files } }));
+  const chosen = () => screen.queryByRole("list", { name: "Arquivos escolhidos" })?.textContent;
+  beforeEach(() => {
+    state.batch = undefined;
+    vi.stubGlobal("crypto", {
+      randomUUID: () => "intent",
+      subtle: { digest: async () => new Uint8Array(32).buffer },
+    });
+  });
+  const big = xml("grande.xml");
+  Object.defineProperty(big, "size", { value: 2 * 1024 * 1024 + 1 });
+
+  it.each([
+    [
+      "arquivos inválidos",
+      [xml("boa.xml"), xml("notas.zip"), xml("nota.pdf"), xml("vazia.xml", undefined, ""), big],
+      [
+        "notas.zip: ZIP não é aceito; extraia os XMLs e escolha-os.",
+        "nota.pdf: não é um arquivo .xml.",
+        "vazia.xml: está vazio.",
+        "grande.xml: passa de 2 MB.",
+      ],
+    ],
+    [
+      "falha de leitura",
+      [xml("boa.xml"), xml("sumiu.xml", () => Promise.reject(new DOMException("NotFoundError")))],
+      ["sumiu.xml: o navegador não conseguiu ler; confira se ele ainda existe e está acessível."],
+    ],
+  ])("%s: nomeia cada um e não deixa a seleção anterior pronta", async (_, files, reasons) => {
+    render(<ImportFlow scope={scope} writable organizationSlug="organization" />);
+    await choose(xml("antiga.xml"));
+    expect(chosen()).toContain("antiga.xml");
+    // A closed picker changes nothing.
+    await choose();
+    expect(chosen()).toContain("antiga.xml");
+    await choose(...files);
+    const alert = screen.getByRole("alert");
+    expect([...alert.querySelectorAll("li")].map((item) => item.textContent)).toEqual(reasons);
+    expect(chosen()).toBeUndefined();
+    expect(
+      screen.getByRole<HTMLButtonElement>("button", { name: "Importar arquivos" }).disabled,
+    ).toBe(true);
+    // The next valid choice clears the refusal.
+    await choose(xml("nova.xml"));
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(chosen()).toContain("nova.xml");
+  });
+
+  it("acima de 20 arquivos, diz quantos vieram e não deixa a seleção anterior pronta", async () => {
+    render(<ImportFlow scope={scope} writable organizationSlug="organization" />);
+    await choose(xml("antiga.xml"));
+    await choose(...Array.from({ length: 21 }, (_, index) => xml(`${index}.xml`)));
+    expect(screen.getByRole("alert").textContent).toContain("Você escolheu 21 arquivos");
+    expect(chosen()).toBeUndefined();
+  });
+});
+
 it("an interrupted batch mounted again (a reconnect) waits for the person to resume, sending nothing alone (#31)", async () => {
   state.result.files = [
     { id: "sent", name: "enviada.xml", state: "uploaded" },

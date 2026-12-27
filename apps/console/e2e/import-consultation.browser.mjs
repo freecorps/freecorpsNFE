@@ -143,7 +143,7 @@ function dispatchFiles(input, files) {
   for (const file of files) transfer.items.add(file);
   input.files = transfer.files;
   input.dispatchEvent(new Event("change", { bubbles: true }));
-  return { files: Array.from(input.files, (f) => f.name) };
+  return { files: files.map((f) => f.name) };
 }
 export function selectFiles(model, loseResponse = false) {
   const state = read(),

@@ -2,6 +2,7 @@ import { operationFailure } from "../operations/operation-messages";
 import { codes } from "../operations/operation-codes";
 import { fileReprocessError, importCodeMessages, importRequestError } from "./import-messages";
 import { RefusedFiles } from "./refused-files";
+import { useFileDrop } from "./use-file-drop";
 import {
   usageMessages,
   usageFailure,
@@ -220,19 +221,25 @@ function uploadStep(
     hint: `Selecione de novo o XML original ${remote.name} para enviá-lo; o navegador não guarda os arquivos ao recarregar a página.`,
   };
 }
-/** Each file with the SHA-256 the reservation declares, read from its bytes. */
-async function prepare(selected: File[]): Promise<LocalFile[]> {
-  const prepared = [];
-  for (const file of selected) {
-    const digest = await crypto.subtle.digest("SHA-256", await file.arrayBuffer());
-    prepared.push({
-      file,
-      sha256: Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join(
-        "",
-      ),
-    });
-  }
-  return prepared;
+/** The file with the SHA-256 the reservation declares, read from its bytes. */
+async function prepare(file: File): Promise<LocalFile> {
+  const digest = await crypto.subtle.digest("SHA-256", await file.arrayBuffer());
+  return {
+    file,
+    sha256: Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join(
+      "",
+    ),
+  };
+}
+const MAX_FILES = 20,
+  MAX_FILE_BYTES = 2 * 1024 * 1024;
+/** Why a chosen file cannot be sent, or null when its name and size are accepted. */
+function fileProblem({ name, size }: File): string | null {
+  if (/\.zip$/i.test(name)) return "ZIP não é aceito; extraia os XMLs e escolha-os";
+  if (!/\.xml$/i.test(name)) return "não é um arquivo .xml";
+  if (size < 1) return "está vazio";
+  if (size > MAX_FILE_BYTES) return "passa de 2 MB";
+  return null;
 }
 /** The synthetic NF-e of the demonstration company, served by the console itself. */
 const EXAMPLE_PATH = "/examples/nfe-demonstracao.xml",
@@ -593,35 +600,66 @@ export function ImportFlow({
     };
   }, []);
   async function select(selected: File[]) {
-    if (busy || cancelling || controlsBlocked) return;
+    // An empty choice is a closed picker or a drop without files: nothing changes.
+    if (!selected.length || busy || cancelling || controlsBlocked) return;
     setError("");
     setExampleFailure(null);
-    if (
-      !selected.length ||
-      selected.length > 20 ||
-      selected.some(
-        (file) => !/\.xml$/i.test(file.name) || file.size < 1 || file.size > 2 * 1024 * 1024,
-      )
-    ) {
-      setError("Escolha de 1 a 20 arquivos XML, com até 2 MB cada. ZIP não é aceito.");
+    // A refused choice also replaces the earlier one: what is sent is never an older set.
+    const choose = (chosen: LocalFile[]) => {
+      setFiles(chosen);
+      setExampleChosen(false);
+      setConflicted(false);
+    };
+    if (selected.length > MAX_FILES) {
+      choose([]);
+      setError(
+        `Você escolheu ${selected.length} arquivos, e cada importação aceita até ${MAX_FILES}. Nenhum ficou escolhido; escolha de novo, em partes.`,
+      );
       return;
     }
-    setBusy(true);
-    setReading(true);
-    try {
-      const prepared = await prepare(selected);
-      if (alive.current) {
-        setFiles(prepared);
-        setExampleChosen(false);
-        setConflicted(false);
-      }
-    } finally {
-      if (alive.current) {
-        setBusy(false);
-        setReading(false);
-      }
+    const refused: Array<{ name: string; problem: string }> = [],
+      prepared: LocalFile[] = [];
+    for (const file of selected) {
+      const problem = fileProblem(file);
+      if (problem) refused.push({ name: file.name, problem });
     }
+    if (!refused.length) {
+      setBusy(true);
+      setReading(true);
+      for (const file of selected) {
+        try {
+          prepared.push(await prepare(file));
+        } catch {
+          refused.push({
+            name: file.name,
+            problem: "o navegador não conseguiu ler; confira se ele ainda existe e está acessível",
+          });
+        }
+      }
+      if (!alive.current) return;
+      setBusy(false);
+      setReading(false);
+    }
+    if (!refused.length) {
+      choose(prepared);
+      return;
+    }
+    choose([]);
+    setError(
+      <>
+        Nenhum arquivo ficou escolhido. Corrija ou retire{" "}
+        {refused.length === 1 ? "o arquivo abaixo" : "os arquivos abaixo"} e escolha de novo.
+        <ul className="ui-callout__list">
+          {refused.map(({ name, problem }, index) => (
+            <li key={index}>
+              {name}: {problem}.
+            </li>
+          ))}
+        </ul>
+      </>,
+    );
   }
+  const dropArea = useFileDrop(selectBlocked, (dropped) => void select(dropped));
   function send(url: string, token: string, file: File, id: string) {
     return new Promise<void>((resolve, reject) => {
       const xhr = new XMLHttpRequest();
@@ -722,7 +760,7 @@ export function ImportFlow({
       if (!exampleShaped(blob.size, await blob.slice(0, 512).text()))
         throw new Error("Example content");
       shapeFailed = false;
-      prepared = await prepare([new File([blob], EXAMPLE_NAME, { type: "application/xml" })]);
+      prepared = [await prepare(new File([blob], EXAMPLE_NAME, { type: "application/xml" }))];
     } catch {
       // Nothing was reserved: the person can try again, and the download stays as a fallback.
     }
@@ -990,21 +1028,11 @@ export function ImportFlow({
         <div ref={sendArea} className="fiscal-stack">
           {writable && (!archived || cancelable) ? (
             <>
-              <div
-                className="fiscal-dropzone"
-                onDragOver={(event) => event.preventDefault()}
-                onDrop={(event) => {
-                  event.preventDefault();
-                  void select(Array.from(event.dataTransfer.files));
-                }}
-              >
-                {/* A new intent (a new import, or other files after a lost reservation) remounts
-                    the input, so choosing the same file again still fires `change`. Never
-                    natively disabled: the input keeps the focus through the reading of what it
-                    chose (#535); the click that would open the picker is refused while blocked,
-                    and `select` refuses a drop. */}
+              <div className="fiscal-dropzone" {...dropArea}>
+                {/* Never natively disabled: the input keeps the focus through the reading of what
+                    it chose (#535); the click that would open the picker is refused while
+                    blocked, and `select` refuses a drop. */}
                 <input
-                  key={intent}
                   id="import-files"
                   className="ui-visually-hidden"
                   type="file"
@@ -1021,7 +1049,12 @@ export function ImportFlow({
                         ? "import-files-reason"
                         : "import-submit-reason"
                   }
-                  onChange={(event) => void select(Array.from(event.target.files ?? []))}
+                  onChange={(event) => {
+                    const chosen = Array.from(event.target.files ?? []);
+                    // Choosing the same file again, corrected or not, still fires `change`.
+                    event.target.value = "";
+                    void select(chosen);
+                  }}
                 />
                 <span className="fiscal-dropzone__icon" aria-hidden="true">
                   <Icon name="upload" />

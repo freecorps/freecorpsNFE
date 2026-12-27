@@ -351,10 +351,10 @@ describe("chave lida pela foto do DANFE", () => {
     photo.readPhoto.mockResolvedValue(barcodes(valid));
     await open();
     const zone = photoInput().closest(".fiscal-dropzone")!;
-    fireEvent.drop(zone, { dataTransfer: { files: [image(), image()] } });
+    fireEvent.drop(zone, { dataTransfer: { types: ["Files"], files: [image(), image()] } });
     await waitFor(() => notice("Escolha uma imagem por vez"));
     expect(photo.readPhoto).not.toHaveBeenCalled();
-    fireEvent.drop(zone, { dataTransfer: { files: [image()] } });
+    fireEvent.drop(zone, { dataTransfer: { types: ["Files"], files: [image()] } });
     await screen.findByRole("region", { name: "Lido da chave" });
     expect(field().value).toBe(printed);
   });
