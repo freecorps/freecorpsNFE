@@ -1,0 +1,1 @@
+- Na API, a empresa cuja concessão ao projeto não tem o escopo da rota continua respondendo 404, agora com `reason` `SCOPE_NOT_GRANTED` e uma mensagem que manda conferir Empresas e acesso, em vez de só "Referência não encontrada" ou "Emissão não encontrada". Recurso alheio e recurso inexistente continuam respondendo igual, sem `reason` (#1157).

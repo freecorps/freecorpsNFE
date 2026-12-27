@@ -178,7 +178,7 @@
             }
           },
           "404": {
-            "description": "Recurso inexistente ou fora do alcance da chave; as duas situações respondem igual. Códigos: `NOT_FOUND`.",
+            "description": "Recurso inexistente ou fora do alcance da chave; as duas situações respondem igual. `error.reason` `SCOPE_NOT_GRANTED`: a concessão da empresa ao projeto não tem o escopo da operação. Códigos: `NOT_FOUND`.",
             "headers": {
               "X-Request-Id": {
                 "schema": {
@@ -425,7 +425,7 @@
             }
           },
           "404": {
-            "description": "Recurso inexistente ou fora do alcance da chave; as duas situações respondem igual. Códigos: `NOT_FOUND`.",
+            "description": "Recurso inexistente ou fora do alcance da chave; as duas situações respondem igual. `error.reason` `SCOPE_NOT_GRANTED`: a concessão da empresa ao projeto não tem o escopo da operação. Códigos: `NOT_FOUND`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -657,7 +657,7 @@
             }
           },
           "404": {
-            "description": "Recurso inexistente ou fora do alcance da chave; as duas situações respondem igual. Códigos: `NOT_FOUND`, `ORIGINAL_UNAVAILABLE`.",
+            "description": "Recurso inexistente ou fora do alcance da chave; as duas situações respondem igual. `error.reason` `SCOPE_NOT_GRANTED`: a concessão da empresa ao projeto não tem o escopo da operação. Códigos: `NOT_FOUND`, `ORIGINAL_UNAVAILABLE`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -875,7 +875,7 @@
             }
           },
           "404": {
-            "description": "Recurso inexistente ou fora do alcance da chave; as duas situações respondem igual. Códigos: `NOT_FOUND`, `ORIGINAL_UNAVAILABLE`.",
+            "description": "Recurso inexistente ou fora do alcance da chave; as duas situações respondem igual. `error.reason` `SCOPE_NOT_GRANTED`: a concessão da empresa ao projeto não tem o escopo da operação. Códigos: `NOT_FOUND`, `ORIGINAL_UNAVAILABLE`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1105,7 +1105,7 @@
             }
           },
           "404": {
-            "description": "Recurso inexistente ou fora do alcance da chave; as duas situações respondem igual. Códigos: `NOT_FOUND`, `ORIGINAL_UNAVAILABLE`.",
+            "description": "Recurso inexistente ou fora do alcance da chave; as duas situações respondem igual. `error.reason` `SCOPE_NOT_GRANTED`: a concessão da empresa ao projeto não tem o escopo da operação. Códigos: `NOT_FOUND`, `ORIGINAL_UNAVAILABLE`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1335,7 +1335,7 @@
             }
           },
           "404": {
-            "description": "Recurso inexistente ou fora do alcance da chave; as duas situações respondem igual. Códigos: `NOT_FOUND`, `ORIGINAL_UNAVAILABLE`.",
+            "description": "Recurso inexistente ou fora do alcance da chave; as duas situações respondem igual. `error.reason` `SCOPE_NOT_GRANTED`: a concessão da empresa ao projeto não tem o escopo da operação. Códigos: `NOT_FOUND`, `ORIGINAL_UNAVAILABLE`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1612,7 +1612,7 @@
             }
           },
           "404": {
-            "description": "Recurso inexistente ou fora do alcance da chave; as duas situações respondem igual. Códigos: `NOT_FOUND`.",
+            "description": "Recurso inexistente ou fora do alcance da chave; as duas situações respondem igual. `error.reason` `SCOPE_NOT_GRANTED`: a concessão da empresa ao projeto não tem o escopo da operação. Códigos: `NOT_FOUND`.",
             "headers": {
               "X-Request-Id": {
                 "schema": {
@@ -1890,7 +1890,7 @@
             }
           },
           "404": {
-            "description": "Recurso inexistente ou fora do alcance da chave; as duas situações respondem igual. Códigos: `NOT_FOUND`.",
+            "description": "Recurso inexistente ou fora do alcance da chave; as duas situações respondem igual. `error.reason` `SCOPE_NOT_GRANTED`: a concessão da empresa ao projeto não tem o escopo da operação. Códigos: `NOT_FOUND`.",
             "headers": {
               "X-Request-Id": {
                 "schema": {
@@ -2185,7 +2185,7 @@
             }
           },
           "404": {
-            "description": "Recurso inexistente ou fora do alcance da chave; as duas situações respondem igual. Códigos: `NOT_FOUND`.",
+            "description": "Recurso inexistente ou fora do alcance da chave; as duas situações respondem igual. `error.reason` `SCOPE_NOT_GRANTED`: a concessão da empresa ao projeto não tem o escopo da operação. Códigos: `NOT_FOUND`.",
             "headers": {
               "X-Request-Id": {
                 "schema": {
@@ -2476,7 +2476,7 @@
             }
           },
           "404": {
-            "description": "Recurso inexistente ou fora do alcance da chave; as duas situações respondem igual. Códigos: `NOT_FOUND`.",
+            "description": "Recurso inexistente ou fora do alcance da chave; as duas situações respondem igual. `error.reason` `SCOPE_NOT_GRANTED`: a concessão da empresa ao projeto não tem o escopo da operação. Códigos: `NOT_FOUND`.",
             "headers": {
               "X-Request-Id": {
                 "schema": {
@@ -2755,7 +2755,7 @@
             }
           },
           "404": {
-            "description": "Recurso inexistente ou fora do alcance da chave; as duas situações respondem igual. Códigos: `NOT_FOUND`.",
+            "description": "Recurso inexistente ou fora do alcance da chave; as duas situações respondem igual. `error.reason` `SCOPE_NOT_GRANTED`: a concessão da empresa ao projeto não tem o escopo da operação. Códigos: `NOT_FOUND`.",
             "headers": {
               "X-Request-Id": {
                 "schema": {
@@ -3062,7 +3062,7 @@
             }
           },
           "404": {
-            "description": "Recurso inexistente ou fora do alcance da chave; as duas situações respondem igual. Códigos: `NOT_FOUND`.",
+            "description": "Recurso inexistente ou fora do alcance da chave; as duas situações respondem igual. `error.reason` `SCOPE_NOT_GRANTED`: a concessão da empresa ao projeto não tem o escopo da operação. Códigos: `NOT_FOUND`.",
             "headers": {
               "X-Request-Id": {
                 "schema": {
@@ -3343,7 +3343,7 @@
             }
           },
           "404": {
-            "description": "Recurso inexistente ou fora do alcance da chave; as duas situações respondem igual. Códigos: `NOT_FOUND`.",
+            "description": "Recurso inexistente ou fora do alcance da chave; as duas situações respondem igual. `error.reason` `SCOPE_NOT_GRANTED`: a concessão da empresa ao projeto não tem o escopo da operação. Códigos: `NOT_FOUND`.",
             "headers": {
               "X-Request-Id": {
                 "schema": {
@@ -3637,7 +3637,7 @@
             }
           },
           "404": {
-            "description": "Recurso inexistente ou fora do alcance da chave; as duas situações respondem igual. Códigos: `NOT_FOUND`.",
+            "description": "Recurso inexistente ou fora do alcance da chave; as duas situações respondem igual. `error.reason` `SCOPE_NOT_GRANTED`: a concessão da empresa ao projeto não tem o escopo da operação. Códigos: `NOT_FOUND`.",
             "headers": {
               "X-Request-Id": {
                 "schema": {
@@ -3943,7 +3943,7 @@
             }
           },
           "404": {
-            "description": "Recurso inexistente ou fora do alcance da chave; as duas situações respondem igual. Códigos: `NOT_FOUND`.",
+            "description": "Recurso inexistente ou fora do alcance da chave; as duas situações respondem igual. `error.reason` `SCOPE_NOT_GRANTED`: a concessão da empresa ao projeto não tem o escopo da operação. Códigos: `NOT_FOUND`.",
             "headers": {
               "X-Request-Id": {
                 "schema": {
@@ -4224,7 +4224,7 @@
             }
           },
           "404": {
-            "description": "Recurso inexistente ou fora do alcance da chave; as duas situações respondem igual. Códigos: `NOT_FOUND`.",
+            "description": "Recurso inexistente ou fora do alcance da chave; as duas situações respondem igual. `error.reason` `SCOPE_NOT_GRANTED`: a concessão da empresa ao projeto não tem o escopo da operação. Códigos: `NOT_FOUND`.",
             "headers": {
               "X-Request-Id": {
                 "schema": {
@@ -4530,7 +4530,7 @@
             }
           },
           "404": {
-            "description": "Recurso inexistente ou fora do alcance da chave; as duas situações respondem igual. Códigos: `NOT_FOUND`.",
+            "description": "Recurso inexistente ou fora do alcance da chave; as duas situações respondem igual. `error.reason` `SCOPE_NOT_GRANTED`: a concessão da empresa ao projeto não tem o escopo da operação. Códigos: `NOT_FOUND`.",
             "headers": {
               "X-Request-Id": {
                 "schema": {
@@ -4811,7 +4811,7 @@
             }
           },
           "404": {
-            "description": "Recurso inexistente ou fora do alcance da chave; as duas situações respondem igual. Códigos: `NOT_FOUND`.",
+            "description": "Recurso inexistente ou fora do alcance da chave; as duas situações respondem igual. `error.reason` `SCOPE_NOT_GRANTED`: a concessão da empresa ao projeto não tem o escopo da operação. Códigos: `NOT_FOUND`.",
             "headers": {
               "X-Request-Id": {
                 "schema": {
@@ -5110,7 +5110,7 @@
             }
           },
           "404": {
-            "description": "Recurso inexistente ou fora do alcance da chave; as duas situações respondem igual. Códigos: `NOT_FOUND`.",
+            "description": "Recurso inexistente ou fora do alcance da chave; as duas situações respondem igual. `error.reason` `SCOPE_NOT_GRANTED`: a concessão da empresa ao projeto não tem o escopo da operação. Códigos: `NOT_FOUND`.",
             "headers": {
               "X-Request-Id": {
                 "schema": {
@@ -5409,7 +5409,7 @@
             }
           },
           "404": {
-            "description": "Recurso inexistente ou fora do alcance da chave; as duas situações respondem igual. Códigos: `NOT_FOUND`.",
+            "description": "Recurso inexistente ou fora do alcance da chave; as duas situações respondem igual. `error.reason` `SCOPE_NOT_GRANTED`: a concessão da empresa ao projeto não tem o escopo da operação. Códigos: `NOT_FOUND`.",
             "headers": {
               "X-Request-Id": {
                 "schema": {
@@ -5756,7 +5756,7 @@
             }
           },
           "404": {
-            "description": "Recurso inexistente ou fora do alcance da chave; as duas situações respondem igual. Códigos: `NOT_FOUND`.",
+            "description": "Recurso inexistente ou fora do alcance da chave; as duas situações respondem igual. `error.reason` `SCOPE_NOT_GRANTED`: a concessão da empresa ao projeto não tem o escopo da operação. Códigos: `NOT_FOUND`.",
             "headers": {
               "X-Request-Id": {
                 "schema": {
@@ -6078,7 +6078,7 @@
             }
           },
           "404": {
-            "description": "Recurso inexistente ou fora do alcance da chave; as duas situações respondem igual. Códigos: `NOT_FOUND`.",
+            "description": "Recurso inexistente ou fora do alcance da chave; as duas situações respondem igual. `error.reason` `SCOPE_NOT_GRANTED`: a concessão da empresa ao projeto não tem o escopo da operação. Códigos: `NOT_FOUND`.",
             "headers": {
               "X-Request-Id": {
                 "schema": {
@@ -6425,7 +6425,7 @@
             }
           },
           "404": {
-            "description": "Recurso inexistente ou fora do alcance da chave; as duas situações respondem igual. Códigos: `NOT_FOUND`.",
+            "description": "Recurso inexistente ou fora do alcance da chave; as duas situações respondem igual. `error.reason` `SCOPE_NOT_GRANTED`: a concessão da empresa ao projeto não tem o escopo da operação. Códigos: `NOT_FOUND`.",
             "headers": {
               "X-Request-Id": {
                 "schema": {
@@ -6747,7 +6747,7 @@
             }
           },
           "404": {
-            "description": "Recurso inexistente ou fora do alcance da chave; as duas situações respondem igual. Códigos: `NOT_FOUND`.",
+            "description": "Recurso inexistente ou fora do alcance da chave; as duas situações respondem igual. `error.reason` `SCOPE_NOT_GRANTED`: a concessão da empresa ao projeto não tem o escopo da operação. Códigos: `NOT_FOUND`.",
             "headers": {
               "X-Request-Id": {
                 "schema": {
@@ -7107,7 +7107,7 @@
             }
           },
           "404": {
-            "description": "Recurso inexistente ou fora do alcance da chave; as duas situações respondem igual. Códigos: `NOT_FOUND`.",
+            "description": "Recurso inexistente ou fora do alcance da chave; as duas situações respondem igual. `error.reason` `SCOPE_NOT_GRANTED`: a concessão da empresa ao projeto não tem o escopo da operação. Códigos: `NOT_FOUND`.",
             "headers": {
               "X-Request-Id": {
                 "schema": {
@@ -7442,7 +7442,7 @@
             }
           },
           "404": {
-            "description": "Recurso inexistente ou fora do alcance da chave; as duas situações respondem igual. Códigos: `NOT_FOUND`.",
+            "description": "Recurso inexistente ou fora do alcance da chave; as duas situações respondem igual. `error.reason` `SCOPE_NOT_GRANTED`: a concessão da empresa ao projeto não tem o escopo da operação. Códigos: `NOT_FOUND`.",
             "headers": {
               "X-Request-Id": {
                 "schema": {
@@ -7799,7 +7799,7 @@
             }
           },
           "404": {
-            "description": "Recurso inexistente ou fora do alcance da chave; as duas situações respondem igual. Códigos: `NOT_FOUND`.",
+            "description": "Recurso inexistente ou fora do alcance da chave; as duas situações respondem igual. `error.reason` `SCOPE_NOT_GRANTED`: a concessão da empresa ao projeto não tem o escopo da operação. Códigos: `NOT_FOUND`.",
             "headers": {
               "X-Request-Id": {
                 "schema": {
@@ -8132,7 +8132,7 @@
             }
           },
           "404": {
-            "description": "Recurso inexistente ou fora do alcance da chave; as duas situações respondem igual. Códigos: `NOT_FOUND`.",
+            "description": "Recurso inexistente ou fora do alcance da chave; as duas situações respondem igual. `error.reason` `SCOPE_NOT_GRANTED`: a concessão da empresa ao projeto não tem o escopo da operação. Códigos: `NOT_FOUND`.",
             "headers": {
               "X-Request-Id": {
                 "schema": {
@@ -8521,7 +8521,7 @@
             }
           },
           "404": {
-            "description": "Recurso inexistente ou fora do alcance da chave; as duas situações respondem igual. Códigos: `NOT_FOUND`.",
+            "description": "Recurso inexistente ou fora do alcance da chave; as duas situações respondem igual. `error.reason` `SCOPE_NOT_GRANTED`: a concessão da empresa ao projeto não tem o escopo da operação. Códigos: `NOT_FOUND`.",
             "headers": {
               "X-Request-Id": {
                 "schema": {
@@ -8910,7 +8910,7 @@
             }
           },
           "404": {
-            "description": "Recurso inexistente ou fora do alcance da chave; as duas situações respondem igual. Códigos: `NOT_FOUND`.",
+            "description": "Recurso inexistente ou fora do alcance da chave; as duas situações respondem igual. `error.reason` `SCOPE_NOT_GRANTED`: a concessão da empresa ao projeto não tem o escopo da operação. Códigos: `NOT_FOUND`.",
             "headers": {
               "X-Request-Id": {
                 "schema": {
@@ -9274,7 +9274,7 @@
             }
           },
           "404": {
-            "description": "Recurso inexistente ou fora do alcance da chave; as duas situações respondem igual. Códigos: `NOT_FOUND`.",
+            "description": "Recurso inexistente ou fora do alcance da chave; as duas situações respondem igual. `error.reason` `SCOPE_NOT_GRANTED`: a concessão da empresa ao projeto não tem o escopo da operação. Códigos: `NOT_FOUND`.",
             "headers": {
               "X-Request-Id": {
                 "schema": {
@@ -9645,7 +9645,7 @@
             }
           },
           "404": {
-            "description": "Recurso inexistente ou fora do alcance da chave; as duas situações respondem igual. Códigos: `NOT_FOUND`.",
+            "description": "Recurso inexistente ou fora do alcance da chave; as duas situações respondem igual. `error.reason` `SCOPE_NOT_GRANTED`: a concessão da empresa ao projeto não tem o escopo da operação. Códigos: `NOT_FOUND`.",
             "headers": {
               "X-Request-Id": {
                 "schema": {
@@ -9992,7 +9992,7 @@
             }
           },
           "404": {
-            "description": "Recurso inexistente ou fora do alcance da chave; as duas situações respondem igual. Códigos: `NOT_FOUND`.",
+            "description": "Recurso inexistente ou fora do alcance da chave; as duas situações respondem igual. `error.reason` `SCOPE_NOT_GRANTED`: a concessão da empresa ao projeto não tem o escopo da operação. Códigos: `NOT_FOUND`.",
             "headers": {
               "X-Request-Id": {
                 "schema": {
@@ -10518,7 +10518,7 @@
             }
           },
           "404": {
-            "description": "Recurso inexistente ou fora do alcance da chave; as duas situações respondem igual. Códigos: `NOT_FOUND`.",
+            "description": "Recurso inexistente ou fora do alcance da chave; as duas situações respondem igual. `error.reason` `SCOPE_NOT_GRANTED`: a concessão da empresa ao projeto não tem o escopo da operação. Códigos: `NOT_FOUND`.",
             "headers": {
               "X-Request-Id": {
                 "schema": {
@@ -10816,7 +10816,7 @@
             }
           },
           "404": {
-            "description": "Recurso inexistente ou fora do alcance da chave; as duas situações respondem igual. Códigos: `NOT_FOUND`.",
+            "description": "Recurso inexistente ou fora do alcance da chave; as duas situações respondem igual. `error.reason` `SCOPE_NOT_GRANTED`: a concessão da empresa ao projeto não tem o escopo da operação. Códigos: `NOT_FOUND`.",
             "headers": {
               "X-Request-Id": {
                 "schema": {
@@ -11105,7 +11105,7 @@
             }
           },
           "404": {
-            "description": "Recurso inexistente ou fora do alcance da chave; as duas situações respondem igual. Códigos: `NOT_FOUND`.",
+            "description": "Recurso inexistente ou fora do alcance da chave; as duas situações respondem igual. `error.reason` `SCOPE_NOT_GRANTED`: a concessão da empresa ao projeto não tem o escopo da operação. Códigos: `NOT_FOUND`.",
             "headers": {
               "X-Request-Id": {
                 "schema": {
@@ -11397,7 +11397,7 @@
             }
           },
           "404": {
-            "description": "Recurso inexistente ou fora do alcance da chave; as duas situações respondem igual. Códigos: `NOT_FOUND`.",
+            "description": "Recurso inexistente ou fora do alcance da chave; as duas situações respondem igual. `error.reason` `SCOPE_NOT_GRANTED`: a concessão da empresa ao projeto não tem o escopo da operação. Códigos: `NOT_FOUND`.",
             "headers": {
               "X-Request-Id": {
                 "schema": {
@@ -11688,7 +11688,7 @@
             }
           },
           "404": {
-            "description": "Recurso inexistente ou fora do alcance da chave; as duas situações respondem igual. Códigos: `NOT_FOUND`.",
+            "description": "Recurso inexistente ou fora do alcance da chave; as duas situações respondem igual. `error.reason` `SCOPE_NOT_GRANTED`: a concessão da empresa ao projeto não tem o escopo da operação. Códigos: `NOT_FOUND`.",
             "headers": {
               "X-Request-Id": {
                 "schema": {
@@ -11990,7 +11990,7 @@
             }
           },
           "404": {
-            "description": "Recurso inexistente ou fora do alcance da chave; as duas situações respondem igual. Códigos: `NOT_FOUND`.",
+            "description": "Recurso inexistente ou fora do alcance da chave; as duas situações respondem igual. `error.reason` `SCOPE_NOT_GRANTED`: a concessão da empresa ao projeto não tem o escopo da operação. Códigos: `NOT_FOUND`.",
             "headers": {
               "X-Request-Id": {
                 "schema": {
@@ -12273,7 +12273,7 @@
             }
           },
           "404": {
-            "description": "Recurso inexistente ou fora do alcance da chave; as duas situações respondem igual. Códigos: `NOT_FOUND`.",
+            "description": "Recurso inexistente ou fora do alcance da chave; as duas situações respondem igual. `error.reason` `SCOPE_NOT_GRANTED`: a concessão da empresa ao projeto não tem o escopo da operação. Códigos: `NOT_FOUND`.",
             "headers": {
               "X-Request-Id": {
                 "schema": {
@@ -12545,7 +12545,7 @@
             }
           },
           "404": {
-            "description": "Recurso inexistente ou fora do alcance da chave; as duas situações respondem igual. Códigos: `NOT_FOUND`.",
+            "description": "Recurso inexistente ou fora do alcance da chave; as duas situações respondem igual. `error.reason` `SCOPE_NOT_GRANTED`: a concessão da empresa ao projeto não tem o escopo da operação. Códigos: `NOT_FOUND`.",
             "headers": {
               "X-Request-Id": {
                 "schema": {
@@ -12840,7 +12840,7 @@
             }
           },
           "404": {
-            "description": "Recurso inexistente ou fora do alcance da chave; as duas situações respondem igual. Códigos: `NOT_FOUND`.",
+            "description": "Recurso inexistente ou fora do alcance da chave; as duas situações respondem igual. `error.reason` `SCOPE_NOT_GRANTED`: a concessão da empresa ao projeto não tem o escopo da operação. Códigos: `NOT_FOUND`.",
             "headers": {
               "X-Request-Id": {
                 "schema": {
@@ -13135,7 +13135,7 @@
             }
           },
           "404": {
-            "description": "Recurso inexistente ou fora do alcance da chave; as duas situações respondem igual. Códigos: `NOT_FOUND`.",
+            "description": "Recurso inexistente ou fora do alcance da chave; as duas situações respondem igual. `error.reason` `SCOPE_NOT_GRANTED`: a concessão da empresa ao projeto não tem o escopo da operação. Códigos: `NOT_FOUND`.",
             "headers": {
               "X-Request-Id": {
                 "schema": {
@@ -13514,7 +13514,7 @@
             }
           },
           "404": {
-            "description": "Recurso inexistente ou fora do alcance da chave; as duas situações respondem igual. Códigos: `NOT_FOUND`.",
+            "description": "Recurso inexistente ou fora do alcance da chave; as duas situações respondem igual. `error.reason` `SCOPE_NOT_GRANTED`: a concessão da empresa ao projeto não tem o escopo da operação. Códigos: `NOT_FOUND`.",
             "headers": {
               "X-Request-Id": {
                 "schema": {
@@ -13920,7 +13920,7 @@
             }
           },
           "404": {
-            "description": "Recurso inexistente ou fora do alcance da chave; as duas situações respondem igual. Códigos: `NOT_FOUND`.",
+            "description": "Recurso inexistente ou fora do alcance da chave; as duas situações respondem igual. `error.reason` `SCOPE_NOT_GRANTED`: a concessão da empresa ao projeto não tem o escopo da operação. Códigos: `NOT_FOUND`.",
             "headers": {
               "X-Request-Id": {
                 "schema": {
@@ -14327,7 +14327,7 @@
             }
           },
           "404": {
-            "description": "Recurso inexistente ou fora do alcance da chave; as duas situações respondem igual. Códigos: `NOT_FOUND`.",
+            "description": "Recurso inexistente ou fora do alcance da chave; as duas situações respondem igual. `error.reason` `SCOPE_NOT_GRANTED`: a concessão da empresa ao projeto não tem o escopo da operação. Códigos: `NOT_FOUND`.",
             "headers": {
               "X-Request-Id": {
                 "schema": {
@@ -14675,7 +14675,7 @@
             }
           },
           "404": {
-            "description": "Recurso inexistente ou fora do alcance da chave; as duas situações respondem igual. Códigos: `NOT_FOUND`.",
+            "description": "Recurso inexistente ou fora do alcance da chave; as duas situações respondem igual. `error.reason` `SCOPE_NOT_GRANTED`: a concessão da empresa ao projeto não tem o escopo da operação. Códigos: `NOT_FOUND`.",
             "headers": {
               "X-Request-Id": {
                 "schema": {
@@ -15037,7 +15037,7 @@
             }
           },
           "404": {
-            "description": "Recurso inexistente ou fora do alcance da chave; as duas situações respondem igual. Códigos: `NOT_FOUND`.",
+            "description": "Recurso inexistente ou fora do alcance da chave; as duas situações respondem igual. `error.reason` `SCOPE_NOT_GRANTED`: a concessão da empresa ao projeto não tem o escopo da operação. Códigos: `NOT_FOUND`.",
             "headers": {
               "X-Request-Id": {
                 "schema": {
@@ -15427,7 +15427,7 @@
             }
           },
           "404": {
-            "description": "Recurso inexistente ou fora do alcance da chave; as duas situações respondem igual. Códigos: `NOT_FOUND`.",
+            "description": "Recurso inexistente ou fora do alcance da chave; as duas situações respondem igual. `error.reason` `SCOPE_NOT_GRANTED`: a concessão da empresa ao projeto não tem o escopo da operação. Códigos: `NOT_FOUND`.",
             "headers": {
               "X-Request-Id": {
                 "schema": {
@@ -15737,7 +15737,7 @@
             }
           },
           "404": {
-            "description": "Recurso inexistente ou fora do alcance da chave; as duas situações respondem igual. Códigos: `NOT_FOUND`.",
+            "description": "Recurso inexistente ou fora do alcance da chave; as duas situações respondem igual. `error.reason` `SCOPE_NOT_GRANTED`: a concessão da empresa ao projeto não tem o escopo da operação. Códigos: `NOT_FOUND`.",
             "headers": {
               "X-Request-Id": {
                 "schema": {
@@ -16035,7 +16035,7 @@
             }
           },
           "404": {
-            "description": "Recurso inexistente ou fora do alcance da chave; as duas situações respondem igual. Códigos: `NOT_FOUND`.",
+            "description": "Recurso inexistente ou fora do alcance da chave; as duas situações respondem igual. `error.reason` `SCOPE_NOT_GRANTED`: a concessão da empresa ao projeto não tem o escopo da operação. Códigos: `NOT_FOUND`.",
             "headers": {
               "X-Request-Id": {
                 "schema": {
@@ -16337,7 +16337,7 @@
             }
           },
           "404": {
-            "description": "Recurso inexistente ou fora do alcance da chave; as duas situações respondem igual. Códigos: `NOT_FOUND`.",
+            "description": "Recurso inexistente ou fora do alcance da chave; as duas situações respondem igual. `error.reason` `SCOPE_NOT_GRANTED`: a concessão da empresa ao projeto não tem o escopo da operação. Códigos: `NOT_FOUND`.",
             "headers": {
               "X-Request-Id": {
                 "schema": {
@@ -16933,7 +16933,7 @@
             }
           },
           "404": {
-            "description": "Recurso inexistente ou fora do alcance da chave; as duas situações respondem igual. Códigos: `NOT_FOUND`.",
+            "description": "Recurso inexistente ou fora do alcance da chave; as duas situações respondem igual. `error.reason` `SCOPE_NOT_GRANTED`: a concessão da empresa ao projeto não tem o escopo da operação. Códigos: `NOT_FOUND`.",
             "headers": {
               "X-Request-Id": {
                 "schema": {
@@ -17273,7 +17273,7 @@
             }
           },
           "404": {
-            "description": "Recurso inexistente ou fora do alcance da chave; as duas situações respondem igual. Códigos: `NOT_FOUND`.",
+            "description": "Recurso inexistente ou fora do alcance da chave; as duas situações respondem igual. `error.reason` `SCOPE_NOT_GRANTED`: a concessão da empresa ao projeto não tem o escopo da operação. Códigos: `NOT_FOUND`.",
             "headers": {
               "X-Request-Id": {
                 "schema": {
@@ -17589,7 +17589,7 @@
             }
           },
           "404": {
-            "description": "Recurso inexistente ou fora do alcance da chave; as duas situações respondem igual. Códigos: `NOT_FOUND`.",
+            "description": "Recurso inexistente ou fora do alcance da chave; as duas situações respondem igual. `error.reason` `SCOPE_NOT_GRANTED`: a concessão da empresa ao projeto não tem o escopo da operação. Códigos: `NOT_FOUND`.",
             "headers": {
               "X-Request-Id": {
                 "schema": {
@@ -17876,7 +17876,7 @@
             }
           },
           "404": {
-            "description": "Recurso inexistente ou fora do alcance da chave; as duas situações respondem igual. Códigos: `NOT_FOUND`.",
+            "description": "Recurso inexistente ou fora do alcance da chave; as duas situações respondem igual. `error.reason` `SCOPE_NOT_GRANTED`: a concessão da empresa ao projeto não tem o escopo da operação. Códigos: `NOT_FOUND`.",
             "headers": {
               "X-Request-Id": {
                 "schema": {
@@ -18248,7 +18248,7 @@
             }
           },
           "404": {
-            "description": "Recurso inexistente ou fora do alcance da chave; as duas situações respondem igual. Códigos: `NOT_FOUND`.",
+            "description": "Recurso inexistente ou fora do alcance da chave; as duas situações respondem igual. `error.reason` `SCOPE_NOT_GRANTED`: a concessão da empresa ao projeto não tem o escopo da operação. Códigos: `NOT_FOUND`.",
             "headers": {
               "X-Request-Id": {
                 "schema": {
@@ -18592,7 +18592,7 @@
             }
           },
           "404": {
-            "description": "Recurso inexistente ou fora do alcance da chave; as duas situações respondem igual. Códigos: `NOT_FOUND`.",
+            "description": "Recurso inexistente ou fora do alcance da chave; as duas situações respondem igual. `error.reason` `SCOPE_NOT_GRANTED`: a concessão da empresa ao projeto não tem o escopo da operação. Códigos: `NOT_FOUND`.",
             "headers": {
               "X-Request-Id": {
                 "schema": {
@@ -18957,7 +18957,7 @@
             }
           },
           "404": {
-            "description": "Recurso inexistente ou fora do alcance da chave; as duas situações respondem igual. Códigos: `NOT_FOUND`.",
+            "description": "Recurso inexistente ou fora do alcance da chave; as duas situações respondem igual. `error.reason` `SCOPE_NOT_GRANTED`: a concessão da empresa ao projeto não tem o escopo da operação. Códigos: `NOT_FOUND`.",
             "headers": {
               "X-Request-Id": {
                 "schema": {
@@ -19822,7 +19822,7 @@
             }
           },
           "404": {
-            "description": "Recurso inexistente ou fora do alcance da chave; as duas situações respondem igual. Códigos: `NOT_FOUND`.",
+            "description": "Recurso inexistente ou fora do alcance da chave; as duas situações respondem igual. `error.reason` `SCOPE_NOT_GRANTED`: a concessão da empresa ao projeto não tem o escopo da operação. Códigos: `NOT_FOUND`.",
             "headers": {
               "X-Request-Id": {
                 "schema": {
@@ -20172,7 +20172,7 @@
             }
           },
           "404": {
-            "description": "Recurso inexistente ou fora do alcance da chave; as duas situações respondem igual. Códigos: `NOT_FOUND`.",
+            "description": "Recurso inexistente ou fora do alcance da chave; as duas situações respondem igual. `error.reason` `SCOPE_NOT_GRANTED`: a concessão da empresa ao projeto não tem o escopo da operação. Códigos: `NOT_FOUND`.",
             "headers": {
               "X-Request-Id": {
                 "schema": {
@@ -20498,7 +20498,7 @@
             }
           },
           "404": {
-            "description": "Recurso inexistente ou fora do alcance da chave; as duas situações respondem igual. Códigos: `NOT_FOUND`.",
+            "description": "Recurso inexistente ou fora do alcance da chave; as duas situações respondem igual. `error.reason` `SCOPE_NOT_GRANTED`: a concessão da empresa ao projeto não tem o escopo da operação. Códigos: `NOT_FOUND`.",
             "headers": {
               "X-Request-Id": {
                 "schema": {
@@ -20773,7 +20773,7 @@
             }
           },
           "404": {
-            "description": "Recurso inexistente ou fora do alcance da chave; as duas situações respondem igual. Códigos: `NOT_FOUND`.",
+            "description": "Recurso inexistente ou fora do alcance da chave; as duas situações respondem igual. `error.reason` `SCOPE_NOT_GRANTED`: a concessão da empresa ao projeto não tem o escopo da operação. Códigos: `NOT_FOUND`.",
             "headers": {
               "X-Request-Id": {
                 "schema": {
@@ -21083,7 +21083,7 @@
             }
           },
           "404": {
-            "description": "Recurso inexistente ou fora do alcance da chave; as duas situações respondem igual. Códigos: `NOT_FOUND`.",
+            "description": "Recurso inexistente ou fora do alcance da chave; as duas situações respondem igual. `error.reason` `SCOPE_NOT_GRANTED`: a concessão da empresa ao projeto não tem o escopo da operação. Códigos: `NOT_FOUND`.",
             "headers": {
               "X-Request-Id": {
                 "schema": {
@@ -21380,7 +21380,7 @@
             }
           },
           "404": {
-            "description": "Recurso inexistente ou fora do alcance da chave; as duas situações respondem igual. Códigos: `NOT_FOUND`.",
+            "description": "Recurso inexistente ou fora do alcance da chave; as duas situações respondem igual. `error.reason` `SCOPE_NOT_GRANTED`: a concessão da empresa ao projeto não tem o escopo da operação. Códigos: `NOT_FOUND`.",
             "headers": {
               "X-Request-Id": {
                 "schema": {
@@ -21717,7 +21717,7 @@
             }
           },
           "404": {
-            "description": "Recurso inexistente ou fora do alcance da chave; as duas situações respondem igual. Códigos: `NOT_FOUND`.",
+            "description": "Recurso inexistente ou fora do alcance da chave; as duas situações respondem igual. `error.reason` `SCOPE_NOT_GRANTED`: a concessão da empresa ao projeto não tem o escopo da operação. Códigos: `NOT_FOUND`.",
             "headers": {
               "X-Request-Id": {
                 "schema": {
@@ -22047,7 +22047,7 @@
             }
           },
           "404": {
-            "description": "Recurso inexistente ou fora do alcance da chave; as duas situações respondem igual. Códigos: `NOT_FOUND`.",
+            "description": "Recurso inexistente ou fora do alcance da chave; as duas situações respondem igual. `error.reason` `SCOPE_NOT_GRANTED`: a concessão da empresa ao projeto não tem o escopo da operação. Códigos: `NOT_FOUND`.",
             "headers": {
               "X-Request-Id": {
                 "schema": {
@@ -22367,7 +22367,7 @@
             }
           },
           "404": {
-            "description": "Recurso inexistente ou fora do alcance da chave; as duas situações respondem igual. Códigos: `NOT_FOUND`.",
+            "description": "Recurso inexistente ou fora do alcance da chave; as duas situações respondem igual. `error.reason` `SCOPE_NOT_GRANTED`: a concessão da empresa ao projeto não tem o escopo da operação. Códigos: `NOT_FOUND`.",
             "headers": {
               "X-Request-Id": {
                 "schema": {
@@ -22680,7 +22680,7 @@
             }
           },
           "404": {
-            "description": "Recurso inexistente ou fora do alcance da chave; as duas situações respondem igual. Códigos: `NOT_FOUND`.",
+            "description": "Recurso inexistente ou fora do alcance da chave; as duas situações respondem igual. `error.reason` `SCOPE_NOT_GRANTED`: a concessão da empresa ao projeto não tem o escopo da operação. Códigos: `NOT_FOUND`.",
             "headers": {
               "X-Request-Id": {
                 "schema": {
@@ -23010,7 +23010,7 @@
             }
           },
           "404": {
-            "description": "Recurso inexistente ou fora do alcance da chave; as duas situações respondem igual. Códigos: `NOT_FOUND`.",
+            "description": "Recurso inexistente ou fora do alcance da chave; as duas situações respondem igual. `error.reason` `SCOPE_NOT_GRANTED`: a concessão da empresa ao projeto não tem o escopo da operação. Códigos: `NOT_FOUND`.",
             "headers": {
               "X-Request-Id": {
                 "schema": {
@@ -23323,7 +23323,7 @@
             }
           },
           "404": {
-            "description": "Recurso inexistente ou fora do alcance da chave; as duas situações respondem igual. Códigos: `NOT_FOUND`.",
+            "description": "Recurso inexistente ou fora do alcance da chave; as duas situações respondem igual. `error.reason` `SCOPE_NOT_GRANTED`: a concessão da empresa ao projeto não tem o escopo da operação. Códigos: `NOT_FOUND`.",
             "headers": {
               "X-Request-Id": {
                 "schema": {
@@ -23868,7 +23868,8 @@
                   "ABOVE_MAXIMUM",
                   "ENVIRONMENT_REQUIRED",
                   "ENVIRONMENT_UNKNOWN",
-                  "UNKNOWN_ROUTE"
+                  "UNKNOWN_ROUTE",
+                  "SCOPE_NOT_GRANTED"
                 ],
                 "description": "Causa da recusa, legível por máquina; `code` e o status continuam o contrato."
               },

@@ -468,23 +468,34 @@ it("limite de bytes é medido no corpo e hash divergente não gera blob", async 
   expect((await f.upload(a, Buffer.from("<errado/>"))).status).toBe(400);
   expect(await f.t.run((ctx) => ctx.db.system.query("_storage").take(10))).toHaveLength(0);
 });
-it("token expira e revogação da chave invalida upload já reservado", async () => {
+it("revogação da chave ou do escopo da concessão invalida upload já reservado", async () => {
   const f = await fixture(),
     batch = await f.reserve();
   const response = await f.request(
     `/v1/imports/${batch.importId}/files/${batch.fileIds[0]}/upload`,
   );
   const token = (await response.json()).data.token;
+  const send = () =>
+    f.t.fetch("/v1/import-upload", {
+      method: "POST",
+      headers: { "X-Upload-Token": token },
+      body: new Uint8Array(f.bytes),
+    });
   await f.t.run((ctx) => ctx.db.patch("apiKeys", f.scope.keyId, { revokedAt: Date.now() }));
-  expect(
-    (
-      await f.t.fetch("/v1/import-upload", {
-        method: "POST",
-        headers: { "X-Upload-Token": token },
-        body: new Uint8Array(f.bytes),
-      })
-    ).status,
-  ).toBe(401);
+  expect((await send()).status).toBe(401);
+  // #1157: the ticket says that the grant lost the scope, as the key's own calls do.
+  await f.t.run(async (ctx) => {
+    await ctx.db.patch("apiKeys", f.scope.keyId, { revokedAt: null });
+    const grant = (await ctx.db
+      .query("projectCompanies")
+      .withIndex("by_projectId_and_companyId", (q) =>
+        q.eq("projectId", f.scope.projectId).eq("companyId", f.scope.companyId),
+      )
+      .unique())!;
+    await ctx.db.patch("projectCompanies", grant._id, { scopes: ["companies:read"] });
+  });
+  const refused = await send();
+  expect([refused.status, (await refused.json()).error.reason]).toEqual([404, "SCOPE_NOT_GRANTED"]);
 });
 it("empresa incompatível preserva original, mas não publica nem expõe dados normalizados", async () => {
   const f = await fixture();

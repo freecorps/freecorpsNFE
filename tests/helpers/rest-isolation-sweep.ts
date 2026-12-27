@@ -293,7 +293,12 @@ const GRANTED_KEY = `fnfe_${"g".repeat(43)}`;
 const UNGRANTED_KEY = `fnfe_${"u".repeat(43)}`;
 let cachedKeyHashes: Promise<[string, string]> | undefined;
 
-async function prepareKeys(t: Awaited<ReturnType<typeof tenantsTest>>["t"], a: Tenant, b: Tenant) {
+async function prepareKeys(
+  t: Awaited<ReturnType<typeof tenantsTest>>["t"],
+  a: Tenant,
+  b: Tenant,
+  grantScopes?: IntegrationScope[],
+) {
   const [grantedHash, ungrantedHash] = await (cachedKeyHashes ??= Promise.all([
     hashApiKey(GRANTED_KEY),
     hashApiKey(UNGRANTED_KEY),
@@ -329,6 +334,7 @@ async function prepareKeys(t: Awaited<ReturnType<typeof tenantsTest>>["t"], a: T
         q.eq("projectId", project._id).eq("companyId", a.ids.companies![0] as Id<"companies">),
       )
       .unique())!;
+    if (grantScopes) await ctx.db.patch("projectCompanies", grant._id, { scopes: grantScopes });
     const fields = {
       projectEpoch: project.accessEpoch,
       scopes: [...integrationScopes],
@@ -368,13 +374,15 @@ const selectorForms = (a: Tenant, b: Tenant): Record<string, (id: string) => str
  * - a resposta aos ids de B difere da resposta aos mesmos ids trocados por inexistentes;
  * - status 5xx fora do c0, a falha sem código público;
  * - um GET muda quando B ganha um lote extra, ou, no c3, quando a empresa de A ganha um.
- * `overrides` completa caminho e corpo que precisam passar da validação de formato.
+ * `overrides` completa caminho e corpo que precisam passar da validação de formato; `grantScopes`
+ * troca os escopos da concessão da empresa de A, que sem ela tem todos.
  */
 export async function sweepRestIsolation(
   operations: RestOperation[],
   options: {
     modules?: typeof platformModules;
     document?: OpenApi;
+    grantScopes?: IntegrationScope[];
     overrides?: Record<string, { path?: Record<string, string>; body?: Record<string, unknown> }>;
     onCall?: (op: string, which: Case, outcome: RestOutcome, seen: { bringsA: boolean }) => void;
   } = {},
@@ -394,7 +402,7 @@ export async function sweepRestIsolation(
   const getClean = async () => {
     if (!clean) {
       const env = await tenantsTest(options.modules);
-      const keys = await prepareKeys(env.t, env.a, env.b);
+      const keys = await prepareKeys(env.t, env.a, env.b, options.grantScopes);
       clean = { env, keys, snap: await snapshot(env.t) };
     }
     return clean;

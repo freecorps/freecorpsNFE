@@ -205,6 +205,45 @@ it("revalida chave, escopo, concessão, empresa e ambiente a cada página", asyn
   });
   await expect(f.read()).rejects.toThrow("NOT_FOUND");
 });
+it("concessão sem o escopo diz a causa; desfeita e refeita, a chave antiga ouve o mesmo de uma empresa inexistente (#1157)", async () => {
+  const f = await fixture();
+  const list = async (companyId: string) => {
+    const response = await f.t.fetch(`/v1/references/cfop?companyId=${companyId}`, {
+      headers: { Authorization: `Bearer ${f.secret}`, "X-Environment": "sandbox" },
+    });
+    return { status: response.status, error: (await response.json()).error };
+  };
+  const patchGrant = (change: { scopes: ["companies:read"] } | { accessEpoch: number }) =>
+    f.t.run(async (ctx) => {
+      const grant = await ctx.db
+        .query("projectCompanies")
+        .withIndex("by_projectId_and_companyId", (q) =>
+          q.eq("projectId", f.scope.projectId).eq("companyId", f.scope.companyId),
+        )
+        .unique();
+      await ctx.db.patch("projectCompanies", grant!._id, change);
+    });
+  // As in the issue: neither the grant nor the key has the route's scope.
+  await f.t.run((ctx) => ctx.db.patch("apiKeys", f.scope.keyId, { scopes: ["companies:read"] }));
+  await patchGrant({ scopes: ["companies:read"] });
+  expect(await list(f.scope.companyId)).toEqual({
+    status: 404,
+    error: {
+      code: "NOT_FOUND",
+      reason: "SCOPE_NOT_GRANTED",
+      message: expect.stringContaining("Empresas e acesso"),
+      retryable: false,
+    },
+  });
+  await patchGrant({ accessEpoch: 1 });
+  const missing = await list("a".repeat(32));
+  expect(missing.error).toEqual({
+    code: "NOT_FOUND",
+    message: "Referência não encontrada.",
+    retryable: false,
+  });
+  expect(await list(f.scope.companyId)).toEqual(missing);
+});
 it("compara o X-Environment com a chave antes de olhar escopo, empresa ou concessão", async () => {
   const f = await fixture();
   await f.publish(await f.stage(), 0);

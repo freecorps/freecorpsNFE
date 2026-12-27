@@ -120,11 +120,16 @@ async function companyServed(
  * Project and grant an operation runs under. The console project has no grant: what it records
  * was authorized by a member (`memberAccess`), revalidated by the callers through the membership
  * and its company access version, so its grant epoch is always 0.
+ *
+ * `heldEpoch` is the grant epoch a key holds for this company. Only against it does a grant in
+ * force without the scope say so (`SCOPE_NOT_GRANTED`, #1157): any other caller, and a key whose
+ * grant is gone, hear the `NOT_FOUND` of a company that does not exist.
  */
 export async function projectAccess(
   ctx: QueryCtx,
   op: Scope,
   purpose: EnvironmentPurpose = environmentPurpose(op),
+  heldEpoch?: number,
 ): Promise<{ project: Doc<"projects">; grant: Pick<Doc<"projectCompanies">, "accessEpoch"> }> {
   await companyScopeAccess(ctx, op, purpose);
   const project = await ctx.db.get("projects", op.projectId);
@@ -135,10 +140,14 @@ export async function projectAccess(
   if (
     !grant?.active ||
     grant.organizationId !== op.organizationId ||
-    !grant.scopes.includes(requiredScope(op.task)) ||
     !grant.environments.includes(op.environment)
   )
     return deny("NOT_FOUND");
+  if (!grant.scopes.includes(requiredScope(op.task)))
+    return deny(
+      "NOT_FOUND",
+      grant.accessEpoch === heldEpoch ? { reason: "SCOPE_NOT_GRANTED" } : {},
+    );
   return { project, grant };
 }
 export const integrationState = v.union(
@@ -247,10 +256,12 @@ export async function keyAccess(
 ) {
   const key = await authenticateKey(ctx, keyHash);
   if (key.organizationId !== op.organizationId || key.projectId !== op.projectId) deny("NOT_FOUND");
-  const { project, grant } = await projectAccess(ctx, op, purpose);
-  if (key.projectEpoch !== project.accessEpoch) deny("INVALID_API_KEY");
   const index = key.companyIds.indexOf(op.companyId);
-  if (index < 0 || key.grantEpochs[index] !== grant.accessEpoch) deny("NOT_FOUND");
+  if (index < 0) deny("NOT_FOUND");
+  const heldEpoch = key.grantEpochs[index];
+  const { project, grant } = await projectAccess(ctx, op, purpose, heldEpoch);
+  if (key.projectEpoch !== project.accessEpoch) deny("INVALID_API_KEY");
+  if (heldEpoch !== grant.accessEpoch) deny("NOT_FOUND");
   const denial =
     key.environment !== op.environment
       ? "ENVIRONMENT_DENIED"

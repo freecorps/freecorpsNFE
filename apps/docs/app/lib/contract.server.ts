@@ -75,7 +75,10 @@ const errorMeaning: { [K in Code]: [(typeof External.publicErrorStatus)[K], stri
     403,
     "O header X-Environment não é o ambiente da chave, faltou ou é desconhecido (nos dois últimos, `reason` diz qual). Também vem com o header certo: quando o ambiente não atende nenhuma empresa da chave, quando não oferece a operação para a empresa ou quando o ID é de um recurso do outro ambiente. Conforme a rota e a empresa, esses casos respondem outro código, como NOT_FOUND.",
   ],
-  NOT_FOUND: [404, "Recurso inexistente ou fora do alcance desta chave. Não revela qual dos dois."],
+  NOT_FOUND: [
+    404,
+    "Recurso inexistente ou fora do alcance desta chave. Não revela qual dos dois, e vale também para listas e tabelas de referência. Em qualquer rota, `reason` `SCOPE_NOT_GRANTED` diz que a chave alcança a empresa, mas a concessão dela ao projeto não tem o escopo da operação.",
+  ],
   INVALID_REQUEST: [
     400,
     "Corpo, headers ou parâmetros fora do schema da operação; `reason` diz a causa e `field`, o campo.",
@@ -268,6 +271,8 @@ const reasonMeaning: { [K in External.PublicErrorReason]: string } = {
   ENVIRONMENT_REQUIRED: "Pedido sem o header X-Environment.",
   ENVIRONMENT_UNKNOWN: "X-Environment diferente de sandbox e production.",
   UNKNOWN_ROUTE: "Caminho ou método que não é rota da API.",
+  SCOPE_NOT_GRANTED:
+    "A concessão da empresa ao projeto não tem o escopo da operação. Inclua-o no painel, em Empresas e acesso; se a chave também não tiver o escopo, gere outra.",
 };
 
 // The codes the API answers with `retryable: true`. Typed against the contract's list, so a code

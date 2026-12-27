@@ -320,13 +320,15 @@ it("refuses another project and organization and read scope cannot be inferred f
     keyHash: await hashApiKey(`fnfe_${"b".repeat(43)}`),
     suffix: crypto.randomUUID(),
   });
+  const token = await f.ticket(part.id);
   await f.t.run((ctx) => ctx.db.patch("apiKeys", f.scope.keyId, { scopes: ["documents:import"] }));
-  for (const [method, path] of [
+  const calls = [
     ["GET", `/v1/exports/${job.id}`],
     ["GET", `/v1/exports/${job.id}/parts`],
     ["POST", `/v1/export-parts/${part.id}/ticket`],
     ["POST", `/v1/exports/${job.id}/revoke`],
-  ] as const) {
+  ] as const;
+  for (const [method, path] of calls) {
     const refused = await f.request(path, method, method === "POST" ? {} : undefined);
     expect([path, refused.status, (await refused.json()).error.code]).toEqual([
       path,
@@ -338,7 +340,30 @@ it("refuses another project and organization and read scope cannot be inferred f
     headers: { Authorization: `Bearer fnfe_${"b".repeat(43)}`, "X-Environment": "sandbox" },
   });
   expect(response.status).toBe(404);
+  expect((await response.json()).error.reason).toBeUndefined();
   expect(other.organizationId).not.toBe(f.scope.organizationId);
+  // #1157: the grant itself lost the scope, and only the export's own key hears why.
+  await f.t.run(async (ctx) => {
+    const grant = (await ctx.db
+      .query("projectCompanies")
+      .withIndex("by_projectId_and_companyId", (q) =>
+        q.eq("projectId", f.scope.projectId).eq("companyId", f.scope.companyId),
+      )
+      .unique())!;
+    await ctx.db.patch("projectCompanies", grant._id, { scopes: ["documents:import"] });
+  });
+  for (const refused of [
+    ...(await Promise.all(
+      calls.map(([method, path]) => f.request(path, method, method === "POST" ? {} : undefined)),
+    )),
+    await f.download(token),
+  ]) {
+    expect(refused.status).toBe(404);
+    expect((await refused.json()).error).toMatchObject({
+      code: "NOT_FOUND",
+      reason: "SCOPE_NOT_GRANTED",
+    });
+  }
 });
 it("refuses download tickets for a part of another project, organization or member", async () => {
   const f = await fixture(),
