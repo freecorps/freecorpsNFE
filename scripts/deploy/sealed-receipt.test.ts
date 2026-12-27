@@ -1,6 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ageBinaries, hasAge as ageAvailable } from "../../tests/helpers/age";
@@ -138,6 +138,7 @@ type Step = {
   env?: Record<string, string>;
   with?: Record<string, string>;
   "continue-on-error"?: boolean;
+  "timeout-minutes"?: number;
 };
 type Workflow = { env?: Record<string, string>; jobs: Record<string, { steps: Step[] }> };
 const workflow = (file: string) =>
@@ -162,6 +163,8 @@ describe("workflows de operação no repositório público", () => {
       expect(install).toBeLessThan(runner);
       const step = job.steps[install]!;
       expect(step["continue-on-error"]).toBe(true);
+      // Quatro tentativas de 60 s passam disto: é o prazo do passo que limita a espera da ação.
+      expect(step["timeout-minutes"]).toBe(2);
       // The same release and checksum the backup verifies.
       expect(step.env).toEqual({ AGE_VERSION: backup.AGE_VERSION, AGE_SHA256: backup.AGE_SHA256 });
       expect(step.run).toContain("sha256sum -c -");
@@ -177,4 +180,19 @@ describe("workflows de operação no repositório público", () => {
       ]);
     },
   );
+
+  it("todo download por curl nos workflows repete, com prazo por tentativa", () => {
+    const downloads = readdirSync(new URL(".github/workflows/", repoUrl)).flatMap((file) =>
+      Object.values(workflow(file).jobs)
+        .flatMap((job) => job.steps ?? [])
+        .flatMap((step) => (step.run ?? "").split("\n"))
+        .filter((line) => /\bcurl\s/.test(line))
+        .map((line) => ({ file, line })),
+    );
+    expect(downloads.map(({ file }) => file)).toEqual(
+      expect.arrayContaining(operational.map(([file]) => file)),
+    );
+    for (const { file, line } of downloads)
+      expect(line, file).toContain("--retry 3 --retry-all-errors --max-time 60 ");
+  });
 });
