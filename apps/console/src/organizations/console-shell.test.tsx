@@ -265,6 +265,7 @@ describe("Início", () => {
     environment: "sandbox",
     companies: { count: 1, truncated: false },
     month: {
+      environment: "sandbox",
       issuances: { authorized: 3, processing: 1, rejected: 1, cancelled: 0 },
       received: 7,
       failedImports: 1,
@@ -336,33 +337,95 @@ describe("Início", () => {
     expect(within(partial).getByText(/até 10 empresas/)).toBeTruthy();
     expect(within(show(true, summary.pending)).getByText(/^Pelo menos 3 itens/)).toBeTruthy();
   });
-  it("separa o mês por ambiente, e cada lista abre nele a partir do dia 1 (#1356)", () => {
-    vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 9, 15, 12) });
-    const from = "2026-10-01";
-    const show = (production: unknown) => {
-      cleanup();
-      setHome({ ...summary, month: { ...summary.month, production } });
-      render(<OrganizationStart org={org("owner")} contextKey="k" />);
-      const card = screen.getByRole("region", { name: "Emissões NFS-e" });
-      return {
-        links: within(card)
-          .getAllByRole("link")
-          .map((link) => link.getAttribute("href")),
-        rejected: within(card).queryByText("Rejeitadas em Produção")?.nextSibling?.textContent,
-      };
+  /** The server of `summary`: it counts the environment asked for, or the deployment's own. */
+  const counting = (base: "sandbox" | "production") => {
+    const month = (environment: string, authorized: number, received: number) => ({
+      environment,
+      issuances: { authorized, processing: 0, rejected: 2, cancelled: 0 },
+      received,
+      partial: false,
+    });
+    const answers: Record<string, unknown> = {
+      sandbox: { ...summary, environment: base, month: month("sandbox", 3, 7) },
+      production: { ...summary, environment: base, month: month("production", 5, 4) },
     };
-    expect(show(null)).toEqual({ links: [`/app/equipe/issuances?env=sandbox&from=${from}`] });
-    // Só a captura liberada: nenhuma emissão real a abrir.
-    expect(show({ received: 4, issuances: null })).toEqual({
-      links: [`/app/equipe/issuances?env=sandbox&from=${from}`],
-    });
-    const issuances = { authorized: 5, processing: 0, rejected: 2, cancelled: 0 };
-    expect(show({ received: 4, issuances })).toEqual({
-      links: ["sandbox", "production"].map(
-        (env) => `/app/equipe/issuances?env=${env}&from=${from}`,
+    const asked = vi.fn(({ environment = base }: { environment?: string }) => answers[environment]);
+    setHome({ ...summary, pending: [] });
+    state.queries["deployment:current"] = { environment: base };
+    state.queries["consoleHome:summary"] = asked;
+    return asked;
+  };
+  const openHome = (environment: "sandbox" | "production") => {
+    cleanup();
+    return render(
+      <FixedProductEnvironment environment={environment}>
+        <OrganizationStart org={org("owner")} contextKey="k" />
+      </FixedProductEnvironment>,
+    );
+  };
+  /** Label, number and link of a panel of "Neste mês". */
+  const panel = (name: string) => {
+    const card = screen.getByRole("region", { name });
+    return [
+      card.querySelector("dt")?.textContent,
+      card.querySelector("dd")?.textContent,
+      within(card)
+        .getAllByRole("link")
+        .map((link) => link.getAttribute("href")),
+    ];
+  };
+  it("o mês conta e nomeia o ambiente da lateral, e cada lista abre nele a partir do dia 1 (#1511)", () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 9, 15, 12) });
+    const issuances = (env: string) => [`/app/equipe/issuances?env=${env}&from=2026-10-01`];
+    const documents = (env: string) => [`/app/equipe/documents?env=${env}&from=2026-10-01`];
+    const asked = counting("sandbox");
+    openHome("sandbox");
+    expect(panel("Emissões NFS-e")).toEqual(["Autorizadas no Sandbox", "3", issuances("sandbox")]);
+    expect(panel("Documentos")).toEqual(["Recebidos no Sandbox", "7", documents("sandbox")]);
+    // The same arguments the route asks ahead.
+    expect(asked.mock.calls.at(-1)![0]).not.toHaveProperty("environment");
+    openHome("production");
+    expect(panel("Emissões NFS-e")).toEqual([
+      "Autorizadas em Produção",
+      "5",
+      issuances("production"),
+    ]);
+    expect(panel("Documentos")).toEqual(["Recebidos em Produção", "4", documents("production")]);
+    // Imports never leave the deployment's environment.
+    expect(panel("Importações com falha")).toEqual([
+      "Com falha no Sandbox",
+      "1",
+      ["/app/equipe/imports"],
+    ]);
+    // A production deployment: its own environment, whatever the tab chose.
+    counting("production");
+    openHome("sandbox");
+    expect(panel("Emissões NFS-e")[0]).toBe("Autorizadas em Produção");
+    expect(panel("Importações com falha")[0]).toBe("Com falha em Produção");
+  });
+  it("com Produção escolhida, não pede o resumo antes de o servidor dizer o ambiente dele", () => {
+    const asked = counting("sandbox");
+    state.queries["deployment:current"] = undefined;
+    openHome("production");
+    expect(asked).not.toHaveBeenCalled();
+    expect(screen.getByText("Carregando o resumo…")).toBeTruthy();
+  });
+  it("as pendências usam o total do sino e dizem que listam as mais urgentes (#1511)", () => {
+    setHome(summary);
+    Object.assign(state.queries["consoleHome:alerts"] as object, { total: 14 });
+    render(<OrganizationStart org={org("owner")} contextKey="k" />);
+    expect(
+      within(screen.getByRole("region", { name: "Pendências" })).getByText(
+        "14 itens precisam de atenção. Aqui, os 3 mais urgentes.",
       ),
-      rejected: "2",
-    });
+    ).toBeTruthy();
+  });
+  it("o limite da conferência das pendências não marca os totais do mês como parciais", () => {
+    setHome({ ...summary, pending: [] });
+    Object.assign(state.queries["consoleHome:alerts"] as object, { partial: true });
+    render(<OrganizationStart org={org("owner")} contextKey="k" />);
+    expect(panel("Emissões NFS-e")[1]).toBe("3");
+    expect(panel("Importações com falha")[1]).toBe("1 ou mais+");
   });
   it("a captura que espera os novos termos diz quem os aceita e leva à aba Captura (#1188)", () => {
     setHome({

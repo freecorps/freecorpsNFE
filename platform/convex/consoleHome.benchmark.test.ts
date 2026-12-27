@@ -10,6 +10,7 @@ import { buildSnapshot, normalizeIssuanceInput } from "./lib/issuanceCore";
 import { settle } from "../../tests/helpers/closure";
 import { fixture, actor } from "../../tests/helpers/export-fixture";
 import { CAPTURE_TERMS_VERSION } from "./lib/fiscalCaptureRelease";
+import { environment } from "./lib/projectValues";
 import { benchmarkLimits } from "../../scripts/lib/budget.mjs";
 
 /**
@@ -18,9 +19,10 @@ import { benchmarkLimits } from "../../scripts/lib/budget.mjs";
  * one that only marks `truncated`), 101 issuances and 101 received documents of the month and
  * 6 imports of 20 files per company. The rows are clones of records produced by the real
  * importer and by `buildSnapshot`, so their sizes are those of production rows. The ceilings in
- * `budget.json` are the "tudo no limite" reads plus 10%: of `summary` as measured in #569, of
- * `alerts` as measured in #1356, which no longer reads the good batches. "emissões pausadas" is the
- * most the bell reads of issuances; "muitos lotes" and "emissão real rejeitada" are #1356's volume.
+ * `budget.json` are the "tudo no limite" reads plus 10%: of `summary` as measured in #1511, one
+ * environment at a time, of `alerts` as measured in #1356, which no longer reads the good batches.
+ * "emissões pausadas" is the most the bell reads of issuances; "muitos lotes" and "emissão real
+ * rejeitada" are #1356's volume.
  */
 const DAY = 86_400_000;
 const NOW = Date.UTC(2026, 9, 15, 15);
@@ -100,6 +102,7 @@ const summaryArgs = {
   organizationId: v.id("organizations"),
   monthStart: v.number(),
   asOf: v.number(),
+  environment: v.optional(environment),
   contextKey: v.string(),
 };
 type SummaryArgs = { organizationId: Id<"organizations">; monthStart: number; asOf: number };
@@ -455,7 +458,7 @@ async function scenario(shape: Shape) {
         state: "failed",
       });
     });
-  const runs: { summary: Metrics; alerts: Metrics }[] = [];
+  const runs: { summary: Metrics; productionSummary: Metrics; alerts: Metrics }[] = [];
   const args = {
     organizationId: f.scope.organizationId,
     monthStart: MONTH_START,
@@ -463,30 +466,43 @@ async function scenario(shape: Shape) {
     contextKey: "benchmark-285",
   };
   let summary: Awaited<ReturnType<typeof owner.client.query<typeof api.consoleHome.summary>>>;
+  let production: typeof summary;
   let alerts: Awaited<ReturnType<typeof owner.client.query<typeof api.consoleHome.alerts>>>;
   for (let run = 0; run < 5; run++) {
     summary = await owner.client.query(api.consoleHome.summary, args);
+    const summaryReads = last.summary!;
+    // The same Início with Produção chosen (#1511).
+    production = await owner.client.query(api.consoleHome.summary, {
+      ...args,
+      environment: "production",
+    });
     alerts = await owner.client.query(api.consoleHome.alerts, args);
-    runs.push({ summary: last.summary!, alerts: last.alerts! });
+    runs.push({ summary: summaryReads, productionSummary: last.summary!, alerts: last.alerts! });
   }
-  const median = (name: "summary" | "alerts") =>
+  const median = (name: "summary" | "productionSummary" | "alerts") =>
     Math.round(runs.map((run) => run[name].ms).sort((a, b) => a - b)[2]!);
   // 40 failed operations per company are read, two batches of 20; the rest marks it partial.
   expect(alerts!.failedImports).toBe(shape.imports === "failed" ? 20 : shape.volume ? 20 : 0);
   expect(summary!.companies).toEqual({ count: 10, truncated: true });
   if (shape.production) {
     // 100 counted per company, the 101st only marks the month partial.
-    expect(summary!.month?.production).toEqual({ received: 1000, issuances: null });
+    expect(production!.month).toMatchObject({ received: 1000, partial: true });
     expect(alerts!.pending.filter((item) => item.kind === "capture-attention")).toHaveLength(10);
   } else if (shape.issuer) {
-    expect(summary!.month?.production?.issuances?.rejected).toBe(1000);
+    expect(production!.month?.issuances.rejected).toBe(1000);
+    expect(summary!.month?.issuances.rejected).toBe(0);
     // The limit is the company's, for both environments together.
     expect(alerts!.total).toBe(1000);
-  } else expect(summary!.month?.production).toBeNull();
+  } else
+    expect(production!.month).toMatchObject({
+      received: 0,
+      issuances: { authorized: 0, processing: 0, rejected: 0, cancelled: 0 },
+    });
   const s = { ...runs[0]!.summary, ms: median("summary") };
   const a = { ...runs[0]!.alerts, ms: median("alerts") };
   return {
     summary: s,
+    productionSummary: { ...runs[0]!.productionSummary, ms: median("productionSummary") },
     alerts: a,
     // The Início subscribes both: `alerts` is the one the shell's bell already holds.
     home: {
@@ -521,7 +537,7 @@ it("measures the Início summary at the limits it allows", async () => {
     mkdirSync(".ci-results/285", { recursive: true });
     writeFileSync(".ci-results/285/summary.json", JSON.stringify(results, null, 2) + "\n");
   }
-  const { summary, alerts } = results["tudo no limite"]!;
+  const { summary, productionSummary, alerts } = results["tudo no limite"]!;
   // Nenhuma operação em andamento ou concluída é lida pelo sino (#1015).
   expect(alerts.operationReadGroups).toBe(0);
   expect(results["importações com falha"]!.alerts.operationReadGroups).toBe(0);
@@ -529,14 +545,17 @@ it("measures the Início summary at the limits it allows", async () => {
   expect(results["muitos lotes"]!.alerts.documentsRead).toBeLessThan(
     results["só a preparação"]!.alerts.documentsRead + 10 * 10,
   );
-  expect(summary.bytesRead).toBeLessThan(LIMITS.bytesRead);
-  expect(summary.documentsRead).toBeLessThan(LIMITS.documentsRead);
-  expect(summary.databaseQueries).toBeLessThan(LIMITS.databaseQueries);
+  for (const reads of [summary, productionSummary]) {
+    expect(reads.bytesRead).toBeLessThan(LIMITS.bytesRead);
+    expect(reads.documentsRead).toBeLessThan(LIMITS.documentsRead);
+    expect(reads.databaseQueries).toBeLessThan(LIMITS.databaseQueries);
+  }
   expect(alerts.bytesRead).toBeLessThan(LIMITS.alertsBytesRead);
   expect(alerts.documentsRead).toBeLessThan(LIMITS.alertsDocumentsRead);
   expect(alerts.databaseQueries).toBeLessThan(LIMITS.alertsDatabaseQueries);
   expect(results["emissões pausadas"]!.alerts.bytesRead).toBeLessThan(LIMITS.pausedAlertsBytesRead);
   const issuer = results["emissão real rejeitada"]!;
-  expect(issuer.summary.bytesRead).toBeLessThan(LIMITS.issuerBytesRead);
+  for (const reads of [issuer.summary, issuer.productionSummary])
+    expect(reads.bytesRead).toBeLessThan(LIMITS.issuerBytesRead);
   expect(issuer.alerts.bytesRead).toBeLessThan(LIMITS.issuerAlertsBytesRead);
 });

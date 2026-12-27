@@ -44,9 +44,9 @@ const summary = {
   environment: "sandbox",
   companies: { count: 2, truncated: false },
   month: {
+    environment: "sandbox",
     issuances: { authorized: 0, processing: 0, rejected: 0, cancelled: 0 },
     received: 0,
-    production: null,
     partial: false,
   },
   tasks: {

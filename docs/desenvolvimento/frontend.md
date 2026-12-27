@@ -331,9 +331,11 @@ atingir um limite, a contagem aparece com "+", e sem pendência na lista o Iníc
 e o sino dizem que a conferência foi parcial, nunca "Tudo em dia" (#1356). Uma importação com falha segue a
 mesma regra da tela de importação (`importFileOutcome`, #507): processamento
 concluído com `XML_SCHEMA_UNSUPPORTED` é XML recusado, não documento
-importado. Quando alguma empresa que o membro lê tem Produção, os totais do mês
-aparecem separados por ambiente, e as emissões reais que pedem ação entram nas
-pendências com o ambiente no título. O cartão de recebidos soma as empresas e
+importado. Os totais do mês contam só o ambiente da lateral e o nomeiam, como a
+lista para onde cada cartão leva (#1511); em Produção, o servidor soma só as
+empresas que a têm. As pendências não seguem a lateral: as emissões reais que
+pedem ação entram nelas sempre, com o ambiente no título, e as importações com
+falha são as do ambiente do deployment, o único que importa. O cartão de recebidos soma as empresas e
 não conta as NFS-e emitidas aqui; a lista para onde ele leva é de uma empresa e
 as inclui, e o cartão diz isso. O developer vê só a tarefa de
 integração, sem dados fiscais.

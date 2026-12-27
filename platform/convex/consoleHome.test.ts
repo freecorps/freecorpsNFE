@@ -139,6 +139,15 @@ async function member(
   return { userId, client, membershipId };
 }
 
+/** What the list of issuances reads of the frozen snapshot (`issuanceListRow`). */
+const SNAPSHOT = JSON.stringify({
+  issueDate: "2026-10-14",
+  competence: "2026-10",
+  market: "domestic",
+  amount: { currency: "BRL", value: "100.00" },
+  taker: { name: "Tomador Sintético Ltda" },
+});
+
 /** Month of synthetic work on one company: issuances, documents, a failed import and setup. */
 async function work(
   t: T,
@@ -207,7 +216,7 @@ async function work(
         series: "1",
         number: ++number,
         dpsId: `DPS${String(number).padStart(42, "0")}`,
-        snapshot: "{}",
+        snapshot: SNAPSHOT,
         snapshotSha256: "synthetic",
         submissions: 1,
         version: 1,
@@ -353,9 +362,9 @@ describe("Início do console", () => {
     expect(summary.environment).toBe("sandbox");
     expect(summary.companies).toEqual({ count: 2, truncated: false });
     expect(summary.month).toEqual({
+      environment: "sandbox",
       issuances: { authorized: 2, processing: 2, rejected: 2, cancelled: 0 },
       received: 4,
-      production: null,
       partial: false,
     });
     // The pending items and the failed imports come from `alerts`, the bell's query (#569).
@@ -720,6 +729,12 @@ describe("prontidão por tarefa", () => {
     }))
       vi.stubEnv(name, value);
     const tasks = await tasksOf(s.owner, s.a.organizationId);
+    // Its own environment is the only one counted: the other is refused, never answered as empty.
+    const month = (environment?: "sandbox" | "production") =>
+      s.owner.client.query(api.consoleHome.summary, { ...args(s.a.organizationId), environment });
+    expect((await month()).month).toMatchObject({ environment: "production", received: 0 });
+    expect(await month("production")).toEqual(await month());
+    expect(await code(month("sandbox"))).toBe("INVALID_REQUEST");
     expect(steps(tasks.issue)).toEqual([
       ["company", "unavailable", null, "deployment"],
       ["permission", "unavailable", null, "deployment"],
@@ -936,6 +951,23 @@ describe("captura em Produção no Início", () => {
           createdAt: listedAt,
         });
     });
+  /** The month in production with these documents and no invoice. */
+  const production = (received: number) => ({
+    environment: "production",
+    issuances: { authorized: 0, processing: 0, rejected: 0, cancelled: 0 },
+    received,
+    partial: false,
+  });
+  const productionOf = async (
+    actor: { client: Setup["owner"]["client"] },
+    id: Id<"organizations">,
+  ) =>
+    (
+      await actor.client.query(api.consoleHome.summary, {
+        ...args(id),
+        environment: "production",
+      })
+    ).month;
   const pending = (alerts: { pending: { kind: string; companyId: string }[] }) =>
     alerts.pending.filter((item) => item.kind.startsWith("capture"));
   const alertsOf = (
@@ -988,8 +1020,8 @@ describe("captura em Produção no Início", () => {
     // A sandbox stream in attention is not a pending item of the Início.
     await stream(s, s.a.second, { environment: "sandbox", state: "attention" });
     const summary = await s.owner.client.query(api.consoleHome.summary, args(s.a.organizationId));
-    expect(summary.month?.received).toBe(4);
-    expect(summary.month?.production).toEqual({ received: 2, issuances: null });
+    expect(summary.month).toMatchObject({ environment: "sandbox", received: 4 });
+    expect(await productionOf(s.owner, s.a.organizationId)).toEqual(production(2));
     const alerts = await alertsOf(s.owner, s.a.organizationId);
     expect(pending(alerts)).toEqual([
       expect.objectContaining({
@@ -1123,29 +1155,17 @@ describe("captura em Produção no Início", () => {
     await captured(s, s.a.first);
     await stream(s, s.a.second, { state: "attention", code: "CAPTURE_FISCAL_DENIED" });
     for (const actor of [s.operator, s.viewer]) {
-      const summary = await actor.client.query(api.consoleHome.summary, args(s.a.organizationId));
       // Granted only the first company: its documents, not the other's attention.
-      expect(summary.month?.production).toEqual({ received: 2, issuances: null });
+      expect(await productionOf(actor, s.a.organizationId)).toEqual(production(2));
       expect(pending(await alertsOf(actor, s.a.organizationId))).toEqual([]);
     }
-    const outsider = await s.outsider.client.query(
-      api.consoleHome.summary,
-      args(s.a.organizationId),
-    );
-    expect(outsider.month?.production).toBeNull();
-    const developer = await s.developer.client.query(
-      api.consoleHome.summary,
-      args(s.a.organizationId),
-    );
-    expect(developer).toMatchObject({ month: null });
+    expect(await productionOf(s.outsider, s.a.organizationId)).toEqual(production(0));
+    expect(await productionOf(s.developer, s.a.organizationId)).toBeNull();
     expect(await alertsOf(s.developer, s.a.organizationId)).toMatchObject({ pending: [] });
     expect(pending(await alertsOf(s.outsider, s.a.organizationId))).toEqual([]);
     // Another organization sees none of it.
-    const other = await s.otherOwner.client.query(
-      api.consoleHome.summary,
-      args(s.b.organizationId),
-    );
-    expect(other.month?.production).toBeNull();
+    expect(await productionOf(s.otherOwner, s.b.organizationId)).toEqual(production(0));
+    expect(await code(productionOf(s.otherOwner, s.a.organizationId))).toBe("ACCESS_DENIED");
     expect(pending(await alertsOf(s.otherOwner, s.b.organizationId))).toEqual([]);
   });
 
@@ -1159,8 +1179,7 @@ describe("captura em Produção no Início", () => {
       code: "CAPTURE_RELEASE_WITHDRAWN",
       lastSuccessAt: NOW - 40 * DAY,
     });
-    const summary = await s.owner.client.query(api.consoleHome.summary, args(s.a.organizationId));
-    expect(summary.month?.production).toEqual({ received: 2, issuances: null });
+    expect(await productionOf(s.owner, s.a.organizationId)).toEqual(production(2));
     expect(pending(await alertsOf(s.owner, s.a.organizationId))).toEqual([]);
     // Without the deployment switch every release reads as withdrawn: nothing pending either.
     vi.stubEnv("FNFE_CAPTURE_FISCAL", undefined);
@@ -1540,8 +1559,13 @@ describe("recortes do Início (#1356)", () => {
   type Setup = Awaited<ReturnType<typeof setup>>;
   const alertsOf = (actor: Actor, organizationId: Id<"organizations">) =>
     actor.client.query(api.consoleHome.alerts, args(organizationId));
-  const monthOf = async (actor: Actor, organizationId: Id<"organizations">) =>
-    (await actor.client.query(api.consoleHome.summary, args(organizationId))).month!;
+  const monthOf = async (
+    actor: Actor,
+    organizationId: Id<"organizations">,
+    environment?: "sandbox" | "production",
+  ) =>
+    (await actor.client.query(api.consoleHome.summary, { ...args(organizationId), environment }))
+      .month!;
   /** The scope of the console's project, as `work` created it. */
   const scopeOf = (s: Setup, companyId: Id<"companies">) =>
     s.t.run(async (ctx) => {
@@ -1598,7 +1622,7 @@ describe("recortes do Início (#1356)", () => {
             series: "1",
             number: 1000 + n,
             dpsId: `DPS${String(1000 + n).padStart(42, "0")}`,
-            snapshot: "{}",
+            snapshot: SNAPSHOT,
             snapshotSha256: "synthetic",
             submissions: 1,
             version: 1,
@@ -1747,7 +1771,7 @@ describe("recortes do Início (#1356)", () => {
     });
   });
 
-  it("lista a emissão real rejeitada com o ambiente dela, e separa os totais do mês", async () => {
+  it("lista a emissão real rejeitada com o ambiente dela", async () => {
     const s = await setup();
     await issuer(s, s.a.first);
     const [rejected] = await issuances(s, s.a.first, "production", "rejected", [NOW - DAY]);
@@ -1782,16 +1806,50 @@ describe("recortes do Início (#1356)", () => {
     expect(await code(alertsOf(s.otherOwner, s.a.organizationId))).toBe("ACCESS_DENIED");
     const elsewhere = await member(s.t, s.a.organizationId, "operator", [s.a.second]);
     expect(await production(elsewhere)).toEqual([]);
-    expect((await monthOf(elsewhere, s.a.organizationId)).production).toBeNull();
-
-    const month = await monthOf(s.operator, s.a.organizationId);
-    expect(month.issuances).toEqual({ authorized: 1, processing: 1, rejected: 1, cancelled: 0 });
-    expect(month.production?.issuances).toEqual({
-      authorized: 1,
-      processing: 1,
-      rejected: 1,
-      cancelled: 0,
+    // Asking for Produção does not open it: the company never released it (#1511).
+    expect(await monthOf(elsewhere, s.a.organizationId, "production")).toEqual({
+      environment: "production",
+      issuances: { authorized: 0, processing: 0, rejected: 0, cancelled: 0 },
+      received: 0,
+      partial: false,
     });
+  });
+
+  it("o mês conta só o ambiente pedido, o mesmo que a lista de emissões mostra (#1511)", async () => {
+    const s = await setup();
+    await issuer(s, s.a.first);
+    const dates = (count: number) => [
+      ...Array.from({ length: count }, (_, n) => NOW - DAY - n),
+      MONTH_START - 1,
+    ];
+    await issuances(s, s.a.first, "production", "authorized", dates(4));
+    await issuances(s, s.a.first, "production", "rejected", dates(2));
+    for (const [environment, expected] of [
+      ["sandbox", { authorized: 1, processing: 1, rejected: 1, cancelled: 0 }],
+      ["production", { authorized: 4, processing: 0, rejected: 2, cancelled: 0 }],
+    ] as const) {
+      const month = await monthOf(s.operator, s.a.organizationId, environment);
+      expect(month).toMatchObject({ environment, issuances: expected });
+      const list = await s.operator.client.query(api.issuanceConsole.list, {
+        organizationId: s.a.organizationId,
+        companyId: s.a.first,
+        environment,
+        from: MONTH_START,
+        paginationOpts: { numItems: 50, cursor: null },
+      });
+      const listed = { authorized: 0, processing: 0, rejected: 0, cancelled: 0 };
+      for (const row of list.page) listed[row.state] += 1;
+      expect(listed).toEqual(month.issuances);
+    }
+    // The tasks do not follow the environment asked for.
+    const tasks = async (environment: "sandbox" | "production") =>
+      (
+        await s.operator.client.query(api.consoleHome.summary, {
+          ...args(s.a.organizationId),
+          environment,
+        })
+      ).tasks;
+    expect(await tasks("production")).toEqual(await tasks("sandbox"));
   });
 
   it("retirada a emissão real, a rejeição continua à vista", async () => {

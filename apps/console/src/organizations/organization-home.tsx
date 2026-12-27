@@ -18,7 +18,7 @@ import {
   type Destination,
 } from "../console-task";
 import type { Organization } from "./organizations";
-import { useBaseEnvironment } from "../lib/deployment";
+import { useScreenEnvironment } from "../lib/screen-environment";
 import { useOrganizationScope } from "./organization-scope";
 import { HomeRecent, usePrewarmRecent } from "./home-recent";
 import { alertsArgs, homeSummaryArgs } from "../lib/page-queries";
@@ -36,17 +36,26 @@ type Alerts = FunctionReturnType<typeof api.consoleHome.alerts>;
 /**
  * The Início's two queries on the bell's clock (`useHourClock`): `consoleHome.alerts` with the
  * bell's arguments, so the Início reuses the shell's subscription (#569), `null` for a role that
- * does not read fiscal work, which neither asks; and `consoleHome.summary` of the same month.
+ * does not read fiscal work, which neither asks; and `consoleHome.summary` of the same month, in
+ * the environment the shell shows (#1511).
  * Each keeps its last answer while the turn of the hour opens the next subscription.
  */
 function useHome(org: Organization, contextKey: string) {
   const now = useHourClock();
+  const { environment, confirmed, own } = useScreenEnvironment();
   // Another month is another page: its counts never show under the new month's name.
   const scope = `${org.id}:${contextKey}:${now.monthStart}`;
   const reads = org.capabilities.readDocuments;
   const summary = useKept(
-    useQuery(api.consoleHome.summary, homeSummaryArgs({ org, contextKey }, now)),
-    scope,
+    useQuery(
+      api.consoleHome.summary,
+      // The deployment's own goes unnamed, as the route asked ahead; another waits for the server
+      // to say it is another.
+      own || confirmed
+        ? homeSummaryArgs({ org, contextKey }, now, own ? undefined : environment)
+        : "skip",
+    ),
+    `${scope}:${environment}`,
   );
   const alerts = useKept(
     useQuery(api.consoleHome.alerts, reads ? alertsArgs({ org, contextKey }, now) : "skip"),
@@ -461,7 +470,7 @@ function Pendings({
       title="Pendências"
       description={`${partial ? "Pelo menos " : ""}${
         total === 1 ? "1 item precisa" : `${total} itens precisam`
-      } de atenção.${total > pending.length ? ` Aqui, os ${pending.length} primeiros.` : ""}`}
+      } de atenção.${total > pending.length ? ` Aqui, os ${pending.length} mais urgentes.` : ""}`}
     >
       <ul className="home-pending">
         {pending.map((item) => {
@@ -491,62 +500,60 @@ function Pendings({
 type Month = NonNullable<Summary["month"]>;
 /**
  * The way to the list behind a panel, in the environment it counted and from the month's first day
- * (#1356). With Produção in the panel, one link for each environment, as the numbers are.
+ * (#1356).
  */
-function ListLinks({
+function ListLink({
   org,
   to,
   label,
   environment,
-  production,
   monthStart,
 }: {
   org: Organization;
   to: "/app/$organizationSlug/documents" | "/app/$organizationSlug/issuances";
   label: string;
-  environment: Summary["environment"];
-  /** The panel has Produção's numbers beside the Sandbox's. */
-  production: boolean;
+  environment: Month["environment"];
   monthStart: number;
 }) {
   // The browser's own first day, as `formatMonth` names the month: "sv" writes AAAA-MM-DD.
   const from = new Date(monthStart).toLocaleDateString("sv");
-  return (production ? (["sandbox", "production"] as const) : [environment]).map((env) => (
+  return (
     <Link
-      key={env}
       className="home-kpi__link"
       to={to}
       params={{ organizationSlug: org.slug }}
-      search={{ env, from }}
+      search={{ env: environment, from }}
     >
-      {label}
-      {production ? (env === "sandbox" ? " no Sandbox" : " em Produção") : null}{" "}
-      <span aria-hidden="true">→</span>
+      {label} <span aria-hidden="true">→</span>
     </Link>
-  ));
+  );
 }
+const inEnvironment = (environment: Month["environment"]) =>
+  environment === "production" ? "em Produção" : "no Sandbox";
 /**
  * The month in three panels of the same size: documents, issuances and imports. Each has one
- * number that answers its question, the details below it and the way to its list.
+ * number that answers its question, the environment it counts (#1511), the details below it and
+ * the way to its list.
  */
 function MonthCounts({
   org,
   month,
   alerts,
   monthStart,
-  companies: { count, truncated },
+  summary: {
+    companies: { count, truncated },
+    environment: importsEnvironment,
+  },
 }: {
   org: Organization;
   month: Month;
   alerts: Alerts;
   monthStart: number;
-  companies: Summary["companies"];
+  summary: Summary;
 }) {
-  const { environment } = useBaseEnvironment();
   const params = { organizationSlug: org.slug };
-  // The failed imports come with the pending items, and their limit with them.
-  const partial = month.partial || alerts.partial;
-  const real = month.production?.issuances;
+  const { environment, partial } = month;
+  const where = inEnvironment(environment);
   const list = { org, environment, monthStart };
   return (
     <section className="ui-section" aria-labelledby="home-month-title">
@@ -570,27 +577,9 @@ function MonthCounts({
             <Icon name="document" /> Documentos
           </h3>
           <dl className="home-kpi__main">
-            <Count
-              label={month.production ? "Documentos recebidos no sandbox" : "Documentos recebidos"}
-              value={month.received}
-              partial={partial}
-            />
+            <Count label={`Recebidos ${where}`} value={month.received} partial={partial} />
           </dl>
-          {month.production ? (
-            <dl className="home-kpi__facts">
-              <Fact
-                label="Recebidos em Produção"
-                value={month.production.received}
-                partial={partial}
-              />
-            </dl>
-          ) : null}
-          <ListLinks
-            {...list}
-            production={!!month.production}
-            to="/app/$organizationSlug/documents"
-            label="Ver documentos"
-          />
+          <ListLink {...list} to="/app/$organizationSlug/documents" label="Ver documentos" />
         </section>
         <section className="ui-card home-kpi" aria-labelledby="home-month-issuances">
           <h3 id="home-month-issuances" className="home-kpi__title">
@@ -598,7 +587,7 @@ function MonthCounts({
           </h3>
           <dl className="home-kpi__main">
             <Count
-              label={real ? "Autorizadas no sandbox" : "Autorizadas"}
+              label={`Autorizadas ${where}`}
               value={month.issuances.authorized}
               partial={partial}
             />
@@ -613,39 +602,19 @@ function MonthCounts({
             />
             <Fact label="Canceladas" value={month.issuances.cancelled} partial={partial} />
           </dl>
-          {real ? (
-            <dl className="home-kpi__facts">
-              <Fact label="Autorizadas em Produção" value={real.authorized} partial={partial} />
-              <Fact
-                label="Em processamento em Produção"
-                value={real.processing}
-                partial={partial}
-              />
-              <Fact
-                label="Rejeitadas em Produção"
-                value={real.rejected}
-                partial={partial}
-                tone="danger"
-              />
-              <Fact label="Canceladas em Produção" value={real.cancelled} partial={partial} />
-            </dl>
-          ) : null}
-          <ListLinks
-            {...list}
-            production={!!real}
-            to="/app/$organizationSlug/issuances"
-            label="Ver emissões"
-          />
+          <ListLink {...list} to="/app/$organizationSlug/issuances" label="Ver emissões" />
         </section>
+        {/* The title says what the number counts: a zero here is not "no imports" (#1511). */}
         <section className="ui-card home-kpi" aria-labelledby="home-month-imports">
           <h3 id="home-month-imports" className="home-kpi__title">
-            <Icon name="upload" /> Importações
+            <Icon name="upload" /> Importações com falha
           </h3>
           <dl className="home-kpi__main">
             <Count
-              label="Importações com falha"
+              // Imports exist only in the deployment's environment, whatever the chosen one.
+              label={`Com falha ${inEnvironment(importsEnvironment)}`}
               value={alerts.failedImports}
-              partial={partial}
+              partial={alerts.partial}
               tone="danger"
             />
           </dl>
@@ -656,7 +625,7 @@ function MonthCounts({
           ) : null}
         </section>
       </div>
-      {partial && (
+      {(partial || alerts.partial) && (
         <p className="home-stats__note">
           Contagem parcial (+): o resumo considera até 10 empresas e os registros mais recentes de
           cada uma. A lista de cada tela tem o total.
@@ -702,7 +671,7 @@ function HomeSections({
             month={month}
             alerts={alerts}
             monthStart={monthStart}
-            companies={summary.companies}
+            summary={summary}
           />
           <HomeRecent org={org} contextKey={contextKey} />
         </>

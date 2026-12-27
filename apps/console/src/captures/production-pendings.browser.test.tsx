@@ -49,9 +49,9 @@ function server(pending: unknown[]) {
     environment: "sandbox",
     companies: { count: 1, truncated: false },
     month: {
+      environment: "sandbox",
       issuances: { authorized: 0, processing: 0, rejected: 0, cancelled: 0 },
       received: 0,
-      production: null,
       partial: false,
     },
     tasks: { import: null, issue: null, capture: null, integrate: null },
