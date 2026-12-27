@@ -1711,6 +1711,23 @@ describe("recortes do Início (#1356)", () => {
     },
   );
 
+  it("a recusa de um lote sem os campos aparece mesmo com o lote mais antigo do mês no índice", async () => {
+    const s = await setup();
+    await s.t.run(async (ctx) => {
+      for (const row of await ctx.db.query("imports").collect())
+        await ctx.db.patch("imports", row._id, { marksRefusals: "company" });
+    });
+    await goodBatches(s, s.a.first, 1);
+    const refused = await s.t.run(async (ctx) => {
+      const file = (await ctx.db.query("importFiles").order("desc").first())!;
+      await ctx.db.patch("importFiles", file._id, { refused: true });
+      return file.importId;
+    });
+    await goodBatches(s, s.a.first, 1, "company");
+    const { pending } = await alertsOf(s.operator, s.a.organizationId);
+    expect(pending.map((item) => item.recordId)).toContain(refused);
+  });
+
   it("dez rejeições de teste mais novas não tiram da lista a rejeição real", async () => {
     const s = await setup();
     await issuer(s, s.a.first);

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { formatMonth, todayInBrasilia } from "../lib/format";
+import { formatMonth } from "../lib/format";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { useQuery } from "../lib/convex-query";
 import type { FunctionReturnType } from "convex/server";
@@ -508,8 +508,8 @@ function ListLinks({
   production: boolean;
   monthStart: number;
 }) {
-  // Half a day in, the month's first day is Brasília's too, whatever the browser's time zone.
-  const from = todayInBrasilia(monthStart + 43_200_000);
+  // The browser's own first day, as `formatMonth` names the month: "sv" writes AAAA-MM-DD.
+  const from = new Date(monthStart).toLocaleDateString("sv");
   return (production ? (["sandbox", "production"] as const) : [environment]).map((env) => (
     <Link
       key={env}

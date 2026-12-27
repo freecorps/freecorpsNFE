@@ -612,18 +612,17 @@ async function failedImportsOf(
         at: batch.createdAt,
       });
   };
-  const batches = () =>
-    ctx.db
-      .query("imports")
-      .withIndex("by_organizationId_and_companyId_and_environment", (q) =>
-        q
-          .eq("organizationId", organizationId)
-          .eq("companyId", companyId)
-          .eq("environment", environment)
-          .gte("_creationTime", monthStart),
-      );
-  const oldest = await batches().first();
-  if (!oldest) return { items: [], partial };
+  const imported = await ctx.db
+    .query("imports")
+    .withIndex("by_organizationId_and_companyId_and_environment", (q) =>
+      q
+        .eq("organizationId", organizationId)
+        .eq("companyId", companyId)
+        .eq("environment", environment)
+        .gte("_creationTime", monthStart),
+    )
+    .first();
+  if (!imported) return { items: [], partial };
 
   const refused = await ctx.db
     .query("importFiles")
@@ -684,49 +683,47 @@ async function failedImportsOf(
     left -= Math.min(operations.length, left);
   }
 
-  // Batches are admitted in order: with the month's oldest one in the index, every one is. The rest
-  // goes when no month holds a batch from before the index.
-  if (oldest.marksRefusals !== "company") {
-    const newest = (
-      await Promise.all(
-        ([true, undefined] as const).map((marksRefusals) =>
-          ctx.db
-            .query("imports")
-            .withIndex("by_companyId_and_environment_and_marksRefusals", (q) =>
-              q
-                .eq("companyId", companyId)
-                .eq("environment", environment)
-                .eq("marksRefusals", marksRefusals)
-                .gte("_creationTime", monthStart),
-            )
-            .order("desc")
-            .take(MAX_UNINDEXED_IMPORTS + 1),
-        ),
-      )
-    )
-      .flat()
-      .sort((a, b) => b._creationTime - a._creationTime);
-    if (newest.length > MAX_UNINDEXED_IMPORTS) partial = true;
+  // Always asked, never inferred from the month's oldest batch: a release reverted and published
+  // again leaves batches without the index between others in it.
+  const newest = (
     await Promise.all(
-      newest.slice(0, MAX_UNINDEXED_IMPORTS).map(async (batch) => {
-        if (failed.has(batch._id)) return;
-        // Only an accepted file has an operation; the others were not sent or still wait.
-        const files = await ctx.db
-          .query("importFiles")
-          .withIndex("by_importId_and_state", (q) =>
-            q.eq("importId", batch._id).eq("state", "accepted"),
+      ([true, undefined] as const).map((marksRefusals) =>
+        ctx.db
+          .query("imports")
+          .withIndex("by_companyId_and_environment_and_marksRefusals", (q) =>
+            q
+              .eq("companyId", companyId)
+              .eq("environment", environment)
+              .eq("marksRefusals", marksRefusals)
+              .gte("_creationTime", monthStart),
           )
-          .take(MAX_IMPORT_FILES);
-        for (const file of files)
-          if (
-            batch.marksRefusals
-              ? file.refused
-              : needsAttention(importFileOutcome(await importFileState(ctx, file)))
-          )
-            return add(batch);
-      }),
-    );
-  }
+          .order("desc")
+          .take(MAX_UNINDEXED_IMPORTS + 1),
+      ),
+    )
+  )
+    .flat()
+    .sort((a, b) => b._creationTime - a._creationTime);
+  if (newest.length > MAX_UNINDEXED_IMPORTS) partial = true;
+  await Promise.all(
+    newest.slice(0, MAX_UNINDEXED_IMPORTS).map(async (batch) => {
+      if (failed.has(batch._id)) return;
+      // Only an accepted file has an operation; the others were not sent or still wait.
+      const files = await ctx.db
+        .query("importFiles")
+        .withIndex("by_importId_and_state", (q) =>
+          q.eq("importId", batch._id).eq("state", "accepted"),
+        )
+        .take(MAX_IMPORT_FILES);
+      for (const file of files)
+        if (
+          batch.marksRefusals
+            ? file.refused
+            : needsAttention(importFileOutcome(await importFileState(ctx, file)))
+        )
+          return add(batch);
+    }),
+  );
   return { items: [...failed.values()], partial };
 }
 const currentOperation = (file: Doc<"importFiles">) =>
