@@ -449,8 +449,7 @@ retiradas.
 
 Anunciar a emissão de NFS-e com validade fiscal só por empresa que ativa a
 emissão real, com o sandbox simulado ao lado. A emissão de NF-e aparece só nos
-guias, e cada trecho que a cita diz que é do sandbox ou que não tem validade
-fiscal (prova: `tests/publicSite.test.ts` › "os guias só citam a emissão de
+guias, e a linha que a cita traz "sandbox" ou "sem validade fiscal" (prova: `tests/publicSite.test.ts` › "os guias só citam a emissão de
 NF-e como ensaio do sandbox"); a landing não a cita. Não anunciar emissão de
 NFC-e, cálculo tributário, captura de NFS-e, importação de lotes NFS-e ABRASF
 ([IMPORTS.md](IMPORTS.md#lotes-nfs-e-abrasf-retirados)), importação de NFS-e

@@ -384,9 +384,7 @@ describe("distribuição pública estática", () => {
         .map((line) => ({ name, line })),
     );
     expect(cited).not.toEqual([]);
-    expect(
-      cited.filter(({ line }) => !/sandbox|sem validade fiscal|não gera|não emite/i.test(line)),
-    ).toEqual([]);
+    expect(cited.filter(({ line }) => !/sandbox|sem validade fiscal/i.test(line))).toEqual([]);
     // The guide opens with it, before anything else.
     expect(guides["emitir-nfe"]).toMatch(
       /^---\n[^]*?\n---\n\n<Callout type="warn" title="Sem validade fiscal">/,

@@ -614,7 +614,7 @@ const nfeIssuanceRequest = {
   recipient: {
     cnpj: v.recipientCnpj,
     name: "DESTINATARIO EXEMPLO S/A",
-    stateRegistration: "244000000110",
+    stateRegistration: "244000008113",
     address: nfeAddress("3509502", "Campinas"),
   },
   items: [

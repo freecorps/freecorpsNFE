@@ -1,6 +1,7 @@
 /// <reference types="vite/client" />
 import { describe, expect, it } from "vite-plus/test";
 import ts from "typescript";
+import simulator from "./nfeIssuanceSimulator.ts?raw";
 import guide from "../../apps/docs/content/docs/emitir-nfe.mdx?raw";
 import { FreecorpsClient } from "../../packages/sdk/src/index";
 import { drive } from "../../tests/helpers/issuance";
@@ -99,7 +100,7 @@ describe("guia de emissão de NF-e no sandbox (#1366)", () => {
       { env: { FREECORPS_API_KEY: f.secret } },
       { log: (...values: unknown[]) => printed.push(values) },
     );
-    expect(printed).toEqual([["authorized", "1", 1, null]]);
+    expect(printed).toEqual([["authorized", "succeeded", 1, []]]);
     expect(new TextDecoder().decode(saved.get("nota.xml"))).toMatch(/<nfeProc[\s\S]*<tpAmb>2</);
     expect(requested[0]).toBe("https://api.nfe.freecorps.com.br POST");
     // The curl of the page asks for the same note: same key and body, no second number.
@@ -113,21 +114,16 @@ describe("guia de emissão de NF-e no sandbox (#1366)", () => {
   });
 
   it("as tabelas trazem cada marcador do simulador", () => {
-    expect(issuing.map(([name]) => name)).toEqual([
-      null,
-      "rejeicao",
-      "denegacao",
-      "indisponivel",
-      "timeout",
-      "perda",
-      "duplicidade",
-    ]);
-    expect(deciding.map(([name]) => name)).toEqual([
-      "rejeicao",
-      "indisponivel",
-      "timeout",
-      "perda",
-    ]);
+    const read = (field: string) => [
+      ...new Set(
+        [...simulator.matchAll(new RegExp(`marker\\(${field}, "(\\w+)"\\)`, "g"))].map(
+          (m) => m[1]!,
+        ),
+      ),
+    ];
+    expect(read("info").length).toBeGreaterThan(0);
+    expect(issuing.flatMap(([name]) => name ?? []).sort()).toEqual(read("info").sort());
+    expect(deciding.flatMap(([name]) => name ?? []).sort()).toEqual(read("justification").sort());
   });
 
   it.each(issuing)("a emissão com o marcador %s termina em %s", async (name, state) => {
