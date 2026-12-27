@@ -324,7 +324,8 @@ export const send = action({
                 provider: "remote",
                 service: accounts.service,
                 from: accounts.from,
-                senderName: accountSenderName(installation),
+                senderName: accountSenderName(installation, accounts.operator),
+                operator: accounts.operator,
                 allowedRecipients: accounts.allowedRecipients,
                 siteUrl,
               }

@@ -3,7 +3,7 @@ import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { mutation, query, type ActionCtx } from "./_generated/server";
 import { requirePlatformEnvironment } from "./environment";
-import { accountSenderName, sendAccountMail } from "./lib/accountMail";
+import { accountSenderName, sendAccountMail, type MailOperator } from "./lib/accountMail";
 import { FISCAL_READ_WINDOW } from "./lib/coldArchiveCore";
 import { archiveNoticeMailState } from "./lib/coldArchiveSchema";
 import { custodyStanding, custodyStandingOf } from "./lib/organizationNotices";
@@ -77,7 +77,7 @@ export async function sendNoticeMail(
     type: "archive-notice" | "sandbox-closure-notice" | "delinquency-notice";
     /** Identifies the notice in the development mailbox. */
     otp: string;
-    message: (siteUrl: string) => { subject: string; text: string };
+    message: (siteUrl: string, operator: MailOperator) => { subject: string; text: string };
   },
 ): Promise<{
   state: Infer<typeof archiveNoticeMailState>;
@@ -111,7 +111,7 @@ export async function sendNoticeMail(
   const to = [...found].filter((email) => !allowed || allowed.has(email));
   const withheld = found.size - to.length;
   if (to.length === 0) return { state: "skipped", recipients: 0, confirmed: 0, withheld };
-  const message = notice.message(siteUrl);
+  const message = notice.message(siteUrl, accounts.operator);
   let confirmed = 0;
   for (let index = 0; index < to.length; index += SEND_CONCURRENCY) {
     const sends = await Promise.allSettled(
@@ -119,7 +119,7 @@ export async function sendNoticeMail(
         local
           ? ctx.runMutation(internal.mail.capture, { email, otp: notice.otp, type: notice.type })
           : sendAccountMail(accounts, {
-              name: accountSenderName(installation),
+              name: accountSenderName(installation, accounts.operator),
               to: [email],
               ...message,
             }),

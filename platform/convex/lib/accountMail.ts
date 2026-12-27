@@ -1,5 +1,7 @@
 import { EmberMail } from "@freecorps/mail-sdk";
 import { boundedAuthBody } from "../../auth-transport";
+/** `operator` of `accountPolicy`: who runs an installation of its own, or null for Freecorps. */
+export type MailOperator = { name: string; support: string } | null;
 export interface AccountMessage {
   email: string;
   /** The code, or "" in a notice, which carries none. */
@@ -24,6 +26,7 @@ export type AccountMailConfiguration =
       from: string;
       /** `accountSenderName` of the deployment's profile. */
       senderName: string;
+      operator: MailOperator;
       /** `any` only in the installation profile, with `ACCOUNT_EMAIL_RECIPIENTS=*`. */
       allowedRecipients: readonly string[] | "any";
       /** Console origin: the invitation's link, with the code in the fragment, and the notice's. */
@@ -39,24 +42,48 @@ export function invitationLink(siteUrl: string, code: string) {
   return `${origin}/accept-invitation#code=${code}`;
 }
 
+/**
+ * How the e-mails name the service and who runs it. An operator's name gets no article, since its
+ * gender is unknown.
+ */
+export function mailVoice(operator: MailOperator) {
+  return operator
+    ? {
+        name: operator.name,
+        at: `em ${operator.name}`,
+        to: `a ${operator.name}`,
+        company: operator.name,
+        support: operator.support,
+      }
+    : {
+        name: "Freecorps Fiscal",
+        at: "na Freecorps Fiscal",
+        to: "à Freecorps Fiscal",
+        company: "a Freecorps",
+        support: "suporte@nfe.freecorps.com.br",
+      };
+}
+
 /** What the current address of the account receives when an e-mail change is requested (#1044). */
-function emailChangeNotice(siteUrl: string | undefined) {
+function emailChangeNotice(siteUrl: string | undefined, operator: MailOperator) {
+  const voice = mailVoice(operator);
   const recover = siteUrl
     ? `em ${new URL(siteUrl).origin}/forgot-password`
     : "na tela de entrada do painel";
   return {
-    subject: "Pedido de troca do e-mail da sua conta na Freecorps Fiscal",
+    subject: `Pedido de troca do e-mail da sua conta ${voice.at}`,
     paragraphs: [
       "Alguém que entrou na sua conta pediu para trocar o e-mail de acesso. A troca só acontece quando a pessoa confirma o código enviado ao novo endereço.",
       "Se foi você, não precisa fazer nada.",
-      `Se não foi você, recupere a senha agora com este e-mail, ${recover}. Isso encerra as sessões abertas e impede a troca. Se este e-mail já não for reconhecido, escreva para suporte@nfe.freecorps.com.br.`,
+      `Se não foi você, recupere a senha agora com este e-mail, ${recover}. Isso encerra as sessões abertas e impede a troca. Se este e-mail já não for reconhecido, escreva para ${voice.support}.`,
     ],
   };
 }
 
 /** Sender name and Better Auth app name: the customers' installation never says "Validação". */
-export function accountSenderName(installation: boolean) {
-  return installation ? "Freecorps Fiscal" : "Freecorps Fiscal · Validação";
+export function accountSenderName(installation: boolean, operator: MailOperator) {
+  const { name } = mailVoice(operator);
+  return installation ? name : `${name} · Validação`;
 }
 
 /** Delivery port. Enabling a remote adapter does not grant signup or product access. */
@@ -90,7 +117,7 @@ export function createAccountMailProvider(config: AccountMailConfiguration): Acc
       if (allowed && !allowed.has(message.email.toLowerCase()))
         throw new Error("Account email recipient not allowed");
       if (message.type === "email-change-notice") {
-        const { subject, paragraphs } = emailChangeNotice(config.siteUrl);
+        const { subject, paragraphs } = emailChangeNotice(config.siteUrl, config.operator);
         await sendAccountMail(
           { service: config.service, from: config.from },
           {
@@ -108,13 +135,14 @@ export function createAccountMailProvider(config: AccountMailConfiguration): Acc
         throw new Error("Invalid account code");
       const verification = message.type === "email-verification";
       const change = message.type === "email-change";
+      const voice = mailVoice(config.operator);
       const subject = invitation
-        ? "Convite para uma organização na Freecorps Fiscal"
+        ? `Convite para uma organização ${voice.at}`
         : verification
-          ? "Verifique seu e-mail na Freecorps Fiscal"
+          ? `Verifique seu e-mail ${voice.at}`
           : change
-            ? "Confirme seu novo e-mail na Freecorps Fiscal"
-            : "Recuperação de acesso à Freecorps Fiscal";
+            ? `Confirme seu novo e-mail ${voice.at}`
+            : `Recuperação de acesso ${voice.to}`;
       const label = invitation
         ? "Seu código de convite"
         : verification

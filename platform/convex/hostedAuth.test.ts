@@ -166,8 +166,41 @@ it("sends through the provider the operator chose, with its own credentials", ()
   ).toThrow();
 });
 it("names the sender without Validação only in the installation profile", () => {
-  expect(accountSenderName(true)).toBe("Freecorps Fiscal");
-  expect(accountSenderName(false)).toBe("Freecorps Fiscal · Validação");
+  expect(accountSenderName(true, null)).toBe("Freecorps Fiscal");
+  expect(accountSenderName(false, null)).toBe("Freecorps Fiscal · Validação");
+});
+it("takes the operator's e-mail name and support together, only in the installation profile (#1394)", async () => {
+  const env = { APP_ENV: "installation", EMAIL_MODE: "disabled" };
+  const operator = {
+    ACCOUNT_EMAIL_NAME: "Notas Exemplo",
+    ACCOUNT_EMAIL_SUPPORT: "ajuda@operator.invalid",
+  };
+  expect(accountPolicy(env).operator).toBeNull();
+  expect(accountPolicy({ ...env, ...operator }).operator).toEqual({
+    name: "Notas Exemplo",
+    support: "ajuda@operator.invalid",
+  });
+  for (const wrong of [
+    { ACCOUNT_EMAIL_NAME: "" },
+    { ACCOUNT_EMAIL_SUPPORT: "" },
+    { ACCOUNT_EMAIL_NAME: "Notas\r\nExemplo" },
+    { ACCOUNT_EMAIL_SUPPORT: "ajuda" },
+    { APP_ENV: "validation" },
+  ])
+    expect(() => accountPolicy({ ...env, ...operator, ...wrong })).toThrow();
+  for (const [name, value] of Object.entries({
+    ...operator,
+    APP_ENV: "installation",
+    API_URL: "https://rest.operator.invalid",
+  }))
+    vi.stubEnv(name, value);
+  await signup(platformTest());
+  expect(messages).toMatchObject([
+    {
+      from: '"Notas Exemplo" <sender@validation.invalid>',
+      subject: "Verifique seu e-mail em Notas Exemplo",
+    },
+  ]);
 });
 it("lifts the allowlist with * only in the installation profile (#428)", () => {
   const remote = {

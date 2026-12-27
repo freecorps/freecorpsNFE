@@ -9,7 +9,7 @@ import {
   type MutationCtx,
 } from "./_generated/server";
 import { requirePlatformEnvironment } from "./environment";
-import { sendAccountMail } from "./lib/accountMail";
+import { mailVoice, sendAccountMail } from "./lib/accountMail";
 import { closureOf } from "./lib/organizationClosure";
 import { newestNoticedPrivacyPolicy, privacyPolicyNoticesDue } from "./lib/privacyPolicy";
 import { currentTermsOfUse, termsOfUseAcceptance } from "./lib/termsOfUse";
@@ -404,7 +404,12 @@ export const deliver = internalAction({
                 otp: claimed.version,
                 type: claimed.subject,
               })
-            : sendAccountMail(accounts, { name: "Freecorps Fiscal", to: [email], ...message }),
+            : sendAccountMail(accounts, {
+                // The text still names Freecorps: the documents it announces are its own.
+                name: mailVoice(accounts.operator).name,
+                to: [email],
+                ...message,
+              }),
         ),
       );
       // Never log addresses or the provider response; the row keeps the counts.
