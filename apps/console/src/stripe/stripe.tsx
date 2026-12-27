@@ -59,6 +59,19 @@ const configurationStates: Record<Connection["state"], { tone: Tone; label: stri
   access_revoked: { tone: "warning", label: "Sem acesso" },
 };
 
+/** What is missing for a connection in `environment`; `own` false is the site's Produção. */
+function noCompanyReason(grants: Grant[], environment: Connection["environment"], own: boolean) {
+  const production = environment === "production";
+  const active = grants.some((g) => g.archived) ? " ativa" : "";
+  // It may hold the scope in the Sandbox, and the server still refuses it.
+  const real = grants.some((g) => g.kind === "demonstration") ? ", fora a de demonstração," : "";
+  const release =
+    production && !own
+      ? " A conexão de Produção também exige a emissão real ativada na empresa, em Emissão NFS-e."
+      : "";
+  return `Nenhuma empresa${active} deste projeto${real} tem ${scopeLabels["documents:issue"]} (documents:issue) ${production ? "em Produção" : "no Sandbox"}.${release}`;
+}
+
 // ---------------------------------------------------------------------------------------------
 
 export function StripeConnections({
@@ -95,7 +108,7 @@ export function StripeConnections({
   const createReason = !manager
     ? "Só proprietários e administradores criam conexões Stripe, porque a conexão emite nota sozinha."
     : !issuing.length
-      ? `Nenhuma empresa ${grants.some((g) => g.archived) ? "ativa " : ""}deste projeto tem ${scopeLabels["documents:issue"]} (documents:issue) ${environment === "production" ? "em Produção" : "no Sandbox"}.${environment === "production" && !own ? " A conexão de Produção também exige a emissão real ativada na empresa, em Emissão NFS-e." : ""}`
+      ? noCompanyReason(grants, environment, own)
       : "";
   const open = creating && !createReason;
   useOpenForm(open, "stripe-company", () => createRef.current);

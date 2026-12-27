@@ -234,6 +234,12 @@ describe("ambiente da conexão nova (#1516)", () => {
     expect(screen.queryByLabelText("Empresa que emite")).toBeNull();
   });
 
+  it("só com a empresa de demonstração, diz que ela não serve", () => {
+    const button = open("sandbox", [granted("exemplo", ["sandbox"], { kind: "demonstration" })]);
+    expect(button.disabled).toBe(true);
+    expect(screen.getByText(/fora a de demonstração, tem .* no Sandbox/)).toBeTruthy();
+  });
+
   it.each(["none", "withdrawn", "cut"])(
     "em Produção com a emissão real %s, explica e não promete nota",
     (release) => {

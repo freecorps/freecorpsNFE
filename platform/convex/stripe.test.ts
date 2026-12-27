@@ -4962,7 +4962,7 @@ describe("conexão Stripe", () => {
           config: config(),
         }),
       );
-    const grantOnly = (environment: "sandbox" | "production") =>
+    const grantOnly = (...environments: Array<"sandbox" | "production">) =>
       f.t.run(async (ctx) => {
         const grant = (await ctx.db
           .query("projectCompanies")
@@ -4970,7 +4970,7 @@ describe("conexão Stripe", () => {
             q.eq("projectId", f.scope.projectId).eq("companyId", f.scope.companyId),
           )
           .unique())!;
-        await ctx.db.patch("projectCompanies", grant._id, { environments: [environment] });
+        await ctx.db.patch("projectCompanies", grant._id, { environments });
       });
     const admin = await person(f.t, f.scope.organizationId, "admin");
     const others = await Promise.all(
@@ -4978,13 +4978,17 @@ describe("conexão Stripe", () => {
         person(f.t, f.scope.organizationId, role, { companyId: f.scope.companyId }),
       ),
     );
+    // Released, so only the project's grant and the role are left to refuse.
+    production("enabled");
+    await releaseGate(f, true);
     await grantOnly("production");
     expect(await create(f.owner, "sandbox")).toBe("NOT_FOUND");
     await grantOnly("sandbox");
-    expect(await create(f.owner, "production")).not.toBe("OK");
-    for (const who of others) expect(await create(who, "sandbox")).not.toBe("OK");
+    expect(await create(f.owner, "production")).toBe("NOT_FOUND");
+    await grantOnly("sandbox", "production");
+    for (const who of others) expect(await create(who, "production")).toBe("ACCESS_DENIED");
     expect(await connections(f)).toEqual([]);
-    expect(await create(admin, "sandbox")).toBe("OK");
+    expect(await create(admin, "production")).toBe("OK");
   });
 
   it("em produção, só aceita evento livemode", async () => {
