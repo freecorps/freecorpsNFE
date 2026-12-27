@@ -29,6 +29,7 @@ import {
 import { COMPANIES_PAGE_SIZE, companiesListArgs, companyArgs } from "../lib/page-queries";
 import { captureSituation } from "../../../../platform/convex/lib/captureMessages";
 import { useNow } from "../lib/product-components";
+import { OtherEnvironment, useOtherEnvironment } from "../lib/screen-environment";
 import { useFilledPage } from "../lib/load-more";
 import { eventPeople } from "../lib/audit-people";
 import { TabNav, tabLinkClass } from "../ui/tabs";
@@ -844,7 +845,12 @@ function CompanyDetail({
   /** What was on when it was archived here, or off when reactivated. */
   const [moved, setMoved] = useState<React.ComponentProps<typeof Reactivated>["off"]>();
   const navigate = useNavigate();
-  const search: { aba?: unknown; recuperacao?: unknown } = useSearch({ strict: false });
+  const search: { aba?: unknown; recuperacao?: unknown; env?: unknown } = useSearch({
+    strict: false,
+  });
+  const other = useOtherEnvironment(
+    search.env === "production" || search.env === "sandbox" ? search.env : undefined,
+  );
   const tabs = companyTabs(company, org.role);
   const active = resolveTab(search.aba, tabs);
   const shown = tabs.map(({ id }) => id).join();
@@ -915,6 +921,8 @@ function CompanyDetail({
           />
         );
       case "captura":
+        // Only this tab changes with the environment; the others are the company's.
+        if (other) return <OtherEnvironment environment={other} what="a captura" />;
         return (
           <>
             <ProductionPendings

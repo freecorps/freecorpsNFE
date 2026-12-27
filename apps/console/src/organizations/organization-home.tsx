@@ -205,6 +205,10 @@ function stepNote(task: ConsoleTask, step: Step, org: Organization, demo: string
     return `Nenhuma empresa${task === "importar" ? "" : " declarada"} liberada para você. ${managers} cadastra a empresa e libera o acesso a ela em Empresas.`;
   if (step.reason === "freecorps")
     return "A Freecorps bloqueou a captura desta empresa. Fale com o suporte para saber o motivo.";
+  if (step.reason === "integration")
+    return "Esta captura é de uma integração e está pausada. Só a integração a retoma, pela API.";
+  if (step.reason === "plan")
+    return `A captura em Produção exige um plano pago. ${managers} contrata em Uso e plano.`;
   return "Disponível depois da etapa anterior.";
 }
 

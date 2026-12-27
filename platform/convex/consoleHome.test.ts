@@ -4,7 +4,12 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { CAPTURE_TERMS_VERSION, termsStanding } from "./lib/fiscalCaptureRelease";
 import { settle } from "../../tests/helpers/closure";
 import { actor, documentsFixture } from "../../tests/helpers/documents";
-import { platformTest, signedIn, type PlatformTest } from "../../tests/helpers/platform";
+import {
+  capturePlan,
+  platformTest,
+  signedIn,
+  type PlatformTest,
+} from "../../tests/helpers/platform";
 import { site, stub } from "../../tests/helpers/siteCapture";
 import { touches, transactionLedger } from "../../tests/helpers/transactionLedger";
 
@@ -1209,6 +1214,18 @@ describe("captura em Produção no Início", () => {
       ["start", "blocked", first, "role"],
     ]);
     await released(s, first);
+    // Without a plan that includes Produção, starting is refused: the step says so, also to who
+    // would start it, and never to a role that would not.
+    for (const [person, reason] of [
+      [s.admin, "plan"],
+      [s.operator, "plan"],
+      [s.viewer, "role"],
+    ] as const)
+      expect(steps((await tasksOf(person, s.a.organizationId)).capture)?.slice(2)).toEqual([
+        ["authorize", "done", first, null],
+        ["start", "blocked", first, reason],
+      ]);
+    await capturePlan(s.t, s.a.organizationId);
     expect(steps((await tasksOf(s.admin, s.a.organizationId)).capture)?.slice(2)).toEqual([
       ["authorize", "done", first, null],
       ["start", "todo", first, null],
@@ -1219,8 +1236,29 @@ describe("captura em Produção no Início", () => {
     await s.t.run((ctx) => ctx.db.patch("captureStreams", id, { state: "active" }));
     const done = await tasksOf(s.owner, s.a.organizationId);
     expect(done.capture?.complete).toBe(true);
-    // A member granted only another company never sees this stream.
     const granted = await member(s.t, s.a.organizationId, "operator", [s.a.second]);
+    const onlyFirst = await member(s.t, s.a.organizationId, "operator", [first]);
+    // An integration's paused capture: the console refuses to resume it, so nobody is asked to,
+    // and whoever reaches another company is pointed to it.
+    await s.t.run(async (ctx) => {
+      const { projectId } = (await ctx.db.get("captureStreams", id))!;
+      await ctx.db.patch("projects", projectId, { kind: undefined });
+      await ctx.db.patch("captureStreams", id, { state: "paused" });
+    });
+    expect(steps((await tasksOf(onlyFirst, s.a.organizationId)).capture)?.[3]).toEqual([
+      "start",
+      "blocked",
+      first,
+      "integration",
+    ]);
+    expect(steps((await tasksOf(s.owner, s.a.organizationId)).capture)?.[1]).toEqual([
+      "certificate",
+      "todo",
+      s.a.second,
+      null,
+    ]);
+    await s.t.run((ctx) => ctx.db.patch("captureStreams", id, { state: "active" }));
+    // A member granted only another company never sees this stream.
     expect(steps((await tasksOf(granted, s.a.organizationId)).capture)).toEqual([
       ["company", "done", s.a.second, null],
       ["certificate", "blocked", s.a.second, "role"],

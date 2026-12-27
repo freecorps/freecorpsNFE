@@ -10,6 +10,8 @@ import type { Doc, Id } from "../_generated/dataModel";
  * A step is `done`, `todo` (not done, and the member can take it now), `blocked` (it cannot:
  * `role` when its role does not take that step, `no-company` when it reaches no company for it
  * and cannot declare one, `freecorps` when Freecorps blocked the company's capture release,
+ * `integration` when an integration's capture is paused, which only the integration resumes,
+ * `plan` when the organization's plan does not include the production capture,
  * `previous` when a prerequisite step is not done yet) or `unavailable` (`deployment`: the
  * deployment does not offer the task). The screen shows the first `todo`. `companyId` points it to
  * the company the step is about. A task is complete when every step but `permission` is done.
@@ -24,6 +26,8 @@ const stepReason = v.union(
   v.literal("role"),
   v.literal("no-company"),
   v.literal("freecorps"),
+  v.literal("integration"),
+  v.literal("plan"),
   v.literal("previous"),
   v.literal("deployment"),
 );
@@ -84,6 +88,8 @@ export type DeclaredFacts = {
   releaseBlocked: boolean;
   /** Production stream of the organization, not paused. */
   started: boolean;
+  /** That stream is an integration's, paused: nobody resumes it in the console. */
+  integrationPaused: boolean;
 };
 export type TaskFacts = {
   role: Doc<"memberships">["role"];
@@ -99,6 +105,8 @@ export type TaskFacts = {
   /** The simulated sandbox issuance: only on a sandbox deployment. */
   issuanceAvailable: boolean;
   captureAvailable: boolean;
+  /** A released capture not started, and a plan with which starting it is refused. */
+  capturePlanMissing: boolean;
   /** `null` when the role does not manage integrations. */
   integration: { project: boolean; key: boolean } | null;
 };
@@ -152,8 +160,9 @@ const unavailable = <K extends string>(keys: K[]) =>
 
 /**
  * The declared company closest to done for a task, where a task is ready when one company is
- * ready for it: a complete one first; then the one with fewer steps nobody in the organization
- * can take (Freecorps' block); then fewer open steps; then the first.
+ * ready for it: a complete one first; then the one with fewer steps nobody can take in the
+ * console (Freecorps' block, an integration's paused capture); then fewer open steps; then the
+ * first.
  */
 function closest<K extends string>(
   declared: DeclaredFacts[],
@@ -161,7 +170,7 @@ function closest<K extends string>(
 ) {
   const rank = (own: Step<K>[]) => [
     own.every((item) => item.state === "done") ? 0 : 1,
-    own.filter((item) => item.reason === "freecorps").length,
+    own.filter((item) => item.reason === "freecorps" || item.reason === "integration").length,
     own.filter((item) => item.state !== "done").length,
   ];
   const before = (a: number[], b: number[]) => {
@@ -227,7 +236,11 @@ export function consoleTasks(facts: TaskFacts) {
       company && !company.released && company.releaseBlocked
         ? { key: "authorize", state: "blocked", companyId, reason: "freecorps" }
         : step("authorize", company?.released ?? false, companyId, facts.manage),
-      step("start", company?.started ?? false, companyId, facts.write),
+      company?.integrationPaused
+        ? { key: "start", state: "blocked", companyId, reason: "integration" }
+        : company?.released && !company.started && facts.write && facts.capturePlanMissing
+          ? { key: "start", state: "blocked", companyId, reason: "plan" }
+          : step("start", company?.started ?? false, companyId, facts.write),
     ];
   };
   const captureBest = closest(facts.declared, captureSteps);

@@ -37,7 +37,7 @@ const nfse = item("capture-attention", {
 const quiet = item("capture-quiet");
 const TITLE = "Captura em Produção pede atenção";
 
-function server(pending: unknown[]) {
+function server(pending: unknown[], capture: unknown = null) {
   const convex = new FakeConvex();
   convex.answer(api.consoleHome.alerts, {
     pending,
@@ -54,7 +54,7 @@ function server(pending: unknown[]) {
       received: 0,
       partial: false,
     },
-    tasks: { import: null, issue: null, capture: null, integrate: null },
+    tasks: { import: null, issue: null, capture, integrate: null },
   });
   convex.answer(api.companies.get, {
     id: "c1",
@@ -80,6 +80,28 @@ function server(pending: unknown[]) {
   });
   // The test captures of the Sandbox were never activated, and the NF-e terms are in force.
   convex.answer(api.captures.get, null, { environment: "sandbox" });
+  // Produção's was started once: what it needs now comes from the bell.
+  convex.answer(
+    api.captures.get,
+    {
+      id: "stream",
+      state: "attention",
+      code: "SOURCE_CONSUMPTION_BLOCKED",
+      version: 1,
+      checkpoint: "000000000000000",
+      sourceMaxNsu: null,
+      nextAllowedAt: 0,
+      lastAttemptAt: null,
+      lastSuccessAt: null,
+      received: 0,
+      operationId: null,
+      operationState: null,
+      certificateState: "active",
+      certificateExpiresAt: null,
+      origin: { kind: "console", integration: null },
+    },
+    { environment: "production" },
+  );
   convex.answer(api.captureRelease.status, {
     available: true,
     state: "released",
@@ -124,6 +146,56 @@ const panel = (
   </FixedProductEnvironment>
 );
 const tab = "/app/equipe/companies/c1?aba=captura";
+
+describe("atalho da tarefa de captura (#1510)", () => {
+  const steps = (authorized: boolean) => ({
+    complete: false,
+    steps: [
+      { key: "company", state: "done", companyId: "c1" },
+      { key: "certificate", state: "done", companyId: "c1" },
+      { key: "authorize", state: authorized ? "done" : "todo", companyId: "c1" },
+      authorized
+        ? { key: "start", state: "todo", companyId: "c1" }
+        : { key: "start", state: "blocked", companyId: "c1", reason: "previous" },
+    ],
+  });
+  it.each([
+    ["Iniciar a captura", true],
+    ["Autorizar a captura", false],
+  ])(
+    "no Sandbox, “%s” abre o endereço de Produção, que oferece a troca",
+    async (label, authorized) => {
+      const chosen: string[] = [];
+      await using _screen = await render(panel("sandbox", { chosen }), {
+        convex: server([], steps(authorized)),
+        path: "/app/equipe?tarefa=capturar",
+      });
+      await page.getByRole("link", { name: label }).click();
+      await expect.element(page.getByText("Endereço de Produção")).toBeVisible();
+      // The test capture, which would not complete the step, is not offered in its place.
+      expect(page.getByText("Captura de NF-e de teste (Sandbox)").query()).toBeNull();
+      expect(chosen).toEqual([]);
+      await page.getByRole("button", { name: "Trocar para Produção" }).click();
+      expect(chosen).toEqual(["production"]);
+      // The tab itself still opens the capture of the environment on screen.
+      await page.getByRole("tab", { name: "Captura" }).click();
+      await expect.element(page.getByText("Captura de NF-e de teste (Sandbox)")).toBeVisible();
+    },
+  );
+  it.each([
+    ["integration", "Só a integração a retoma, pela API."],
+    ["plan", "Proprietário ou Administrador contrata em Uso e plano."],
+  ])("quem não consegue iniciar (%s) lê o motivo, sem atalho", async (reason, text) => {
+    const capture = steps(true);
+    capture.steps[3] = { key: "start", state: "blocked", companyId: "c1", reason };
+    await using _screen = await render(panel("sandbox"), {
+      convex: server([], capture),
+      path: "/app/equipe?tarefa=capturar",
+    });
+    await expect.element(page.getByText(text, { exact: false })).toBeVisible();
+    expect(page.getByRole("link", { name: "Iniciar a captura" }).query()).toBeNull();
+  });
+});
 
 describe("pendência de captura em Produção com o painel no Sandbox (#1210)", () => {
   it.each([
@@ -175,7 +247,11 @@ describe("pendência de captura em Produção com o painel no Sandbox (#1210)", 
       [panel("production"), nfe],
       [panel("sandbox", { offered: ["sandbox"] }), nfe],
     ] as const) {
-      await using screen = await render(ui, { convex: server([pending]), path: tab });
+      const convex = server([pending]);
+      // Produção's own card asks for the session; this notice does not need it to load.
+      if (ui.props.environment === "production")
+        convex.answer(api.captures.get, undefined, { environment: "production" });
+      await using screen = await render(ui, { convex, path: tab });
       await expect.element(screen.getByText(/^Captura de CT-e/).first()).toBeVisible();
       expect(screen.getByText(TITLE).query()).toBeNull();
     }
