@@ -29,8 +29,9 @@ import {
 import type { closureWait } from "./lib/billingSchema";
 import { billingConfig } from "./lib/billingStripe";
 import { activeTerm } from "./lib/planTerms";
-import { archiveStatus } from "./lib/coldArchiveCore";
+import { archiveHoldsPurge, archiveStatus } from "./lib/coldArchiveCore";
 import { UNGUARDED_CLOSURE_FROM } from "./lib/unguardedClosure";
+import { revokeCertificate } from "./lib/certificateAccess";
 import { stopMonitorChain } from "./lib/monitorChain";
 import { MAX_ENDPOINTS } from "./lib/webhookValues";
 
@@ -41,7 +42,7 @@ export const PURGE_ARCHIVE_WAIT = 60 * 60 * 1000;
 
 /**
  * Starts D01 for one organization. New operations stop at once through the closure gate; the
- * revocation job then disables projects, keys, webhooks, monitors and invitations.
+ * revocation job then disables projects, keys, webhooks, monitors, invitations and certificates.
  */
 export async function startClosure(
   ctx: MutationCtx,
@@ -482,8 +483,9 @@ export const closeByOperator = internalMutation({
 });
 
 const PAGE = 20;
-const revokePhases = ["projects", "companies", "invitations", "monitors"] as const;
-/** Durable revocation of the integrations. Idempotent page by page; safe to run again. */
+// A job already queued names its phase by position: a new one goes last.
+const revokePhases = ["projects", "companies", "invitations", "monitors", "certificates"] as const;
+/** Durable revocation of the integrations and credentials. Idempotent page by page; safe to run again. */
 export const revoke = internalMutation({
   args: {
     closureId: v.id("organizationClosures"),
@@ -564,6 +566,19 @@ export const revoke = internalMutation({
           !(await awaitingErasure(ctx, invitation))
         )
           await ctx.db.patch("invitations", invitation._id, { status: "revoked", updatedAt: now });
+    } else if (phase === "certificates") {
+      // Safe for what is still uncertain at the tax authority: the closure already refuses every
+      // operation before the vault opens. The operator's read-only probes, which need no operation,
+      // stop here too. A page of them stays far below the read limit: each
+      // envelope may take 256 KiB (`MAX_PFX_BYTES`).
+      const certificates = await ctx.db
+        .query("certificates")
+        .withIndex("by_organizationId", (q) => q.eq("organizationId", organizationId))
+        .paginate(page);
+      result = certificates;
+      // A rejected upload has no envelope left, and its code says why it never served.
+      for (const cert of certificates.page)
+        if (cert.state !== "rejected") await revokeCertificate(ctx, cert);
     } else {
       const monitors = await ctx.db
         .query("operationalMonitors")
@@ -1062,10 +1077,7 @@ export const purge = internalMutation({
       await armPurge(ctx, closure._id, closure.generation + 1, closure.exportUntil);
       return null;
     }
-    // A run removing the hot rows or rehydrating them would race this purge (ADR 0009, §2): the
-    // purge waits until the run leaves `deleting` or `restoring`, and checks again later.
-    const run = await archiveStatus(ctx, closure.organizationId);
-    if (run?.state === "deleting" || run?.state === "restoring") {
+    if (archiveHoldsPurge(await archiveStatus(ctx, closure.organizationId))) {
       await armPurge(ctx, closure._id, closure.generation + 1, Date.now() + PURGE_ARCHIVE_WAIT);
       return null;
     }

@@ -1261,7 +1261,9 @@ assina, não envia nem altera a emissão.
 A política é a do probe para o ambiente da emissão; fora dela,
 `ISSUANCE_PROBE_DISABLED`. Emissão de outra empresa responde `NOT_FOUND`, e
 emissão que não foi autorizada ou cancelada pela Sefin por um transporte real
-responde `ISSUANCE_NOT_AUTHORIZED`; a emissão simulada nunca é lida.
+responde `ISSUANCE_NOT_AUTHORIZED`; a emissão simulada nunca é lida. O
+encerramento da organização revoga o A1, e os probes dela passam a responder
+`CERTIFICATE_UNAVAILABLE`.
 
 `single` é a evidência de "uma única NFS-e para o Id":
 

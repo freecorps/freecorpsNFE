@@ -57,6 +57,11 @@ organizações, e excluir a conta não depende de quantos convites ela recebeu
 (#1267); `organizations.test.ts` e `accountRights.test.ts` provam os dois com
 banco em memória e relógio controlado.
 
+Uma organização encerrada segura a exclusão da conta dos seus membros até o
+expurgo, e a tela e a recusa dizem o prazo ou que ele não é certo (#1364);
+`accountRights.test.ts` prova o caminho até a conta liberada com banco em
+memória.
+
 Sem vaga de membro no plano, o envio do convite já é recusado; o convite não
 reserva vaga, e o aceite confere de novo (#1402). `organizations.test.ts` prova
 os dois com banco em memória.

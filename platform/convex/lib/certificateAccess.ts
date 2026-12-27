@@ -62,6 +62,26 @@ export async function certificateAudit(
     ...(protocol ? { protocol } : {}),
   });
 }
+/**
+ * Ends the use of `cert` for good: its encrypted envelope leaves with the state, and the row and
+ * its audit stay. Repeating it writes nothing.
+ */
+export async function revokeCertificate(
+  ctx: MutationCtx,
+  cert: Doc<"certificates">,
+  actor?: string,
+) {
+  if (cert.state === "revoked") return;
+  const head = await certificateHead(ctx, cert.companyId);
+  if (head?.activeId === cert._id)
+    await ctx.db.patch("certificateHeads", head._id, { activeId: undefined });
+  await ctx.db.patch("certificates", cert._id, {
+    state: "revoked",
+    envelope: undefined,
+    updatedAt: Date.now(),
+  });
+  await certificateAudit(ctx, cert, "revocation", "revoked", actor);
+}
 export function certificateSummary(cert: Doc<"certificates">) {
   return {
     id: cert._id,

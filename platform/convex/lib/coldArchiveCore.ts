@@ -141,6 +141,12 @@ export async function archiveStatus(
     .first();
 }
 /**
+ * A run removing the hot rows or rehydrating them would race the purge of a closed organization
+ * (ADR 0009, §2): the purge waits until it leaves both states.
+ */
+export const archiveHoldsPurge = (run: Doc<"coldArchiveRuns"> | null) =>
+  run?.state === "deleting" || run?.state === "restoring";
+/**
  * At most one activity mark per organization in this window for the console's reads of fiscal
  * data (`archiveNotice.markFiscalRead`, #641). A day against the 90 of ADR 0009, §1.
  */

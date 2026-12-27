@@ -1,7 +1,10 @@
-import { REFUSED_FALLBACK, errorCode, messageForError } from "../lib/errors";
-import { useState, type FormEvent } from "react";
+import { REFUSED_FALLBACK, errorAvailableAt, errorCode, messageForError } from "../lib/errors";
+import { formatDateTime } from "../lib/format";
+import { useNow } from "../lib/product-components";
+import { useState, type FormEvent, type ReactNode } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useAction, useConvex, useMutation, useQuery } from "convex/react";
+import type { FunctionReturnType } from "convex/server";
 import { membershipRoleLabels } from "@freecorps/contracts/organizations";
 import { api } from "../../../../platform/convex/_generated/api";
 import { authClient } from "./auth";
@@ -20,7 +23,10 @@ const messages: Record<string, string> = {
   EMAIL_UNCHANGED: "Este já é o e-mail da sua conta.",
   CONFIRMATION_MISMATCH: "Digite o e-mail da conta exatamente como aparece acima.",
   ACCOUNT_HAS_MEMBERSHIPS:
-    "Sua conta ainda participa de uma organização. Saia de todas antes de excluir a conta.",
+    "Sua conta ainda participa de uma organização em atividade. Saia dela antes de excluir a conta.",
+  // Replaced by `failure` when the server gives the deadline.
+  ACCOUNT_AWAITS_PURGE:
+    "Sua organização já foi encerrada, e a conta só pode ser excluída depois que os dados dela saírem. Ainda não há data certa para isso.",
   RATE_LIMITED:
     "Muitas tentativas. Aguarde antes de tentar novamente: os códigos por e-mail têm limite por minuto e por dia.",
   EMAIL_UNVERIFIED: "Verifique seu e-mail antes de continuar.",
@@ -33,6 +39,9 @@ const outcomes = {
   unavailable: "Este e-mail já é usado por outra conta. Escolha outro endereço.",
 } as const;
 function failure(error: unknown) {
+  const purgeBy = errorAvailableAt(error);
+  if (errorCode(error) === "ACCOUNT_AWAITS_PURGE" && purgeBy !== null)
+    return `Sua organização já foi encerrada, e a conta só pode ser excluída depois que os dados dela saírem, com prazo até ${formatDateTime(purgeBy)}.`;
   return messageForError(
     error,
     messages,
@@ -338,6 +347,104 @@ function EmailCard({ email }: { email: string }) {
   );
 }
 
+type Blocker = FunctionReturnType<typeof api.account.deletion>["blockers"][number];
+
+function BlockerRow({ item, children }: { item: Blocker; children?: ReactNode }) {
+  return (
+    <li>
+      <div className="gestao-row">
+        <p className="gestao-row__title">
+          <Link
+            className="ui-link--action"
+            to="/app/$organizationSlug"
+            params={{ organizationSlug: item.slug }}
+          >
+            {item.name}
+          </Link>
+          <span className="gestao-meta">
+            {membershipRoleLabels[item.role]}
+            {item.onlyOwner ? " · único proprietário" : ""} · endereço {item.slug}
+          </span>
+        </p>
+      </div>
+      {children}
+    </li>
+  );
+}
+
+/** When the purge of a closed organization ends the membership, without promising a missed date. */
+function PurgeDeadline({
+  closure,
+  role,
+}: {
+  closure: NonNullable<Blocker["closure"]>;
+  role: Blocker["role"];
+}) {
+  const now = useNow([closure.exportUntil, closure.purgeBy]);
+  const purgeBy = formatDateTime(closure.purgeBy);
+  const exportUntil = formatDateTime(closure.exportUntil);
+  // The same who-exports as the notice of the closed organization (`manageOrganization`).
+  const exporting =
+    role === "owner" || role === "admin"
+      ? `Exportação disponível até ${exportUntil}.`
+      : `Proprietários e administradores podem exportar os dados até ${exportUntil}.`;
+  return (
+    <p className="ui-help">
+      {closure.waiting
+        ? "A exclusão dos dados espera o fim de um processo do arquivo econômico e ainda não tem data certa."
+        : now >= closure.purgeBy
+          ? `A exclusão dos dados passou do prazo, que era ${purgeBy}, e ainda não tem data certa.`
+          : now >= closure.exportUntil
+            ? `A exclusão dos dados já começou, com prazo até ${purgeBy}.`
+            : `${exporting} Em seguida os dados são excluídos, com prazo até ${purgeBy}.`}
+    </p>
+  );
+}
+
+/** What each organization still asks before the account can go: leave it, or only wait (#1364). */
+function Blockers({ blockers, more }: { blockers: Blocker[]; more: boolean }) {
+  const open = blockers.filter((item) => !item.closure);
+  const closed = blockers.filter((item) => item.closure);
+  return (
+    <div className="ui-stack">
+      {open.length > 0 && (
+        <>
+          <Callout tone="warning">
+            Antes de excluir a conta, saia de todas as organizações{closed.length ? " ativas" : ""}.
+            Um proprietário ou administrador remove você em Membros. Se você é o único proprietário,
+            transfira a propriedade ou encerre a organização.
+          </Callout>
+          <ul className="gestao-list">
+            {open.map((item) => (
+              <BlockerRow key={item.organizationId} item={item} />
+            ))}
+          </ul>
+        </>
+      )}
+      {closed.length > 0 && (
+        <>
+          <Callout
+            tone="info"
+            title={closed.length === 1 ? "Organização já encerrada" : "Organizações já encerradas"}
+          >
+            Não é preciso encerrar de novo nem sair. Sua participação continua durante o prazo de
+            exportação e termina com a exclusão dos dados da organização. Depois disso, ela não
+            impede mais a exclusão da conta.
+          </Callout>
+          <ul className="gestao-list">
+            {closed.map((item) => (
+              <BlockerRow key={item.organizationId} item={item}>
+                <PurgeDeadline closure={item.closure!} role={item.role} />
+              </BlockerRow>
+            ))}
+          </ul>
+        </>
+      )}
+      {more && <p className="ui-help">Há mais organizações além destas.</p>}
+    </div>
+  );
+}
+
 function DeleteCard({ email }: { email: string }) {
   const deletion = useQuery(api.account.deletion, {}),
     remove = useMutation(api.account.remove),
@@ -376,35 +483,7 @@ function DeleteCard({ email }: { email: string }) {
       {deletion === undefined ? (
         <SkeletonBlock label="Conferindo suas organizações…" lines={2} />
       ) : deletion.blockers.length ? (
-        <div className="ui-stack">
-          <Callout tone="warning">
-            Antes de excluir a conta, saia de todas as organizações. Um proprietário ou
-            administrador remove você em Membros. Se você é o único proprietário, transfira a
-            propriedade ou encerre a organização.
-          </Callout>
-          <ul className="gestao-list">
-            {deletion.blockers.map((item) => (
-              <li key={item.organizationId}>
-                <div className="gestao-row">
-                  <p className="gestao-row__title">
-                    <Link
-                      className="ui-link--action"
-                      to="/app/$organizationSlug"
-                      params={{ organizationSlug: item.slug }}
-                    >
-                      {item.name}
-                    </Link>
-                    <span className="gestao-meta">
-                      {membershipRoleLabels[item.role]}
-                      {item.onlyOwner ? " · único proprietário" : ""} · endereço {item.slug}
-                    </span>
-                  </p>
-                </div>
-              </li>
-            ))}
-          </ul>
-          {deletion.more && <p className="ui-help">Há mais organizações além destas.</p>}
-        </div>
+        <Blockers blockers={deletion.blockers} more={deletion.more} />
       ) : (
         <form className="ui-form" onSubmit={submit} aria-busy={busy} {...fields.props}>
           <FormField

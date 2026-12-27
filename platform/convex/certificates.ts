@@ -24,7 +24,12 @@ import {
   certificateMeta,
   envelope,
 } from "./lib/certificateValues";
-import { certificateHead, certificateAudit, certificateSummary } from "./lib/certificateAccess";
+import {
+  certificateHead,
+  certificateAudit,
+  certificateSummary,
+  revokeCertificate,
+} from "./lib/certificateAccess";
 import { resumeCompanyCapture } from "./lib/captureAttention";
 
 export const list = query({
@@ -255,16 +260,7 @@ export const revoke = mutation({
     const cert = await ctx.db.get("certificates", args.id);
     if (!cert || cert.organizationId !== args.organizationId || cert.companyId !== args.companyId)
       return deny();
-    if (cert.state === "revoked") return null;
-    const head = await certificateHead(ctx, cert.companyId);
-    if (head?.activeId === cert._id)
-      await ctx.db.patch("certificateHeads", head._id, { activeId: undefined });
-    await ctx.db.patch("certificates", cert._id, {
-      state: "revoked",
-      envelope: undefined,
-      updatedAt: Date.now(),
-    });
-    await certificateAudit(ctx, cert, "revocation", "revoked", user._id);
+    await revokeCertificate(ctx, cert, user._id);
     return null;
   },
 });

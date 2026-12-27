@@ -242,7 +242,8 @@ Freecorps também encerra a organização que só teve Sandbox e ficou parada
 ([organização só com Sandbox](#organização-só-com-sandbox)), e a que deixou de
 pagar o plano ([inadimplência](#inadimplência)).
 
-A exportação fica disponível por 30 dias. Depois, cadastro, membros,
+A exportação fica disponível por 30 dias. Os membros continuam até o expurgo e,
+nesse intervalo, [não excluem a própria conta](RIGHTS.md#exclusão-de-conta). Depois, cadastro, membros,
 convites, certificados, chaves, integrações e a própria organização são
 excluídos. Desde a vigência dos termos de uso 1.5 (08/01/2027), os documentos
 fiscais saem logo depois, sem a guarda D01; ficam só os registros comerciais e

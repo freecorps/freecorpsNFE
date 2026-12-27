@@ -1,6 +1,13 @@
 import type { AccountProfile } from "@freecorps/contracts";
 import { ConvexError, v } from "convex/values";
-import { action, internalMutation, mutation, query, type MutationCtx } from "./_generated/server";
+import {
+  action,
+  internalMutation,
+  mutation,
+  query,
+  type MutationCtx,
+  type QueryCtx,
+} from "./_generated/server";
 import { components, internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { eraseAdConversion } from "./adConversions";
@@ -11,6 +18,7 @@ import {
   type AccountMessage,
 } from "./lib/accountMail";
 import { limitAccountMail } from "./lib/authRequest";
+import { archiveHoldsPurge, archiveStatus } from "./lib/coldArchiveCore";
 import {
   audit,
   deny,
@@ -366,6 +374,22 @@ export const confirmEmailChange = mutation({
   },
 });
 
+/**
+ * The deadline of a membership that only the purge of its closed organization ends (#1364): nobody
+ * leaves or is removed after the closure, and the membership keeps the export open meanwhile. The
+ * purge starts at `exportUntil` and has until `purgeBy`; a legal hold keeps only the fiscal
+ * documents, so it does not move it, unless it stops a cold archive run midway. `waiting`: the purge
+ * would wait for such a run (`organizationClosure.purge`), and no date is certain.
+ */
+async function purgeDeadline(ctx: QueryCtx, organizationId: Id<"organizations">) {
+  const closure = await closureOf(ctx, organizationId);
+  if (!closure) return null;
+  return {
+    exportUntil: closure.exportUntil,
+    purgeBy: closure.purgeBy,
+    waiting: archiveHoldsPurge(await archiveStatus(ctx, organizationId)),
+  };
+}
 const blocker = v.object({
   organizationId: v.id("organizations"),
   name: v.string(),
@@ -373,6 +397,11 @@ const blocker = v.object({
   role: membershipRole,
   /** The only owner: transfer ownership or close the organization first. */
   onlyOwner: v.boolean(),
+  /** Already closed: nothing to do but wait for the purge. */
+  closure: v.union(
+    v.null(),
+    v.object({ exportUntil: v.number(), purgeBy: v.number(), waiting: v.boolean() }),
+  ),
 });
 /** What still prevents the deletion: each organization the account is an active member of. */
 export const deletion = query({
@@ -396,6 +425,7 @@ export const deletion = query({
         slug: organization.slug,
         role: membership.role,
         onlyOwner: membership.role === "owner" && organization.ownerCount === 1,
+        closure: await purgeDeadline(ctx, organization._id),
       });
     }
     return { blockers, more: active.length > 20 };
@@ -499,6 +529,9 @@ function logDeletion(
  * Only the holder, with a verified e-mail and a recent login, typing the address to confirm. Refused while any
  * membership is active; the check reads the same index the invitation acceptance writes, so a
  * concurrent acceptance conflicts with this transaction instead of slipping past it.
+ *
+ * With only closed organizations left it answers `ACCOUNT_AWAITS_PURGE`, with the last deadline in
+ * `availableAt`; without it, some purge is waiting or late and there is no date to give.
  */
 export const remove = mutation({
   args: { confirmation: v.string() },
@@ -507,13 +540,19 @@ export const remove = mutation({
     const user = await requireUser(ctx);
     const email = user.email.toLowerCase();
     if (confirmation.trim().toLowerCase() !== email) deny("CONFIRMATION_MISMATCH");
-    const active = await ctx.db
+    let purgeBy = 0;
+    for await (const membership of ctx.db
       .query("memberships")
       .withIndex("by_authUserId_and_state", (q) =>
         q.eq("authUserId", user._id).eq("state", "active"),
-      )
-      .first();
-    if (active) deny("ACCOUNT_HAS_MEMBERSHIPS");
+      )) {
+      const closure = await purgeDeadline(ctx, membership.organizationId);
+      if (!closure) deny("ACCOUNT_HAS_MEMBERSHIPS");
+      const uncertain = closure.waiting || closure.purgeBy <= Date.now();
+      purgeBy = Math.max(purgeBy, uncertain ? Infinity : closure.purgeBy);
+    }
+    if (purgeBy)
+      deny("ACCOUNT_AWAITS_PURGE", { availableAt: Number.isFinite(purgeBy) ? purgeBy : null });
     // The address is on the screen: typing it does not tell the holder from a taken session (#1149).
     await requireRecentLogin(ctx);
     logDeletion(user._id, await eraseAccount(ctx, user._id, [email]), "holder");

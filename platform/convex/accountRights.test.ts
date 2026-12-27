@@ -420,6 +420,7 @@ it("refuses the deletion while a membership is active and lists what is missing"
         slug: org.slug,
         role: "owner",
         onlyOwner: true,
+        closure: null,
       },
     ],
     more: false,
@@ -435,6 +436,144 @@ it("refuses the deletion while a membership is active and lists what is missing"
   await expect(
     unverified.client.mutation(api.account.remove, { confirmation: unverified.email }),
   ).rejects.toThrow("EMAIL_UNVERIFIED");
+});
+
+const DAY = 86_400_000;
+/** Closes the organization as its owner and returns the deadlines the server answered. */
+async function closed(org: Awaited<ReturnType<typeof organization>>) {
+  return org.owner.client.mutation(api.organizationClosure.close, {
+    organizationId: org.organizationId,
+    confirmation: org.slug,
+  });
+}
+async function purge(t: T, organizationId: Id<"organizations">) {
+  for (let i = 0; i < 20; i++) {
+    const closure = (await t.run((ctx) =>
+      ctx.db
+        .query("organizationClosures")
+        .withIndex("by_organizationId", (q) => q.eq("organizationId", organizationId))
+        .unique(),
+    ))!;
+    if (closure.state === "purged") return;
+    await t.mutation(internal.organizationClosure.purge, {
+      closureId: closure._id,
+      generation: closure.generation,
+    });
+  }
+  throw new Error("purge did not finish");
+}
+/** What the server refuses the deletion with. */
+const refusal = (person: Pick<Actor, "email" | "client">) =>
+  person.client.mutation(api.account.remove, { confirmation: person.email }).then(
+    () => null,
+    (error: { data?: unknown }) => error.data,
+  );
+
+it("a closed organization blocks the deletion with its own deadline until the purge, for the owner and for a member (#1364)", async () => {
+  vi.useFakeTimers({ toFake: ["Date"], now: Date.UTC(2026, 5, 15, 15) });
+  const t = platformTest();
+  const owner = await actor(t),
+    member = await actor(t);
+  const org = await organization(owner);
+  await join(t, org, member);
+  const { exportUntil, purgeBy } = await closed(org);
+  const closure = { exportUntil, purgeBy, waiting: false };
+  expect(await owner.client.query(api.account.deletion, {})).toMatchObject({
+    blockers: [{ slug: org.slug, role: "owner", onlyOwner: true, closure }],
+  });
+  expect(await member.client.query(api.account.deletion, {})).toMatchObject({
+    blockers: [{ slug: org.slug, role: "operator", onlyOwner: false, closure }],
+  });
+  const awaits = { code: "ACCOUNT_AWAITS_PURGE", availableAt: purgeBy };
+  expect(await refusal(owner)).toEqual(awaits);
+  expect(await refusal(member)).toEqual(awaits);
+  // The membership stays, so the owner still reaches the export of the organization.
+  expect((await memberships(t, owner.userId))[0]).toMatchObject({ state: "active" });
+
+  // A legal hold keeps the fiscal documents, never the memberships: it does not move the date.
+  await t.mutation(internal.fiscalGuard.hold, {
+    organizationId: org.organizationId,
+    reference: "D02-2026-0001",
+    responsible: "synthetic",
+    reviewAt: Date.now() + 90 * DAY,
+  });
+  vi.setSystemTime(exportUntil + 1);
+  await purge(t, org.organizationId);
+  for (const { userId, email } of [owner, member]) {
+    const again = await loginAgain(t, userId);
+    expect(await again.query(api.account.deletion, {})).toEqual({ blockers: [], more: false });
+    expect(await refusal({ email, client: again })).toBeNull();
+    expect(await findUser(t, userId)).toBeNull();
+  }
+});
+
+it("an open organization keeps asking to leave it, and only then the closed ones give the date (#1364)", async () => {
+  vi.useFakeTimers({ toFake: ["Date"], now: Date.UTC(2026, 5, 15, 15) });
+  const t = platformTest();
+  const person = await actor(t);
+  const first = await organization(person),
+    open = await organization(await actor(t));
+  const membership = await join(t, open, person);
+  await closed(first);
+  const listed = (await person.client.query(api.account.deletion, {})).blockers;
+  expect(listed.map((item) => [item.slug, item.closure !== null])).toEqual(
+    expect.arrayContaining([
+      [first.slug, true],
+      [open.slug, false],
+    ]),
+  );
+  expect(await refusal(person)).toEqual({ code: "ACCOUNT_HAS_MEMBERSHIPS" });
+  await remove(open, membership.membershipId);
+
+  // The account waits for the last of the closed organizations.
+  const second = await organization(person);
+  vi.setSystemTime(Date.now() + 5 * 60_000);
+  const last = await closed(second);
+  expect(await refusal(person)).toEqual({
+    code: "ACCOUNT_AWAITS_PURGE",
+    availableAt: last.purgeBy,
+  });
+});
+
+it("gives no date when the purge waits for the cold archive or passed its deadline (#1364)", async () => {
+  vi.useFakeTimers({ toFake: ["Date"], now: Date.UTC(2026, 5, 15, 15) });
+  const t = platformTest();
+  const person = await actor(t);
+  const org = await organization(person);
+  const { purgeBy } = await closed(org);
+  const now = Date.now();
+  const runId = await t.run((ctx) =>
+    ctx.db.insert("coldArchiveRuns", {
+      organizationId: org.organizationId,
+      key: `archive-${org.organizationId}`,
+      version: 1,
+      state: "restoring",
+      reason: "free_inactive",
+      noticeAt: now,
+      eligibleAt: now,
+      retainUntil: now + 365 * DAY,
+      createdAt: now,
+      updatedAt: now,
+      phase: 0,
+      cursor: null,
+      rows: 0,
+      files: 0,
+      bytes: 0,
+      digest: "synthetic",
+    }),
+  );
+  expect((await person.client.query(api.account.deletion, {})).blockers[0]?.closure).toMatchObject({
+    waiting: true,
+  });
+  expect(await refusal(person)).toEqual({ code: "ACCOUNT_AWAITS_PURGE" });
+  await t.run((ctx) => ctx.db.delete("coldArchiveRuns", runId));
+  expect(await refusal(person)).toEqual({ code: "ACCOUNT_AWAITS_PURGE", availableAt: purgeBy });
+
+  vi.setSystemTime(purgeBy);
+  const again = await loginAgain(t, person.userId);
+  expect(await refusal({ email: person.email, client: again })).toEqual({
+    code: "ACCOUNT_AWAITS_PURGE",
+  });
 });
 
 it("deletes the account, anonymizes its memberships and revokes open invitations everywhere", async () => {

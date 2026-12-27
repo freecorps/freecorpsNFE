@@ -25,7 +25,10 @@ export const certificateTables = {
     jobId: v.optional(v.id("_scheduled_functions")),
     createdAt: v.number(),
     updatedAt: v.number(),
-  }).index("by_companyId", ["companyId"]),
+  })
+    .index("by_companyId", ["companyId"])
+    // The closure revokes them page by page, whatever the number of companies.
+    .index("by_organizationId", ["organizationId"]),
   certificateAudit: defineTable({
     ...archiveOriginFields,
     ...certificateScope,

@@ -1147,6 +1147,65 @@ describe("produção restrita (fase 3)", () => {
     expect(await view(f, issuanceId)).toMatchObject({ state: "authorized" });
   });
 
+  it.each(["emissão", "cancelamento"] as const)(
+    "%s incerta para no encerramento da organização, com o A1 ainda ativo; revogá-lo depois não muda nada (#1364)",
+    async (kind) => {
+      const f = await fixture();
+      const certificateId = await installCertificate(f);
+      openRestricted(f.where.companyId);
+      const authority = fakeAuthority().mockRejectedValue(new Error("synthetic timeout"));
+      const accepted = await request(f, "incerta-no-encerramento", domestic());
+      let operationId = accepted.issuance.operationId as Id<"operations">;
+      if (kind === "cancelamento") {
+        const issuanceId = accepted.issuance.id as Id<"issuances">;
+        await f.t.run(async (ctx) => {
+          await ctx.db.patch("issuances", issuanceId, {
+            state: "authorized",
+            accessKey: `350950222${"3".repeat(41)}`,
+          });
+          await ctx.db.patch("operations", operationId, { state: "succeeded" });
+        });
+        await cancel(f, "cancelar-incerta", issuanceId, "Prova sintética do encerramento");
+        operationId = (await f.t.run((ctx) => ctx.db.query("issuanceCancellations").first()))!
+          .operationId;
+      }
+      expect(await drive(f.t, operationId)).toMatchObject({
+        state: "reconciling",
+        uncertain: true,
+      });
+      expect(authority).toHaveBeenCalled();
+      authority.mockClear();
+
+      const { organizationId } = f.where;
+      const { slug } = (await f.t.run((ctx) => ctx.db.get("organizations", organizationId)))!;
+      await f.owner.mutation(api.organizationClosure.close, { organizationId, confirmation: slug });
+      const certificate = () => f.t.run((ctx) => ctx.db.get("certificates", certificateId));
+      expect((await certificate())!.state).toBe("active");
+      const stopped = await drive(f.t, operationId);
+      expect(stopped).toMatchObject({ state: "paused", code: "ACCESS_REVOKED", uncertain: true });
+
+      const closure = (await f.t.run((ctx) => ctx.db.query("organizationClosures").first()))!;
+      // Nothing here fires a timer: each pass runs the next phase by hand.
+      for (let phase = 0; phase < 8; phase++)
+        await f.t.mutation(internal.organizationClosure.revoke, {
+          closureId: closure._id,
+          phase,
+          cursor: null,
+        });
+      expect(await certificate()).toMatchObject({ state: "revoked" });
+      expect((await certificate())!.envelope).toBeUndefined();
+      expect(await f.t.run((ctx) => ctx.db.get("operations", operationId))).toEqual(stopped);
+      expect(
+        await code(
+          f.t.run((ctx) =>
+            controlOperation(ctx, stopped, "retry", stopped.generation, "synthetic"),
+          ),
+        ),
+      ).toBe("ACCESS_REVOKED");
+      expect(authority).not.toHaveBeenCalled();
+    },
+  );
+
   it("desligar a variável com a emissão na fila para o executor antes de enviar", async () => {
     const f = await fixture();
     await installCertificate(f);
