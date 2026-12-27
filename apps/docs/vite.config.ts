@@ -54,9 +54,8 @@ const fontPreloads: Plugin = {
 };
 
 // The isometric figure on the docs home is the landing's own (intake.ts). Its
-// stylesheet is the landing's figure vocabulary, read from landing.css between
-// two section comments, plus the figure's file: one source, no copy. A moved
-// comment fails the build instead of shipping an unstyled figure.
+// stylesheet is the landing's figure vocabulary (figures.css) plus the figure's
+// own file: one source, no copy.
 const landing = local("../console/src/site/landing/");
 const figureStyles: Plugin = {
   name: "freecorps-landing-figure-styles",
@@ -65,14 +64,9 @@ const figureStyles: Plugin = {
   },
   load(id) {
     if (id !== "\0virtual:landing-figure.css") return undefined;
-    const css = readFileSync(join(landing, "landing.css"), "utf8");
-    const start = css.indexOf("/* Figures (iso-glow vocabulary).");
-    const end = css.indexOf("/* Hero */", start);
-    if (start < 0 || end < 0)
-      throw new Error("Vocabulário das figuras não encontrado em landing.css");
-    this.addWatchFile(join(landing, "landing.css"));
-    this.addWatchFile(join(landing, "figures/intake.css"));
-    return `${css.slice(start, end)}\n${readFileSync(join(landing, "figures/intake.css"), "utf8")}`;
+    const files = ["figures.css", "figures/intake.css"].map((name) => join(landing, name));
+    for (const file of files) this.addWatchFile(file);
+    return files.map((file) => readFileSync(file, "utf8")).join("\n");
   },
 };
 

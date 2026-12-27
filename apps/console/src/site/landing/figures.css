@@ -1,0 +1,292 @@
+/* The figures' shared vocabulary, before each figure's own file (figures/*.css). The docs home
+   uses it too (apps/docs/vite.config.ts). */
+
+/* With JavaScript, figure animations play only while on screen
+   (client.ts toggles .is-live); offscreen they would still tick every frame. */
+.js svg.iso:not(.is-live) * {
+  animation-play-state: paused !important;
+}
+
+/* Figures (iso-glow vocabulary). Opaque faces, one hairline weight, and the
+   accent only on what is live. Lit parts stay solid; glow is a filter that
+   keeps the source crisp, never opacity on geometry. */
+.iso {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+.iso .face,
+.iso .paper,
+.iso .door,
+.iso .window,
+.iso .unit,
+.iso .key,
+.iso .slot,
+.iso .hinge,
+.iso .wheel,
+.iso .hub,
+.iso .lamp,
+.iso .tag,
+.iso .board,
+.iso .receipt-paper,
+.iso .belt,
+.iso .recess,
+.iso .glass {
+  stroke: var(--line-2);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+  stroke-linejoin: round;
+}
+.iso .face {
+  fill: var(--body);
+}
+.iso .face.top {
+  fill: var(--deck);
+}
+.iso .face.front {
+  fill: #0a130f;
+}
+.iso .face.side {
+  fill: #0d1712;
+}
+.iso .face.roof {
+  fill: #111d17;
+}
+.iso .face.roof-side {
+  fill: #0c1611;
+}
+.iso .face.recess,
+.iso .recess {
+  fill: #060b08;
+}
+.iso .belt {
+  fill: #070d0a;
+}
+.iso .detail,
+.iso .tape {
+  fill: none;
+  stroke: #24342b;
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+.iso .tape {
+  stroke: #33473c;
+}
+.iso .screw {
+  fill: #1c2a23;
+}
+.iso .paper {
+  fill: #16221c;
+  stroke: #4b6155;
+}
+.iso .ink {
+  fill: none;
+  stroke: #4b6155;
+  stroke-width: 1;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+}
+.iso .ink.dark,
+.iso .sheet.lit .ink {
+  stroke: var(--glow-ink);
+}
+.iso .sheet.lit .paper {
+  fill: var(--glow);
+  stroke: var(--glow-hi);
+}
+.iso .sheet.lit {
+  filter: url(#iso-soft);
+}
+.iso .check {
+  fill: none;
+  stroke: var(--glow-ink);
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+/* Hairlines on parts that move. In Chrome a transform animation over a
+   non-scaling-stroke runs on the main thread, with style, layout and paint
+   every frame (#695), so a part that moves (class moves) draws every line in
+   user units instead, --px CSS pixels wide (1 unless the part says so):
+   --hair is one CSS pixel in viewBox units (client.ts measures it; each
+   figure's CSS holds its desktop value), and 1.155 makes up for the iso
+   planes, which draw a unit line 0.866 thick. Important, because figure rules
+   that name a part would otherwise bring the non-scaling stroke back. */
+.iso .moves,
+.iso .moves * {
+  vector-effect: none !important;
+  stroke-width: calc(var(--hair) * 1.155 * var(--px, 1)) !important;
+}
+.iso .moves .check {
+  --px: 1.8;
+}
+.iso .seal-mark {
+  fill: var(--glow);
+  filter: url(#iso-soft);
+}
+.iso .seal-ring {
+  fill: none;
+  stroke: var(--glow-ink);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+.iso .lit,
+.iso .face.lit,
+.iso .door.lit,
+.iso .window.lit,
+.iso .slot.lit,
+.iso .key.lit,
+.iso .lamp.lit,
+.iso .tag.lit,
+.iso .board.lit,
+.iso .receipt-paper.lit,
+.iso .strip.lit,
+.iso .seal.lit {
+  fill: var(--glow);
+  stroke: var(--glow-hi);
+  filter: url(#iso-glow);
+}
+/* Small parts that repeat by the dozen (windows, LEDs, keys, lamps) stay
+   solid accent without the glow filter: each filter is its own paint effect,
+   re-layerized every frame something animates. */
+.iso .window.lit,
+.iso .key.lit,
+.iso .lamp.lit,
+.iso .slot.lit {
+  filter: none;
+}
+.iso .face.top.lit {
+  fill: var(--glow-hi);
+}
+.iso .window,
+.iso .door,
+.iso .unit,
+.iso .slot,
+.iso .hinge {
+  fill: #08100c;
+  stroke: var(--line);
+}
+.iso .key {
+  fill: #16231c;
+}
+.iso .wheel {
+  fill: #070d0a;
+  stroke: var(--line-2);
+}
+.iso .hub {
+  fill: #1a2820;
+}
+.iso .lamp,
+.iso .card {
+  fill: #16231c;
+}
+.iso .face.card {
+  fill: #1d2b23;
+}
+.iso .glass {
+  fill: #08100c;
+  transition:
+    fill 400ms,
+    stroke 400ms;
+}
+.iso .glass.hot {
+  fill: #1a2610;
+  stroke: var(--glow);
+  filter: url(#iso-soft);
+}
+.iso .scr {
+  fill: var(--glow-hi);
+  font: 4.6px var(--font-mono);
+}
+.iso .scr.big {
+  font-size: 6px;
+  font-weight: 600;
+}
+.iso .scr-bar {
+  fill: var(--glow);
+}
+.iso .scr.dark {
+  fill: var(--glow-ink);
+  font-size: 5.2px;
+  font-weight: 600;
+}
+.iso .label {
+  fill: #7d9287;
+  font: 600 4.4px var(--font-mono);
+  letter-spacing: 0.08em;
+}
+.iso .led {
+  fill: #23332b;
+}
+.iso .led.hot {
+  fill: var(--glow);
+}
+.iso .dial.lit {
+  fill: none;
+  stroke: var(--glow);
+  stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+}
+.iso .curtain {
+  fill: rgba(212, 243, 110, 0.16);
+  stroke: var(--glow);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+.iso .wire {
+  fill: none;
+  stroke: var(--line-2);
+  stroke-width: 1.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+.iso .wire.hot {
+  stroke: var(--glow);
+  filter: url(#iso-soft);
+}
+.iso .tube {
+  fill: none;
+  stroke: #15221b;
+  stroke-width: 9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.iso .pulse {
+  fill: none;
+  stroke: var(--glow-hi);
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-dasharray: 9 91;
+  stroke-dashoffset: 9;
+  filter: url(#iso-glow);
+  opacity: 0;
+}
+.iso .beam-halo {
+  fill: none;
+  stroke: var(--glow);
+  stroke-opacity: 0.14;
+  stroke-width: 10;
+  stroke-linecap: round;
+}
+.iso .callout .leader {
+  stroke: var(--faint);
+  stroke-width: 0.8;
+  stroke-dasharray: 2 2;
+}
+.iso .leader-dot {
+  fill: var(--muted);
+}
+.iso .badge {
+  fill: var(--glow);
+}
+.iso .badge-n {
+  fill: var(--glow-ink);
+  font: 600 8px var(--font-mono);
+}
+.iso .callout-t {
+  fill: #b5c6bc;
+  font: 10px var(--font-mono);
+}

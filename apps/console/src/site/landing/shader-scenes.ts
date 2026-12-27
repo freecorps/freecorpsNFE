@@ -37,48 +37,6 @@ export const scenes: Record<string, PresetConfig> = {
       },
     ],
   },
-  chaos: {
-    components: [
-      { type: "SolidColor", props: { color: "#09100d" } },
-      {
-        type: "Dither",
-        props: {
-          pattern: "bayer8",
-          pixelSize: 1,
-          colorMode: "custom",
-          colorA: "#09100d",
-          colorB: "#2e4337",
-        },
-        children: [
-          {
-            type: "WaveDistortion",
-            props: { strength: 0.12, frequency: 3, speed: 2.4, waveType: "square" },
-            children: [
-              {
-                type: "SimplexNoise",
-                props: { colorA: "#ffffff", colorB: "#000000", scale: 3.2, speed: 2.2 },
-              },
-            ],
-          },
-        ],
-      },
-    ],
-  },
-  coverage: {
-    components: [
-      {
-        type: "DotGrid",
-        props: {
-          color: "#2f6b52",
-          density: 70,
-          dotSize: 0.18,
-          twinkle: 0.7,
-          speed: 0.6,
-          speedVariance: 0.5,
-        },
-      },
-    ],
-  },
   closing: {
     components: [
       { type: "SolidColor", props: { color: "#09100d" } },

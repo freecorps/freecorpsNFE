@@ -1,8 +1,9 @@
-// A tarefa escolhida na landing atravessa o cadastro (#510, #33): "Experimentar com dados
-// fictícios" abre `/signup?redirect=/console?tarefa=importar`, a verificação no mesmo cartão entra
+// A tarefa escolhida na landing atravessa o cadastro (#510, #33): "Testar no
+// sandbox" abre `/signup?redirect=/console?tarefa=integrar`, a verificação no mesmo cartão entra
 // sozinha, `/console` leva a tarefa à lista de organizações e a primeira organização abre o Início
-// com "Importar XML" escolhida. Com a sessão aberta, a mesma chamada leva direto ao Início. Numa
-// sessão nova, "Criar conta e escolher o plano" (#758) termina o mesmo caminho em Uso e plano.
+// com "Integrar meu sistema" escolhida. Com a sessão aberta, a mesma chamada leva direto ao Início. Numa
+// sessão nova, o endereço permanente `destino=plano` (#758) termina o mesmo caminho em Uso e plano.
+// Cada "Contratar" dos preços abre o cadastro com o plano escolhido.
 import { withLocalBrowser } from "../../../scripts/lib/local-browser.mjs";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -66,9 +67,9 @@ await withLocalBrowser(root, "task-entry", async () => {
 
     report.step = "landing";
     await page.goto(`${site}/`);
-    await page.getByRole("link", { name: "Experimentar com dados fictícios" }).first().click();
+    await page.getByRole("link", { name: "Testar no sandbox" }).first().click();
     await page.waitForURL((url) => url.pathname === "/signup");
-    assert.equal(address(), "/signup?redirect=%2Fconsole%3Ftarefa%3Dimportar");
+    assert.equal(address(), "/signup?redirect=%2Fconsole%3Ftarefa%3Dintegrar");
     report.addresses.push(address());
 
     report.step = "signup";
@@ -98,7 +99,7 @@ await withLocalBrowser(root, "task-entry", async () => {
     // Sem organização: `/console` leva a tarefa à lista que cria a primeira.
     await page.waitForURL((url) => url.pathname === "/app");
     await page.getByRole("heading", { name: "Organizações", exact: true }).waitFor();
-    assert.equal(address(), "/app?tarefa=importar");
+    assert.equal(address(), "/app?tarefa=integrar");
     report.addresses.push(address());
 
     report.step = "create organization";
@@ -108,28 +109,28 @@ await withLocalBrowser(root, "task-entry", async () => {
     await page.getByRole("checkbox", { name: /Li e aceito os termos de uso/ }).check();
     await page.getByRole("button", { name: "Criar organização", exact: true }).click();
     await page.waitForURL((url) => url.pathname === `/app/${slug}`);
-    assert.equal(address(), `/app/${slug}?tarefa=importar`);
+    assert.equal(address(), `/app/${slug}?tarefa=integrar`);
     report.addresses.push(address());
-    const choice = page.getByRole("radio", { name: /Importar XML/ });
+    const choice = page.getByRole("radio", { name: /Integrar meu sistema/ });
     await choice.waitFor();
     assert.equal(await choice.isChecked(), true);
     assert.equal(
       await page.evaluate((key) => localStorage.getItem(key), `fnfe:console-task:${slug}`),
-      "importar",
+      "integrar",
     );
-    await page.screenshot({ path: join(output, "inicio-importar.png"), fullPage: true });
-    report.scenarios.push("landing-signup-verify-create-organization-opens-importar");
+    await page.screenshot({ path: join(output, "inicio-integrar.png"), fullPage: true });
+    report.scenarios.push("landing-signup-verify-create-organization-opens-integrar");
 
     report.step = "signed-in entry";
     await page.goto(`${site}/`);
     await page.getByRole("link", { name: "Criar conta", exact: true }).click();
     await page.waitForURL((url) => url.pathname === `/app/${slug}`);
-    assert.equal(address(), `/app/${slug}?tarefa=importar`);
+    assert.equal(address(), `/app/${slug}?tarefa=integrar`);
     report.addresses.push(address());
-    await page.getByRole("radio", { name: /Importar XML/ }).waitFor();
+    await page.getByRole("radio", { name: /Integrar meu sistema/ }).waitFor();
     report.scenarios.push("signed-in-entry-goes-straight-to-inicio");
 
-    // #758: "Criar conta e escolher o plano", da seção de preços, numa sessão nova, termina o
+    // #758: o endereço permanente de `destino=plano`, numa sessão nova, termina o
     // cadastro e a criação da organização em Uso e plano, não no Início.
     report.step = "plan entry";
     const planContext = await browser.newContext({ viewport: { width: 1280, height: 800 } });
@@ -140,8 +141,12 @@ await withLocalBrowser(root, "task-entry", async () => {
       return url.pathname + url.search;
     };
     await planPage.goto(`${site}/#planos`);
-    await planPage.getByRole("link", { name: "Criar conta e escolher o plano" }).click();
+    await planPage.getByRole("link", { name: "Contratar Essencial" }).click();
     await planPage.waitForURL((url) => url.pathname === "/signup");
+    assert.equal(planAddress(), "/signup?redirect=%2Fconsole%3Fplano%3Dessencial%26ciclo%3Dmensal");
+    report.addresses.push(planAddress());
+    report.scenarios.push("pricing-opens-signup-with-the-plan");
+    await planPage.goto(`${site}/signup?redirect=%2Fconsole%3Fdestino%3Dplano`);
     assert.equal(planAddress(), "/signup?redirect=%2Fconsole%3Fdestino%3Dplano");
     report.addresses.push(planAddress());
     const planEmail = `plano-${crypto.randomUUID()}@development.invalid`;
@@ -179,7 +184,7 @@ await withLocalBrowser(root, "task-entry", async () => {
     await plans.waitFor();
     assert.equal(await plans.isVisible(), true);
     await planPage.screenshot({ path: join(output, "uso-e-plano.png") });
-    report.scenarios.push("pricing-signup-verify-create-organization-opens-usage");
+    report.scenarios.push("plan-destination-signup-verify-create-organization-opens-usage");
     await planContext.close();
     report.result = "passed";
   } catch (error) {

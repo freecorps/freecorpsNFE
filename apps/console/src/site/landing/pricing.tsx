@@ -1,14 +1,12 @@
 import { PLATFORM_PLANS } from "../../../../../platform/convex/lib/planCatalog";
 import { usageNames } from "../../billing/usage-names.ts";
-import { destinationEntryHref } from "../../console-task.ts";
-import { SUPPORT_EMAIL, SUPPORT_MAILTO } from "../../lib/support.ts";
-import { Arrow } from "./shell.tsx";
+import { planEntryHref, type EntryPlan } from "../../console-task.ts";
+import { SUPPORT_MAILTO } from "../../lib/support.ts";
 
 // Plans, read from the catalog the server enforces (planCatalog.ts), so the
 // page never shows a price or quota the platform does not have. The catalog and
-// the annual term are on in production since 09/12/2026 (docs/plataforma/BILLING.md):
-// the plan is chosen at the signup and paid in the contracting step right after the organization is created, so the call leads to the
-// signup. Support is no row: it does not vary by plan (docs/plataforma/BILLING.md).
+// the annual term are on in production since 09/12/2026 (docs/plataforma/BILLING.md): each plan's
+// call opens the signup with that plan chosen, paid right after the organization is created. Support is no row: it does not vary by plan (docs/plataforma/BILLING.md).
 
 const integer = new Intl.NumberFormat("pt-BR");
 /** Integer cents as an exact decimal text ("149.00"), never floating point (AGENTS.md, §3). */
@@ -20,21 +18,25 @@ export const decimalReais = (cents: number) =>
  * The same cents as the table shows them. Centavos are kept; only a whole price drops its ",00". Not `formatBRL`: format.ts
  * re-exports @freecorps/contracts, which vite.config.ts cannot load when it renders the page.
  */
-const reais = (cents: number) => {
+export const reais = (cents: number) => {
   const [whole, centavos] = decimalReais(cents).split(".");
   return `R$ ${integer.format(Number(whole))}${centavos === "00" ? "" : `,${centavos}`}`;
 };
+
+const mebibytes = (bytes: number) => `${integer.format(bytes / 2 ** 20)} MiB`;
 
 // The Sandbox plan (`free`) is no column: it is the free test every account starts in, said in
 // the heading; Production starts at the Essencial (#708).
 const { essential, intermediate, large } = PLATFORM_PLANS;
 
 type Column = {
-  id: string;
+  id: EntryPlan;
   name: string;
   monthlyCents: number;
   annualCents: number;
-  volume: string;
+  /** What the capture of the companies may use a month in Production, in the unit that plan counts. */
+  capture: string;
+  bytes: string;
   companies: number;
   members: number;
   projects: number;
@@ -49,9 +51,9 @@ export const planColumns: Column[] = [
     name: essential.name,
     monthlyCents: essential.monthlyCents,
     annualCents: essential.annualCents,
-    // The hosted import runs only in the sandbox (docs/ajuda), so the row names it; in Production
-    // the Essencial caps the new notes instead (ADR 0010, decision 10), said below.
-    volume: integer.format(essential.limits.imports),
+    // In Production the Essencial counts new notes (ADR 0010, decision 10); the others, queries.
+    capture: `${integer.format(essential.limits.notes)} notas novas`,
+    bytes: mebibytes(essential.limits.bytes),
     companies: essential.capacity.companies,
     members: essential.capacity.members,
     projects: essential.capacity.projects,
@@ -62,7 +64,8 @@ export const planColumns: Column[] = [
     name: intermediate.name,
     monthlyCents: intermediate.monthlyCents,
     annualCents: intermediate.annualCents,
-    volume: integer.format(intermediate.limits.imports),
+    capture: `${integer.format(intermediate.limits.captures)} consultas`,
+    bytes: mebibytes(intermediate.limits.bytes),
     companies: intermediate.capacity.companies,
     members: intermediate.capacity.members,
     projects: intermediate.capacity.projects,
@@ -73,7 +76,8 @@ export const planColumns: Column[] = [
     name: large.name,
     monthlyCents: large.monthlyCents,
     annualCents: large.annualCents,
-    volume: integer.format(large.limits.imports),
+    capture: `${integer.format(large.limits.captures)} consultas`,
+    bytes: mebibytes(large.limits.bytes),
     companies: large.capacity.companies,
     members: large.capacity.members,
     projects: large.capacity.projects,
@@ -83,9 +87,10 @@ export const planColumns: Column[] = [
 
 const rows: { label: string; value: (column: Column) => string }[] = [
   { label: "Empresas", value: (c) => integer.format(c.companies) },
+  { label: "Captura das empresas por mês", value: (c) => c.capture },
+  { label: `${usageNames.bytes} por mês`, value: (c) => c.bytes },
+  { label: "Projetos", value: (c) => integer.format(c.projects) },
   { label: "Membros", value: (c) => integer.format(c.members) },
-  { label: "Projetos de integração", value: (c) => integer.format(c.projects) },
-  { label: `${usageNames.imports} por mês no sandbox`, value: (c) => c.volume },
   { label: usageNames.concurrency, value: (c) => integer.format(c.concurrency) },
 ];
 
@@ -93,17 +98,12 @@ export function Pricing() {
   return (
     <section className="pricing" id="planos" aria-labelledby="pricing-title">
       <div className="section-head">
-        <h2 id="pricing-title">Preço fechado. Sem taxa de implantação.</h2>
+        <h2 id="pricing-title">Preço por mês, sem taxa de implantação.</h2>
         <p>
-          Escolha o plano ao criar a conta e pague no cartão logo depois de criar a organização.
-          Depois, quem é proprietário ou administrador muda o plano no painel, em Uso e plano. O
-          plano Sandbox, o ambiente de teste, não tem custo nem pede cartão; a captura e a emissão
-          da empresa em produção começam no Essencial.
+          Os três planos incluem a captura de NF-e e a emissão de NFS-e em produção para as suas
+          empresas. As NFS-e que as empresas emitem não gastam a cota da captura e hoje não têm
+          cota.
         </p>
-        <a className="btn btn-primary" href={destinationEntryHref("plano")}>
-          Criar conta e escolher o plano
-          <Arrow />
-        </a>
       </div>
       <div className="price-board">
         {planColumns.map((column) => (
@@ -119,6 +119,9 @@ export function Pricing() {
                 <span className="price-cadence">por mês</span>
               </p>
               <p className="price-annual">{`ou ${reais(column.annualCents)} por ano`}</p>
+              <a className="btn btn-ghost" href={planEntryHref(column.id)}>
+                {`Contratar ${column.name}`}
+              </a>
             </header>
             <dl className="price-specs">
               {rows.map((row) => (
@@ -133,30 +136,31 @@ export function Pricing() {
       </div>
       <div className="price-foot">
         <div className="price-custom">
-          <h3>Personalizado</h3>
+          <h3>O que gasta a cota por mês?</h3>
+          {/* 5 companies × 24 hours × 30 days, and one query every 6 hours: the arithmetic of the
+              schedule, without the extra queries of a queue still being read. */}
           <p>
-            Mais empresas, membros ou volume. Preço por orçamento, sem piso público, e prazo
-            acordado com você.
+            No Essencial, cada nota nova conta uma vez. Nos outros, conta cada consulta ao fisco,
+            que pode trazer nenhuma ou várias notas: 5 empresas a cada 6 horas gastam cerca de 600
+            por mês; a cada hora, cerca de 3.600. O volume soma os arquivos originais e os lotes que
+            o fisco envia.
           </p>
           <p>
-            Peça um orçamento por e-mail a{" "}
+            Precisa de mais de 10 empresas ou de mais volume?{" "}
             <a className="link" href={SUPPORT_MAILTO}>
-              {SUPPORT_EMAIL}
+              Peça um orçamento
             </a>
-            .
           </p>
         </div>
         <ul className="price-terms">
           <li>Cartão pelo Stripe</li>
           <li>Anual: 12 meses pelo preço de 10</li>
-          <li>Cancelamento sem multa, vale até o fim do período pago</li>
-          <li>Rescindir o anual devolve o pago menos os meses usados, a preço mensal</li>
+          <li>Sem multa para cancelar; o plano vale até o fim do período pago</li>
           <li>
-            No Essencial, a importação e a captura da empresa em produção contam{" "}
-            {integer.format(essential.limits.notes)} notas novas por mês e, no limite, pausam até o
-            mês seguinte
+            Rescindir o anual nos 7 dias após o pagamento dá reembolso integral; depois, volta o
+            pago menos os meses usados, contando o atual, a preço mensal. Veja os{" "}
+            <a href="/termos">termos</a>
           </li>
-          <li>Emissão com validade fiscal fora dos planos</li>
         </ul>
       </div>
     </section>

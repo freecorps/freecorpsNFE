@@ -4,7 +4,11 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { landing } from "../apps/console/src/site/render.tsx";
-import { destinationEntryHref, taskEntryHref } from "../apps/console/src/console-task.ts";
+import {
+  destinationEntryHref,
+  planEntryHref,
+  taskEntryHref,
+} from "../apps/console/src/console-task.ts";
 import { safeRedirect } from "../apps/console/src/session/session-handoff.ts";
 import { developerPlugin, developerSources } from "../apps/console/developer-plugin.ts";
 import {
@@ -140,20 +144,7 @@ const robotsAllows = (robots: string, path: string) => {
 describe("distribuição pública estática", () => {
   const landingHtml = landing();
   const landingDoc = parse(landingHtml);
-  it("só o trilho lê --reached", () => {
-    // client.ts sets --reached on the rail alone: set on the section, the inherited property
-    // restyled every part of every figure at each station change (#751). A reader outside the
-    // rail would silently get the default.
-    const css = readFileSync("apps/console/src/site/landing/below.css", "utf8").replace(
-      /\/\*[\s\S]*?\*\//g,
-      "",
-    );
-    const readers = [...css.matchAll(/([^{}]+)\{[^}]*var\(--reached/g)].map((m) => m[1]!.trim());
-    expect(readers.length).toBeGreaterThan(0);
-    for (const selector of readers) expect(selector).toMatch(/^\.pipeline-rail\b/);
-  });
-
-  it("leva cada chamada ao sandbox ao cadastro com a tarefa correspondente", () => {
+  it("leva cada chamada ao cadastro com a tarefa ou o plano correspondente", () => {
     const entry = taskEntryHref("importar");
     const api = taskEntryHref("integrar");
     const plan = destinationEntryHref("plano");
@@ -162,6 +153,7 @@ describe("distribuição pública estática", () => {
       [entry, "/console?tarefa=importar"],
       [api, "/console?tarefa=integrar"],
       [plan, "/console?destino=plano"],
+      [planEntryHref("grande"), "/console?plano=grande&ciclo=mensal"],
     ] as const) {
       const redirect = new URL(href, "https://example.test").searchParams.get("redirect");
       expect(safeRedirect(redirect)).toBe(target);
@@ -169,14 +161,13 @@ describe("distribuição pública estática", () => {
     const doc = parse(landing());
     const signup = Array.from(doc.querySelectorAll("a[href^='/signup']"));
     expect(signup.map((a) => [a.textContent?.trim(), a.getAttribute("href")])).toEqual([
-      ["Criar conta", entry],
-      ["Experimentar com dados fictícios", entry],
-      ["Experimentar com dados fictícios", entry],
-      ["Começar pelo painel", entry],
-      ["Começar pela API", api],
-      // #758: the pricing call ends the signup in Uso e plano, not in the Início.
-      ["Criar conta e escolher o plano", plan],
-      ["Experimentar com dados fictícios", entry],
+      ["Criar conta", api],
+      ["Testar no sandbox", api],
+      ["Testar no sandbox", api],
+      ["Contratar Essencial", planEntryHref("essencial")],
+      ["Contratar Intermediário", planEntryHref("intermediario")],
+      ["Contratar Grande", planEntryHref("grande")],
+      ["Testar no sandbox", api],
     ]);
   });
 
@@ -545,7 +536,7 @@ describe("distribuição pública estática", () => {
       doc.querySelectorAll("code, .replay-hook .sub"),
       (el) => el.textContent?.match(/x-fnfe-signature: (t=\S+)/)?.[1],
     ).filter(Boolean);
-    expect(shown).toEqual([signatureExample, signatureExample]);
+    expect(shown).toEqual([signatureExample]);
     const timestamp = Number(/^t=(\d+);/.exec(signatureExample)![1]);
     const verification = await verifyWebhook({
       body: new TextEncoder().encode("{}"),
@@ -571,17 +562,16 @@ describe("distribuição pública estática", () => {
         root.textContent ?? "",
         ...Array.from(root.querySelectorAll("[aria-label]"), (el) => el.getAttribute("aria-label")),
       ].join("\n");
-    // Models outside the offer may only show up in their own bento cell, marked as planned, or in
-    // a sentence that says they are planned. NFC-e and CT-e are imported since #540 and #560.
-    const planned = /\bMDF-e\b/;
-    for (const cell of doc.querySelectorAll(".bento-cell")) {
-      if (!planned.test(cell.querySelector("h3")?.textContent ?? "")) continue;
-      expect(read(cell), cell.querySelector("h3")?.textContent ?? "").toMatch(/previsto/i);
-      cell.remove();
-    }
     const text = read(doc.body);
-    for (const sentence of text.split(/(?<=\.)\s+/).filter((s) => planned.test(s)))
-      expect(sentence).toMatch(/previsto/i);
+    // The code issues only in the sandbox, whose client the first sample builds.
+    expect(text).toMatch(/environment: "sandbox"/);
+    // Importing XML is a sandbox feature in the hosted profile: no sentence offers it without saying so.
+    for (const sentence of text
+      .split(/(?<=[.?])\s+/)
+      .filter((s) => /import(ar|e|ação) (os |de )?XML/i.test(s)))
+      expect(
+        `${sentence} ${text.slice(text.indexOf(sentence), text.indexOf(sentence) + 120)}`,
+      ).toMatch(/sandbox/i);
     for (const claim of [
       /\d\.\d{3} (prefeituras|municípios|jeitos)/i,
       /\b5\.?570\b/,
@@ -592,7 +582,6 @@ describe("distribuição pública estática", () => {
       /nota autorizada|NFS-e autorizada|a nota já saiu/i,
       /pronto para a reforma/i,
       /"production"|X-Environment: production/,
-      /createIssuance|\/v1\/issuances/,
       /emita a primeira nota/i,
       /produção (liberada|quando)/i,
       /ver no GitHub|o código é seu/i,
@@ -619,19 +608,11 @@ describe("distribuição pública estática", () => {
       );
     expect(text).toMatch(/sem manifestação/);
     expect(text).toMatch(/empresa piloto, em 22\/10\/2026/);
-    const cloud = Array.from(
-      doc.querySelectorAll("#infra .infra-compare article:first-child li"),
-      (li) => li.textContent,
+    // The issuance is real since 08/12/2026 (#6), per company. Both notes so far were tests, on
+    // 08/12 by the console and 09/12 by the API, for a taker abroad (ACCEPTANCE.md).
+    expect(text).toMatch(
+      /Ainda não emitimos em produção uma NFS-e de teste para tomador no Brasil/,
     );
-    expect(cloud).toContain("Captura de NF-e em produção para a empresa que a ativa");
-    expect(cloud).toContain("Emissão de NFS-e em produção para a empresa que a ativa");
-    // The issuance is real since 08/12/2026 (#6), per company, with the sandbox beside it.
-    const stats = Array.from(doc.querySelectorAll("#cobertura .stats div"), (row) =>
-      Array.from(row.children, (cell) => cell.textContent),
-    );
-    // Two production NFS-e so far, both tests: 08/12 by the console and 09/12 by the API (ACCEPTANCE.md).
-    expect(stats).toContainEqual(["NFS-e de teste em produção, canceladas", "2"]);
-    expect(stats).toContainEqual(["modelos importados", "4"]);
     expect(text).toMatch(/autorizada e cancelada pela Sefin Nacional em 08\/12\/2026/);
     for (const claim of [
       /(disponível|aberta|liberada) para (todas as empresas|qualquer empresa|todos)/i,

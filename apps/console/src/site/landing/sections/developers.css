@@ -1,11 +1,11 @@
 /* Developers: one console, two panes sharing one frame. Left, the flow in
    code (SDK, curl, webhook); right, a simulation of the promise: the request
-   count grows, the invoice count stays at one. Both panes share the bar
+   count grows, the note count stays at one. Both panes share the bar
    height, the padding (24px) and the bottom edge. */
 .developers {
   max-width: var(--max);
   margin: 0 auto;
-  padding: 140px var(--pad);
+  padding: 104px var(--pad);
 }
 .dev-console {
   display: grid;
@@ -53,6 +53,7 @@
   background: transparent;
   color: var(--muted);
   font: 500 14px/1 var(--font-sans);
+  white-space: nowrap;
   cursor: pointer;
   transition:
     background-color 160ms,
@@ -138,7 +139,7 @@
   outline-offset: -4px;
 }
 .tok-c {
-  color: var(--faint);
+  color: var(--muted);
 }
 .tok-s {
   color: #b9d8c4;
@@ -161,14 +162,6 @@
 }
 .dev-live .btn {
   gap: 0.3em;
-}
-.live-dot {
-  flex: none;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--glow);
-  box-shadow: 0 0 10px rgba(212, 243, 110, 0.7);
 }
 .replay-log {
   display: grid;
@@ -213,7 +206,7 @@
   grid-area: meta;
 }
 .replay-log .when {
-  color: var(--faint);
+  color: var(--muted);
 }
 .replay-log :is(.what, .sub, .res) {
   overflow: hidden;
@@ -230,7 +223,7 @@
   font-weight: 400;
 }
 .replay-log .meta {
-  color: var(--faint);
+  color: var(--muted);
   white-space: nowrap;
 }
 .replay-log .meta.is-hit {
@@ -301,6 +294,27 @@
   }
 }
 
+.dev-guide {
+  margin-top: 28px;
+}
+
+/* Three facts under the console, plain text. */
+.dev-facts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 24px 40px;
+  margin: 36px 0 0;
+}
+.dev-facts dt {
+  color: var(--text);
+  font-weight: 500;
+}
+.dev-facts dd {
+  max-width: 34ch;
+  margin: 0;
+  color: var(--muted);
+}
+
 @media (max-width: 1024px) {
   .dev-console {
     grid-template-columns: minmax(0, 1fr);
@@ -311,14 +325,29 @@
   }
 }
 @media (max-width: 640px) {
+  .developers {
+    padding-block: 72px;
+  }
+  .dev-facts {
+    grid-template-columns: minmax(0, 1fr);
+  }
   .dev-bar {
     padding-left: 20px;
   }
+  /* "Copiar" goes under the tabs when the phone is too narrow for both. */
   .dev-code .dev-bar {
-    padding-left: 6px;
+    flex-wrap: wrap;
+    gap: 4px;
+    padding: 8px 8px 8px 6px;
+  }
+  .dev-code .btn {
+    padding-inline: 10px;
+  }
+  .tabs {
+    gap: 0;
   }
   .tabs button {
-    padding: 0 12px;
+    padding: 0 7px;
   }
   .dev-live h3 {
     font-size: 14.5px;
