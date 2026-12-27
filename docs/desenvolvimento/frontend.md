@@ -213,8 +213,9 @@ formulário escolhe o ambiente por conta própria: o outro
 ambiente exige trocar na lateral. A escolha vale por organização, na aba do
 navegador (`sessionStorage`): outra aba ou o console reaberto começa no
 Sandbox. Trocar leva ao início da seção aberta (`sectionRoot`), porque o
-registro, o filtro e o formulário abertos pertencem ao ambiente anterior, e
-toda troca feita pelo usuário abre um aviso modal que só "Entendi" fecha. Com
+registro, o filtro e o formulário abertos pertencem ao ambiente anterior. O
+endereço que já é do ambiente escolhido (`env=`) fica, com os filtros. Toda
+troca feita pelo usuário abre um aviso modal que só "Entendi" fecha. Com
 Produção escolhida, a casca inteira leva uma faixa de destaque, e as páginas
 dizem o ambiente pelo nome (`environmentNames`), inclusive no telefone, onde o
 selo fica na gaveta. Um deployment de produção (#50) só serve Produção, sem
@@ -540,10 +541,10 @@ só para o Proprietário e com motivo. Mensagens de cota seguem o papel
 O XML de exemplo da empresa de demonstração passa pelo mesmo `submit` de um
 arquivo escolhido, sem atalho no servidor ([IMPORTS.md](../plataforma/IMPORTS.md)).
 
-Documentos lista o ambiente escolhido na lateral. Todo link de dentro da lista
-leva `env=`; um endereço com o outro ambiente não troca o console sozinho: diz
-de qual ambiente é e oferece a troca (`useOtherEnvironment` e
-`OtherEnvironment`). O link para o registro de outra tela sai de `scopeSearch`,
+Documentos, Emissões NFS-e e Webhooks mostram o ambiente escolhido na lateral.
+Todo endereço que a tela grava (filtro, página, registro, empresa) leva `env=`;
+um endereço com o outro ambiente não troca o console sozinho: diz de qual
+ambiente é e oferece a troca (`useOtherEnvironment` e `OtherEnvironment`). O link para o registro de outra tela sai de `scopeSearch`,
 com a empresa e o ambiente. O servidor confere o ambiente em cada
 consulta. O link para uma emissão segue a mesma regra (#1353): sem `env=`, a DPS
 de produção não abre numa aba nova, que começa no Sandbox. As pendências do sino

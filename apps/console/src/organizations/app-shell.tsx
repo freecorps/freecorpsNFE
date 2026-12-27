@@ -87,7 +87,8 @@ export function sectionRoot(pathname: string): string | null {
 /**
  * O único indicador de ambiente do console, fixo na lateral. Com Produção oferecida (ADR 0007),
  * é também o seletor: um botão por ambiente, e o console inteiro passa a mostrar e operar o
- * escolhido. Trocar volta para o início da seção aberta.
+ * escolhido. Trocar volta para o início da seção aberta, menos quando o endereço aberto já é do
+ * ambiente escolhido (`env=`, no aviso de `OtherEnvironment`): ele fica, com os filtros.
  */
 export function EnvironmentBadge({
   label,
@@ -101,11 +102,14 @@ export function EnvironmentBadge({
   const { environment, offered, choose } = useProductEnvironment();
   const navigate = useNavigate();
   const pathname = useRouterState({ select: (state) => state.location.pathname });
+  const address = useRouterState({
+    select: (state) => (state.location.search as { env?: string }).env,
+  });
   const release = `Versão ${version.slice(0, 7)}`;
   const selectable = (deployment?.confirmed ?? true) && !!offered && offered.length > 1;
   function select(next: ProductEnvironment, chosen?: () => void) {
     if (next === environment) return;
-    const root = sectionRoot(pathname);
+    const root = address === next ? null : sectionRoot(pathname);
     leaveForm(
       () => {
         choose(next);

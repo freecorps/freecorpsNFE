@@ -315,7 +315,9 @@ function DraftForm({
     stays: (search) =>
       search.view === "new" &&
       !search.issuance &&
-      (!search.company || search.company === scope.companyId),
+      (!search.company || search.company === scope.companyId) &&
+      // An address of the other environment shows its notice in place of the form.
+      (!search.env || search.env === scope.environment),
   });
   const set = <K extends keyof Draft>(key: K, value: Draft[K]) =>
     setDraft((current) => ({ ...current, [key]: value }));

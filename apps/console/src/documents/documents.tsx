@@ -35,7 +35,7 @@ import {
   useOtherEnvironment,
   useScreenEnvironment,
 } from "../lib/screen-environment";
-import { companyScope } from "../lib/page-queries";
+import { companyScope, scopeSearch } from "../lib/page-queries";
 import { normalizeKeyInput } from "../lib/access-key-input";
 import { useAsyncAction } from "../lib/async-action";
 import { brasiliaDayEnd, brasiliaDayStart, plural } from "../lib/format";
@@ -273,7 +273,7 @@ export function Documents({ org, contextKey }: { org: Organization; contextKey: 
         org={org}
         contextKey={contextKey}
         selected={search.company ?? ""}
-        onSelect={(company) => change({ company })}
+        onSelect={(company) => change(scopeSearch({ companyId: company, environment }))}
         id="documents-company"
         label="Empresa dos documentos"
         picker={!detail}
