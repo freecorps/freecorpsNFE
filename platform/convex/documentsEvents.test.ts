@@ -4,6 +4,8 @@ import { internal, api } from "./_generated/api";
 import { fixture as xmlFixture } from "../../tests/helpers/nfe-corpus";
 import { processNfe, deriveFiscalSituation } from "../../packages/fiscal-nfe/src/index";
 import { EVENT_SCHEMAS } from "../../packages/fiscal-nfe/src/parser";
+import { nfeXml } from "../../packages/fiscal-nfe/tests/danfeFixtures";
+import { cte, processed as cteProc, signedCte } from "../../packages/fiscal-nfe/tests/cteFixtures";
 import type { Id } from "./_generated/dataModel";
 import { actor, documentsFixture } from "../../tests/helpers/documents";
 
@@ -107,6 +109,60 @@ it.each(["event-rejected-conflicting-claims", "event-unlinked-conflicting-claims
     expect(stored?.fiscalSituation?.reportedStatus).toBe("cancelled");
   },
 );
+it.each([
+  {
+    model: "NF-e",
+    rejected: nfeXml({
+      protocol: { cStat: "225", nProt: null, digVal: null },
+      edit: (nfe) => nfe.replace("<vNF>1234567.89</vNF>", "<vNF>999.99</vNF>"),
+    }),
+    authorized: nfeXml(),
+    total: "1234567.89",
+  },
+  {
+    model: "CT-e",
+    rejected: cteProc(
+      signedCte(cte().replace("<vTPrest>1234.56<", "<vTPrest>999.99<")),
+      "57",
+      "225",
+    ),
+    authorized: cteProc(signedCte(cte())),
+    total: "1234.56",
+  },
+])(
+  "$model: a tentativa rejeitada não ocupa o lugar da autorizada da mesma chave, em qualquer ordem",
+  async ({ rejected, authorized, total }) => {
+    for (const rejectedFirst of [true, false]) {
+      const f = await documentsFixture();
+      const first = await f.importXml(Buffer.from(rejectedFirst ? rejected : authorized));
+      const second = await f.importXml(Buffer.from(rejectedFirst ? authorized : rejected));
+      expect(second.file.documentId).toBe(first.file.documentId);
+      expect([first.file.code, second.file.code]).toEqual([
+        "IMPORTED",
+        rejectedFirst ? "IMPORTED" : "ARTIFACT_CONFLICT",
+      ]);
+      const detail = (await (await f.get(`/v1/documents/${first.file.documentId}`)).json()).data;
+      expect(detail.summary).toMatchObject({ fiscalStatus: "authorized", total });
+      expect(detail.fiscalSituation.conflicts).toEqual([]);
+    }
+  },
+);
+it("o resumo da nota autorizada toma o lugar da tentativa rejeitada, que não o substitui", async () => {
+  const summary = xmlFixture("summary-authorized");
+  const rejected = Buffer.from(
+    xmlFixture("invoice-authorized").toString().replace("<cStat>100<", "<cStat>225<"),
+  );
+  for (const order of [
+    [rejected, summary],
+    [summary, rejected],
+  ]) {
+    const f = await documentsFixture();
+    const { file } = await f.importXml(order[0]);
+    await f.importXml(order[1]);
+    const detail = (await (await f.get(`/v1/documents/${file.documentId}`)).json()).data;
+    expect(detail.summary).toMatchObject({ fiscalStatus: "authorized", completeness: "summary" });
+  }
+});
 
 it("correlaciona evento fiscal à operação que o recebeu mesmo com outra versão publicada", async () => {
   const f = await documentsFixture();

@@ -618,10 +618,9 @@ async function publishVersion(
       )
         code = "DUPLICATE";
       else if (
-        version.completeness === doc.completeness &&
-        (version.kind === "invoice" ||
-          version.kind === "service-invoice" ||
-          version.kind === "transport")
+        version.kind === "invoice" ||
+        version.kind === "service-invoice" ||
+        version.kind === "transport"
       )
         code = "ARTIFACT_CONFLICT";
     }

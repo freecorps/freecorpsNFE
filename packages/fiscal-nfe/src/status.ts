@@ -20,6 +20,11 @@ export interface FiscalSituation {
   excluded: Array<{ id: string; reason: string }>;
   conflicts: string[];
 }
+const AUTHORIZED = ["100", "150"];
+const DENIED = ["110", "301", "302", "303"];
+/** The authority answered this attempt without authorizing or denying the use: the note is none. */
+export const nfeAttemptRejected = (protocol: { status: string } | null) =>
+  protocol !== null && ![...AUTHORIZED, ...DENIED].includes(protocol.status);
 function canonical(value: unknown): string {
   if (Array.isArray(value)) return "[" + value.map(canonical).join(",") + "]";
   if (value && typeof value === "object")
@@ -297,6 +302,11 @@ export function deriveFiscalSituation(
       result.excluded.push({ id, reason: "EVENT_DOES_NOT_CHANGE_FISCAL_STATUS" });
       continue;
     }
+    // Neither can a rejected attempt: the note resent under the same key may have other content.
+    if (doc.kind === "invoice" && nfeAttemptRejected(doc.protocol)) {
+      result.excluded.push({ id, reason: "PROTOCOL_DOES_NOT_AUTHORIZE" });
+      continue;
+    }
     keys.add(doc.key);
     if ("environment" in doc) environments.add(doc.environment);
     if (doc.kind === "event" || doc.kind === "event-summary") {
@@ -322,11 +332,10 @@ export function deriveFiscalSituation(
       if (digest) claim("DOCUMENT_DIGEST", digest.replace(/\s/g, ""));
     }
     if (doc.kind === "invoice" && doc.protocol) {
-      if (["100", "150"].includes(doc.protocol.status)) {
+      if (AUTHORIZED.includes(doc.protocol.status)) {
         add(id, "authorized");
         protocols.add(doc.protocol.number!);
-      } else if (["110", "301", "302", "303"].includes(doc.protocol.status)) add(id, "denied");
-      else result.excluded.push({ id, reason: "PROTOCOL_DOES_NOT_AUTHORIZE" });
+      } else add(id, "denied");
     } else if (doc.kind === "summary") {
       add(
         id,

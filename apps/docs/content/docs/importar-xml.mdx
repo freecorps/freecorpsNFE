@@ -223,6 +223,8 @@ Timeout não desfaz um pedido aceito. Antes de repetir qualquer passo, consulte 
 | `ARTIFACT_CONFLICT` | Outro XML completo da mesma nota. Os dois originais ficam guardados e a versão anterior continua publicada. |
 | Diagnóstico         | Schema desconhecido, identidade inválida ou empresa incompatível. O original fica guardado, sem documento.  |
 
+Um XML com protocolo de rejeição não ocupa o lugar da nota: quando você importa o XML autorizado da mesma chave, ele passa a ser a versão publicada.
+
 A NF-e e a NFC-e completas são aceitas quando a empresa é emitente ou destinatária. Um resumo exige a empresa como emitente. O CT-e exige a empresa como emitente, remetente, expedidor, recebedor, destinatário ou tomador, e o CT-e OS, como emitente ou tomador; fora disso, o resultado é `COMPANY_MISMATCH`. NFS-e não se importa por aqui, mas existe como documento: veja [NFS-e: o que se lê](#nfse).
 
 ## Ler o documento [#ler]

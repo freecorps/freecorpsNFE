@@ -4,6 +4,7 @@ export { processNfe } from "./process.js";
 export {
   deriveFiscalSituation,
   fiscalEvidenceIdentity,
+  nfeAttemptRejected,
   replacedInterpretations,
   SCHEMA_CATALOGS,
   type FiscalSituation,

@@ -308,6 +308,17 @@ describe("situação fiscal do CT-e", () => {
     expect(deriveCteSituation([own, cancel]).reportedStatus).toBe("cancelled");
   });
 
+  it("a rejected attempt claims nothing about the CT-e authorized later under the same key", () => {
+    const rejected = run(
+      processed(signedCte(cte().replace("<vTPrest>1234.56<", "<vTPrest>999.99<")), "57", "225"),
+    );
+    expect(deriveCteSituation([rejected, authorized()])).toEqual({
+      ...deriveCteSituation([authorized()]),
+      reportedStatus: "authorized",
+      excluded: [{ id: rejected.metadata!.originalSha256, reason: "PROTOCOL_DOES_NOT_AUTHORIZE" }],
+    });
+  });
+
   it("reports denial, an unsigned or unprotocoled CT-e and a cancellation of another protocol", () => {
     expect(deriveCteSituation([run(processed(signedCte(cte()), "57", "110"))]).reportedStatus).toBe(
       "denied",
