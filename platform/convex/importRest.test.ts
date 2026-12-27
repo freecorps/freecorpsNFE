@@ -158,7 +158,9 @@ describe("sameNeeds", () => {
           needs: [{ key: "v0", want: { result: true }, inline: { result: `{"x":${calls++}}` } }],
         },
       });
-    await expect(readSelected(select, { get: async () => null }, sameNeeds)).rejects.toThrow();
+    await expect(readSelected(select, { get: async () => null }, sameNeeds)).rejects.toThrow(
+      "UNAVAILABLE",
+    );
     expect(calls).toBe(4);
   });
 });

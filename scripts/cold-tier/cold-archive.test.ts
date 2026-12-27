@@ -408,65 +408,68 @@ it.runIf(hasAge).each(["complete", "missing"])(
     }
   },
 );
-it.runIf(hasAge).each(["cipher", "row", "bytes", "metadata"])(
-  "never acknowledges proof with corrupt %s",
-  async (corruption) => {
-    const f = fixture(),
-      dir = scratch(),
-      keys = custody(dir);
-    const archive = await createArchive({
-      source: f.source,
-      runId: f.run._id,
-      directory: join(dir, "package"),
-      download: async (_item: unknown, path: string) => writeFile(path, original),
-    });
-    const manifest = await publishArchive({
+it.runIf(hasAge).each([
+  ["cipher", "Cifra corrompida"],
+  ["row", "IDs, metadados ou banco divergentes"],
+  ["bytes", "Bytes divergentes"],
+  ["metadata", "IDs, metadados ou banco divergentes"],
+])("never acknowledges proof with corrupt %s", async (corruption, refusal) => {
+  const f = fixture(),
+    dir = scratch(),
+    keys = custody(dir);
+  const archive = await createArchive({
+    source: f.source,
+    runId: f.run._id,
+    directory: join(dir, "package"),
+    download: async (_item: unknown, path: string) => writeFile(path, original),
+  });
+  const manifest = await publishArchive({
+    source: f.source,
+    store: f.store,
+    archive,
+    directory: dir,
+    prefix: "synthetic/cold/",
+    recipients: keys.recipients,
+    encrypt: keys.encrypt,
+  });
+  if (corruption === "cipher") f.objects.set(manifest.objectKey, Buffer.from("corrupt"));
+  await expect(
+    verifyArchive({
       source: f.source,
       store: f.store,
-      archive,
-      directory: dir,
-      prefix: "synthetic/cold/",
-      recipients: keys.recipients,
-      encrypt: keys.encrypt,
-    });
-    if (corruption === "cipher") f.objects.set(manifest.objectKey, Buffer.from("corrupt"));
-    await expect(
-      verifyArchive({
-        source: f.source,
-        store: f.store,
-        manifest,
-        directory: join(dir, "proof"),
-        decrypt: keys.decrypt,
-        verifierRunId: "synthetic-proof-001",
-        restoreAndExport: async (zip: string) => {
-          const entries = await extractZip(zip, join(dir, "bad-restore"), 1e7);
-          const name =
-            corruption === "bytes"
-              ? "_storage/synthetic_storage"
-              : corruption === "metadata"
-                ? "_storage/documents.jsonl"
-                : "documentArtifacts/documents.jsonl";
-          await writeFile(
-            entries.get(name)!,
-            corruption === "bytes" ? "wrong" : '{"_id":"wrong"}\n',
-          );
-          const output = join(dir, "bad.zip");
-          await writeZip(entries, output, 1e7);
-          return output;
-        },
-      }),
-    ).rejects.toThrow();
-    expect(f.calls).not.toContain("coldArchive:verified");
-  },
-);
+      manifest,
+      directory: join(dir, "proof"),
+      decrypt: keys.decrypt,
+      verifierRunId: "synthetic-proof-001",
+      restoreAndExport: async (zip: string) => {
+        const entries = await extractZip(zip, join(dir, "bad-restore"), 1e7);
+        const name =
+          corruption === "bytes"
+            ? "_storage/synthetic_storage"
+            : corruption === "metadata"
+              ? "_storage/documents.jsonl"
+              : "documentArtifacts/documents.jsonl";
+        await writeFile(entries.get(name)!, corruption === "bytes" ? "wrong" : '{"_id":"wrong"}\n');
+        const output = join(dir, "bad.zip");
+        await writeZip(entries, output, 1e7);
+        return output;
+      },
+    }),
+  ).rejects.toThrow(refusal);
+  expect(f.calls).not.toContain("coldArchive:verified");
+});
 it("fails closed while cold movement is incomplete or its manifest is missing", async () => {
   const dir = scratch(),
     path = join(dir, "catalogue");
-  for (const state of ["deleting", "restoring", "archived"]) {
+  for (const [state, refusal] of [
+    ["deleting", "Backup aguarda conclusão da movimentação"],
+    ["restoring", "Backup aguarda conclusão da movimentação"],
+    ["archived", "Catálogo frio sem manifesto íntegro"],
+  ]) {
     writeFileSync(path, JSON.stringify({ state }) + "\n");
     await expect(
       coldArchiveReferences(new Map([["coldArchiveRuns/documents.jsonl", path]])),
-    ).rejects.toThrow();
+    ).rejects.toThrow(refusal);
   }
 });
 
@@ -952,7 +955,9 @@ it.runIf(hasAge)("never overwrites a catalogue object or manifest already in R2"
   // A manifest of another catalogue is never replaced either.
   a.f.objects.delete(objectKeys.object);
   a.f.objects.set(objectKeys.manifest, Buffer.from("{}"));
-  await expect(a.compact(join(dir, "manifest"))).rejects.toThrow();
+  await expect(a.compact(join(dir, "manifest"))).rejects.toThrow(
+    "Manifesto do catálogo desconhecido",
+  );
   expect(a.f.objects.get(objectKeys.manifest)?.toString()).toBe("{}");
   expect(a.calls).toEqual([]);
   expect(a.db).toHaveLength(a.hot);
@@ -985,9 +990,15 @@ it.runIf(hasAge)(
     expect(a.run.catalog?.state).toBe("compacted");
   },
 );
-it.runIf(hasAge).each(["cipher", "missing", "short", "tampered", "metadata"])(
+it.runIf(hasAge).each([
+  ["cipher", "Cifra do catálogo corrompida"],
+  ["missing", "missing"],
+  ["short", "Catálogo decifrado incompleto"],
+  ["tampered", "Catálogo decifrado diverge do banco"],
+  ["metadata", "Catálogo decifrado diverge do banco"],
+])(
   "never records nor deletes the hot catalogue when the comparison finds a %s catalogue",
-  async (corruption) => {
+  async (corruption, refusal) => {
     const dir = scratch(),
       keys = custody(dir),
       a = await archivedRun(dir, keys);
@@ -1005,7 +1016,7 @@ it.runIf(hasAge).each(["cipher", "missing", "short", "tampered", "metadata"])(
       if (corruption === "metadata") a.db.at(-1)!.metadata = "{}";
       return written;
     };
-    await expect(a.compact(join(dir, "proof"))).rejects.toThrow();
+    await expect(a.compact(join(dir, "proof"))).rejects.toThrow(refusal);
     expect(a.calls).toEqual([]);
     expect(a.run.catalog).toBeUndefined();
     expect(a.db.length).toBeGreaterThanOrEqual(a.hot);
@@ -1029,7 +1040,9 @@ it.runIf(hasAge).each(["compacted", "absent", "wrong", "foreign"])(
       decrypt: keys.decrypt,
     });
     if (variant === "absent" || variant === "wrong") {
-      await expect(load).rejects.toThrow();
+      await expect(load).rejects.toThrow(
+        variant === "absent" ? "missing" : "Manifesto do catálogo não é o registrado no servidor",
+      );
       return;
     }
     const catalog = await load;

@@ -59,7 +59,7 @@ it("refuses a private checkpoint pointing at another organization's company or s
       state,
       scope,
     ),
-  ).rejects.toThrow();
+  ).rejects.toThrow("'foreign' !== 'ours'");
   const query = vi
     .fn()
     .mockResolvedValueOnce({
@@ -87,7 +87,7 @@ it("refuses a private checkpoint pointing at another organization's company or s
       ...scope,
       source: { doc: { _id: "doc" }, version: { _id: "version", artifactId: "artifact" } },
     }),
-  ).rejects.toThrow();
+  ).rejects.toThrow("'foreign' !== 'ours'");
 });
 it("rejects another key from either a foreign organization or the same project", async () => {
   const state = { suffix: "hosted-79-80-00000000-0000-0000-0000-000000000000" };
@@ -117,15 +117,15 @@ it("rejects another key from either a foreign organization or the same project",
   await expect(
     assertSyntheticScope({ query: async () => valid }, state, scope),
   ).resolves.toBeUndefined();
-  for (const change of [
-    { keyOrganization: "foreign" },
-    { keyProject: "other" },
-    { keyHash: "other" },
-    { keyCreator: "other" },
-  ]) {
+  for (const [change, refusal] of [
+    [{ keyOrganization: "foreign" }, "'foreign' !== 'ours'"],
+    [{ keyProject: "other" }, "'other' !== 'project'"],
+    [{ keyHash: "other" }, "'other' !== 'hash'"],
+    [{ keyCreator: "other" }, "'other' !== 'owner'"],
+  ] as const) {
     await expect(
       assertSyntheticScope({ query: async () => ({ ...valid, ...change }) }, state, scope),
-    ).rejects.toThrow();
+    ).rejects.toThrow(refusal);
   }
 });
 it("refuses production, another host and inherited deployment overrides before network IO", () => {

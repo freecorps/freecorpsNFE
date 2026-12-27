@@ -349,7 +349,8 @@ it("não libera setup quando o resultado final não pode ser persistido", async 
       rmSync(receipt);
       mkdirSync(receipt);
     }),
-  ).rejects.toThrow();
+    // Renaming a file over a directory: EPERM on Windows, EISDIR elsewhere.
+  ).rejects.toThrow(/^(?:EPERM|EISDIR): .*worktree-setup\.json/);
   expect(operationIsRunning(paths)).toBe(true);
   expect(readWorktreeStatus(paths.root).setup.state).not.toBe("succeeded");
 });

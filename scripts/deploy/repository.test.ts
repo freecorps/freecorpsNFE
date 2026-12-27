@@ -109,7 +109,7 @@ describe.each(PROJECT_REPOSITORIES)("guardas de origem em %s", (repository) => {
     const request = vi.fn().mockResolvedValue(new Response("", { status: 404 }));
     await expect(
       requireRehearsalWindow("synthetic-token", request, { GITHUB_REPOSITORY: repository }),
-    ).rejects.toThrow();
+    ).rejects.toThrow("Cannot authenticate access to the integration branch");
     expect(request.mock.calls[0]?.[0]).toBe(
       `https://api.github.com/repos/${repository}/git/ref/heads/main`,
     );

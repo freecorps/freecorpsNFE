@@ -47,7 +47,7 @@ it("download tickets expire and membership removal invalidates issued tickets", 
       ...f.queryScope,
       documentId: imported.file.documentId!,
     }),
-  ).rejects.toThrow();
+  ).rejects.toThrow("ACCESS_DENIED");
   const owner = await actor(f.t, f.scope.organizationId),
     expiring = await owner.client.mutation(api.documentDownloads.ticket, {
       ...f.queryScope,

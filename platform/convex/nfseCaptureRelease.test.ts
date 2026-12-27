@@ -308,14 +308,16 @@ describe("liberação pelo console", () => {
     const other = await f.otherOrganization();
     const { client: stranger } = await signedIn(f.t);
     for (const caller of [stranger, other.owner]) {
-      await expect(caller.query(api.nfseCaptureRelease.status, f.ids)).rejects.toThrow();
+      await expect(caller.query(api.nfseCaptureRelease.status, f.ids)).rejects.toThrow(
+        "ACCESS_DENIED",
+      );
       await expect(
         caller.mutation(api.nfseCaptureRelease.enable, {
           ...f.ids,
           minIntervalHours: 6,
           terms: "captura-nfse-sintetica",
         }),
-      ).rejects.toThrow();
+      ).rejects.toThrow("ACCESS_DENIED");
     }
     // The other organization's own company, named with this organization's id, is not found.
     await expect(

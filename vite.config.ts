@@ -665,6 +665,7 @@ export default defineConfig({
         rules: {
           "freecorps/no-wall-clock-in-tests": "error",
           "freecorps/no-find-by-timeout": "error",
+          "freecorps/no-bare-rejects-throw": "error",
         },
       },
       // Efeito que só grava estado diz com o que sincroniza (#166, docs/desenvolvimento/frontend.md).

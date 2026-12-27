@@ -117,7 +117,6 @@ it.each(["member"] as const)(
           batch: imported.batch.importId,
         }),
       () => owner.client.query(api.imports.recent, f.queryScope),
-      () => owner.client.action(api.documentContentNode.importHistoryRead, { fileId }),
       () => owner.client.query(api.documents.list, { ...f.queryScope, ...pagination }),
       () => owner.client.action(api.documentContentNode.documentDetailRead, doc),
       () =>
@@ -132,7 +131,9 @@ it.each(["member"] as const)(
           ...pagination,
         }),
     ];
-    for (const read of reads) await expect(read()).resolves.toBeDefined();
+    const history = () =>
+      owner.client.action(api.documentContentNode.importHistoryRead, { fileId });
+    for (const read of [...reads, history]) await expect(read()).resolves.toBeDefined();
     const downloadArgs = { ...f.queryScope, artifactId: imported.version.artifactId };
     const ticket = await owner.client.mutation(api.documentDownloads.ticket, downloadArgs);
     const download = () =>
@@ -171,21 +172,25 @@ it.each(["member"] as const)(
         await ctx.db.patch("memberships", owner.membershipId, { state: "removed" });
       else await ctx.db.patch("companyGrants", companyGrant, { active: false, version: 2 });
     });
-    for (const read of reads) await expect(read()).rejects.toThrow();
-    await expect(owner.client.mutation(api.imports.confirm, { fileId })).rejects.toThrow();
+    for (const read of reads) await expect(read()).rejects.toThrow("ACCESS_DENIED");
+    // By the file's id alone, the answer is the one of an id that does not exist.
+    await expect(history()).rejects.toThrow("NOT_FOUND");
+    await expect(owner.client.mutation(api.imports.confirm, { fileId })).rejects.toThrow(
+      "NOT_FOUND",
+    );
     await expect(
       owner.client.mutation(api.importProcessing.reprocess, { fileId, key: "denied" }),
-    ).rejects.toThrow();
+    ).rejects.toThrow("NOT_FOUND");
     await expect(
       owner.client.mutation(api.operations.control, {
         operationId: operation._id,
         action: "retry",
         expectedGeneration: operation.generation,
       }),
-    ).rejects.toThrow();
-    await expect(
-      owner.client.mutation(api.documentDownloads.ticket, downloadArgs),
-    ).rejects.toThrow();
+    ).rejects.toThrow("NOT_FOUND");
+    await expect(owner.client.mutation(api.documentDownloads.ticket, downloadArgs)).rejects.toThrow(
+      "ACCESS_DENIED",
+    );
     expect((await download()).status).toBe(404);
     expect((await f.t.run((ctx) => ctx.db.get("operations", operation._id)))!.state).toBe("paused");
   },

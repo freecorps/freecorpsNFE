@@ -140,30 +140,45 @@ it("publica uma só geração concorrente, fixa páginas e comprova rollback", a
 });
 it("rejeita hash, contagem, códigos duplicados, ordem, data inválida e versão repetida", async () => {
   const f = await fixture();
-  for (const modify of [
-    (c: Awaited<ReturnType<typeof referenceCorpus>>) => {
-      c.manifest.contentSha256 = "0".repeat(64);
-    },
-    (c: Awaited<ReturnType<typeof referenceCorpus>>) => {
-      c.entries.pop();
-    },
-    (c: Awaited<ReturnType<typeof referenceCorpus>>) => {
-      const [entry] = c.entries;
-      if (!entry) throw new Error("Empty corpus");
-      c.entries[1] = entry;
-    },
-    (c: Awaited<ReturnType<typeof referenceCorpus>>) => {
-      c.entries.reverse();
-    },
-    (c: Awaited<ReturnType<typeof referenceCorpus>>) => {
-      const [entry] = c.entries;
-      if (!entry) throw new Error("Empty corpus");
-      entry.validFrom = "2026-02-30";
-    },
-  ]) {
+  for (const [code, modify] of [
+    [
+      "REFERENCE_HASH_MISMATCH",
+      (c: Awaited<ReturnType<typeof referenceCorpus>>) => {
+        c.manifest.contentSha256 = "0".repeat(64);
+      },
+    ],
+    [
+      "REFERENCE_COUNT_MISMATCH",
+      (c: Awaited<ReturnType<typeof referenceCorpus>>) => {
+        c.entries.pop();
+      },
+    ],
+    [
+      "INVALID_REFERENCE_ENTRY",
+      (c: Awaited<ReturnType<typeof referenceCorpus>>) => {
+        const [entry] = c.entries;
+        if (!entry) throw new Error("Empty corpus");
+        c.entries[1] = entry;
+      },
+    ],
+    [
+      "INVALID_REFERENCE_ENTRY",
+      (c: Awaited<ReturnType<typeof referenceCorpus>>) => {
+        c.entries.reverse();
+      },
+    ],
+    [
+      "validFrom",
+      (c: Awaited<ReturnType<typeof referenceCorpus>>) => {
+        const [entry] = c.entries;
+        if (!entry) throw new Error("Empty corpus");
+        entry.validFrom = "2026-02-30";
+      },
+    ],
+  ] as const) {
     const c = await referenceCorpus();
     modify(c);
-    await expect(f.load(c)).rejects.toThrow();
+    await expect(f.load(c)).rejects.toThrow(code);
   }
   await f.stage();
   await expect(f.stage()).rejects.toThrow("REFERENCE_VERSION_EXISTS");
@@ -171,12 +186,12 @@ it("rejeita hash, contagem, códigos duplicados, ordem, data inválida e versão
 it("revalida chave, escopo, concessão, empresa e ambiente a cada página", async () => {
   const f = await fixture();
   await f.publish(await f.stage(), 0);
-  await expect(f.read({ environment: "production" })).rejects.toThrow();
+  await expect(f.read({ environment: "production" })).rejects.toThrow("ENVIRONMENT_DENIED");
   const other = await f.t.mutation(internal.testing.operationProof.prepare, {
     keyHash: "other",
     suffix: crypto.randomUUID(),
   });
-  await expect(f.read({ companyId: other.companyId })).rejects.toThrow();
+  await expect(f.read({ companyId: other.companyId })).rejects.toThrow("NOT_FOUND");
   const page = referencePage.parse(await f.read({ limit: 1 }));
   await f.t.run((ctx) => ctx.db.patch("apiKeys", f.scope.keyId, { scopes: ["companies:read"] }));
   await expect(f.read({ cursor: page.nextCursor! })).rejects.toThrow("SCOPE_DENIED");

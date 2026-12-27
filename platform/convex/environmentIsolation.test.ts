@@ -573,7 +573,7 @@ describe("project grants and keys", () => {
     expect((await byId())[f.scope.companyId]!.grantVersion).toBe(2);
     // Who cannot integrate, or asks with another organization's project, gets nothing.
     const viewer = await actor(f, "viewer");
-    await expect(candidates(viewer.client)).rejects.toThrow();
+    await expect(candidates(viewer.client)).rejects.toThrow("ACCESS_DENIED");
     const stranger = await f.t.run((ctx) =>
       ctx.db.insert("organizations", {
         name: "Outra organização",
@@ -586,7 +586,7 @@ describe("project grants and keys", () => {
     );
     await expect(
       candidates(owner.client, { ...project, organizationId: stranger }),
-    ).rejects.toThrow();
+    ).rejects.toThrow("ACCESS_DENIED");
     // A developer sees only the companies of their own concessions, on a project they created.
     const developer = await actor(f, "developer");
     const own = await f.t.run(async (ctx) => {
@@ -611,7 +611,7 @@ describe("project grants and keys", () => {
         createdAt: Date.now(),
       });
     });
-    await expect(candidates(developer.client)).rejects.toThrow();
+    await expect(candidates(developer.client)).rejects.toThrow("ACCESS_DENIED");
     const mine = await candidates(developer.client, { ...project, projectId: own });
     expect(mine.map((c) => c.companyId)).toEqual([declared]);
   });
@@ -1100,21 +1100,21 @@ describe("destinos de webhook sem uso novo (#1040)", () => {
         keyScopes: [],
       });
       const outsider = await person(f.t, other.organizationId, "owner");
+      await expect(f.t.query(api.webhooks.list, where)).rejects.toThrow("UNAUTHENTICATED");
       for (const client of [
-        f.t,
         await person(f.t, f.scope.organizationId, "viewer"),
         await person(f.t, f.scope.organizationId, "operator"),
         await person(f.t, f.scope.organizationId, "developer"),
         outsider,
       ])
-        await expect(client.query(api.webhooks.list, where)).rejects.toThrow();
+        await expect(client.query(api.webhooks.list, where)).rejects.toThrow("ACCESS_DENIED");
       // Nor by naming its own organization over the project and company of the other.
       await expect(
         outsider.query(api.webhooks.list, {
           ...where,
           organizationId: other.organizationId,
         }),
-      ).rejects.toThrow();
+      ).rejects.toThrow("ACCESS_DENIED");
     },
   );
 });

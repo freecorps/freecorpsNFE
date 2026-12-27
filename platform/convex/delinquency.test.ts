@@ -334,7 +334,7 @@ describe("Inadimplência de plano pago", () => {
         organizationId,
         paginationOpts: { numItems: 10, cursor: null },
       }),
-    ).rejects.toThrow();
+    ).rejects.toThrow("ACCESS_DENIED");
     const left = await t.run(async (ctx) => ({
       documents: await ctx.db
         .query("fiscalDocuments")

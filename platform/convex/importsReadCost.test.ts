@@ -187,7 +187,7 @@ it("recent lê dez lotes ABRASF de 20 arquivos sem as entradas publicadas e mant
     suffix: "other-recent-abrasf",
   });
   const outsider = await person(f.t, other.organizationId, "owner");
-  await expect(outsider.query(api.imports.recent, scope)).rejects.toThrow();
+  await expect(outsider.query(api.imports.recent, scope)).rejects.toThrow("ACCESS_DENIED");
   expect(
     await outsider.query(api.imports.recent, {
       organizationId: other.organizationId,

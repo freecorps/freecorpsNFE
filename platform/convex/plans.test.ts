@@ -97,7 +97,7 @@ it("says OWNER_ONLY to an administrator while the Sandbox is open to the organiz
   expect(await availability(admin)).toEqual({ canClaimFree: false, reason: "OWNER_ONLY" });
   await expect(
     admin.mutation(api.plans.claimFree, { organizationId: f.organizationId }),
-  ).rejects.toThrow();
+  ).rejects.toThrow("ACCESS_DENIED");
   // The admissions window closed, and then the organization with a plan.
   expect(await availability(admin, Date.now() + 2 * 86400000)).toEqual(other);
   await f.owner.mutation(api.plans.claimFree, { organizationId: f.organizationId });

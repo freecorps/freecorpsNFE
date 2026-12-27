@@ -67,7 +67,7 @@ it("keeps REST complete, leaves results out of the console queries and loads one
   const viewer = await person(f.t, f.scope.organizationId, "viewer");
   await expect(
     viewer.action(api.documentContentNode.importDetailRead, f.detailArgs),
-  ).rejects.toThrow();
+  ).rejects.toThrow("NOT_FOUND");
   const grantId = await companyGrant(f.t, {
     organizationId: f.scope.organizationId,
     companyId: f.scope.companyId,
@@ -79,14 +79,14 @@ it("keeps REST complete, leaves results out of the console queries and loads one
   await f.t.run((ctx) => ctx.db.patch("companyGrants", grantId, { active: false }));
   await expect(
     viewer.action(api.documentContentNode.importDetailRead, f.detailArgs),
-  ).rejects.toThrow();
-  await expect(
-    f.t.action(api.documentContentNode.importDetailRead, f.detailArgs),
-  ).rejects.toThrow();
+  ).rejects.toThrow("NOT_FOUND");
+  await expect(f.t.action(api.documentContentNode.importDetailRead, f.detailArgs)).rejects.toThrow(
+    "UNAUTHENTICATED",
+  );
   await f.t.run((ctx) => ctx.db.patch("memberships", f.owner.membershipId, { state: "removed" }));
   await expect(
     f.owner.action(api.documentContentNode.importDetailRead, f.detailArgs),
-  ).rejects.toThrow();
+  ).rejects.toThrow("NOT_FOUND");
 });
 
 it("hides staging, failed and superseded results while preserving completed history", async () => {
@@ -179,13 +179,15 @@ it("conta os arquivos sem documento que a lista mostra, só no escopo de quem l�
   // Production is another context, closed to a company that never released its capture.
   await expect(
     owner.query(api.documents.unclassifiedCount, { ...scope, environment: "production" }),
-  ).rejects.toThrow();
+  ).rejects.toThrow("NOT_FOUND");
   const other = await f.t.mutation(internal.testing.operationProof.prepare, {
     keyHash: "other-unclassified-key",
     suffix: "other-unclassified",
   });
   const outsider = await person(f.t, other.organizationId, "owner");
-  await expect(outsider.query(api.documents.unclassifiedCount, scope)).rejects.toThrow();
+  await expect(outsider.query(api.documents.unclassifiedCount, scope)).rejects.toThrow(
+    "ACCESS_DENIED",
+  );
 });
 
 it("o console lista os lotes da empresa de todos os projetos, sem os de outra empresa", async () => {
@@ -358,7 +360,7 @@ it("o Início lista uma vez cada lote com XML recusado e acompanha o resultado a
   });
   const outsider = await person(f.t, other.organizationId, "owner");
   expect((await home(outsider, other.organizationId)).failedImports).toBe(0);
-  await expect(home(outsider)).rejects.toThrow();
+  await expect(home(outsider)).rejects.toThrow("ACCESS_DENIED");
   // An operation whose response lacks the code (written before it carried one) reads the version.
   const refusedOperation = (await f.t.run((ctx) => ctx.db.get("importFiles", refused.fileIds[0]!)))!
     .operationId!;

@@ -177,17 +177,17 @@ it("auditoria indexada restringe organização, papel, período, ação e ator",
     action: "controlled.failure",
   });
   expect(filtered.page).toHaveLength(35);
-  await expect(f.t.query(api.observability.audit, args)).rejects.toThrow();
+  await expect(f.t.query(api.observability.audit, args)).rejects.toThrow("UNAUTHENTICATED");
   const other = await f.t.mutation(internal.testing.operationProof.prepare, {
     keyHash: "other",
     suffix: crypto.randomUUID(),
   });
   await expect(
     f.client.query(api.observability.audit, { ...args, organizationId: other.organizationId }),
-  ).rejects.toThrow();
+  ).rejects.toThrow("ACCESS_DENIED");
   for (const role of ["viewer", "operator", "developer"] as const) {
     await f.t.run((ctx) => ctx.db.patch("memberships", f.ownerMembershipId, { role }));
-    await expect(f.client.query(api.observability.audit, args)).rejects.toThrow();
+    await expect(f.client.query(api.observability.audit, args)).rejects.toThrow("ACCESS_DENIED");
   }
 });
 it("totais de leitura ficam na organização e no projeto da chave, para o gestor e no período (#641)", async () => {
@@ -263,14 +263,16 @@ it("totais de leitura ficam na organização e no projeto da chave, para o gesto
   // Another organization, no session, invalid period and the other roles are refused.
   await expect(
     f.client.query(api.observability.readTotals, { ...args, organizationId: other.organizationId }),
-  ).rejects.toThrow();
-  await expect(f.t.query(api.observability.readTotals, args)).rejects.toThrow();
+  ).rejects.toThrow("ACCESS_DENIED");
+  await expect(f.t.query(api.observability.readTotals, args)).rejects.toThrow("UNAUTHENTICATED");
   await expect(
     f.client.query(api.observability.readTotals, { ...args, until: args.from - 1 }),
-  ).rejects.toThrow();
+  ).rejects.toThrow("INVALID_REQUEST");
   for (const role of ["viewer", "operator", "developer"] as const) {
     await f.t.run((ctx) => ctx.db.patch("memberships", f.ownerMembershipId, { role }));
-    await expect(f.client.query(api.observability.readTotals, args)).rejects.toThrow();
+    await expect(f.client.query(api.observability.readTotals, args)).rejects.toThrow(
+      "ACCESS_DENIED",
+    );
   }
 });
 it("nomes de ator, empresa e projeto se resolvem só dentro da organização do gestor", async () => {
@@ -326,19 +328,19 @@ it("nomes de ator, empresa e projeto se resolvem só dentro da organização do 
   expect(names.companies).toEqual([{ ref: own.company._id, name: own.company.name }]);
   expect(names.projects).toEqual([{ ref: own.project._id, name: own.project.name }]);
   // Sem sessão, de outra organização ou sem papel de gestor, a resolução é recusada.
-  await expect(f.t.query(api.observability.names, args)).rejects.toThrow();
+  await expect(f.t.query(api.observability.names, args)).rejects.toThrow("UNAUTHENTICATED");
   await expect(
     f.client.query(api.observability.names, { ...args, organizationId: other.organizationId }),
-  ).rejects.toThrow();
+  ).rejects.toThrow("ACCESS_DENIED");
   await expect(
     f.client.query(api.observability.names, {
       ...args,
       actors: Array.from({ length: 101 }, (_, i) => `system-${i}`),
     }),
-  ).rejects.toThrow();
+  ).rejects.toThrow("INVALID_REQUEST");
   for (const role of ["viewer", "operator", "developer"] as const) {
     await f.t.run((ctx) => ctx.db.patch("memberships", f.ownerMembershipId, { role }));
-    await expect(f.client.query(api.observability.names, args)).rejects.toThrow();
+    await expect(f.client.query(api.observability.names, args)).rejects.toThrow("ACCESS_DENIED");
   }
 });
 it("alerta abre, deduplica, recupera e limita reabertura; geração antiga não agenda outra cadeia", async () => {
@@ -810,19 +812,19 @@ it("suporte não retorna resposta da operação e recusa escopos forjados e pref
   };
   await expect(
     f.client.mutation(api.observability.configure, { ...a, companyId: foreign.companyId }),
-  ).rejects.toThrow();
+  ).rejects.toThrow("NOT_FOUND");
   await expect(
     f.client.mutation(api.observability.configure, {
       ...a,
       thresholds: { ...defaultThresholds, source: 101 },
     }),
-  ).rejects.toThrow();
+  ).rejects.toThrow("INVALID_REQUEST");
   await expect(
     f.client.query(api.observability.operation, {
       organizationId: foreign.organizationId,
       operationId: op.operationId,
     }),
-  ).rejects.toThrow();
+  ).rejects.toThrow("ACCESS_DENIED");
 });
 
 it("captura e erros de transportes binários preservam a referência estruturada", async () => {
@@ -911,7 +913,9 @@ it("remoção de monitor pausado libera o escopo e preserva auditoria com autori
   const f = await fixture(),
     id = await monitor(f);
   const args = { organizationId: f.args.organizationId, monitorId: id, expectedGeneration: 1 };
-  await expect(f.client.mutation(api.observability.remove, args)).rejects.toThrow();
+  await expect(f.client.mutation(api.observability.remove, args)).rejects.toThrow(
+    "OPERATION_CONFLICT",
+  );
   await f.client.mutation(api.observability.configure, {
     ...f.args,
     ownerMembershipId: f.ownerMembershipId,
@@ -923,8 +927,10 @@ it("remoção de monitor pausado libera o escopo e preserva auditoria com autori
   });
   await expect(
     f.t.mutation(api.observability.remove, { ...args, expectedGeneration: 2 }),
-  ).rejects.toThrow();
-  await expect(f.client.mutation(api.observability.remove, args)).rejects.toThrow();
+  ).rejects.toThrow("UNAUTHENTICATED");
+  await expect(f.client.mutation(api.observability.remove, args)).rejects.toThrow(
+    "OPERATION_CONFLICT",
+  );
   await f.client.mutation(api.observability.remove, { ...args, expectedGeneration: 2 });
   expect(await f.t.run((ctx) => ctx.db.get("operationalMonitors", id))).toBeNull();
   expect(await monitor(f)).not.toBe(id);

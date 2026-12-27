@@ -19,6 +19,7 @@ código, não pelo tipo TypeScript.
 | [`no-process-env`](#no-process-env)                                                       | AGENTS.md §5, o ambiente passa pelo perfil                 | `platform/convex/`, exceto `environment.ts`  |
 | [`no-wall-clock-in-tests`](#no-wall-clock-in-tests)                                       | [ci.md](ci.md#isolamento), relógio nos testes              | `*.test.*`, exceto benchmarks                |
 | [`no-find-by-timeout`](#no-find-by-timeout)                                               | [testes.md](testes.md#esperar-trabalho-assíncrono), a tela | `*.test.*`                                   |
+| [`no-bare-rejects-throw`](#no-bare-rejects-throw)                                         | [testes.md](testes.md), a recusa que o teste prova         | `*.test.*`                                   |
 | [`require-suppression-reason`](#require-suppression-reason)                               | Toda supressão diz por quê                                 | Todo arquivo                                 |
 | [`require-disposable-render`](#require-disposable-render)                                 | [testes.md](testes.md#jsdom-ou-navegador), tela desmontada | `*.browser.test.*`                           |
 | [`no-unreasoned-state-sync`](#no-unreasoned-state-sync)                                   | [frontend.md](frontend.md#efeitos), efeito com motivo      | `apps/console/src/`                          |
@@ -302,6 +303,22 @@ router.navigate(...)` ou `await router.load()` dentro de `act`, ou
 `router.loadRouteChunk` de cada rota no nível do módulo, cuja coleta não tem
 prazo. Efeito de outro processo espera com `vi.waitFor` e prazo próprio, fora
 da regra.
+
+## no-bare-rejects-throw
+
+`rejects.toThrow()` sem argumento passa com qualquer erro: um validator, um
+argumento errado, outra recusa que veio antes. O teste de acesso negado segue
+verde depois que a recusa deixa de existir. A regra reprova `rejects.toThrow()` e
+`rejects.toThrowError()` vazios; afirme o código (`"ACCESS_DENIED"`) ou, no erro
+sem código, um trecho da mensagem. Quando a mesma asserção roda para vários
+casos, cada caso leva o código dele.
+
+O código diz de qual checagem veio a recusa. Papel sem permissão se prova com a
+empresa já concedida (`SCOPE_DENIED`): sem a concessão, a resposta é
+`NOT_FOUND`, e o papel nem chega a ser conferido.
+
+Limites: `expect(() => f()).toThrow()`, de chamada síncrona, fica de fora, e a
+regra não confere se o texto afirmado é específico.
 
 ## require-disposable-render
 

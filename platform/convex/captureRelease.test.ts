@@ -367,7 +367,7 @@ describe("captura de NF-e pelo console", () => {
         generation: 1,
       }),
     );
-    await expect(s.enable()).rejects.toThrow();
+    await expect(s.enable()).rejects.toThrow("ORGANIZATION_CLOSED");
   });
 });
 
@@ -463,7 +463,7 @@ describe("intervalo mínimo sem desativar (#432)", () => {
         companyId: a.companyId,
         minIntervalHours: 12,
       }),
-    ).rejects.toThrow();
+    ).rejects.toThrow("ACCESS_DENIED");
     // B's own organization with A's company: the company is not B's.
     await expect(
       b.member.mutation(api.captureRelease.updateInterval, {
@@ -841,7 +841,9 @@ describe("selo da captura de NF-e e leituras de Produção (#433)", () => {
     expect(await s.member.query(api.captures.history, production(s))).toEqual([]);
     const other = await scope({ t: s.t });
     const stranger = await person(s.t, other.organizationId, "owner");
-    await expect(stranger.query(api.captures.history, production(s))).rejects.toThrow();
+    await expect(stranger.query(api.captures.history, production(s))).rejects.toThrow(
+      "ACCESS_DENIED",
+    );
     await expect(
       stranger.query(api.captures.history, {
         ...production(s),
@@ -1046,7 +1048,7 @@ describe("ambientes do seletor do console (ADR 0007, §1)", () => {
     expect(await offered(other.member, s.organizationId)).toBeNull();
     await expect(
       s.t.query(api.deployment.environments, { organizationId: s.organizationId }),
-    ).rejects.toThrow();
+    ).rejects.toThrow("UNAUTHENTICATED");
   });
   it("um bloqueio sem liberação anterior não abre Produção para quem não é gestor", async () => {
     const s = await scope();

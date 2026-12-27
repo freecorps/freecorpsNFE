@@ -689,7 +689,7 @@ describe("captura de integração em lacuna irrecuperável (#442)", () => {
         action: "acceptGap" as "resume",
         expectedVersion: again.version,
       }),
-    ).rejects.toThrow();
+    ).rejects.toThrow('got `"acceptGap"`');
     // Console: the owner decides, the integration's capture goes on.
     const owner = await f.manager();
     const accepted = await owner.mutation(api.captures.acceptGap, {

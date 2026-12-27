@@ -105,7 +105,9 @@ it("reads full fiscal fixtures, refuses foreign scope and damaged references", a
       ).toEqual(inline.projection);
       expect((await nodeRead(false)).projection).toEqual(inline.projection);
       vi.stubEnv("APP_ENV", "installation");
-      await expect(nodeRead(false)).rejects.toThrow();
+      await expect(nodeRead(false)).rejects.toThrow(
+        "Installation requires an explicit HTTPS origin",
+      );
       vi.stubEnv("APP_ENV", "development");
     }
     await t.finishAllScheduledFunctions(vi.runAllTimers);

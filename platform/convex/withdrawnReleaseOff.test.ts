@@ -436,7 +436,9 @@ describe("monitor com a captura retirada (#1040)", () => {
     // Without the project's grant, or by who does not manage the organization, not even pausing.
     const off = { ...args, enabled: false };
     const viewer = await person(f.t, args.organizationId, "viewer", { companyId: args.companyId });
-    await expect(viewer.mutation(api.observability.configure, off)).rejects.toThrow();
+    await expect(viewer.mutation(api.observability.configure, off)).rejects.toThrow(
+      "ACCESS_DENIED",
+    );
     const grant = await projectGrant(f.t, args.projectId, args.companyId);
     await f.t.run((ctx) => ctx.db.patch("projectCompanies", grant._id, { active: false }));
     await expect(owner.mutation(api.observability.configure, off)).rejects.toThrow("NOT_FOUND");

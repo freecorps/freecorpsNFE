@@ -228,7 +228,7 @@ it.each(local)("%s não envia a chave a uma porta que não é do usuário", asyn
     throw new Error("SYNTHETIC_FOREIGN_PORT");
   });
   fetchMock.mockImplementation(async () => Response.json({ status: "error" }));
-  await expect(run()).rejects.toThrow();
+  await expect(run()).rejects.toThrow("SYNTHETIC_FOREIGN_PORT");
   expect(fetchMock).not.toHaveBeenCalled();
   expect(edge.assertPort).toHaveBeenCalledWith(3210);
 });

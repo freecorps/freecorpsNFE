@@ -12,7 +12,7 @@ import {
   moveStream,
   captureTrail,
 } from "../../tests/helpers/captures";
-import { archiveCompany, stubBuildSha } from "../../tests/helpers/platform";
+import { archiveCompany, person, stubBuildSha } from "../../tests/helpers/platform";
 import { laneSums } from "../../tests/helpers/capacityLanes";
 
 /**
@@ -162,7 +162,7 @@ it("o console lê a captura de integração, mas só controla a do projeto do co
   // Only managers authorize a transfer.
   await expect(
     worker.client.mutation(api.captures.release, { ...where, expectedVersion: resumed.version }),
-  ).rejects.toThrow();
+  ).rejects.toThrow("ACCESS_DENIED");
 });
 
 it("transfers only with both managers, once, preserving checkpoint/window and isolating old ownership", async () => {
@@ -191,7 +191,9 @@ it("transfers only with both managers, once, preserving checkpoint/window and is
   });
   const owner = await human(f.t, f.scope.organizationId, "owner");
   const recipient = await human(f.t, other.scope.organizationId, "owner");
-  const viewer = await human(f.t, f.scope.organizationId, "viewer");
+  const viewer = await person(f.t, f.scope.organizationId, "viewer", {
+    companyId: f.scope.companyId,
+  });
   const scope = {
     organizationId: f.scope.organizationId,
     companyId: f.scope.companyId,
@@ -203,15 +205,15 @@ it("transfers only with both managers, once, preserving checkpoint/window and is
     companyId: other.scope.companyId,
   };
   await expect(
-    viewer.client.mutation(api.captures.release, { ...scope, expectedVersion: before.version }),
-  ).rejects.toThrow();
+    viewer.mutation(api.captures.release, { ...scope, expectedVersion: before.version }),
+  ).rejects.toThrow("ACCESS_DENIED");
   await expect(
-    viewer.client.mutation(api.captures.control, {
+    viewer.mutation(api.captures.control, {
       ...scope,
       action: "pause",
       expectedVersion: before.version,
     }),
-  ).rejects.toThrow();
+  ).rejects.toThrow("SCOPE_DENIED");
   const released = await owner.client.mutation(api.captures.release, {
     ...scope,
     expectedVersion: before.version,

@@ -171,11 +171,11 @@ it("oposição elimina cache e impede leitura, atualização e aplicação, incl
   });
   await expect(
     f.t.mutation(internal.registryRest.dispatch, { ...otherArgs, companyId: f.scope.companyId }),
-  ).rejects.toThrow();
+  ).rejects.toThrow("NOT_FOUND");
   await expect(
     f.t.mutation(internal.registryRest.dispatch, { ...otherArgs, key: "blocked" }),
-  ).rejects.toThrow();
-  await expect(f.reserve()).rejects.toThrow();
+  ).rejects.toThrow("NOT_FOUND");
+  await expect(f.reserve()).rejects.toThrow("NOT_FOUND");
   await expect(
     client.mutation(api.registry.refresh, {
       organizationId: f.scope.organizationId,
@@ -193,7 +193,7 @@ it("oposição elimina cache e impede leitura, atualização e aplicação, incl
       expectedCacheVersion: cached.version,
       fields: ["name"],
     }),
-  ).rejects.toThrow();
+  ).rejects.toThrow("ACCESS_DENIED");
   expect(f.transport).toHaveBeenCalledTimes(1);
   expect(await f.t.run((ctx) => ctx.db.get("companies", f.scope.companyId))).toEqual(company);
   expect(await f.t.mutation(internal.registryStore.restrict, privacyDecision)).toEqual({
@@ -206,7 +206,7 @@ it("oposição elimina cache e impede leitura, atualização e aplicação, incl
       reference: "D02-SYNTHETIC-002",
       blocked: false,
     }),
-  ).rejects.toThrow();
+  ).rejects.toThrow("REGISTRY_CHANGED");
   // Releasing an active restriction must also discard data recovered from an old backup.
   await f.t.run(async (ctx) => {
     const { _id, _creationTime, ...data } = cached;
@@ -264,22 +264,22 @@ it("expurga histórico deferido em lotes sem apagar cadastro confirmado nem outr
     expectedCompanyVersion: confirmed.version,
     reference: privacyDecision.reference,
   };
-  await expect(
-    f.t.mutation(internal.registryStore.eraseApplicationHistory, args),
-  ).rejects.toThrow();
+  await expect(f.t.mutation(internal.registryStore.eraseApplicationHistory, args)).rejects.toThrow(
+    "ACCESS_DENIED",
+  );
   await f.t.mutation(internal.registryStore.restrict, privacyDecision);
   await expect(
     f.t.mutation(internal.registryStore.eraseApplicationHistory, {
       ...args,
       organizationId: other.organizationId,
     }),
-  ).rejects.toThrow();
+  ).rejects.toThrow("NOT_FOUND");
   await expect(
     f.t.mutation(internal.registryStore.eraseApplicationHistory, {
       ...args,
       expectedCompanyVersion: company.version,
     }),
-  ).rejects.toThrow();
+  ).rejects.toThrow("COMPANY_CHANGED");
   expect(await f.t.mutation(internal.registryStore.eraseApplicationHistory, args)).toEqual({
     removed: 100,
     done: false,
