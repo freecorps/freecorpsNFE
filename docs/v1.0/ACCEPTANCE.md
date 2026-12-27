@@ -36,6 +36,8 @@ A [liberação da captura NFS-e](../plataforma/CAPTURE.md#liberação-da-captura
 e a leitura da fila do ADN existem no painel, na REST e no SDK, provadas com
 transporte simulado (`capturesNfse.test.ts`, `captures-nfse.test.tsx`). O site não tem
 as variáveis que a abrem: nenhuma empresa ativa, e nenhuma consulta real saiu (#983).
+A chave do leiaute 1.02, com letras nas posições 46 a 49, é lida e publicada nessa
+mesma prova simulada; nenhuma nota 1.02 real foi lida.
 `nfseCaptureRelease.test.ts` prova papéis, isolamento, corte, emergência,
 parada e que as três liberações fiscais não ligam nem retiram umas às outras.
 
