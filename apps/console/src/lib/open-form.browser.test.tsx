@@ -409,3 +409,19 @@ it("o evento que sai da lista e volta não reabre o formulário nem tira o foco"
   await expect.element(filter).toHaveFocus();
   await expect.element(page.getByLabelText("Tomador no exterior")).not.toBeInTheDocument();
 });
+
+it("a nota rejeitada que é estornada fecha a correção e deixa o foco na linha dela", async () => {
+  const convex = server();
+  const rejected = {
+    ...event,
+    state: "issued",
+    issuance: { id: "i1", series: "1", number: "7", state: "rejected", code: null },
+  };
+  convex.answer(api.stripe.listEvents, list([rejected]));
+  await using _screen = await render(strict(stripe), { convex });
+  await press(/^Corrigir dados/);
+  await expect.element(page.getByLabelText("Tomador no exterior")).toHaveFocus();
+  convex.answer(api.stripe.listEvents, list([{ ...rejected, reversed: true }]));
+  await expect.element(button(/^Corrigir dados/)).not.toBeInTheDocument();
+  await expect.poll(() => document.activeElement?.id).toBe("stripe-event-ev1");
+});

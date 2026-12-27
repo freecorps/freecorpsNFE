@@ -258,6 +258,17 @@ const ASK_TO_CANCEL =
 /** The form is of the event as it stands: released and rejected again, it does not reopen alone. */
 const formOf = (e: StripeEvent) => `${e.id}:${e.state}:${e.issuance?.id ?? ""}`;
 
+const rejectedOf = (e: StripeEvent) =>
+  e.state === "issued" && e.issuance?.state === "rejected" && !e.reversed;
+// Held by the connection's product scope: only an explicit retry vouches for the charge (#745).
+const scopeHeldOf = (e: StripeEvent) =>
+  e.state === "failed" && Boolean(e.code?.startsWith("STRIPE_SCOPE_"));
+/** Whether the event takes the taker's data: the button and the form show only then. */
+const completable = (e: StripeEvent) =>
+  Boolean(e.charge) &&
+  !scopeHeldOf(e) &&
+  (e.state === "pending_data" || e.state === "failed" || rejectedOf(e));
+
 export function EventList({
   org,
   connection,
@@ -278,7 +289,10 @@ export function EventList({
     { initialNumItems: 20 },
   );
   // Completed, the event loses its button and, with a filter, the whole row.
-  const listed = archived || stoppedBy ? undefined : results.find((e) => formOf(e) === open)?.id;
+  const listed =
+    archived || stoppedBy
+      ? undefined
+      : results.find((e) => formOf(e) === open && completable(e))?.id;
   // Gone from a loaded list, or held, it does not open again by itself when it can.
   if (open && !listed && status !== "LoadingFirstPage") setOpen(undefined);
   useOpenForm(
@@ -399,7 +413,7 @@ function EventRow({
   const row = useRef<HTMLLIElement>(null);
   const [tone, label] = badgeOf(eventStates, e.state);
   const customer = e.charge?.customer;
-  const rejected = e.state === "issued" && e.issuance?.state === "rejected" && !e.reversed;
+  const rejected = rejectedOf(e);
   // Absent from a platform of before #1351: the row then shows what it recorded.
   const outcome = e.cancellation ?? null;
   // Absent from a platform of before #1352.
@@ -413,13 +427,8 @@ function EventRow({
     : e.refundAction
       ? badgeOf(refundActions, e.refundAction)
       : null;
-  // Held by the connection's product scope: only an explicit retry vouches for the charge (#745).
-  const scopeHeld = e.state === "failed" && Boolean(e.code?.startsWith("STRIPE_SCOPE_"));
-  const canComplete =
-    !held &&
-    Boolean(e.charge) &&
-    !scopeHeld &&
-    (e.state === "pending_data" || e.state === "failed" || rejected);
+  const scopeHeld = scopeHeldOf(e);
+  const canComplete = !held && completable(e);
   const canRetry = !held && Boolean(e.charge) && !e.reversed && (e.state === "failed" || rejected);
   const about = `${eventTypeLabels[e.type] ?? e.type}, ${e.charge?.reference ?? e.charge?.id ?? e.id}, ${formatDateTime(e.receivedAt)}`;
   function runRetry() {
