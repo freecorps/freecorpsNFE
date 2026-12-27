@@ -1,6 +1,6 @@
 import { expect, it } from "vite-plus/test";
 import { spawn, type ChildProcess } from "node:child_process";
-import { createServer } from "node:net";
+import { connect } from "node:net";
 import { spawnOwnedProcess } from "../scripts/lib/worktree/owned-process.mjs";
 import { once } from "node:events";
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
@@ -187,22 +187,28 @@ it.skipIf(process.platform === "win32")(
 
 // O recurso observável é um socket real. A folha ignora TERM, então matar só o
 // CLI (ou esperar só a saída dele) não satisfaz a asserção.
-async function canBind(port: number) {
-  const server = createServer();
+// O socket fica na pasta do teste: uma porta liberada poderia ser ocupada por
+// outro processo antes da asserção.
+async function isListening(path: string) {
+  const client = connect(path);
   return new Promise<boolean>((resolve) => {
-    server.once("error", () => resolve(false));
-    server.listen(port, "127.0.0.1", () => server.close(() => resolve(true)));
+    client.once("error", () => resolve(false));
+    client.once("connect", () => {
+      client.destroy();
+      resolve(true);
+    });
   });
 }
 
 it.skipIf(process.platform === "win32").for(["alive", "unowned-control"])(
-  "grupo próprio e porta real: %s",
+  "grupo próprio e socket real: %s",
   { timeout: 30000 },
   async (mode, { signal, onTestFinished }) => {
     const exitCli = mode !== "alive";
     const root = mkdtempSync(join(tmpdir(), "fnfe-owned-group-"));
     const release = join(root, "exit");
-    // A folha anuncia PID e porta no stdout herdado, depois do listen. A
+    const socket = join(root, "leaf.sock");
+    // A folha anuncia o PID no stdout herdado, depois do listen. A
     // limpeza do teste a encerra pela identidade. O limite de 5 min é só uma
     // rede de segurança se o processo do teste morrer antes; fica muito acima
     // do timeout de 30 s, para que um teste lento sob carga não veja o grupo
@@ -211,8 +217,8 @@ it.skipIf(process.platform === "win32").for(["alive", "unowned-control"])(
     const leaf = `
       const net = require('node:net');
       process.on('SIGTERM', () => {});
-      const server = net.createServer().listen(0, '127.0.0.1', () => {
-        process.stdout.write(JSON.stringify({pid: process.pid, port: server.address().port}) + '\\n');
+      net.createServer().listen(${JSON.stringify(socket)}, () => {
+        process.stdout.write(JSON.stringify({pid: process.pid}) + '\\n');
       });
       setTimeout(() => process.exit(), 300000);
     `;
@@ -242,16 +248,16 @@ it.skipIf(process.platform === "win32").for(["alive", "unowned-control"])(
     const pid = owner.pid!;
     const record = { pids: [pid], identities: { [pid]: readProcessIdentity(pid) } };
     leafRecord = { pid: resource.pid, identity: readProcessIdentity(resource.pid) };
-    expect(await canBind(resource.port)).toBe(false);
+    expect(await isListening(socket)).toBe(true);
     // Um registro antigo preserva o substituto vivo e o recurso dele.
     await stopRecordedProcesses({ pids: [pid], identities: { [pid]: "old-owner" } });
-    expect(await canBind(resource.port)).toBe(false);
+    expect(await isListening(socket)).toBe(true);
     if (exitCli) {
       writeFileSync(release, "exit");
       await exited;
     }
     if (mode === "unowned-control") {
-      expect(await canBind(resource.port)).toBe(false);
+      expect(await isListening(socket)).toBe(true);
       await expect(stopRecordedProcesses(record)).rejects.toThrow(/ainda possui processos/);
       return;
     }
@@ -259,9 +265,9 @@ it.skipIf(process.platform === "win32").for(["alive", "unowned-control"])(
     // engano, o `await exited` abaixo só falharia no timeout do teste.
     expect(await stopRecordedProcesses(record)).toEqual(exitCli ? [] : [pid]);
     await exited;
-    expect(await canBind(resource.port)).toBe(true);
+    expect(await isListening(socket)).toBe(false);
     expect(await stopRecordedProcesses(record)).toEqual([]);
-    expect(await canBind(resource.port)).toBe(true);
+    expect(await isListening(socket)).toBe(false);
   },
 );
 

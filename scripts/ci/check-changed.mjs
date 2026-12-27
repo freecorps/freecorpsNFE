@@ -143,6 +143,10 @@ if (options.dryRun) {
   process.exit(0);
 }
 
+// 143, 137 e 130 são SIGTERM, SIGKILL e SIGINT. Um `timeout` em volta deste
+// comando derruba a etapa e deixa o resumo sair, como se um teste falhasse.
+const interrupted = (code, signal) => Boolean(signal) || [130, 137, 143].includes(code);
+
 function runStepAsync(step) {
   const started = Date.now();
   const [command, ...args] = step.command;
@@ -167,10 +171,11 @@ function runStepAsync(step) {
         output: `${step.name}: ${error.message}\n`,
       }),
     );
-    child.on("close", (code) =>
+    child.on("close", (code, signal) =>
       settle({
         name: step.name,
         passed: code === 0,
+        interrupted: interrupted(code, signal),
         seconds: (Date.now() - started) / 1000,
         output: Buffer.concat(chunks).toString("utf8"),
       }),
@@ -195,7 +200,7 @@ for (let index = 0; index < plan.length; index++) {
     const settled = await Promise.all(batch.map(runStepAsync));
     for (const item of settled) {
       if (item.output.trim()) process.stdout.write(item.output);
-      results.push({ name: item.name, passed: item.passed, seconds: item.seconds });
+      results.push(item);
     }
     continue;
   }
@@ -212,12 +217,19 @@ for (let index = 0; index < plan.length; index++) {
           stdio: "inherit",
         });
   const passed = !result.error && result.status === 0;
-  results.push({ name: step.name, passed, seconds: (Date.now() - started) / 1000 });
+  results.push({
+    name: step.name,
+    passed,
+    interrupted: interrupted(result.status, result.signal),
+    seconds: (Date.now() - started) / 1000,
+  });
 }
 
 console.log("\ncheck:changed:");
-for (const { name, passed, seconds } of results)
-  console.log(`  ${passed ? "ok    " : "FALHOU"} ${name} (${seconds.toFixed(1)} s)`);
+for (const { name, passed, interrupted, seconds } of results)
+  console.log(
+    `  ${passed ? "ok    " : "FALHOU"} ${name} (${seconds.toFixed(1)} s)${interrupted ? ": encerrada de fora antes do fim; o resultado não vale" : ""}`,
+  );
 const failed = results.filter((result) => !result.passed);
 if (failed.length) {
   console.log(`${failed.length} de ${results.length} etapas falharam.`);
