@@ -26,7 +26,12 @@ import {
   useListPosition,
   useTicketDownload,
 } from "../lib/product-components";
-import { CompanyContext, useCompanyChoice } from "../companies/company-context";
+import {
+  CompanyContext,
+  DemonstrationNotice,
+  useCompanyChoice,
+  type CompanyChoice,
+} from "../companies/company-context";
 import { usePrewarm } from "../lib/prewarm";
 import {
   ISSUANCES_PAGE_SIZE,
@@ -264,7 +269,7 @@ export function Issuances({ org, contextKey }: { org: Organization; contextKey: 
       ...options,
     });
   }
-  const choice = useCompanyChoice(org, contextKey, search.company ?? "");
+  const choice = useCompanyChoice(org, contextKey, search.company ?? "", { issuer: true });
   // On the site, Produção is the company's real issuance, released in the console (ADR 0013); a
   // production deployment serves only its own.
   const { environment, confirmed, own } = useScreenEnvironment();
@@ -349,6 +354,7 @@ export function Issuances({ org, contextKey }: { org: Organization; contextKey: 
               contextKey={contextKey}
               scope={scope}
               archived={company.archived}
+              onlyDeclared={choice.onlyDeclared}
               search={search}
               change={change}
               actions={actions}
@@ -424,6 +430,7 @@ export function IssuanceWork({
   contextKey,
   scope,
   archived = false,
+  onlyDeclared = null,
   search,
   change,
   actions,
@@ -434,6 +441,7 @@ export function IssuanceWork({
   scope: IssuanceScope;
   /** Archived company (#1040): it cancels what it issued and issues nothing new. */
   archived?: boolean;
+  onlyDeclared?: CompanyChoice["onlyDeclared"];
   search: IssuanceSearch;
   change: (search: IssuanceSearch, options?: { resetScroll?: boolean }) => void;
   /** Action area of the list's page header. */
@@ -513,11 +521,13 @@ export function IssuanceWork({
       ) : null}
       {transport === "producao" && release?.state === "released" ? <ProductionNote /> : null}
       {selection.company?.demonstration ? (
-        <div role="note">
-          <Callout tone="warning">
-            <p>A empresa de demonstração não emite NFS-e. Escolha uma empresa declarada.</p>
-          </Callout>
-        </div>
+        <DemonstrationNotice
+          document="NFS-e"
+          onlyDeclared={onlyDeclared}
+          onSelect={(companyId) =>
+            change(scopeSearch({ companyId, environment: scope.environment }))
+          }
+        />
       ) : null}
     </>
   );

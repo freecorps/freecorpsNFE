@@ -26,7 +26,12 @@ import {
   StatusBadge,
   buttonClass,
 } from "../ui";
-import { COMPANIES_PAGE_SIZE, companiesListArgs, companyArgs } from "../lib/page-queries";
+import {
+  COMPANIES_PAGE_SIZE,
+  companiesListArgs,
+  companyArgs,
+  rememberCompany,
+} from "../lib/page-queries";
 import { captureSituation } from "../../../../platform/convex/lib/captureMessages";
 import { useNow } from "../lib/product-components";
 import {
@@ -330,6 +335,11 @@ function CompanyContext({ org, contextKey, companyId }: ScopeProps & { companyId
   useEffect(() => {
     if (typeof aba === "string") codeOf(aba)?.().catch(() => undefined);
   }, [aba]);
+  // The fiscal screens of the menu open on the company the person was working on (#1158).
+  const active = company && !company.archived ? company.id : null;
+  useEffect(() => {
+    if (active) rememberCompany(org.id, active);
+  }, [active, org.id]);
   // The server no longer opens this company to the person: unsaved edits of it go too.
   useEffect(() => {
     if (company === null) discardCompanyDrafts(companyId);

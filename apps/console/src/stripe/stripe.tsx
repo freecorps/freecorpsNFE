@@ -67,7 +67,7 @@ function noCompanyReason(grants: Grant[], environment: Connection["environment"]
   const real = grants.some((g) => g.kind === "demonstration") ? ", fora a de demonstração," : "";
   const release =
     production && !own
-      ? " A conexão de Produção também exige a emissão real ativada na empresa, em Emissão NFS-e."
+      ? " A conexão de Produção também exige a emissão real ativada na empresa, em Emissões NFS-e."
       : "";
   return `Nenhuma empresa${active} deste projeto${real} tem ${scopeLabels["documents:issue"]} (documents:issue) ${production ? "em Produção" : "no Sandbox"}.${release}`;
 }

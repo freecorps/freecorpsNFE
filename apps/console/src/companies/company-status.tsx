@@ -192,7 +192,7 @@ function IssuanceReleaseLine({ org, company }: { org: Organization; company: Com
       {company.archived ? null : (
         <span className="ui-help">
           {status.available
-            ? "Ative em Emissão NFS-e, no ambiente Produção."
+            ? "Ative em Emissões NFS-e, no ambiente Produção."
             : "Emissão e consultas usam somente o sandbox."}
         </span>
       )}
@@ -223,7 +223,7 @@ export function CompanyStatus({
       <span className="ui-help">A demonstração não emite notas reais.</span>
     ) : (
       // A failing release read must not take the whole company page down.
-      <ErrorBoundary fallback={<span className="ui-help">Confira em Emissão NFS-e</span>}>
+      <ErrorBoundary fallback={<span className="ui-help">Confira em Emissões NFS-e</span>}>
         <IssuanceReleaseLine org={org} company={company} />
       </ErrorBoundary>
     ),
