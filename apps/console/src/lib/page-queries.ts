@@ -1,5 +1,5 @@
 import type { Id } from "../../../../platform/convex/_generated/dataModel";
-import { brasiliaDayEnd, brasiliaDayStart } from "./format";
+import { brasiliaDayEnd, brasiliaDayStart, todayInBrasilia } from "./format";
 
 /**
  * Arguments of the first queries of the organization's pages, shared by the page and by its
@@ -80,26 +80,31 @@ const HOUR = 3_600_000;
 /**
  * The month and the clock of the Início come from the browser: the query does not read the time.
  * The hour is rounded so the subscription stays the same while the page is open, and the route's
- * prewarm and the page ask the same one.
+ * prewarm and the page ask the same one. The month is Brasília's, as the day filters of the lists
+ * the Início opens (`brasiliaDayStart`): in any time zone, both count the same period (#1511).
  */
 export function clock() {
-  const now = new Date();
-  const monthStart = new Date(now.getFullYear(), now.getMonth(), 1).getTime();
-  return {
-    monthStart,
-    asOf: Math.max(monthStart, Math.floor(now.getTime() / HOUR) * HOUR),
-  };
+  const now = Date.now();
+  const monthStart = brasiliaDayStart(`${todayInBrasilia(now).slice(0, 7)}-01`);
+  return { monthStart, asOf: Math.max(monthStart, Math.floor(now / HOUR) * HOUR) };
 }
-/** `consoleHome.summary` of the Início. */
-export const homeSummaryArgs = (
-  { org, contextKey }: Scope,
-  { monthStart, asOf }: ReturnType<typeof clock>,
-) => ({ organizationId: org.id, monthStart, asOf, contextKey });
 /**
  * `consoleHome.alerts`, of the Início and of the shell's bell: the same arguments in both, so
  * they share one subscription (#569).
  */
-export const alertsArgs = homeSummaryArgs;
+export const alertsArgs = (
+  { org, contextKey }: Scope,
+  { monthStart, asOf }: ReturnType<typeof clock>,
+) => ({ organizationId: org.id, monthStart, asOf, contextKey });
+/**
+ * `consoleHome.summary` of the Início. Without `environment`, the server counts the deployment's
+ * own: what the route asks ahead, before it knows which one that is.
+ */
+export const homeSummaryArgs = (
+  scope: Scope,
+  now: ReturnType<typeof clock>,
+  environment?: "sandbox" | "production",
+) => ({ ...alertsArgs(scope, now), ...(environment ? { environment } : {}) });
 /** How many rows of each list "Recentes" of the Início shows; the full list is one click away. */
 export const RECENT_ROWS = 5;
 /** `documents.list` of "Recentes"; `imports.recent` takes the company scope as it is. */

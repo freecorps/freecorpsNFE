@@ -247,10 +247,6 @@
     color: var(--color-primary-text);
     text-decoration: none;
   }
-  /* One link for each environment: the pair stays together at the foot of the card. */
-  .home-kpi__link + .home-kpi__link {
-    margin-top: calc(-1 * var(--space-2));
-  }
   .home-kpi__link:hover {
     text-decoration: underline;
     text-underline-offset: 3px;

@@ -23,6 +23,7 @@ import { importFileOutcome, needsAttention } from "./lib/importOutcome";
 import { MAX_IMPORT_FILES } from "./lib/importValues";
 import { transportModeFor } from "./lib/issuanceCore";
 import { issuanceReleaseState } from "./lib/issuanceRelease";
+import { environment as environmentValue } from "./lib/projectValues";
 import { nfeIssueTask } from "./lib/nfeIssuanceValues";
 import { nfseCaptureReleaseState } from "./lib/nfseCaptureRelease";
 import { nfseProfileOf } from "./lib/nfseProfile";
@@ -137,17 +138,13 @@ const summaryValue = v.object({
   month: v.union(
     v.null(),
     v.object({
+      /**
+       * The environment counted: the one asked for (#1511). In the site's production, only the
+       * companies a release opened it to count: their documents (ADR 0007) and NFS-e (ADR 0013).
+       */
+      environment: environmentValue,
       issuances: issuanceCounts,
       received: v.number(),
-      /**
-       * The month in production, for the companies a release opened it to: the documents received
-       * (ADR 0007) and the NFS-e issued, `null` when none ever released its issuance (ADR 0013).
-       * `null` when no company the member reaches has production.
-       */
-      production: v.union(
-        v.null(),
-        v.object({ received: v.number(), issuances: v.union(v.null(), issuanceCounts) }),
-      ),
       partial: v.boolean(),
     }),
   ),
@@ -214,18 +211,24 @@ async function integrationState(ctx: QueryCtx, membership: Doc<"memberships">, a
 export const summary = query({
   args: {
     organizationId: v.id("organizations"),
-    /** Start of the member's current month, in its own time zone. */
+    /** Start of the current month in Brasília, as the lists' day filters count it (#1511). */
     monthStart: v.number(),
     /** Client clock, rounded by the caller; certificates expire relative to it. */
     asOf: v.number(),
+    /** The console's mode, for the month's counts; absent, the deployment's own environment. */
+    environment: v.optional(environmentValue),
     contextKey: v.string(),
   },
   returns: summaryValue,
-  handler: async (ctx, { organizationId, monthStart, asOf }) => {
+  handler: async (ctx, { organizationId, monthStart, asOf, environment: asked }) => {
     requirePlatformEnvironment();
     const { membership } = await requireMembership(ctx, organizationId);
     if (!validClock(monthStart, asOf)) return deny("INVALID_REQUEST");
     const environment = baseEnvironment();
+    // The tasks follow the base environment; only the month's counts follow the one asked for.
+    const counted = asked ?? environment;
+    // A production deployment serves nothing else (`environmentServed`).
+    if (environment === "production" && counted !== environment) return deny("INVALID_REQUEST");
     const { companies, truncated } = await homeCompanies(ctx, membership);
     const integrationFacts = await integrationState(ctx, membership, asOf);
     const base = {
@@ -255,54 +258,33 @@ export const summary = query({
     if (!READ_ROLES.includes(membership.role))
       return { ...base, month: null, tasks: consoleTasks(facts) };
 
-    const noIssuances = () => ({ authorized: 0, processing: 0, rejected: 0, cancelled: 0 });
-    const issuances = noIssuances();
-    let productionIssuances: ReturnType<typeof noIssuances> | null = null;
+    const issuances = { authorized: 0, processing: 0, rejected: 0, cancelled: 0 };
     let received = 0,
       partial = truncated;
-    let production = false,
-      productionReceived = 0;
 
     // Each company's reads run together; their results fold below in the companies' order.
     const perCompany = await Promise.all(
       companies.map(async (company) => {
-        const month = await monthIssuancesOf(
-          ctx,
-          organizationId,
-          company._id,
-          environment,
-          monthStart,
-        );
-        const documents = await monthReceivedOf(ctx, company._id, environment, monthStart);
         // One read of the release answers the three questions below (#569); a production
         // deployment serves no other environment and offers no release.
         const release = environment !== "production" ? await captureRelease(ctx, company) : null;
         const issuing =
           environment !== "production" ? await issuanceReleaseState(ctx, company) : "none";
-        let captured: Doc<"fiscalDocuments">[] | null = null,
-          issued: Awaited<ReturnType<typeof monthIssuancesOf>> | null = null,
-          released = false,
-          started = false;
-        if (
+        // Released or withdrawn: what was captured in production stays readable (ADR 0007), and so
+        // does what was issued there, by the issuance's own release (ADR 0013).
+        const production =
           environment !== "production" &&
-          (await environmentServed(ctx, company, "production", "documents:read", release, issuing))
-        ) {
-          // Released or withdrawn: what was captured in production stays readable (ADR 0007).
-          captured = await monthReceivedOf(ctx, company._id, "production", monthStart);
-          // So does what was issued there, by the issuance's own release (ADR 0013).
-          if (issuing !== "none")
-            issued = await monthIssuancesOf(
-              ctx,
-              organizationId,
-              company._id,
-              "production",
-              monthStart,
-            );
-          if (captureReleaseStateOf(release) === "released") {
-            released = true;
-            started = (await captureStarted(ctx, organizationId, company._id)) !== null;
-          }
-        }
+          (await environmentServed(ctx, company, "production", "documents:read", release, issuing));
+        const own = counted === environment;
+        const month =
+          own || (production && issuing !== "none")
+            ? await monthIssuancesOf(ctx, organizationId, company._id, counted, monthStart)
+            : null;
+        const documents =
+          own || production ? await monthReceivedOf(ctx, company._id, counted, monthStart) : [];
+        const released = production && captureReleaseStateOf(release) === "released";
+        const started =
+          released && (await captureStarted(ctx, organizationId, company._id)) !== null;
         let declared: DeclaredFacts | null = null;
         if (company.kind === "declared") {
           const certificate = await activeCertificate(ctx, company._id);
@@ -319,28 +301,17 @@ export const summary = query({
             started,
           };
         }
-        return { company, month, documents, captured, issued, declared };
+        return { company, month, documents, declared };
       }),
     );
 
-    const receivedOf = (documents: Doc<"fiscalDocuments">[]) =>
-      documents.slice(0, MAX_ROWS).filter((document) => document.organizationId === organizationId)
-        .length;
-    for (const { company, month, documents, captured, issued, declared } of perCompany) {
-      if (month.partial) partial = true;
-      for (const issuance of month.rows) issuances[issuance.state] += 1;
+    for (const { company, month, documents, declared } of perCompany) {
+      if (month?.partial) partial = true;
+      for (const issuance of month?.rows ?? []) issuances[issuance.state] += 1;
       if (documents.length > MAX_ROWS) partial = true;
-      received += receivedOf(documents);
-      if (captured) {
-        if (captured.length > MAX_ROWS) partial = true;
-        production = true;
-        productionReceived += receivedOf(captured);
-      }
-      if (issued) {
-        if (issued.partial) partial = true;
-        productionIssuances ??= noIssuances();
-        for (const issuance of issued.rows) productionIssuances[issuance.state] += 1;
-      }
+      received += documents
+        .slice(0, MAX_ROWS)
+        .filter((document) => document.organizationId === organizationId).length;
       if (declared) facts.declared.push(declared);
 
       // Any document of the base environment, not only this month's: the import task asks for a
@@ -352,7 +323,10 @@ export const summary = query({
       if (
         // The same rows the index query below reads: an NFS-e the site issued is in neither.
         documents.some(
-          (document) => document.organizationId === organizationId && document.completeness >= 0,
+          (document) =>
+            document.environment === environment &&
+            document.organizationId === organizationId &&
+            document.completeness >= 0,
         )
       )
         facts.documentCompanyId = company._id;
@@ -374,14 +348,7 @@ export const summary = query({
 
     return {
       ...base,
-      month: {
-        issuances,
-        received,
-        production: production
-          ? { received: productionReceived, issuances: productionIssuances }
-          : null,
-        partial,
-      },
+      month: { environment: counted, issuances, received, partial },
       tasks: consoleTasks(facts),
     };
   },

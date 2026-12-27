@@ -36,7 +36,7 @@ const ProductEnvironmentContext = createContext<ProductEnvironmentValue>(fallbac
 
 /** Só ids opacos na chave e o nome do ambiente no valor, como a escolha de empresa. */
 const storageKey = (organizationId: string) => `fnfe:console-env:${organizationId}`;
-function stored(organizationId: string | undefined): ProductEnvironment | null {
+export function storedEnvironment(organizationId: string | undefined): ProductEnvironment | null {
   if (!organizationId) return null;
   try {
     const value = sessionStorage.getItem(storageKey(organizationId));
@@ -99,7 +99,9 @@ export function ProductEnvironmentProvider({
     environment: ProductEnvironment;
   } | null>(null);
   if (announced && announced.organizationId !== organizationId) setAnnounced(null);
-  const chosen = organizationId ? (choices[organizationId] ?? stored(organizationId)) : null;
+  const chosen = organizationId
+    ? (choices[organizationId] ?? storedEnvironment(organizationId))
+    : null;
   const hasOrganization = Boolean(organizationId);
   const offered = useMemo<readonly ProductEnvironment[] | null>(
     () =>

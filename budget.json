@@ -12,7 +12,7 @@
       "assets/landing-below.css": 28591,
       "total": 1039767,
       "/login": 207291,
-      "/app/:org": 242900,
+      "/app/:org": 243200,
       "/app/:org/documents": 265138,
       "/app/:org/companies": 250838,
       "/app/:org/developer/projects": 245245,
@@ -34,14 +34,14 @@
       "positionDatabaseQueries": 105
     },
     "consoleHome": {
-      "bytesRead": 3810000,
-      "documentsRead": 3407,
-      "databaseQueries": 109,
+      "bytesRead": 2962000,
+      "documentsRead": 2302,
+      "databaseQueries": 108,
       "alertsBytesRead": 33000,
       "alertsDocumentsRead": 83,
       "alertsDatabaseQueries": 206,
       "pausedAlertsBytesRead": 3685000,
-      "issuerBytesRead": 4195000,
+      "issuerBytesRead": 2112000,
       "issuerAlertsBytesRead": 2120000
     },
     "issuanceLists": {

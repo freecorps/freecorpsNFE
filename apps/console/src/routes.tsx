@@ -49,6 +49,7 @@ import {
   soleCompanyArgs,
   usageArgs,
 } from "./lib/page-queries";
+import { storedEnvironment } from "./lib/product-environment";
 import { hourClock } from "./organizations/pending-items";
 import type { ReferenceSearch } from "./documents/references";
 import { Notice } from "./lib/route-errors";
@@ -450,7 +451,9 @@ const organizationHomeRoute = createRoute({
   loader: organizationLoader((scope) => {
     // The bell's hour, which the page reads too (`useHourClock`).
     const now = hourClock();
-    prewarm(api.consoleHome.summary, homeSummaryArgs(scope, now));
+    // With Produção chosen, the page asks another summary, once the server names its environment.
+    if (storedEnvironment(scope.org.id) !== "production")
+      prewarm(api.consoleHome.summary, homeSummaryArgs(scope, now));
     if (scope.org.capabilities.readDocuments) {
       prewarm(api.consoleHome.alerts, alertsArgs(scope, now));
       prewarmCompanyChoice(scope, {});
