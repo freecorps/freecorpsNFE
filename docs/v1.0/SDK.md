@@ -509,12 +509,13 @@ com downloads, PowerShell, Bash e diagnósticos. A geração abaixo é para
 quem tem acesso ao código-fonte e quer testar um tarball local.
 
 Com Bun 1.4.0 e dependências instaladas, `bun run sdk:build` produz
-`.ci-results/74/freecorps-freecorpsnfe-sdk-0.3.0.tgz`. Copie esse arquivo para um consumidor
-limpo, junto dos três exemplos em `examples/`. Não copie `node_modules`.
+o tarball em `.ci-results/74/`, com a `version` de `packages/sdk/package.json` no nome.
+Copie esse arquivo para um consumidor limpo, junto dos três exemplos em `examples/`. Não copie
+`node_modules`. No comando abaixo, troque `VERSAO` pela do arquivo.
 
 ```sh
 npm init -y
-npm install ./freecorps-freecorpsnfe-sdk-0.3.0.tgz
+npm install ./freecorps-freecorpsnfe-sdk-VERSAO.tgz
 ```
 
 O artefato contém JS ESM e declarações TypeScript, com Zod como dependência.
@@ -806,7 +807,7 @@ O modelo usa a versão 1 de um destino recém-criado. Guarde o segredo antes
 de dispensar a tela, pois não será exibido novamente.
 
 Na rotação, acrescente o segredo novo e mantenha o anterior com `validUntil`
-em milissegundos, conforme a expiração informada pelo servidor. O receptor relê
+igual ao `previousUntil` da resposta, em milissegundos. O receptor relê
 esse arquivo a cada entrega. Configure no terminal do receptor:
 
 ```sh

@@ -72,24 +72,27 @@ Quando o pedido é recusado pela forma, `reason` diz qual verificação o recuso
 
 ## Limites [#limites]
 
-| Limite                              | Valor                         |
-| ----------------------------------- | ----------------------------- |
-| Chamadas REST por chave             | 60 por minuto                 |
-| Chamadas REST por organização       | 120 por minuto                |
-| Novas reservas de importação        | 20 por minuto por organização |
-| Arquivos por reserva                | 20 XMLs, até 2 MiB cada       |
-| Novas exportações                   | 2 por minuto por organização  |
-| Exportações em andamento            | 2 por organização             |
-| Tickets de exportação               | 60 por minuto por chave       |
-| Destinos de webhook ativos          | 20 por empresa e ambiente     |
-| Destinos de webhook não excluídos   | 50 por empresa e ambiente     |
-| Criar destino de webhook            | 10 por minuto por projeto     |
-| Editar, desativar ou excluir        | 10 por minuto por destino     |
-| Rotacionar o segredo de um destino  | 3 por minuto por destino      |
-| Enviar teste sintético a um destino | 5 por minuto por destino      |
-| Reenviar entregas de um destino     | 5 por minuto por destino      |
-| Reenvios manuais de uma entrega     | 3                             |
-| Corpo JSON das rotas de webhook     | 8 KiB                         |
+| Limite                                   | Valor                         |
+| ---------------------------------------- | ----------------------------- |
+| Chamadas REST por chave                  | 60 por minuto                 |
+| Chamadas REST por organização            | 120 por minuto                |
+| Novas reservas de importação             | 20 por minuto por organização |
+| Arquivos por reserva                     | 20 XMLs, até 2 MiB cada       |
+| Novas exportações                        | 2 por minuto por organização  |
+| Exportações em andamento                 | 2 por organização             |
+| Tickets de exportação                    | 60 por minuto por chave       |
+| Destinos de webhook ativos               | 20 por empresa e ambiente     |
+| Destinos de webhook não excluídos        | 50 por empresa e ambiente     |
+| Criar destino de webhook                 | 10 por minuto por projeto     |
+| Editar, desativar ou excluir             | 10 por minuto por destino     |
+| Rotacionar o segredo de um destino       | 3 por minuto por destino      |
+| Enviar teste sintético a um destino      | 5 por minuto por destino      |
+| Reenviar entregas de um destino          | 5 por minuto por destino      |
+| Reenvios manuais de uma entrega          | 3                             |
+| Corpo JSON das rotas de webhook          | 8 KiB                         |
+| Corpo JSON ao reprocessar um documento   | 1 KiB                         |
+| Corpo JSON da emissão de NF-e no sandbox | 256 KiB                       |
+| Corpo JSON, nas demais rotas             | 16 KiB                        |
 
 `RATE_LIMITED` (HTTP 429) tem quatro origens nas chamadas com chave, e cada uma pede uma espera diferente:
 
@@ -104,7 +107,9 @@ Fora delas, o envio dos bytes e os downloads por ticket também respondem `RATE_
 
 Chaves que não existem têm um limite igual: depois de 30 chamadas por minuto com chave desconhecida, o endereço recebe `RATE_LIMITED`, com `Retry-After`, até o minuto seguinte, inclusive nas chamadas com chave válida. Chave revogada ou vencida não conta.
 
-Uma reserva com mais de 20 arquivos ou com um arquivo declarado acima de 2 MiB responde `INVALID_REQUEST`, antes de qualquer envio. Bytes enviados acima de 2 MiB respondem `FILE_TOO_LARGE`, e bytes diferentes do tamanho ou do SHA-256 declarados, `INVALID_FILE`. O 21º destino de webhook ativo da empresa no ambiente, no cadastro ou ao reativar um destino, e o 51º não excluído respondem `ENDPOINT_LIMIT`, o quarto reenvio manual da mesma entrega, `OPERATION_CONFLICT`, e um corpo acima de 8 KiB numa rota de webhook, `FILE_TOO_LARGE`; nas outras rotas, o corpo JSON vai até 16 KiB. Cada ambiente tem o próprio saldo de cota, e o sandbox não gasta a cota de produção. Limites de tamanho de cada campo estão no OpenAPI.
+Uma reserva com mais de 20 arquivos ou com um arquivo declarado acima de 2 MiB responde `INVALID_REQUEST`, antes de qualquer envio. Bytes enviados acima de 2 MiB respondem `FILE_TOO_LARGE`, e bytes diferentes do tamanho ou do SHA-256 declarados, `INVALID_FILE`. O 21º destino de webhook ativo da empresa no ambiente, no cadastro ou ao reativar um destino, e o 51º não excluído respondem `ENDPOINT_LIMIT`, e o quarto reenvio manual da mesma entrega, `OPERATION_CONFLICT`. Cada ambiente tem o próprio saldo de cota, e o sandbox não gasta a cota de produção. Limites de tamanho de cada campo estão no OpenAPI.
+
+Um corpo JSON acima do limite responde de duas formas. Nas rotas de webhook e em <Op id="reprocessDocument" />, é HTTP 413 com `FILE_TOO_LARGE`. Nas outras, inclusive as de emissão de NF-e no sandbox, é HTTP 400 com `INVALID_REQUEST` e `reason: "BODY_TOO_LARGE"`.
 
 A captura em Produção exige plano vigente com cotas de consultas (ou notas, no Essencial) e bytes.
 O plano Sandbox não inclui a Produção. Se faltar esse plano, o pedido de nova consulta

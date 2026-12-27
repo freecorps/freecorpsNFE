@@ -129,17 +129,32 @@ function verify(body, headers, secret, secretVersion) {
 ```ts title="Verificar com o SDK"
 import { verifyWebhook } from "@freecorps/freecorpsnfe-sdk/webhooks";
 
-const checked = await verifyWebhook({
-  body, // bytes originais do corpo
-  headers, // nomes em minúsculas
-  secrets: [{ version: 1, secret: process.env.WEBHOOK_SECRET }],
-  now: Date.now(),
-});
-if (!checked.ok) return respond(400); // checked.code diz o motivo
-const event = checked.event;
+const secret = process.env.WEBHOOK_SECRET;
+if (!secret) throw new Error("Defina WEBHOOK_SECRET com o segredo do destino.");
+const secrets = [{ version: 1, secret }];
+
+// body: os bytes originais do corpo; headers: nomes em minúsculas, um texto por nome
+// (o req.headers do Node admite listas: converta antes, como no receptor de exemplo)
+export async function receive(body: Uint8Array, headers: Record<string, string | undefined>) {
+  const checked = await verifyWebhook({ body, headers, secrets, now: Date.now() });
+  if (!checked.ok) return 400; // checked.code diz o motivo
+  // grave checked.event.eventId e o seu efeito na mesma transação
+  return 204;
+}
 ```
 
-A tolerância padrão é de <Tolerance /> minutos para passado e futuro, então mantenha o relógio sincronizado. Na rotação, os dois segredos valem juntos por até 24 horas e o header pode trazer duas assinaturas. Mantenha o segredo anterior só até o `validUntil` informado.
+A tolerância padrão é de <Tolerance /> minutos para passado e futuro, então mantenha o relógio sincronizado. Na rotação, os dois segredos valem juntos por até 24 horas e o header pode trazer duas assinaturas. A API informa em `previousUntil` até quando o anterior vale. Copie esse valor para `validUntil`, o campo que você preenche na sua lista de segredos e que o verificador do SDK confere:
+
+```ts title="Segredos durante a rotação"
+// endpoint e newSecret: data.endpoint e data.secret da resposta da rotação
+const secrets = [
+  // o anterior; com previousUntil null ele já não vale
+  { version: 1, secret: previousSecret, validUntil: endpoint.previousUntil ?? 0 },
+  { version: 2, secret: newSecret }, // o novo, com o secretVersion da resposta
+];
+```
+
+Depois desse prazo, apague o segredo anterior da lista.
 
 ## Entrega e retentativas [#entrega]
 
@@ -255,7 +270,7 @@ As outras operações:
 - <Op id="retryWebhookDelivery" /> reenvia uma entrega com `canRetry: true`. `canRetry` é falso quando o destino está desativado, excluído ou à espera de confirmação, ou quando a entrega já usou os três reenvios. O corpo leva o `generation` lido na lista, como `{"expectedGeneration": 2}`, e a `Idempotency-Key` segue o mesmo formato do teste.
 - <Op id="editWebhookEndpoint" /> altera nome, URL, eventos e `active`, com o `version` lido em `expectedVersion`. Envie todos os campos: `{"name": …, "url": …, "events": […], "active": false, "expectedVersion": 1}` desativa o destino.
 - <Op id="deleteWebhookEndpoint" /> exclui o destino, com `{"expectedVersion": 1}`. Ele para de receber eventos, nenhuma entrega pendente sai depois da exclusão e o segredo é apagado. O destino some da lista e a leitura dele responde `NOT_FOUND`, mas as entregas continuam em <Op id="listWebhookDeliveries" />. Repetir a exclusão devolve o mesmo destino excluído, sem erro. No SDK, o método `client.webhooks.deleteEndpoint` chega na 0.4.0, ainda não publicada; com a 0.3.0, chame a rota.
-- <Op id="rotateWebhookSecret" /> gera um segredo novo, com `{"expectedVersion": 1, "overlapMs": 3600000}`. Durante `overlapMs`, até 24 horas, as entregas trazem as duas assinaturas, e `previousUntil` diz quando o segredo anterior deixa de valer. A rota não usa `Idempotency-Key`, e o segredo novo só aparece na resposta. Se ela se perder, leia o destino com <Op id="getWebhookEndpoint" />: se `secretVersion` subiu, o segredo anterior vale até `previousUntil`, e uma nova rotação só é aceita depois disso (antes, `ROTATION_IN_PROGRESS`).
+- <Op id="rotateWebhookSecret" /> gera um segredo novo, com `{"expectedVersion": 1, "overlapMs": 3600000}`. Durante `overlapMs`, até 24 horas, as entregas trazem as duas assinaturas, e `previousUntil` diz quando o segredo anterior deixa de valer: use esse valor no [`validUntil` do seu receptor](#assinatura). A rota não usa `Idempotency-Key`, e o segredo novo só aparece na resposta. Se ela se perder, leia o destino com <Op id="getWebhookEndpoint" />: se `secretVersion` subiu, o segredo anterior vale até `previousUntil`, e uma nova rotação só é aceita depois disso (antes, `ROTATION_IN_PROGRESS`).
 
 Um `version` ou `generation` desatualizado responde `ENDPOINT_CHANGED` ou `OPERATION_CONFLICT`: leia de novo e repita com o valor atual.
 

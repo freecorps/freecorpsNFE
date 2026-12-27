@@ -33,7 +33,7 @@ import { recordPlatformError } from "./platformErrorReport";
 import { buildSha } from "../buildInfo";
 
 const apiKey = /^Bearer fnfe_[A-Za-z0-9_-]{43}$/;
-/** Largest JSON body of any public route; a larger one is not a valid request. */
+/** Largest JSON body of a public route that sets no `maxBody` of its own. */
 const MAX_JSON_BYTES = 16_384;
 
 /**
@@ -229,7 +229,7 @@ export function jsonRoute(
       // Paths outside the contract (binary downloads, unknown routes) are the domain's to refuse.
       if (match) {
         if (request.method !== "GET" && request.body) {
-          // A route with a tighter limit answers 413; past the 16 KiB of any route, 400.
+          // A route with a tighter limit answers 413; at the default or a larger one, 400.
           const bytes =
             maxBody < MAX_JSON_BYTES
               ? await readLimited(request, maxBody)

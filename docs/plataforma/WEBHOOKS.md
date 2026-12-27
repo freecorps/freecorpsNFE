@@ -346,9 +346,9 @@ registros torna os segredos indisponíveis.
 
 Rotação permite uma coexistência limitada. Outra rotação é recusada
 enquanto houver coexistência. Após o prazo, a chave antiga não assina, e uma
-mutation agendada remove seu ciphertext. No receptor, configure também
-`validUntil`; conservar um segredo antigo sem prazo amplia sua confiança.
-O painel descarta o segredo ao fechar ou trocar de contexto.
+mutation agendada remove seu ciphertext. No receptor, copie o
+`previousUntil` da resposta para `validUntil`; conservar um segredo antigo sem
+prazo amplia sua confiança. O painel descarta o segredo ao fechar ou trocar de contexto.
 
 ## Transporte e recuperação
 

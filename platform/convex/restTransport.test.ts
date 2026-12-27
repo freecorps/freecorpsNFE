@@ -86,7 +86,7 @@ it("limita o corpo JSON por rota e recusa UTF-8 inválido e JSON malformado", as
     f.call(path, { method: "POST", headers: { "Content-Type": "application/json" }, body });
   const files = (size: number) =>
     JSON.stringify({ companyId: f.scope.companyId, files: [], pad: "x".repeat(size) });
-  // Above the 16 KiB of any public route: not a valid request.
+  // Above the default 16 KiB: not a valid request.
   expect((await post("/v1/imports", files(16_384))).body.error.code).toBe("INVALID_REQUEST");
   // Routes with a tighter limit answer 413, as before.
   const webhook = await post(
