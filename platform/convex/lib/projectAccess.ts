@@ -113,10 +113,13 @@ export async function integrationAudit(
   actorUserId: string,
   action: string,
   target: string,
+  /** Of a key, destination or connection; a project has none of its own. */
+  environment?: Doc<"apiKeys">["environment"],
 ) {
   await recordAudit(ctx, {
     organizationId: project.organizationId,
     projectId: project._id,
+    environment,
     actor: actorUserId,
     action,
     target,

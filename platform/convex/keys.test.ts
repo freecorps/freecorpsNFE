@@ -115,6 +115,9 @@ async function projectFixture(t = platformTest()) {
     expiresAt: Date.now() + 7 * 86400_000,
   };
   const key = await f.owner.client.action(api.keys.create, keyArgs);
+  // The organization's trail shows both environments, so the key's line says its own (#1508).
+  const trail = await f.t.run((ctx) => ctx.db.query("operationalAudit").order("desc").first());
+  expect(trail).toMatchObject({ action: "key.created", environment: keyArgs.environment });
   return { ...f, projectScope, keyArgs, key };
 }
 async function rest(

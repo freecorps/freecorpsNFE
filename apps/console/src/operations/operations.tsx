@@ -383,7 +383,8 @@ export function Operations({ org, contextKey }: { org: Organization; contextKey:
                 existing={editing.existing}
                 archivedCompanies={overview.archivedCompanies}
                 defaults={overview.defaults}
-                onClose={() => setEditing(null)}
+                // An answer that arrives late never closes a form opened after it.
+                onClose={() => setEditing((open) => (open === editing ? null : open))}
               />
             ) : null}
             {!shown.length ? (
@@ -596,8 +597,10 @@ function Investigation({
     reference,
     contextKey,
   });
-  const operation = rows?.find((r) => r.operationId);
-  const operationId = operation?.operationId;
+  const operationId = rows?.find((r) => r.operationId)?.operationId;
+  const environment = rows?.find(
+    (r) => r.operationId === operationId && r.environment,
+  )?.environment;
   const heading = useRef<HTMLHeadingElement>(null);
   // Aberta por link ou pela busca, a investigação recebe o foco para leitores de tela.
   useEffect(() => heading.current?.focus(), []);
@@ -624,7 +627,7 @@ function Investigation({
           <OperationControl
             operationId={operationId}
             organizationId={org.id}
-            environment={operation?.environment}
+            environment={environment}
           />
         ) : null}
         {rows === undefined ? (

@@ -183,7 +183,10 @@ await withLocalBrowser(root, "operations", async () => {
     // The operation came from an API key: the console explains that the integration controls it
     // (INTEGRATION_RECORD) and the pause goes through the integration's REST API.
     await page.getByRole("button", { name: "Pausar operação", exact: true }).click();
-    await page.getByRole("alert").filter({ hasText: "Criado pela integração" }).waitFor();
+    await page
+      .getByRole("alert")
+      .filter({ hasText: "gerencie pelo sistema desse projeto" })
+      .waitFor();
     const paused = await fetch(`${urls.site}/v1/operations/${scope.operationId}/pause`, {
       method: "POST",
       headers: {

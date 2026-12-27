@@ -177,7 +177,7 @@ export async function createEndpoint(
     ...(idempotencyKey ? { idempotencyKey, requestHash } : {}),
   });
   await ctx.db.patch("webhookEndpoints", id, { secret: await encryptSecret(secret, `${id}:1`) });
-  await integrationAudit(ctx, project, actor, "webhook.created", id);
+  await integrationAudit(ctx, project, actor, "webhook.created", id, scope.environment);
   return { endpoint: summarizeEndpoint((await ctx.db.get("webhookEndpoints", id))!), secret };
 }
 export const create = mutation({
@@ -276,6 +276,7 @@ async function switchOff(ctx: MutationCtx, endpoint: Doc<"webhookEndpoints">, ac
     actor,
     "webhook.updated",
     endpoint._id,
+    endpoint.environment,
   );
   return summarizeEndpoint((await ctx.db.get("webhookEndpoints", endpoint._id))!);
 }
@@ -328,7 +329,14 @@ export async function editEndpoint(ctx: MutationCtx, args: EndpointEdit, keyHash
     grantEpoch: grant.accessEpoch,
     updatedAt: Date.now(),
   });
-  await integrationAudit(ctx, project, actor, "webhook.updated", endpoint._id);
+  await integrationAudit(
+    ctx,
+    project,
+    actor,
+    "webhook.updated",
+    endpoint._id,
+    endpoint.environment,
+  );
   return summarizeEndpoint((await ctx.db.get("webhookEndpoints", endpoint._id))!);
 }
 export const update = mutation({
@@ -387,6 +395,7 @@ export async function rotateEndpoint(
     actor,
     "webhook.rotated",
     endpoint._id,
+    endpoint.environment,
   );
   return {
     endpoint: summarizeEndpoint((await ctx.db.get("webhookEndpoints", endpoint._id))!),
@@ -438,6 +447,7 @@ export async function removeEndpoint(
     actor,
     "webhook.deleted",
     endpoint._id,
+    endpoint.environment,
   );
   return summarizeEndpoint((await ctx.db.get("webhookEndpoints", endpoint._id))!);
 }
@@ -474,6 +484,7 @@ export async function testEndpoint(
     actor,
     "webhook.test",
     id,
+    endpoint.environment,
   );
   return { eventId: (await ctx.db.get("outboxEvents", id))!.eventId };
 }
@@ -645,6 +656,7 @@ export async function retryDelivery(
     actor,
     "webhook.retried",
     id,
+    endpoint.environment,
   );
   return summarizeDelivery(ctx, (await ctx.db.get("webhookDeliveries", id))!, delivers);
 }

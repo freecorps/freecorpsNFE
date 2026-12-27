@@ -125,6 +125,13 @@ describe("webhook com a captura retirada (#1040)", () => {
       "webhook.updated",
       "webhook.deleted",
     ]);
+    // The organization's trail shows both environments, so each line says its own (#1508).
+    const trail = await f.t.run((ctx) => ctx.db.query("operationalAudit").collect());
+    expect(trail.flatMap((row) => (row.target === endpoint.id ? [row.environment] : []))).toEqual([
+      "production",
+      "production",
+      "production",
+    ]);
   });
 
   it("a REST desliga e exclui com a chave do projeto", async () => {
