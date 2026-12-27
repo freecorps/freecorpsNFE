@@ -194,19 +194,25 @@ describe("limite zero", () => {
   it("Produção out of the plan is said as such, without a bar or a reached limit", () => {
     state.environment = "production";
     // Notes brought in under an earlier plan are still counted.
-    overview({}, { documents: [3, 0] }, { plan: sandboxPlan });
+    const earlier = { documents: [3, 0], bytes: [sandboxPlan.limits.bytes!, 0] } satisfies Totals;
+    overview({}, earlier, { plan: sandboxPlan });
     expect(screen.getByText(/O plano atual não inclui Produção/)).toBeTruthy();
     expect(document.body.textContent).not.toContain("Limite atingido");
     for (const [name, used] of [
       ["Notas novas", "3"],
       ["Arquivos importados", "0"],
       ["Consultas de captura", "0"],
+      ["Volume recebido", "1 MB"],
     ] as const) {
       const row = card(name);
       expect(row.querySelector(".gestao-metric__value")?.textContent).toBe(`${used}fora do plano`);
       expect(within(row).queryByText(/% usado/)).toBeNull();
       expect(row.getAttribute("data-state")).toBeNull();
     }
+    // The Sandbox does not announce it either: the bytes of an earlier plan are not a reached limit.
+    inEnvironment("sandbox");
+    expect(document.body.textContent).not.toContain("Limite atingido");
+    inEnvironment("production");
     // The other units keep their quota in Produção.
     expect(within(card("Consultas de CNPJ")).getByText("0% usado")).toBeTruthy();
   });

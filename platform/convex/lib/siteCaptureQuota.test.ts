@@ -276,12 +276,21 @@ describe("continuidade da captura em Produção", () => {
         await f.t.mutation(internal.captureProcessing.prepare, (await claimAt(f, next))!),
       ).toBeNull();
       expect((await shown(f)).item).toMatchObject({ code: "QUOTA_EXCEEDED", notesQuota: true });
-      await f.t.run(async (ctx) => {
-        const row = (await ctx.db.query("usagePlans").collect()).find(
-          (each) => each.organizationId === f.scope.organizationId,
-        )!;
-        await ctx.db.patch("usagePlans", row._id, { limits: PLATFORM_PLANS.free.limits });
+      // The operator assigns the Sandbox: the check it schedules finds no way back.
+      await f.t.mutation(internal.usage.assignPlan, {
+        organizationId: f.scope.organizationId,
+        name: "Sandbox",
+        startsAt: Date.UTC(2026, 0, 1),
+        endsAt: null,
+        limits: PLATFORM_PLANS.free.limits,
+        concurrency: 1,
+        actor: "test",
+        reason: "volta ao Sandbox",
+        expectedVersion: 1,
       });
+      const { version } = await streamOf(f, streamId);
+      await f.t.mutation(internal.captureProcessing.resumeEligible, { streamId, version });
+      expect(await streamOf(f, streamId)).toMatchObject({ code: "QUOTA_EXCEEDED" });
       const { stream, item } = await shown(f);
       expect(stream).toMatchObject({ state: "attention", code: "PLAN_REQUIRED" });
       expect(stream.notesQuota).toBeUndefined();

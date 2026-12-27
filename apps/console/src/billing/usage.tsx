@@ -91,13 +91,23 @@ function followAsOf(data: Overview, asOf: number, clock: number) {
 /** Whether the plan limits Production by new notes instead of imports and captures. */
 const byNotes = (plan: Overview["plan"], environment: ProductEnvironment) =>
   environment === "production" && plan?.limits.notes !== undefined;
+/**
+ * The units only an import or a capture spends: a plan without Production admits none there, so
+ * they are out of the plan, `bytes` included, whatever its number says (#1509).
+ */
+const barredIn = (plan: Overview["plan"], metric: Row["metric"], environment: ProductEnvironment) =>
+  environment === "production" &&
+  productionExcluded(plan) &&
+  ["imports", "documents", "captures", "bytes"].includes(metric);
 /** The plan's limit of the metric in the environment's balance; null without a quota. */
 const limitOf = (plan: Overview["plan"], metric: Row["metric"], environment: ProductEnvironment) =>
-  metric === "documents"
-    ? byNotes(plan, environment)
-      ? plan!.limits.notes!
-      : null
-    : planLimit(plan, metric, environment);
+  barredIn(plan, metric, environment)
+    ? 0
+    : metric === "documents"
+      ? byNotes(plan, environment)
+        ? plan!.limits.notes!
+        : null
+      : planLimit(plan, metric, environment);
 /** Whether a quota is used up. A limit of zero keeps the unit out of the plan instead (#1509). */
 const usedUp = (limit: number | null, used: number) => !!limit && used >= limit;
 const reached = (plan: Overview["plan"], environment: ProductEnvironment, rows: Row[]) =>
@@ -389,11 +399,8 @@ function Metric({
   const used = row.committed + row.reserved;
   const full = usedUp(limit, used);
   // Produção out of the plan: the card's description says so once, above these rows.
-  const barred =
-    (inNotes || row.metric === "documents") &&
-    environment === "production" &&
-    productionExcluded(plan);
-  const excluded = limit === 0 || barred;
+  const barred = barredIn(plan, row.metric, environment);
+  const excluded = limit === 0;
   const share = limit ? usedPercent(used, limit) : 0;
   const bytes = row.metric === "bytes";
   const amount = (value: number) => (bytes ? formatBytes(value) : formatInteger(value));
@@ -464,7 +471,7 @@ function Metric({
         <p>{plain}</p>
         <p>
           {technical} Unidade <code>{row.metric}</code>.
-          {bytes ? ` ${exactBytes(row, limit)}` : null}
+          {bytes ? ` ${exactBytes(row, limit || null)}` : null}
         </p>
       </div>
       {(inNotes && !excluded) || stopped || full || (excluded && !barred) ? (

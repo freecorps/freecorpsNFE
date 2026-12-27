@@ -498,7 +498,7 @@ function gapReason(value: string) {
  * pending terms of an active stream replace. `sourceEnd` says its `SOURCE_589` is the harmless
  * one, nothing after the checkpoint, so the console asks for a resume, not support (#274). `countsNotes` says the plan caps this stream's new
  * queries by new notes (ADR 0010), and `notesQuota` that its `QUOTA_EXCEEDED` is that limit, so the
- * console names it. None is part of the REST connection, whose `code` stays the stream's.
+ * console names it. None is part of the REST connection, whose `code` is the view's, as here.
  */
 /** The console's capture functions name the service; absent, the NF-e (#542). */
 const serviceArg = { service: v.optional(captureService) };

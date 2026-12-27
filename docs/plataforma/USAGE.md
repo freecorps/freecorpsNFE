@@ -144,8 +144,8 @@ plano pago de R$ 50,00 por mês, e o antigo Gratuito virou o **Sandbox**, com
 `notes: 0`: em Produção, importação, captura e emissão NFS-e nova são recusadas
 com `PLAN_REQUIRED` (`requireNotes` com limite zero; `requireProductionPlan`
 na emissão), porque Produção pede outro plano, não o mês seguinte. Pelo mesmo
-motivo, a captura que parou na cota de notas e cuja organização passou ao
-Sandbox responde `PLAN_REQUIRED` no Painel e na REST, embora o stream guarde
+motivo, a captura que parou na cota de notas e cuja organização o operador
+passou ao Sandbox responde `PLAN_REQUIRED` no Painel e na REST, embora o stream guarde
 `QUOTA_EXCEEDED` (`shownPauseCode`, #1509). O limite
 fica em `limits.notes` do plano e, no catálogo, só o Sandbox (zero) e o
 Essencial o têm. O Intermediário, o Grande e o Personalizado do catálogo não
