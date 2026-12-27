@@ -212,6 +212,10 @@ function stepNote(task: ConsoleTask, step: Step, org: Organization, demo: string
   return "Disponível depois da etapa anterior.";
 }
 
+/** Whether the member can move a task forward: a step to take now, or a plan to contract. */
+const canAdvance = (task: Task) =>
+  task.steps.some((step) => step.state === "todo" || step.reason === "plan");
+
 /**
  * The Início by task (#510): the member chooses what it wants to do and sees the steps the
  * server computed for that task. The first step it can take now is the next action; a step it
@@ -220,7 +224,7 @@ function stepNote(task: ConsoleTask, step: Step, org: Organization, demo: string
 function TaskReadiness({
   org,
   summary,
-  task,
+  task: chosen,
   onChoose,
 }: {
   org: Organization;
@@ -230,12 +234,16 @@ function TaskReadiness({
 }) {
   // A finished task leaves the Início (#510 · the work it led to is what the page shows now), so
   // the chooser offers only the tasks still open: choosing one never hides the card.
-  const choices = roleTasks(org.role).filter((item) => {
-    const state = summary.tasks[summaryTask[item]];
-    return state && (item === task || !state.complete);
-  });
-  const value = summary.tasks[summaryTask[task]];
-  if (!value || value.complete) return null;
+  const choices = roleTasks(org.role).filter(
+    (item) => summary.tasks[summaryTask[item]]?.complete === false,
+  );
+  // The chosen one finished: the card goes on to the next task the member can advance (#1154).
+  // One that only waits for someone else never takes its place, or the card would never leave.
+  const task = choices.includes(chosen)
+    ? chosen
+    : choices.find((item) => canAdvance(summary.tasks[summaryTask[item]]!));
+  const value = task && summary.tasks[summaryTask[task]];
+  if (!value) return null;
   const demo = summary.tasks.import?.demonstrationCompanyId ?? null;
   // A done `permission` says nothing: the member can.
   const steps = value.steps.filter((step) => !(step.key === "permission" && step.state === "done"));

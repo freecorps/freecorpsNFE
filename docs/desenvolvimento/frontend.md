@@ -351,8 +351,10 @@ tarefa. A etapa da chave de API segue a regra da REST (`keyReachesCompany`,
 #1011), não os campos gravados: uma chave sem concessão vigente de empresa, de
 uma época anterior do projeto ou vencida não a conclui. Uma tarefa concluída sai
 do Início, e a escolha oferece só as que ainda têm etapa, para que escolher uma
-nunca esconda o cartão. A emissão aparece sempre como sandbox simulado, sem
-validade fiscal.
+nunca esconda o cartão. Quando a escolhida termina, o cartão passa para a
+próxima que a pessoa pode avançar e só sai quando não resta nenhuma (#1154); a
+que depende só de outra pessoa não o segura. A emissão aparece sempre como
+sandbox simulado, sem validade fiscal.
 Autorizar e iniciar a captura só se concluem em Produção, então o atalho leva
 `env=production`: no Sandbox, a aba Captura diz isso e oferece a troca, em vez da
 captura de teste, que não conclui a etapa (#1510).
