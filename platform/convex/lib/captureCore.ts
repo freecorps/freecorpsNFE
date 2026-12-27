@@ -7,6 +7,7 @@ import { activeClaim, executionAllowed, type Claim } from "./operationCore";
 import { isStreamQuery, streamTaskOf, type CaptureService } from "./captureValues";
 import { certificateHead } from "./certificateAccess";
 import { clockOf } from "./clock";
+import { shownPauseCode } from "./usageCore";
 import { requirePlatformEnvironment } from "../environment";
 import {
   CAPTURE_FISCAL_HALTED,
@@ -196,7 +197,7 @@ export async function captureView(
       ? CAPTURE_TERMS_PENDING
       : halted
         ? CAPTURE_FISCAL_HALTED
-        : (stream.code ?? op?.code ?? null),
+        : await shownPauseCode(ctx, stream, stream.code ?? op?.code ?? null),
     received: stream.received,
     operationId: op?._id ?? null,
     operationState: op?.state ?? null,

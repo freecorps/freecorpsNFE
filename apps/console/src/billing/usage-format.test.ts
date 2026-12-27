@@ -23,7 +23,7 @@ describe("usedPercent", () => {
     expect(usedPercent(7, 5)).toBe(100);
     expect(usedPercent(1, 1048576)).toBe(0);
   });
-  it("treats a zero limit as reached", () => {
-    expect(usedPercent(0, 0)).toBe(100);
+  it("uses nothing of a zero limit, which is no quota to reach", () => {
+    expect(usedPercent(0, 0)).toBe(0);
   });
 });

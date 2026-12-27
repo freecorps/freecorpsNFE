@@ -48,7 +48,7 @@ export function formatBytes(bytes: number) {
  * when the limit is really reached. Integers up to 1e12 times 100 stay exact in a double.
  */
 export function usedPercent(used: number, limit: number) {
-  // A limit of zero blocks every new unit: it is reached from the start.
-  if (limit <= 0) return 100;
+  // A limit of zero keeps the unit out of the plan: there is no quota to use (#1509).
+  if (limit <= 0) return 0;
   return Math.min(100, Math.floor((used * 100) / limit));
 }

@@ -143,7 +143,10 @@ e 11). Em 11/12/2026 (#708), o dono passou essa cota para o **Essencial**,
 plano pago de R$ 50,00 por mês, e o antigo Gratuito virou o **Sandbox**, com
 `notes: 0`: em Produção, importação, captura e emissão NFS-e nova são recusadas
 com `PLAN_REQUIRED` (`requireNotes` com limite zero; `requireProductionPlan`
-na emissão), porque Produção pede outro plano, não o mês seguinte. O limite
+na emissão), porque Produção pede outro plano, não o mês seguinte. Pelo mesmo
+motivo, a captura que parou na cota de notas e cuja organização o operador
+passou ao Sandbox responde `PLAN_REQUIRED` no Painel e na REST, embora o stream guarde
+`QUOTA_EXCEEDED` (`shownPauseCode`, #1509). O limite
 fica em `limits.notes` do plano e, no catálogo, só o Sandbox (zero) e o
 Essencial o têm. O Intermediário, o Grande e o Personalizado do catálogo não
 têm `notes` e continuam com as unidades de antes. Um plano gravado antes da
@@ -515,7 +518,9 @@ orientação de um erro de uso depende do papel
 (`apps/console/src/billing/usage-errors.tsx`): o gestor é levado à tela; os
 demais papéis são orientados a falar com um gestor. A tela mostra o consumo do
 ambiente escolhido no seletor da lateral, e o número, a barra e o percentual
-contam o mesmo que a cota: confirmados mais reservados. Os campos de captura
+contam o mesmo que a cota: confirmados mais reservados. Limite zero aparece como
+"fora do plano", nunca como limite atingido, e o limite atingido no outro
+ambiente só é avisado quando a lateral oferece a troca (#1509). Os campos de captura
 que dizem que o plano conta notas (`countsNotes`, `notesQuota`) chegam a quem
 lê a captura, não só aos gestores. `rows`, a soma dos dois ambientes em
 `usage:overview`, fica só para o console publicado antes da #429, que uma aba
