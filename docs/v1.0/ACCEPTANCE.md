@@ -86,7 +86,8 @@ excluir a conta, listadas em
 efeito, e `apps/console/src/session/recent-login.test.tsx` prova o pedido de senha e a
 repetição no console. `recent-login.browser.test.tsx`, no Chromium do CI, prova
 que a criação da chave só se repete com o token da sessão nova, uma única vez, e
-que cancelar não repete nada. Nele, o formulário, o cliente do Better Auth e o
+que cancelar, na senha ou no código das duas etapas, não repete nada e mantém a
+sessão. Nele, o formulário, o cliente do Better Auth e o
 do Convex são os do console, e o servidor é simulado na rede; o conjunto não foi
 exercitado contra o site hospedado.
 

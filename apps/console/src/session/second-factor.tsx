@@ -15,12 +15,17 @@ export function secondFactorMessage(status: number | undefined) {
 
 /**
  * Sends the code of the pending sign-in (the two-factor cookie of `/sign-in/email`): the app's
- * code, or one of the backup codes. Resolves with the refusal, or `null` on success.
+ * code, or one of the backup codes. Resolves with the refusal, or `null` on success. `client` is
+ * the one that sent the password.
  */
-export async function verifySecondFactor(code: string, backup: boolean) {
+export async function verifySecondFactor(
+  code: string,
+  backup: boolean,
+  client: Pick<typeof authClient, "twoFactor"> = authClient,
+) {
   const result = backup
-    ? await authClient.twoFactor.verifyBackupCode({ code: code.trim() })
-    : await authClient.twoFactor.verifyTotp({ code: code.replace(/\s/g, "") });
+    ? await client.twoFactor.verifyBackupCode({ code: code.trim() })
+    : await client.twoFactor.verifyTotp({ code: code.replace(/\s/g, "") });
   return result.error;
 }
 

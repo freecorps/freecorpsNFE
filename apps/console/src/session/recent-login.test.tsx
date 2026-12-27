@@ -30,9 +30,14 @@ vi.mock("./auth", () => ({
       const session = useSyncExternalStore(auth.subscribe, auth.current);
       return { data: { session, user: { email: "ana@exemplo.invalid" } } };
     },
-    signIn: { email: auth.signIn },
-    twoFactor: { verifyTotp: auth.verifyTotp, verifyBackupCode: vi.fn() },
   },
+  createSideLogin: () => ({
+    client: {
+      signIn: { email: auth.signIn },
+      twoFactor: { verifyTotp: auth.verifyTotp, verifyBackupCode: vi.fn() },
+    },
+    adopt: () => auth.switchSession("nova"),
+  }),
 }));
 
 import { RECENT_LOGIN_REQUIRED, useRecentLogin } from "./recent-login";
@@ -73,10 +78,7 @@ afterEach(() => {
 describe("ação que pede login recente", () => {
   it("pede a senha da conta, entra de novo e repete a ação uma vez", async () => {
     const action = vi.fn().mockRejectedValueOnce(stale()).mockResolvedValueOnce("chave");
-    auth.signIn.mockImplementation(async () => {
-      auth.switchSession("s2");
-      return { data: {}, error: null };
-    });
+    auth.signIn.mockResolvedValue({ data: {}, error: null });
     render(<Harness action={action} />);
     fireEvent.click(screen.getByText("Agir"));
     const field = await screen.findByLabelText("Senha da conta");
@@ -100,10 +102,7 @@ describe("ação que pede login recente", () => {
     auth.signIn.mockResolvedValue({ data: { twoFactorRedirect: true }, error: null });
     auth.verifyTotp
       .mockResolvedValueOnce({ data: null, error: { status: 401 } })
-      .mockImplementationOnce(async () => {
-        auth.switchSession("s3");
-        return { data: {}, error: null };
-      });
+      .mockResolvedValueOnce({ data: {}, error: null });
     render(<Harness action={action} />);
     fireEvent.click(screen.getByText("Agir"));
     fireEvent.change(await screen.findByLabelText("Senha da conta"), {

@@ -32,7 +32,8 @@ imediatos.
 Uma chave de API não tem login e cadastra destinos de webhook e rotaciona o
 segredo deles só com o escopo dela. A renovação da sessão não conta como login. Sem isso, o servidor recusa com `RECENT_LOGIN_REQUIRED`, depois da
 checagem de papel, e não grava nada; o console pede a senha, entra de novo e
-repete a ação uma vez (`apps/console/src/session/recent-login.tsx`).
+repete a ação uma vez (`apps/console/src/session/recent-login.tsx`). A sessão
+aberta só dá lugar à nova quando o login termina: desistir no meio a mantém.
 
 A verificação em duas etapas é opcional para cada pessoa, em "Minha conta":
 um aplicativo autenticador (TOTP, plugin `twoFactor` do Better Auth) e códigos

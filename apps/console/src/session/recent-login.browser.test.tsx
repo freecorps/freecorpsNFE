@@ -60,6 +60,8 @@ class Server {
   authenticated: string | undefined;
   /** A sessão de cada apresentação; `undefined`, uma conexão que ficou sem ninguém. */
   readonly identities: (string | undefined)[] = [];
+  /** A conta tem as duas etapas: a senha abre só o pedido do código. */
+  twoFactor = false;
   /** Recusa o token de toda sessão que não seja a antiga. */
   refuseNewToken = false;
   /** Segura as respostas de `get-session`, a troca de sessão que o provedor observa. */
@@ -87,15 +89,37 @@ class Server {
       const { password } = JSON.parse(init?.body as string) as { password: string };
       this.logins.push(password);
       if (password !== typed) return Response.json({ code: "INVALID" }, { status: 401 });
-      const fresh = { id: `${this.#name}-nova-${this.logins.length}`, loggedAt: NOW };
-      this.#sessions.set(fresh.id, fresh);
-      return Response.json(
-        { user: { id: "u1", email: "ana@exemplo.invalid" } },
-        { headers: { "set-better-auth-cookie": `${cookieName}=${fresh.id}; Path=/` } },
-      );
+      // Como o plugin: a resposta que pede o código também expira o cookie de sessão.
+      if (this.twoFactor)
+        return Response.json(
+          { twoFactorRedirect: true, twoFactorMethods: ["totp"] },
+          {
+            headers: {
+              "set-better-auth-cookie": `${cookieName}=; Max-Age=0; Path=/, better-auth.two_factor=desafio; Max-Age=600; Path=/`,
+            },
+          },
+        );
+      return this.#login();
+    }
+    if (url.includes("/two-factor/verify-totp")) {
+      // Como o plugin: com uma sessão no pedido, o código confere mas não abre outra.
+      if (session) return Response.json({ token: session.id });
+      const { code } = JSON.parse(init?.body as string) as { code: string };
+      if (code !== "123456" || !cookie.includes("better-auth.two_factor=desafio"))
+        return Response.json({ code: "INVALID" }, { status: 401 });
+      return this.#login();
     }
     throw new Error(`Pedido inesperado: ${url}`);
   };
+
+  #login() {
+    const fresh = { id: `${this.#name}-nova-${this.logins.length}`, loggedAt: NOW };
+    this.#sessions.set(fresh.id, fresh);
+    return Response.json(
+      { user: { id: "u1", email: "ana@exemplo.invalid" } },
+      { headers: { "set-better-auth-cookie": `${cookieName}=${fresh.id}; Path=/` } },
+    );
+  }
 
   /** O token do plugin do Convex: a sessão em `sessionId`, com 15 minutos de validade. */
   #token(session: Session) {
@@ -194,6 +218,8 @@ const form = (
 /** O navegador com a sessão antiga guardada; `close` fecha a conexão do Convex no fim do teste. */
 function browser(server: Server) {
   network.state.answer = server.fetch;
+  // O cliente do login à parte nasce no diálogo e guarda o `fetch` dessa hora.
+  globalThis.fetch = server.fetch;
   localStorage.setItem(
     "better-auth_cookie",
     JSON.stringify({ [cookieName]: { value: server.aged.id, expires: null } }),
@@ -208,7 +234,13 @@ function browser(server: Server) {
       {form}
     </ConvexBetterAuthProvider>
   );
-  return { console, [Symbol.asyncDispose]: () => client.close() };
+  return {
+    console,
+    [Symbol.asyncDispose]: () => {
+      network.restore();
+      return client.close();
+    },
+  };
 }
 /** Espera a conexão do Convex apresentar o token da sessão antiga. */
 async function aged(server: Server) {
@@ -274,6 +306,41 @@ describe("login recente com a troca de token de verdade (#1037)", () => {
     await screen.getByRole("button", { name: "Gerar chave" }).click();
     await expect.element(dialog.getByLabelText("Senha da conta")).toHaveValue("");
     expect(server.attempts.map((attempt) => attempt.executed)).toEqual([false, false]);
+  });
+
+  it("com duas etapas, desistir no código mantém a sessão, e concluir troca por uma nova (#1377)", async () => {
+    const server = new Server();
+    server.twoFactor = true;
+    await using tab = browser(server);
+    await using screen = await render(tab.console);
+    await aged(server);
+    await screen.getByLabelText("Nome da chave").fill("ERP da loja");
+    const askCode = async () => {
+      await screen.getByRole("button", { name: "Gerar chave" }).click();
+      await dialog.getByLabelText("Senha da conta").fill(typed);
+      await dialog.getByRole("button", { name: "Confirmar e continuar" }).click();
+      await expect
+        .element(dialog.getByLabelText("Código do aplicativo autenticador"))
+        .toBeVisible();
+    };
+    await askCode();
+    await dialog.getByRole("button", { name: "Cancelar" }).click();
+    await expect.element(screen.getByText(RECENT_LOGIN_MESSAGE)).toBeVisible();
+    // O que o navegador guardou, e não só o que a página ainda lembra.
+    expect((await authClient.getSession()).data?.session.id).toBe(server.aged.id);
+
+    await askCode();
+    await dialog.getByLabelText("Código do aplicativo autenticador").fill("123456");
+    await dialog.getByRole("button", { name: "Confirmar e continuar" }).click();
+    await expect.element(page.getByRole("button", { name: "Já guardei o segredo" })).toBeVisible();
+    const refused = { session: server.aged.id, path: "keys:create", executed: false };
+    expect(server.attempts).toEqual([
+      refused,
+      refused,
+      { session: server.authenticated, path: "keys:create", executed: true },
+    ]);
+    expect(server.authenticated).not.toBe(server.aged.id);
+    expect(server.identities).not.toContain(undefined);
   });
 
   it("sem o token da sessão nova, a conexão não continua com a antiga", async () => {
