@@ -255,8 +255,8 @@ resumo do deployment: `halted` é a parada geral; `disabled` é o corte por vari
 A captura em produção nunca para em silêncio: toda parada que não foi pedida
 deixa o painel em "Captura precisa de atenção", com o motivo, e emite
 `connection.attention_required` ([continuidade](../plataforma/CAPTURE.md#continuidade-da-captura-em-produção)).
-`PLAN_REQUIRED` indica que falta plano atribuído com cotas finitas de capturas
-e bytes, ou que a organização está só no plano Sandbox, que não inclui
+`PLAN_REQUIRED` indica que falta plano atribuído com cotas finitas de
+consultas de captura e de bytes, ou que a organização está só no plano Sandbox, que não inclui
 Produção (#708). Um Proprietário ou Administrador contrata o plano no painel, em
 Uso e plano; o administrador do deployment só atribui o Personalizado, pelo
 procedimento de [consumo](../plataforma/USAGE.md#plano-e-autorização). O plano novo

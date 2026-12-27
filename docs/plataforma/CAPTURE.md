@@ -971,7 +971,7 @@ passou (no Sandbox, alguém retoma):
 | ----------------------------- | -------------------------------------------------------------------------------- |
 | `QUOTA_EXCEEDED`              | Início do período de uso seguinte (mês UTC) e a cada novo plano atribuído        |
 | `PLAN_INACTIVE`               | Início da vigência de um plano futuro e a cada novo plano atribuído              |
-| `PLAN_REQUIRED`               | A cada novo plano atribuído com cotas finitas de capturas e bytes                |
+| `PLAN_REQUIRED`               | A cada novo plano atribuído com cotas finitas de consultas de captura e de bytes |
 | `CAPACITY_INVENTORY_REQUIRED` | Quando o inventário termina (`capacity:inventory`) e a cada novo plano atribuído |
 | `CERTIFICATE_UNAVAILABLE`     | Quando o cofre ativa um certificado da empresa (`certificates.finish`)           |
 

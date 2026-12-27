@@ -19,7 +19,7 @@ import { Callout, Page, PageHeader, SkeletonBlock, StatusBadge } from "../ui/lay
 /** Explicação em linguagem de usuário e o critério técnico de contagem; o nome vem de `usageNames`. */
 const descriptions: Record<Row["metric"], [string, string]> = {
   imports: [
-    "Cada arquivo XML enviado e aceito conta uma vez: uma importação com dez arquivos conta dez.",
+    "Cada arquivo XML recebido conta uma vez, mesmo recusado na leitura ou repetido: uma importação com dez arquivos conta dez.",
     "Um arquivo confirmado. Nova tentativa da mesma intenção não conta novamente.",
   ],
   documents: [
@@ -27,7 +27,7 @@ const descriptions: Record<Row["metric"], [string, string]> = {
     "Identidades documentais publicadas pela primeira vez na medição. Duplicatas não somam.",
   ],
   captures: [
-    "Cada busca automática de notas no fisco conta uma vez, mesmo se precisar ser conferida de novo.",
+    "Cada busca de notas no fisco conta uma vez, seja a automática ou a recuperação por chave, mesmo se precisar ser conferida de novo.",
     "Uma consulta lógica de distribuição. Reconciliação da mesma intenção não cria outra unidade.",
   ],
   registry: [
