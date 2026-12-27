@@ -286,6 +286,7 @@ export function TakerForm({
           <legend>Tomador</legend>
           <div className="gestao-choices">
             <Checkbox
+              id={`${id}-abroad`}
               label="Tomador no exterior"
               checked={!national}
               onChange={(e) => {

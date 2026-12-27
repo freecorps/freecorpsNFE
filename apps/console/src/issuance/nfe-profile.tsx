@@ -7,6 +7,7 @@ import { REFUSED_FALLBACK, errorCode, messageForError } from "../lib/errors";
 import { controlProps, useFocusOnRequest } from "../lib/field";
 import { formatBytes } from "../billing/usage-format";
 import { formatDateTime } from "../lib/format";
+import { useOpenForm } from "../lib/open-form";
 import { focusLost } from "../lib/screen";
 import { api } from "../../../../platform/convex/_generated/api";
 import type { Id } from "../../../../platform/convex/_generated/dataModel";
@@ -90,6 +91,9 @@ export function NfeProfileCard({
   const [saved, setSaved] = useState("");
   const [closed, setClosed] = useState(0);
   const title = useRef<HTMLHeadingElement>(null);
+  // Editing takes the place of its button, which comes back when the form closes.
+  const edit = useRef<HTMLButtonElement>(null);
+  useOpenForm(editing, "nfe-profile-stateRegistration", () => edit.current ?? title.current);
   // The form takes the focus with it. On the first profile it leaves with the server's new profile,
   // not with the answer; whoever moved on to another control stays there.
   useFocusOnRequest(profile && !editing ? closed : null, () => {
@@ -111,6 +115,7 @@ export function NfeProfileCard({
       actions={
         editable && profile && !editing ? (
           <Button
+            ref={edit}
             onClick={() => {
               setSaved("");
               setEditing(true);

@@ -650,15 +650,18 @@ it("primeiro perfil: a confirmação aparece no mesmo lugar, e o foco vai ao tí
   expect(profileFirst()).toBe(true);
   await expect.element(screen.getByRole("heading", { name: "Inutilizações" })).toBeVisible();
 
-  // Editar tira a confirmação anterior; salvar e desistir também devolvem o foco.
-  await screen.getByRole("button", { name: "Editar perfil" }).click();
+  // Editar tira a confirmação anterior; abre no primeiro campo, e salvar e desistir devolvem o foco
+  // ao botão (#1363).
+  const edit = screen.getByRole("button", { name: "Editar perfil" });
+  await edit.click();
+  await expect.element(screen.getByLabelText("Inscrição estadual")).toHaveFocus();
   await expect.element(screen.getByText("Perfil NF-e salvo.")).not.toBeInTheDocument();
   await saveProfile(screen, { version: 1, changed: false });
   await expect.element(screen.getByText("Nada mudou no perfil NF-e.")).toBeVisible();
-  await expect.element(title).toHaveFocus();
-  await screen.getByRole("button", { name: "Editar perfil" }).click();
+  await expect.element(edit).toHaveFocus();
+  await edit.click();
   await screen.getByRole("button", { name: "Cancelar", exact: true }).click();
-  await expect.element(title).toHaveFocus();
+  await expect.element(edit).toHaveFocus();
   await expect.element(screen.getByText("Nada mudou no perfil NF-e.")).not.toBeInTheDocument();
 });
 

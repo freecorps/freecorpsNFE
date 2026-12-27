@@ -1,9 +1,10 @@
 import { ConvexError } from "convex/values";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
+import { page } from "vite-plus/test/browser";
 import { api } from "../../../../platform/convex/_generated/api";
 import { FakeConvex, render } from "../../test/render";
 import type { Organization } from "../organizations/organizations";
-import { TICKET_PAUSE_MS } from "./download-parts";
+import { STREAM_FROM_BYTES, TICKET_PAUSE_MS } from "./download-parts";
 import { Exports } from "./exports";
 
 // O download do relatório de conferência, em trechos, no Chromium (#1024): SHA-256 e Blob de
@@ -21,29 +22,26 @@ const hex = async (content: BufferSource) =>
     byte.toString(16).padStart(2, "0"),
   ).join("");
 
+const list = (rows: unknown[]) => ({ page: rows, isDone: true, continueCursor: "" });
+const lot = {
+  id: "exp1",
+  selection: { kind: "nfse-competence", companyId: "c1", competence: "2026-09" },
+  environment: "sandbox",
+  state: "succeeded",
+  createdAt: Date.UTC(2026, 9, 1),
+  expiresAt: Date.UTC(2099, 0, 1),
+  parts: 3,
+  bytes: 45,
+  code: null,
+  description: null,
+};
+
 /** O lote pronto; `answer` responde a cada trecho pedido pelo ticket. */
 async function report(answer: (sequence: number) => Response | Promise<Response>) {
   const convex = new FakeConvex();
-  const page = (rows: unknown[]) => ({ page: rows, isDone: true, continueCursor: "" });
   convex.answer(api.deployment.current, { environment: "sandbox" });
   convex.answer(api.exports.environments, ["sandbox"]);
-  convex.answer(
-    api.exports.list,
-    page([
-      {
-        id: "exp1",
-        selection: { kind: "nfse-competence", companyId: "c1", competence: "2026-09" },
-        environment: "sandbox",
-        state: "succeeded",
-        createdAt: Date.UTC(2026, 9, 1),
-        expiresAt: Date.UTC(2099, 0, 1),
-        parts: 3,
-        bytes: 45,
-        code: null,
-        description: null,
-      },
-    ]),
-  );
+  convex.answer(api.exports.list, list([lot]));
   const parts = await Promise.all(
     text.map(async (content, sequence) => {
       const bytes = new TextEncoder().encode(content);
@@ -56,7 +54,7 @@ async function report(answer: (sequence: number) => Response | Promise<Response>
       };
     }),
   );
-  convex.answer(api.exports.parts, page(parts.reverse()));
+  convex.answer(api.exports.parts, list(parts.reverse()));
   convex.handle(api.exportDownloads.ticket, ({ partId }) => ({ token: partId, expiresAt: 0 }));
   vi.stubGlobal("fetch", (_url: string, init: RequestInit) =>
     answer(Number(new Headers(init.headers).get("X-Download-Token")!.slice(1))),
@@ -69,7 +67,10 @@ async function report(answer: (sequence: number) => Response | Promise<Response>
   vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
   return { convex, saved };
 }
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
 
 const reportButton = /Baixar relatório de conferência/;
 
@@ -155,5 +156,49 @@ describe("relatório de conferência em trechos (#1024)", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe("arquivos em partes (#1363)", () => {
+  it.each(["jsonl", "zip"])("%s: nome salvo, aviso e botão usam o mesmo número", async (format) => {
+    // A segunda é grande: o navegador pergunta onde salvar, e a tela avisa o nome.
+    const contents = [new Uint8Array(9), new Uint8Array(STREAM_FROM_BYTES)];
+    const { convex, saved } = await report((sequence) => new Response(contents[sequence]));
+    const parts = await Promise.all(
+      contents.map(async (content, sequence) => ({
+        id: `t${sequence}`,
+        sequence,
+        format,
+        size: content.length,
+        sha256: await hex(content),
+      })),
+    );
+    if (format === "jsonl")
+      convex.answer(api.exports.list, list([{ ...lot, selection: { kind: "organization" } }]));
+    convex.answer(api.exports.parts, list(parts));
+    const names: string[] = [];
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (
+      this: HTMLAnchorElement,
+    ) {
+      names.push(this.download);
+    });
+    const file = { write: async () => {}, close: async () => {}, abort: async () => {} };
+    vi.stubGlobal("showSaveFilePicker", async ({ suggestedName }: { suggestedName: string }) => {
+      names.push(suggestedName);
+      return { createWritable: async () => file };
+    });
+    await using _screen = await render(<Exports org={org} />, { convex });
+    await page.getByRole("button", { name: /Ver arquivos/ }).click();
+    // O SHA-256 fica à vista, com o rótulo, em cada parte.
+    for (const { sha256 } of parts)
+      await expect.element(page.getByText(`SHA-256 ${sha256}`)).toBeVisible();
+    await page.getByRole("button", { name: /parte 1\b/i }).click();
+    await expect.poll(() => saved.length).toBe(1);
+    await page.getByRole("button", { name: /parte 2\b/i }).click();
+    await expect.element(page.getByText(/^Arquivo .*-2\.(jsonl\.gz|zip) salvo\.$/)).toBeVisible();
+    expect(names).toEqual([
+      expect.stringMatching(/-1\.(jsonl\.gz|zip)$/),
+      expect.stringMatching(/-2\.(jsonl\.gz|zip)$/),
+    ]);
   });
 });

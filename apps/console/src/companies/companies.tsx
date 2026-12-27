@@ -8,7 +8,8 @@ import { formatCnpj, type CompanyAddress } from "@freecorps/contracts/companies"
 import { api } from "../../../../platform/convex/_generated/api";
 import type { Organization } from "../organizations/organizations";
 import { Registry } from "./registry";
-import { ErrorSummary, focusField } from "../lib/field";
+import { ErrorSummary, focusField, invalidFields, useFieldErrors } from "../lib/field";
+import { errorCode } from "../lib/errors";
 import {
   Button,
   Callout,
@@ -79,6 +80,13 @@ const codeOf = (tab: string) => Object.entries(tabCode).find(([id]) => id === ta
 
 type Company = NonNullable<FunctionReturnType<typeof api.companies.get>>;
 type ScopeProps = { org: Organization; contextKey: string };
+/**
+ * The company deleted a moment ago, on its way from its page to the list that says so. In memory
+ * only: not in the address nor in the browser's history, where a reload would say it again.
+ */
+let deletedCompany: { organizationId: string; name: string } | undefined;
+/** Tells the list on the screen, for whoever reached it before the server's answer. */
+let tellList: ((name: string) => void) | undefined;
 const kindLabel = (kind: Company["kind"]) =>
   kind === "demonstration" ? "Demonstração" : "Cadastro declarado";
 /**
@@ -129,6 +137,17 @@ function CompanyList({ org, contextKey }: ScopeProps) {
   // Arriving from the first steps ("Cadastrar minha empresa") opens the form.
   const [creating, setCreating] = useState(() => window.location.hash === `#${CREATE_ANCHOR}`);
   useEffect(() => (manager ? preloadInTurn([createCode]) : undefined), [manager]);
+  const [deleted, setDeleted] = useState(() =>
+    deletedCompany?.organizationId === org.id ? deletedCompany.name : "",
+  );
+  const deletedRef = useRef<HTMLDivElement>(null);
+  // The page of the company left with its button: the focus goes to what says it is gone.
+  useEffect(() => {
+    deletedCompany = undefined;
+    deletedRef.current?.focus();
+    tellList = setDeleted;
+    return () => void (tellList = undefined);
+  }, []);
   return (
     <Page>
       <PageHeader
@@ -142,13 +161,24 @@ function CompanyList({ org, contextKey }: ScopeProps) {
               icon="plus"
               aria-expanded={creating}
               aria-controls={creating ? CREATE_ANCHOR : undefined}
-              onClick={() => (creating ? focusCreate(createRef.current) : setCreating(true))}
+              onClick={() => {
+                setDeleted("");
+                if (creating) focusCreate(createRef.current);
+                else setCreating(true);
+              }}
             >
               Cadastrar empresa
             </Button>
           ) : null
         }
       />
+      {deleted ? (
+        <div ref={deletedRef} tabIndex={-1}>
+          <Callout tone="success" role="status">
+            Empresa {deleted} excluída.
+          </Callout>
+        </div>
+      ) : null}
       {manager && creating && (
         <Suspense
           fallback={
@@ -286,6 +316,9 @@ export function Companies({ org, contextKey, companyId }: ScopeProps & { company
 function CompanyContext({ org, contextKey, companyId }: ScopeProps & { companyId: string }) {
   const company = useQuery(api.companies.get, companyArgs({ org, contextKey }, companyId));
   const { aba }: { aba?: unknown } = useSearch({ strict: false });
+  // The subscription loses the deleted company before the page leaves for the list: until then it is
+  // on its way out, not unavailable.
+  const [deleting, setDeleting] = useState(false);
   // With the company's own query, not after its answer; a failure shows when the tab renders.
   useEffect(() => {
     if (typeof aba === "string") codeOf(aba)?.().catch(() => undefined);
@@ -294,7 +327,7 @@ function CompanyContext({ org, contextKey, companyId }: ScopeProps & { companyId
   useEffect(() => {
     if (company === null) discardCompanyDrafts(companyId);
   }, [company, companyId]);
-  if (company === undefined)
+  if (company === undefined || (!company && deleting))
     return (
       <Page>
         <Card label="Empresa">
@@ -330,6 +363,7 @@ function CompanyContext({ org, contextKey, companyId }: ScopeProps & { companyId
       org={org}
       company={company}
       contextKey={contextKey}
+      onDeleting={setDeleting}
     />
   );
 }
@@ -689,7 +723,13 @@ function Activity({ org, company, contextKey }: ScopeProps & { company: Company 
   );
 }
 
-function DeleteCompany({ org, company, contextKey }: ScopeProps & { company: Company }) {
+type OnDeleting = (deleting: boolean) => void;
+function DeleteCompany({
+  org,
+  company,
+  contextKey,
+  onDeleting,
+}: ScopeProps & { company: Company; onDeleting: OnDeleting }) {
   const deletion = useQuery(api.companies.deletion, {
       organizationId: org.id,
       companyId: company.id,
@@ -699,11 +739,16 @@ function DeleteCompany({ org, company, contextKey }: ScopeProps & { company: Com
     navigate = useNavigate();
   const [busy, setBusy] = useState(false),
     [error, setError] = useState("");
+  const fields = useFieldErrors(busy);
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy) return;
-    setBusy(true);
     setError("");
+    const missing = { "company-delete-confirmation": "Digite o CNPJ da empresa para confirmar." };
+    if (fields.refuse(invalidFields(event.currentTarget, missing))) return;
+    const page = window.location.pathname;
+    setBusy(true);
+    onDeleting(true);
     try {
       await remove({
         organizationId: org.id,
@@ -711,13 +756,26 @@ function DeleteCompany({ org, company, contextKey }: ScopeProps & { company: Com
         expectedVersion: company.version,
         confirmation: formValue(new FormData(event.currentTarget), "confirmation"),
       });
+      // Whoever left meanwhile stays where they are; on this organization's list, they are told.
+      const { pathname } = window.location;
+      const listing = pathname === page.slice(0, page.lastIndexOf("/"));
+      if (listing && tellList) return tellList(company.name);
+      if (!listing && pathname !== page) return;
+      deletedCompany = { organizationId: org.id, name: company.name };
+      if (listing) return;
       void navigate({
         to: "/app/$organizationSlug/companies",
         params: { organizationSlug: org.slug },
       });
     } catch (error) {
-      setError(errorText(error));
+      setError(
+        fields.place(
+          errorCode(error) === "CONFIRMATION_MISMATCH" ? "company-delete-confirmation" : undefined,
+          errorText(error),
+        ),
+      );
       setBusy(false);
+      onDeleting(false);
     }
   }
   if (deletion === undefined) return null;
@@ -731,7 +789,7 @@ function DeleteCompany({ org, company, contextKey }: ScopeProps & { company: Com
         description="Para corrigir um cadastro feito por engano, como um CNPJ errado. Só pode ser excluída a empresa que ainda não tem documentos, importações, emissões, captura, projetos, webhooks nem certificado aceito."
       >
         {deletion.allowed ? (
-          <form className="ui-form" onSubmit={submit} aria-busy={busy} noValidate>
+          <form className="ui-form" onSubmit={submit} aria-busy={busy} {...fields.props}>
             <FormField
               id="company-delete-confirmation"
               label={
@@ -740,9 +798,10 @@ function DeleteCompany({ org, company, contextKey }: ScopeProps & { company: Com
                   <span className="ui-mono">{formatCnpj(company.cnpj)}</span>
                 </>
               }
+              error={fields.errors["company-delete-confirmation"]}
             >
               <Input
-                id="company-delete-confirmation"
+                {...fields.control("company-delete-confirmation")}
                 name="confirmation"
                 className="ui-mono"
                 autoComplete="off"
@@ -768,7 +827,12 @@ function DeleteCompany({ org, company, contextKey }: ScopeProps & { company: Com
   );
 }
 
-function CompanyDetail({ org, company, contextKey }: ScopeProps & { company: Company }) {
+function CompanyDetail({
+  org,
+  company,
+  contextKey,
+  onDeleting,
+}: ScopeProps & { company: Company; onDeleting: OnDeleting }) {
   const certificates = useCertificatePage(org, company, contextKey);
   useRecordTitle(company.name);
   /** What was on when it was archived here, or off when reactivated. */
@@ -910,7 +974,12 @@ function CompanyDetail({ org, company, contextKey }: ScopeProps & { company: Com
                     onDone={setMoved}
                   />
                 )}
-                <DeleteCompany org={org} company={company} contextKey={contextKey} />
+                <DeleteCompany
+                  org={org}
+                  company={company}
+                  contextKey={contextKey}
+                  onDeleting={onDeleting}
+                />
               </>
             )}
           </>

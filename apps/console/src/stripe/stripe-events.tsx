@@ -11,6 +11,7 @@ import { Feedback } from "../projects/project-sections";
 import { useAsyncAction } from "../lib/async-action";
 import { formatDateTime, formatDecimal, formatMoney } from "../lib/format";
 import { More } from "../lib/load-more";
+import { useOpenForm } from "../lib/open-form";
 import { Button } from "../ui/button";
 import { ConfirmDialog } from "../ui/dialog";
 import { FormField, Select } from "../ui/form";
@@ -276,6 +277,17 @@ export function EventList({
     { connectionId: connection.id, ...(state ? { state } : {}) },
     { initialNumItems: 20 },
   );
+  // Completed, the event loses its button and, with a filter, the whole row.
+  const listed = archived || stoppedBy ? undefined : results.find((e) => formOf(e) === open)?.id;
+  // Gone from a loaded list, or held, it does not open again by itself when it can.
+  if (open && !listed && status !== "LoadingFirstPage") setOpen(undefined);
+  useOpenForm(
+    listed,
+    `stripe-taker-${listed}-abroad`,
+    () =>
+      document.getElementById(`stripe-event-${listed}`) ??
+      document.getElementById(`stripe-events-${connection.id}`),
+  );
   return (
     <Card
       title="Eventos recebidos"
@@ -287,7 +299,11 @@ export function EventList({
           <Select
             id={`stripe-events-${connection.id}`}
             value={state}
-            onChange={(e) => setState(e.target.value as EventState | "")}
+            onChange={(e) => {
+              // The form left with its list: it does not open again, taking the focus, by itself.
+              setOpen(undefined);
+              setState(e.target.value as EventState | "");
+            }}
           >
             {stateFilters.map(([value, label]) => (
               <option key={value} value={value}>
@@ -410,7 +426,7 @@ function EventRow({
     return run(() => retry({ eventId: e.id }));
   }
   return (
-    <li ref={row} tabIndex={-1}>
+    <li ref={row} id={`stripe-event-${e.id}`} tabIndex={-1}>
       <div className="gestao-row">
         <p className="gestao-row__title">
           <span>{eventTypeLabels[e.type] ?? e.type}</span>
