@@ -81,6 +81,7 @@ export const authorize = internalMutation({
     if (args.requestId)
       await recordAudit(ctx, {
         organizationId: job.organizationId,
+        environment: job.environment,
         actor: job.actor,
         action: "export.downloaded",
         target: part._id,

@@ -24,7 +24,8 @@ export const operationMessages: Record<"control" | "monitor" | "remove", Record<
       "Seu papel não permite pausar ou retomar operações. Peça a um proprietário, administrador ou operador.",
   },
   monitor: {
-    OPERATION_CONFLICT: "Os dados mudaram. Reabra a configuração e tente novamente.",
+    OPERATION_CONFLICT:
+      "Os dados mudaram. Recarregue a página, confira o monitor e tente novamente.",
     RATE_LIMITED:
       "Limite de monitores atingido: até 20 por organização e 10 alterações por minuto. Aguarde um minuto ou remova um monitor pausado antes de criar outro.",
     INVALID_REQUEST:

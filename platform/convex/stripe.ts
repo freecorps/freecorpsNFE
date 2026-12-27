@@ -250,6 +250,7 @@ async function confirmNifExceptions(
         actor,
         "stripe.nif_exception_added",
         `${connection._id}:${grant}`,
+        connection.environment,
       );
   }
   for (const [key, grant] of Object.entries(before))
@@ -260,6 +261,7 @@ async function confirmNifExceptions(
         actor,
         "stripe.nif_exception_removed",
         `${connection._id}:${grant}`,
+        connection.environment,
       );
   return keys.length ? after : undefined;
 }
@@ -410,7 +412,14 @@ export const createConnection = mutation({
       );
       await ctx.db.patch("stripeConnections", id, { nifGrants });
     }
-    await integrationAudit(ctx, project, user._id, "stripe.connection_created", id);
+    await integrationAudit(
+      ctx,
+      project,
+      user._id,
+      "stripe.connection_created",
+      id,
+      args.environment,
+    );
     return view((await ctx.db.get("stripeConnections", id))!);
   },
 });
@@ -447,7 +456,14 @@ async function disableInCustody(
     version: connection.version + 1,
     updatedAt: Date.now(),
   });
-  await integrationAudit(ctx, project, user._id, "stripe.connection_disabled", connection._id);
+  await integrationAudit(
+    ctx,
+    project,
+    user._id,
+    "stripe.connection_disabled",
+    connection._id,
+    connection.environment,
+  );
   return view((await ctx.db.get("stripeConnections", connection._id))!);
 }
 export const updateConnection = mutation({
@@ -504,6 +520,7 @@ export const updateConnection = mutation({
       user._id,
       args.active ? "stripe.connection_updated" : "stripe.connection_disabled",
       connection._id,
+      connection.environment,
     );
     return view((await ctx.db.get("stripeConnections", connection._id))!);
   },
@@ -552,7 +569,14 @@ export const setSigningSecret = mutation({
       // Without grants the open configuration draft remains valid.
       updatedAt: now,
     });
-    await integrationAudit(ctx, project, user._id, "stripe.secret_set", connection._id);
+    await integrationAudit(
+      ctx,
+      project,
+      user._id,
+      "stripe.secret_set",
+      connection._id,
+      connection.environment,
+    );
     return view((await ctx.db.get("stripeConnections", connection._id))!);
   },
 });

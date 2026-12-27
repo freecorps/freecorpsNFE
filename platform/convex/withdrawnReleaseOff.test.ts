@@ -125,6 +125,13 @@ describe("webhook com a captura retirada (#1040)", () => {
       "webhook.updated",
       "webhook.deleted",
     ]);
+    // The organization's trail shows both environments, so each line says its own (#1508).
+    const trail = await f.t.run((ctx) => ctx.db.query("operationalAudit").collect());
+    expect(trail.flatMap((row) => (row.target === endpoint.id ? [row.environment] : []))).toEqual([
+      "production",
+      "production",
+      "production",
+    ]);
   });
 
   it("a REST desliga e exclui com a chave do projeto", async () => {
@@ -380,7 +387,7 @@ describe("monitor com a captura retirada (#1040)", () => {
     const id = await owner.mutation(api.observability.configure, args);
     await f.setRelease(false);
     const row = () => f.t.run((ctx) => ctx.db.get("operationalMonitors", id));
-    return { f, owner, args: { ...args, expectedGeneration: 1 }, id, row };
+    return { f, owner, args: { ...args, monitorId: id, expectedGeneration: 1 }, id, row };
   }
 
   it("pausa sem agendar avaliação e depois remove", async () => {
@@ -442,7 +449,11 @@ describe("monitor com a captura retirada (#1040)", () => {
       expectedGeneration: 2,
     });
     await expect(
-      owner.mutation(api.observability.configure, { ...off, expectedGeneration: 0 }),
+      owner.mutation(api.observability.configure, {
+        ...off,
+        monitorId: undefined,
+        expectedGeneration: 0,
+      }),
     ).rejects.toThrow("NOT_FOUND");
   });
 });
@@ -523,6 +534,7 @@ describe("por que o monitor parou (#1244)", () => {
         enabled,
         notify: false,
         thresholds: defaultThresholds,
+        monitorId: (await row())?._id,
         expectedGeneration: (await row())?.generation ?? 0,
       });
     await save();

@@ -202,6 +202,7 @@ export async function createExport(
   await reserveCapacity(ctx, args.organizationId, "exportsCount", `export:${id}`, 1);
   await recordAudit(ctx, {
     organizationId: args.organizationId,
+    environment,
     actor,
     action: "export.requested",
     target: id,
@@ -394,6 +395,7 @@ export async function revokeExport(ctx: MutationCtx, job: Doc<"documentExports">
   await ctx.db.patch("documentExports", job._id, { state: "revoked" });
   await recordAudit(ctx, {
     organizationId: job.organizationId,
+    environment: job.environment,
     actor: job.actor,
     action: "export.revoked",
     target: job._id,
@@ -499,6 +501,7 @@ export const commit = internalMutation({
     else
       await recordAudit(ctx, {
         organizationId: job.organizationId,
+        environment: job.environment,
         actor: job.actor,
         action: "export.succeeded",
         target: job._id,
@@ -516,6 +519,7 @@ export const completed = internalMutation({
       await ctx.db.patch("documentExports", job._id, { state: "failed", code: "EXPORT_FAILED" });
       await recordAudit(ctx, {
         organizationId: job.organizationId,
+        environment: job.environment,
         actor: job.actor,
         action: "export.failed",
         target: job._id,

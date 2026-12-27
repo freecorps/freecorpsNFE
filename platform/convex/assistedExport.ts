@@ -306,6 +306,7 @@ export const prepare = internalMutation({
     await requestCleanup(ctx, now + DAY + 3_600_000);
     await recordAudit(ctx, {
       organizationId: request.organizationId,
+      environment: args.environment,
       actor: `member:${membership._id}`,
       action: "export.requested",
       target: exportId,
@@ -412,6 +413,7 @@ export const attachPart = internalMutation({
     if (args.done)
       await recordAudit(ctx, {
         organizationId: job.organizationId,
+        environment: job.environment,
         actor: job.actor,
         action: "export.succeeded",
         target: job._id,

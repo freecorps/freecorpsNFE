@@ -183,7 +183,10 @@ await withLocalBrowser(root, "operations", async () => {
     // The operation came from an API key: the console explains that the integration controls it
     // (INTEGRATION_RECORD) and the pause goes through the integration's REST API.
     await page.getByRole("button", { name: "Pausar operação", exact: true }).click();
-    await page.getByRole("alert").filter({ hasText: "Criado pela integração" }).waitFor();
+    await page
+      .getByRole("alert")
+      .filter({ hasText: "gerencie pelo sistema desse projeto" })
+      .waitFor();
     const paused = await fetch(`${urls.site}/v1/operations/${scope.operationId}/pause`, {
       method: "POST",
       headers: {
@@ -236,6 +239,7 @@ await withLocalBrowser(root, "operations", async () => {
       enabled: false,
       notify: true,
       thresholds: beforeEdit.thresholds,
+      monitorId: beforeEdit._id,
       expectedGeneration: beforeEdit.generation,
     });
     await page.getByText("Monitor pausado", { exact: true }).waitFor();
@@ -291,6 +295,7 @@ await withLocalBrowser(root, "operations", async () => {
       enabled: false,
       notify: m.notify,
       thresholds: m.thresholds,
+      monitorId: m._id,
       expectedGeneration: m.generation,
     });
     await rpc("mutation", "testing/operationProof:retire", { keyId: scope.keyId });

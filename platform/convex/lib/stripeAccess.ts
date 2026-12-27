@@ -63,7 +63,14 @@ export async function holdConnections(
     if (waiting) continue;
     const project = await ctx.db.get("projects", connection.projectId);
     if (project)
-      await integrationAudit(ctx, project, actorUserId, "stripe.connection_held", connection._id);
+      await integrationAudit(
+        ctx,
+        project,
+        actorUserId,
+        "stripe.connection_held",
+        connection._id,
+        connection.environment,
+      );
   }
 }
 

@@ -363,6 +363,7 @@ describe("corridas com trabalho novo", () => {
       enabled: true,
       notify: monitor.notify,
       thresholds: monitor.thresholds,
+      monitorId,
       expectedGeneration: stopped!.generation,
     });
     const on = await f.t.run((ctx) => ctx.db.get("operationalMonitors", monitorId));

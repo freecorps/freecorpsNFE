@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test"
 import { getFunctionName } from "convex/server";
 import { Operations, referenceFrom } from "./operations";
 import { actionTitle } from "./operation-labels";
+import { FixedProductEnvironment } from "../lib/product-environment";
 
 const state = vi.hoisted(() => ({
   navigate: vi.fn(),
@@ -122,6 +123,7 @@ beforeEach(() => {
   state.paginated = [];
   state.pages = {};
   state.queries = {
+    "deployment:current": { environment: "sandbox" },
     "observability:overview": {
       archivedCompanies: [],
       monitors: [
@@ -177,6 +179,179 @@ it("lê ?ref= da URL e abre a investigação sem copiar e colar", () => {
     "value",
     "op1",
   );
+});
+
+/** The screen with `environment` chosen in the sidebar of the site. */
+const inEnvironment = (environment: "sandbox" | "production") => (
+  <FixedProductEnvironment environment={environment}>
+    <Operations org={org} contextKey="ctx" />
+  </FixedProductEnvironment>
+);
+
+describe("com os dois ambientes (#1508)", () => {
+  const thresholds = {
+    queue: 6e5,
+    lease: 1,
+    cursor: 6e5,
+    source: 1,
+    webhook: 6e5,
+    certificate: 2592e6,
+  };
+  const monitor = (_id: string, environment: string) => ({
+    _id,
+    companyId: "c1",
+    projectId: "p1",
+    ownerMembershipId: "m1",
+    enabled: true,
+    notify: true,
+    environment,
+    generation: 1,
+    metrics: [],
+    thresholds,
+  });
+  const notification = (monitorId: string) => ({
+    _id: `n-${monitorId}`,
+    monitorId,
+    alertId: `alert-${monitorId}`,
+    transition: "open",
+    createdAt: Date.UTC(2026, 9, 9, 12),
+  });
+  beforeEach(() => {
+    state.queries["observability:overview"] = {
+      archivedCompanies: [],
+      monitors: [monitor("mon-s", "sandbox"), monitor("mon-p", "production")],
+      alerts: [],
+      notifications: ["mon-s", "mon-p", "removido"].map(notification),
+      defaults: thresholds,
+    };
+    state.pages["projects:list"] = () => ({
+      results: [{ id: "p1", name: "ERP Sintético" }],
+      status: "Exhausted",
+    });
+    state.pages["projects:companies"] = () => ({
+      results: [
+        { companyId: "c1", name: "Só Sandbox", environments: ["sandbox"] },
+        { companyId: "c2", name: "Só Produção", environments: ["production"] },
+      ],
+      status: "Exhausted",
+    });
+    state.mutate.mockReset();
+    state.mutate.mockResolvedValue("mon");
+  });
+  const save = async () => {
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Salvar monitor" }));
+    });
+    return state.mutate.mock.lastCall?.[0] as Record<string, unknown>;
+  };
+
+  it.each([
+    ["production", "Produção", "c2", "Só Produção"],
+    ["sandbox", "Sandbox", "c1", "Só Sandbox"],
+  ] as const)(
+    "o monitor novo é do ambiente da lateral: %s",
+    async (environment, name, companyId, company) => {
+      render(inEnvironment(environment));
+      expect(screen.getByText(`Operação · ${name}`)).toBeTruthy();
+      fireEvent.click(screen.getByRole("button", { name: "Configurar monitoramento" }));
+      expect(
+        screen.getByText(`O monitor é salvo em ${name} e acompanha só esse ambiente.`),
+      ).toBeTruthy();
+      fireEvent.change(screen.getByLabelText("Projeto"), { target: { value: "p1" } });
+      const field = screen.getByLabelText("Empresa");
+      expect(
+        within(field)
+          .getAllByRole("option")
+          .map((option) => option.textContent),
+      ).toEqual(["Selecione", company]);
+      fireEvent.change(field, { target: { value: companyId } });
+      const sent = await save();
+      expect(sent).toMatchObject({ environment, companyId, expectedGeneration: 0 });
+      expect(sent).not.toHaveProperty("monitorId");
+    },
+  );
+
+  it.each([
+    ["production", "Produção", "mon-p", "Sandbox"],
+    ["sandbox", "Sandbox", "mon-s", "Produção"],
+  ] as const)(
+    "a lista e a edição ficam no ambiente da lateral: %s",
+    async (environment, name, monitorId, other) => {
+      render(inEnvironment(environment));
+      const edit = screen.getAllByRole("button", { name: /^Editar monitor/ });
+      expect(edit.map((button) => button.textContent)).toEqual([
+        `Editar monitor de Padaria Sintética no projeto ERP Sintético, ${name}`,
+      ]);
+      expect(screen.getByText(new RegExp(`^Há também 1 monitor em ${other}`))).toBeTruthy();
+      fireEvent.click(edit[0]!);
+      expect(await save()).toMatchObject({ monitorId, environment, expectedGeneration: 1 });
+    },
+  );
+
+  it("trocar o ambiente na lateral fecha o formulário aberto no outro", () => {
+    const view = render(inEnvironment("sandbox"));
+    fireEvent.click(screen.getByRole("button", { name: /^Editar monitor/ }));
+    view.rerender(inEnvironment("production"));
+    expect(screen.queryByRole("form", { name: "Configuração do monitor" })).toBeNull();
+    view.rerender(inEnvironment("sandbox"));
+    expect(screen.queryByRole("form", { name: "Configuração do monitor" })).toBeNull();
+  });
+
+  it("a resposta que chega depois fecha só o formulário que a pediu", async () => {
+    const view = render(inEnvironment("sandbox"));
+    const open = () => fireEvent.click(screen.getByRole("button", { name: /^Editar monitor/ }));
+    const form = () => screen.queryByRole("form", { name: "Configuração do monitor" });
+    let answer = (_id: string) => {};
+    const send = () => {
+      state.mutate.mockReturnValueOnce(new Promise<string>((resolve) => (answer = resolve)));
+      fireEvent.click(screen.getByRole("button", { name: "Salvar monitor" }));
+    };
+    // Its own button clicked again while it is being sent: the same form, which closes.
+    open();
+    send();
+    open();
+    await act(async () => answer("mon-s"));
+    expect(form()).toBeNull();
+    // The form of the other environment, opened meanwhile, stays.
+    open();
+    send();
+    view.rerender(inEnvironment("production"));
+    open();
+    await act(async () => answer("mon-s"));
+    expect(form()).toBeTruthy();
+  });
+
+  it("as notificações, a operação e a trilha dizem de qual ambiente é cada linha", () => {
+    state.search = { ref: "op1" };
+    state.queries["observability:investigate"] = ["sandbox", "production", undefined].map(
+      (environment, i) => ({ ...auditRows[0], _id: `e${i}`, environment }),
+    );
+    state.queries["observability:operation"] = {
+      id: "op1",
+      state: "queued",
+      attempts: 0,
+      nextAttemptAt: null,
+      code: null,
+      uncertain: false,
+      generation: 1,
+      resumeRefused: false,
+    };
+    render(inEnvironment("production"));
+    const card = screen.getByRole("heading", { name: "Notificações no painel" });
+    const lines = within(card.closest("section")!)
+      .getAllByRole("listitem")
+      .map((line) => line.textContent);
+    expect(lines[0]).toContain("Padaria Sintética, Sandbox");
+    expect(lines[1]).toContain("Padaria Sintética, Produção");
+    expect(lines[2]).toContain("monitor removido");
+    expect(screen.getByText("Ambiente").nextElementSibling?.textContent).toBe("Sandbox");
+    // The same step in the two environments is two lines, never one group.
+    expect(trailLines().map(([, line]) => /Ambiente: (\S+)/.exec(line ?? "")?.[1])).toEqual([
+      "Sandbox",
+      "Produção",
+      undefined,
+    ]);
+  });
 });
 
 /** The router of the test: the page renders again with the search it navigated to. */
@@ -444,7 +619,7 @@ it("monitor parado pela retirada não atribui a parada a uma só captura (#1197)
       },
     ],
   };
-  render(<Operations org={org} contextKey="ctx" />);
+  render(inEnvironment("production"));
   expect(screen.getByText("Monitor parado: captura retirada")).toBeTruthy();
   expect(screen.getByText(/sem captura liberada em Produção, de NF-e ou de NFS-e/)).toBeTruthy();
   expect(screen.getByText(/uma das duas ou a emissão real liberada/)).toBeTruthy();

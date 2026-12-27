@@ -475,6 +475,7 @@ export async function monitorDrill(h, state, save, sampleMode) {
       const m = await h.query(`return await ctx.db.get(${JSON.stringify(state.monitors[i])});`);
       await user("mutation", "observability:configure", {
         ...scopeFields(m),
+        monitorId: m._id,
         ownerMembershipId: s.ownerMembershipId,
         enabled: true,
         notify: true,
@@ -549,6 +550,7 @@ export async function monitorDrill(h, state, save, sampleMode) {
     await assert.rejects(
       h.rpc("mutation", "observability:configure", {
         ...scopeFields(m),
+        monitorId: m._id,
         ownerMembershipId: s.ownerMembershipId,
         enabled: false,
         notify: true,

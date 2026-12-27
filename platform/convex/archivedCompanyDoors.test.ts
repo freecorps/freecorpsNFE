@@ -614,6 +614,7 @@ describe("integrações", () => {
       enabled,
       notify: false,
       thresholds: defaultThresholds,
+      monitorId: (await f.monitor())?._id,
       expectedGeneration: (await f.monitor())?.generation ?? 0,
     });
 

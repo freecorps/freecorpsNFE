@@ -269,7 +269,7 @@ export const store = internalMutation({
         expiresAt: Math.min(old.expiresAt, now + overlap),
         ...(overlap === 0 ? { revokedAt: now } : {}),
       });
-      await integrationAudit(ctx, project, user._id, "key.rotated", old._id);
+      await integrationAudit(ctx, project, user._id, "key.rotated", old._id, old.environment);
     }
     const keyId = await ctx.db.insert("apiKeys", {
       organizationId: args.organizationId,
@@ -288,7 +288,7 @@ export const store = internalMutation({
       createdAt: now,
       creatorMembershipId: membership._id,
     });
-    await integrationAudit(ctx, project, user._id, "key.created", keyId);
+    await integrationAudit(ctx, project, user._id, "key.created", keyId, args.environment);
     return keyId;
   },
 });
@@ -320,7 +320,7 @@ export const revoke = mutation({
     if (!key || key.projectId !== project._id || key.organizationId !== args.organizationId) deny();
     if (key.revokedAt === null) {
       await ctx.db.patch("apiKeys", key._id, { revokedAt: Date.now() });
-      await integrationAudit(ctx, project, user._id, "key.revoked", key._id);
+      await integrationAudit(ctx, project, user._id, "key.revoked", key._id, key.environment);
     }
     return null;
   },
