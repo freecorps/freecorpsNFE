@@ -486,6 +486,7 @@ async function tokenHash(token: string) {
   if (!/^[a-f0-9]{64}$/.test(token)) return deny("INVITATION_UNAVAILABLE");
   return sha256Hex(token);
 }
+// freecorps-access: sem-tenant — o convite só abre para o e-mail de quem chama, conferido por eligible
 export const preview = action({
   args: { token: v.string() },
   returns: previewValue,
@@ -499,6 +500,7 @@ export const preview = action({
     });
   },
 });
+// freecorps-access: sem-tenant — o convite só vale para o e-mail de quem chama, conferido por eligible
 export const accept = action({
   args: { token: v.string() },
   returns: acceptedValue,

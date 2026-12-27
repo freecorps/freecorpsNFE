@@ -1,6 +1,6 @@
 import { generateKeyPairSync } from "node:crypto";
 import { accessKeyDigit } from "@freecorps/fiscal-core";
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it, vi } from "vite-plus/test";
 import { syntheticCertificate } from "../../tests/helpers/certificates";
 import { processNfe } from "./src/index";
 import {
@@ -23,7 +23,8 @@ import { NfeError } from "./src/xml";
  * Corpus sintético: CNPJs fictícios com dígito válido (scripts/public-copy/public-identifiers) e o
  * alfanumérico do manual da RFB; certificado autoassinado gerado aqui, sem validade fiscal.
  */
-const certificate = syntheticCertificate({ now: Date.parse("2026-12-01T00:00:00Z") });
+vi.setSystemTime(Date.UTC(2026, 11, 1));
+const certificate = syntheticCertificate();
 const keys = { privateKeyPem: certificate.key, certificatePem: certificate.cert };
 
 const address = (city: string, cityName: string) => ({

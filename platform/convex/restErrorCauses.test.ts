@@ -9,6 +9,7 @@ import { undeclaredError } from "../../tests/helpers/declared-errors";
 // `error.field`), keeps the `code` and status clients already read, and answers the same
 // `{ error, requestId }` body, unknown routes included.
 
+vi.setSystemTime(Date.UTC(2026, 5, 15, 15));
 beforeEach(() => {
   vi.spyOn(console, "info").mockImplementation(() => {});
   for (const [k, v] of Object.entries({

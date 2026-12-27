@@ -1,5 +1,5 @@
 import { accessKeyDigit } from "@freecorps/fiscal-core";
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it, vi } from "vite-plus/test";
 import { syntheticCertificate } from "../../tests/helpers/certificates";
 import {
   authorizeRequest,
@@ -187,7 +187,8 @@ describe("status do serviço", () => {
 });
 
 describe("cancelamento e inutilização (#595)", () => {
-  const certificate = syntheticCertificate({ now: Date.parse("2026-12-01T00:00:00Z") });
+  vi.setSystemTime(Date.UTC(2026, 11, 1));
+  const certificate = syntheticCertificate();
   const keys = { privateKeyPem: certificate.key, certificatePem: certificate.cert };
   const event = prepareCancellation(
     {

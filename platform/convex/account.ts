@@ -174,6 +174,7 @@ async function discardEmailChange(ctx: MutationCtx, authUserId: string) {
   if (pending) await ctx.db.delete("emailChanges", pending._id);
 }
 
+// freecorps-access: sem-tenant — grava só a conta e as participações de quem chama
 export const rename = mutation({
   args: { name: v.string() },
   returns: v.null(),
@@ -234,6 +235,7 @@ export const reserveEmailChange = internalMutation({
  * the same. It does not spend the current address's budget, which anyone can exhaust from outside
  * to silence it; `reserveEmailChange` already limits the requests of the account.
  */
+// freecorps-access: sem-tenant — troca só o e-mail da conta de quem chama
 export const requestEmailChange = action({
   args: { email: v.string() },
   returns: v.object({ requestAccepted: v.literal(true) }),
@@ -315,6 +317,7 @@ export const auditEmailChangeBatch = internalMutation({
  * belongs to, removes the OTP rows of both addresses and ends the open sessions: the person signs
  * in again with the new address.
  */
+// freecorps-access: sem-tenant — troca só o e-mail da conta de quem chama
 export const confirmEmailChange = mutation({
   args: { code: v.string() },
   returns: v.union(
@@ -408,6 +411,7 @@ const blocker = v.object({
   ),
 });
 /** What still prevents the deletion: each organization the account is an active member of. */
+// freecorps-access: sem-tenant — lê só as participações ativas de quem chama
 export const deletion = query({
   args: {},
   returns: v.object({ blockers: v.array(blocker), more: v.boolean() }),
@@ -537,6 +541,7 @@ function logDeletion(
  * With only closed organizations left it answers `ACCOUNT_AWAITS_PURGE`, with the last deadline in
  * `availableAt`; without it, some purge is waiting or late and there is no date to give.
  */
+// freecorps-access: sem-tenant — apaga só a conta de quem chama
 export const remove = mutation({
   args: { confirmation: v.string() },
   returns: v.null(),

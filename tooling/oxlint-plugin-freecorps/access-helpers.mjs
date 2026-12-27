@@ -1,7 +1,9 @@
 // Classificação dos helpers de acesso de platform/convex/lib/, lida pela regra
 // require-access-helper-in-convex-functions. Cada função exportada de um
-// `lib/*Access.ts` está em `checks` (confere quem chama sobre o tenant) ou em
-// `utilities` (auditoria, resumo, leitura sem checagem, gate de ambiente);
+// `lib/*Access.ts` está em `checks` (confere quem chama sobre o tenant e recusa
+// lançando), em `sessions` (prova só a sessão) ou em `utilities` (auditoria,
+// resumo, leitura sem checagem, gate de ambiente e o que responde verdadeiro ou
+// falso, que nada garante a quem ignora a resposta);
 // `access-helpers.test.ts` reprova um export novo sem classificação.
 //
 // `wrappers` são funções fora dos `*Access.ts` que conferem o acesso antes de
@@ -20,7 +22,7 @@ export const checks = {
     "memberAccess",
     "humanAccess",
   ],
-  "lib/organizationAccess": ["requireUser", "requireMembership", "requireInsider"],
+  "lib/organizationAccess": ["requireMembership", "requireInsider"],
   "lib/projectAccess": ["integrationActor", "requireProject"],
   "lib/stripeAccess": ["connectionAccess"],
   "lib/webhookAccess": [
@@ -29,8 +31,15 @@ export const checks = {
     "keptWebhookAccess",
     "keptEndpointAccess",
     "subscribedAccess",
-    "endpointAllowed",
   ],
+};
+
+/**
+ * Provam a sessão e o e-mail verificado, não a participação numa organização: podem vir antes da
+ * checagem, sem contar como ela.
+ */
+export const sessions = {
+  "lib/organizationAccess": ["requireUser"],
 };
 
 /** Exports dos `*Access.ts` que não conferem quem chama. */
@@ -115,7 +124,14 @@ export const utilities = {
     "isConsoleProject",
   ],
   "lib/stripeAccess": ["awaitsConfirmation", "connectionsOn", "holdConnections"],
-  "lib/webhookAccess": ["listedPurpose", "validateEndpoint", "endpointUrl", "subscribedTasks"],
+  "lib/webhookAccess": [
+    "listedPurpose",
+    "validateEndpoint",
+    "endpointUrl",
+    "subscribedTasks",
+    // Answers true or false: it refuses nothing by itself.
+    "endpointAllowed",
+  ],
 };
 
 /** Funções fora dos `*Access.ts` que conferem o acesso antes de ler. */
@@ -151,7 +167,8 @@ export const delegates = {
 
 /** Categorias aceitas no marcador `// freecorps-access: <categoria> — <motivo>`. */
 export const exemptions = {
-  "sem-tenant": "lê só a sessão ou a conta de quem chama, sem dado de organização",
+  "sem-tenant":
+    "parte só da sessão ou da conta de quem chama: sem dado de organização, ou só das organizações em que a própria função confere a participação",
   ticket: "rota HTTP autorizada por um ticket emitido depois da checagem",
   assinatura: "webhook recebido, autenticado pela assinatura do remetente antes de qualquer efeito",
 };

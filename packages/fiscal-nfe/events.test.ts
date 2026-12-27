@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it, vi } from "vite-plus/test";
 import { syntheticCertificate } from "../../tests/helpers/certificates";
 import { processNfe } from "./src/index";
 import {
@@ -19,7 +19,8 @@ import { NfeError } from "./src/xml";
  * Cancelamento 110111 e inutilização (ADR 0016, §6), com chave, CNPJ e certificado sintéticos.
  * Nada aqui fala com o fisco: o retorno é montado como o simulador do sandbox o monta.
  */
-const certificate = syntheticCertificate({ now: Date.parse("2026-12-01T00:00:00Z") });
+vi.setSystemTime(Date.UTC(2026, 11, 1));
+const certificate = syntheticCertificate();
 const keys = { privateKeyPem: certificate.key, certificatePem: certificate.cert };
 const KEY = "35260911222333000181550010000000691123456787";
 const refusal = (run: () => unknown) => {
