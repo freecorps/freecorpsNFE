@@ -178,7 +178,8 @@ A empresa libera e retira a própria emissão real no console
   ativo, quando houver. Revoga as chaves de API de produção da organização que
   alcançam a empresa com `documents:issue` ou `documents:cancel`: uma chave
   criada antes da liberação nunca passa a emitir por ela. As demais, como as
-  da captura, continuam.
+  da captura, continuam. Pelo mesmo motivo, deixa à espera de confirmação as
+  conexões Stripe de Produção da empresa que ficaram ligadas (abaixo).
 - **Retirar** (`issuanceFiscal.disable`): só proprietário ou administrador.
   Nada novo sai; as notas emitidas continuam legíveis e canceláveis, e um
   envio incerto continua reconciliado.
@@ -215,9 +216,21 @@ retirada ou cortada; `ISSUANCE_PRODUCTION_DISABLED` só chega a quem poderia
 emitir ou cancelar na empresa.
 
 Criar ou reativar uma conexão Stripe em `production` exige a liberação
-valendo (`ISSUANCE_PRODUCTION_DISABLED`): ligada com a liberação retirada ou
-bloqueada, ela começaria a emitir na liberação seguinte. Salvar uma conexão
-que segue ligada é edição e não confere a liberação.
+valendo (`ISSUANCE_PRODUCTION_DISABLED`). Salvar uma conexão que segue ligada
+é edição e não confere a liberação.
+
+A retirada e o bloqueio não desligam a conexão, mas ela não volta a emitir
+sozinha na liberação seguinte: por decisão do dono do projeto (#1355), espera a
+confirmação de um proprietário ou administrador, como na
+[empresa reativada](STRIPE.md#à-espera-de-confirmação). Nada emite por uma
+liberação sem uma confirmação posterior a ela. O corte geral não passa por
+isso, porque a liberação que volta é a mesma. A espera vale também para a nota
+que a conexão pediu antes da retirada: sem envio, ela termina rejeitada com
+`ISSUANCE_TRANSPORT_DISABLED`; já enviada, só é consultada, e o reenvio espera a
+confirmação (prova: `platform/convex/stripeRelease.test.ts` › "a emissão aceita
+antes da retirada e ainda não enviada não sai pela liberação nova"). As
+conexões que emitiam quando a regra entrou no ar não mudaram: só uma liberação
+posterior as deixa à espera.
 
 ## Acesso e escopos
 
