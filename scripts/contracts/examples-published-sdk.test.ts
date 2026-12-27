@@ -14,6 +14,12 @@ const published = JSON.parse(readFileSync("packages/sdk/published.json", "utf8")
 };
 const examples = ["examples/quickstart.ts", "examples/nfse-issuance.ts"];
 
+const types = resolve(published.declarations, "types/sdk/src");
+const publishedSdk = {
+  "@freecorps/freecorpsnfe-sdk": [resolve(types, "index.d.ts")],
+  "@freecorps/freecorpsnfe-sdk/webhooks": [resolve(types, "webhooks.d.ts")],
+};
+
 function diagnostics(files: string[], sdk: Record<string, string[]>, source?: string) {
   const options: ts.CompilerOptions = {
     target: ts.ScriptTarget.ES2022,
@@ -54,13 +60,36 @@ function diagnostics(files: string[], sdk: Record<string, string[]>, source?: st
 
 describe("exemplos públicos do SDK", () => {
   it(`compilam contra a versão publicada no npm (${published.version})`, () => {
-    const types = resolve(published.declarations, "types/sdk/src");
-    const sdk = {
-      "@freecorps/freecorpsnfe-sdk": [resolve(types, "index.d.ts")],
-      "@freecorps/freecorpsnfe-sdk/webhooks": [resolve(types, "webhooks.d.ts")],
-    };
-    expect(diagnostics(examples, sdk)).toEqual([]);
+    expect(diagnostics(examples, publishedSdk)).toEqual([]);
   }, 60_000);
+
+  // The guides' blocks (#1368), with what the reader's own code provides declared before them.
+  it.each([
+    ["webhooks", "Verificar com o SDK", ""],
+    [
+      "webhooks",
+      "Segredos durante a rotação",
+      `import type { ResponseOf } from "@freecorps/freecorpsnfe-sdk";
+       import type { WebhookSecret } from "@freecorps/freecorpsnfe-sdk/webhooks";
+       declare const endpoint: ResponseOf<"rotateWebhookSecret">["data"]["endpoint"];
+       declare const previousSecret: string, newSecret: string;
+       export const accepted: typeof secrets extends WebhookSecret[] ? true : false = true;`,
+    ],
+    [
+      "captura-nfe",
+      "Ler o resultado da recuperação",
+      `import type { FreecorpsClient } from "@freecorps/freecorpsnfe-sdk";
+       declare const client: FreecorpsClient, operationId: string;`,
+    ],
+  ])(
+    "o bloco do guia %s, %s, compila contra a versão publicada",
+    (page, title, context) => {
+      const guide = readFileSync(`apps/docs/content/docs/${page}.mdx`, "utf8");
+      const source = `${context}\n${guideBlock(guide, title)}`;
+      expect(diagnostics(["examples/guide-block.ts"], publishedSdk, source)).toEqual([]);
+    },
+    60_000,
+  );
 
   // `client.nfes` is not on npm yet, and the guide says so: its script compiles against the SDK of
   // this repository (#1366). platform/convex/nfeGuide.test.ts runs it.

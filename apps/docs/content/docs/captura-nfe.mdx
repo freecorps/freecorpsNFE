@@ -127,7 +127,24 @@ O painel mostra o que o fisco respondeu, e o resultado de um pedido continua na 
 
 ## Recuperar uma NF-e pela chave [#chave]
 
-Quando uma nota ainda não chegou pela fila, ou chegou só como resumo, <Op id="recoverCapture" /> pede essa nota à Receita pela chave de acesso de 44 posições (`consChNFe`). Envie `companyId`, `accessKey` e o cabeçalho `Idempotency-Key`; a chave precisa de `connections:write`, do ambiente e da empresa concedidos, e a empresa precisa de uma captura iniciada pelo mesmo projeto no ambiente. A resposta traz o `operationId`. Acompanhe a operação: o resultado fica em `result`, com `outcome`:
+Quando uma nota ainda não chegou pela fila, ou chegou só como resumo, <Op id="recoverCapture" /> pede essa nota à Receita pela chave de acesso de 44 posições (`consChNFe`). Envie `companyId`, `accessKey` e o cabeçalho `Idempotency-Key`; a chave precisa de `connections:write`, do ambiente e da empresa concedidos, e a empresa precisa de uma captura iniciada pelo mesmo projeto no ambiente. A resposta traz o `operationId`. Acompanhe a operação com <Op id="getOperation" />.
+
+O campo `result` da operação é um texto JSON, que você precisa interpretar. Ele é `null` até a operação chegar a `succeeded`; se ela falhar ou pausar, continua `null` e o motivo fica em `code`.
+
+```ts title="Ler o resultado da recuperação"
+const { data: operation } = await client.operations.get(operationId);
+if (operation.result !== null) {
+  const recovery = JSON.parse(operation.result) as {
+    accessKey: string; // a chave pedida
+    outcome: string; // o desfecho, na tabela abaixo
+    status: string | null; // código da Receita; null se nada foi consultado
+    envelopes: number; // registros que a resposta trouxe
+    reused: number; // quantos deles a captura já guardava
+    documentId: string | null; // só vem em already_captured
+  };
+  console.log(recovery.outcome, recovery.status);
+}
+```
 
 | `outcome`          | O que aconteceu                                                          |
 | ------------------ | ------------------------------------------------------------------------ |
@@ -139,7 +156,7 @@ Quando uma nota ainda não chegou pela fila, ou chegou só como resumo, <Op id="
 | `unavailable`      | Outra rejeição da Receita, com o código em `status`                      |
 | `already_captured` | A nota completa já estava guardada, em `documentId`; nada foi consultado |
 
-O que chega vira documento como qualquer item capturado, e a mesma nota recebida de novo, pela chave ou pela fila, continua sendo um documento só. A recuperação não move o `checkpoint` nem o cursor da captura. Ela divide com as [buscas de lacunas](#lacunas) o limite de 6 consultas por hora (3 no dia seguinte a um 656); acima dele, a operação espera com `SOURCE_COOLDOWN`. Cada consulta conta na cota de capturas, como as da fila. Se um registro da resposta for de outra chave, a operação falha com `SOURCE_KEY_MISMATCH` e nada vira documento. No `sandbox`, termina com `FISCAL_TRANSPORT_DISABLED`, sem consultar nem cobrar.
+O que chega vira documento como qualquer item capturado: procure-o em <Op id="listDocuments" /> pela chave, no parâmetro `key`. A mesma nota recebida de novo, pela chave ou pela fila, continua sendo um documento só. A recuperação não move o `checkpoint` nem o cursor da captura. Ela divide com as [buscas de lacunas](#lacunas) o limite de 6 consultas por hora (3 no dia seguinte a um 656); acima dele, a operação espera com `SOURCE_COOLDOWN`. Cada consulta conta na cota de capturas, como as da fila. Se um registro da resposta for de outra chave, a operação falha com `SOURCE_KEY_MISMATCH` e nada vira documento. No `sandbox`, termina com `FISCAL_TRANSPORT_DISABLED`, sem consultar nem cobrar.
 
 No painel, Proprietário, Administrador ou Operador cola a chave em <Ui>Recuperar NF-e pela chave</Ui>, na aba Captura da empresa, numa captura iniciada pelo painel. Espaços e pontos do DANFE podem ficar, e uma chave inválida é recusada antes do envio. O painel acompanha a operação até o desfecho e leva à nota em Documentos.
 

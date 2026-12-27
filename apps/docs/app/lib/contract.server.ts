@@ -93,7 +93,10 @@ const errorMeaning: { [K in Code]: [(typeof External.publicErrorStatus)[K], stri
     "Indisponibilidade temporária. Repita com backoff; o pedido pode ter sido aceito.",
   ],
   INVALID_FILE: [400, "Arquivo malformado ou diferente do declarado na reserva."],
-  FILE_TOO_LARGE: [413, "Arquivo acima do limite por arquivo da importação."],
+  FILE_TOO_LARGE: [
+    413,
+    "Arquivo de importação acima de 2 MiB, ou corpo JSON acima do limite nas rotas de webhook (8 KiB) e no reprocessamento de um documento (1 KiB).",
+  ],
   UPLOAD_EXPIRED: [409, "Ticket ou reserva vencidos antes do envio ou da confirmação."],
   ALREADY_ACCEPTED: [409, "O arquivo já foi aceito. Consulte a importação; nada foi desfeito."],
   ORIGINAL_UNAVAILABLE: [404, "Não há original disponível para download neste artefato."],
