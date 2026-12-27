@@ -4,8 +4,9 @@ import { useEffect, useEffectEvent, useRef, useState, type FormEvent } from "rea
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { useMutation } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
+import { ConvexError } from "convex/values";
 import { usePaginatedQuery, useQuery } from "../lib/convex-query";
-import { operationFailure as failure, resumeDenialMessage } from "./operation-messages";
+import { operationFailure as failure } from "./operation-messages";
 import { api } from "../../../../platform/convex/_generated/api";
 import type { Doc, Id } from "../../../../platform/convex/_generated/dataModel";
 import type { Organization } from "../organizations/organizations";
@@ -655,6 +656,18 @@ const operationStates: Record<string, [Tone, string]> = {
   succeeded: ["success", "Concluída"],
   failed: ["danger", "Falha definitiva"],
 };
+/**
+ * Por que a operação pausada não retoma, pelo código de `observability.operation` ou da recusa do
+ * comando. Quando o efeito pode já ter acontecido, a perda do acesso não manda fazer outro pedido:
+ * ele poderia repetir a nota. Aqui, e não em `operation-messages.ts`, que toda página baixa.
+ */
+function resumeDenialMessage(code: string, effectPossible: boolean) {
+  if (code === "COMPANY_ARCHIVED")
+    return "A empresa está arquivada. Reative a empresa para retomar esta operação.";
+  if (effectPossible && code === "ACCESS_REVOKED")
+    return "O acesso que originou esta operação mudou desde o pedido, e ela não pode ser retomada. O efeito dela pode já ter acontecido. Não faça um novo pedido: fale com o suporte informando a referência da operação.";
+  return failure(new ConvexError({ code }), "control");
+}
 function OperationControl({
   operationId,
   organizationId,

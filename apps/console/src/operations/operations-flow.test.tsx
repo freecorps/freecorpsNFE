@@ -720,7 +720,7 @@ describe("a operação pausada só oferece o que o servidor aceita (#1040, #1517
     ["ACCESS_REVOKED", false, /Faça um novo pedido com o acesso atual/],
     // The effect may have happened: another request could repeat it.
     ["ACCESS_REVOKED", true, /Não faça um novo pedido/],
-    ["CODIGO_NOVO", false, /não pode ser retomada/],
+    ["CODIGO_NOVO", false, /O servidor recusou a ação/],
   ])("%s (efeito possível: %s): diz o motivo no lugar do botão", (resumeDenial, possible, text) => {
     // A stored answer is certain (`uncertain: false`), and its effect may have happened.
     const card = show({ resumeDenial, effectPossible: possible });

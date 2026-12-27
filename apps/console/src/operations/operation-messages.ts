@@ -18,7 +18,6 @@ export const operationMessages: Record<"control" | "monitor" | "remove", Record<
       "O resultado externo é incerto e esta operação não tem como consultar o fisco ou o destino antes de reenviar. Não faça um novo pedido: fale com o suporte informando a referência da operação, para conferir se o efeito aconteceu.",
     ATTEMPTS_EXHAUSTED:
       "A operação esgotou as tentativas, e retomar não concede outras. Corrija a causa da última falha e faça um novo pedido.",
-    COMPANY_ARCHIVED: "A empresa está arquivada. Reative a empresa para retomar esta operação.",
     NOT_FOUND: access,
     ACCESS_DENIED: access,
     SCOPE_DENIED:
@@ -42,18 +41,6 @@ export const operationMessages: Record<"control" | "monitor" | "remove", Record<
     ACCESS_DENIED: "Só proprietários e administradores removem monitores.",
   },
 };
-/**
- * Por que a operação pausada não retoma, pelo código de `observability.operation` ou da recusa do
- * comando. Quando o efeito pode já ter acontecido, a perda do acesso não manda fazer outro pedido:
- * ele poderia repetir a nota.
- */
-export function resumeDenialMessage(code: string, effectPossible: boolean) {
-  if (effectPossible && code === "ACCESS_REVOKED")
-    return "O acesso que originou esta operação mudou desde o pedido, e ela não pode ser retomada. O efeito dela pode já ter acontecido. Não faça um novo pedido: fale com o suporte informando a referência da operação.";
-  return Object.hasOwn(operationMessages.control, code)
-    ? operationMessages.control[code]!
-    : "Esta operação não pode ser retomada. Fale com o suporte informando a referência da operação.";
-}
 export function operationFailure(error: unknown, action: keyof typeof operationMessages) {
   return messageForError(
     error,
