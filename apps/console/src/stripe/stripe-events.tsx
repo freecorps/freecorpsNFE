@@ -139,7 +139,7 @@ const eventCodes: Record<string, string> = {
   CANCEL_REQUESTED: "O cancelamento da nota foi pedido ao fisco.",
   CANCEL_WAITING:
     "A nota ainda está em processamento: o cancelamento é pedido assim que ela for autorizada.",
-  ISSUANCE_REJECTED: "O fisco rejeitou a nota desta cobrança: não há nota a cancelar.",
+  ISSUANCE_REJECTED: "A nota desta cobrança foi rejeitada: não há nota a cancelar.",
   ALREADY_CANCELLED: "A nota desta cobrança já estava cancelada.",
   ISSUANCE_ISSUER_CNPJ_UNSUPPORTED:
     "A NFS-e deste ambiente ainda só aceita CNPJ numérico, e o da empresa tem letras: a nota não foi pedida.",
@@ -213,7 +213,7 @@ function CancellationOutcome({
             : "O pedido de cancelamento foi encerrado sem ir ao fisco."
         }
       >
-        <RejectionReason code={code} items={outcome.rejections} />
+        <RejectionReason code={code} items={outcome.rejections ?? []} />
         <p>
           A nota segue válida. Resolvido o motivo,{" "}
           {operateDocuments ? CANCEL_BY_HAND : ASK_TO_CANCEL}

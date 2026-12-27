@@ -20,6 +20,7 @@ import {
 import type { Organization } from "./organizations";
 import { useOrganizationScope } from "./organization-scope";
 import { HomeRecent, usePrewarmRecent } from "./home-recent";
+import { useDeployment } from "../lib/deployment";
 import { alertsArgs, homeSummaryArgs } from "../lib/page-queries";
 import { pendingTarget, useHourClock, useKept, type Pending } from "./pending-items";
 import { pendingText } from "./pending-text";
@@ -57,8 +58,9 @@ function useHome(org: Organization, contextKey: string) {
 const actionClass = buttonClass({ size: "sm" });
 function PendingLink({ org, item }: { org: Organization; item: Pending }) {
   const text = pendingText[item.kind](item);
+  const { environment } = useDeployment();
   return (
-    <Link className={actionClass} {...pendingTarget(org, item)}>
+    <Link className={actionClass} {...pendingTarget(org, item, environment)}>
       {text.action} <span aria-hidden="true">→</span>
     </Link>
   );

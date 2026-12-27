@@ -823,6 +823,13 @@ describe("eventos recebidos", () => {
       expect(shown).not.toContain("Cancelamento falhou");
     });
 
+    it("a nota recusada antes do envio não vira rejeição do fisco no reembolso (#1353)", () => {
+      const unsent = { ...issuance, state: "rejected", code: "DPS_SCHEMA_INVALID" };
+      const shown = row(null, org, { code: "ISSUANCE_REJECTED", issuance: unsent });
+      expect(shown).toContain("foi rejeitada: não há nota a cancelar");
+      expect(shown).not.toMatch(/fisco rejeitou/);
+    });
+
     it("o pedido recusado deixa de mandar cancelar depois que a nota foi cancelada", () => {
       const failed = { refundAction: "failed", code: "SCOPE_DENIED" };
       expect(row(null, org, failed)).toMatch(/Cancelamento falhou.*abra a DPS acima e cancele/);

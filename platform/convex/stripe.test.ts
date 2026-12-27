@@ -682,6 +682,24 @@ async function fixture(options: { cancelScope?: boolean } = {}) {
 }
 type Fixture = Awaited<ReturnType<typeof fixture>>;
 
+/** After the work that moved the clock. */
+const later = () => Date.now() + 365 * 24 * 3600_000;
+/** A developer of the fixture's project: the only one that sees it is its creator. */
+async function developerOf(f: Fixture) {
+  const { organizationId, companyId, projectId } = f.where;
+  const member = await person(f.t, organizationId, "developer", {
+    companyId,
+    sessionExpiresAt: later(),
+  });
+  await f.t.run((ctx) =>
+    ctx.db.patch("projects", projectId, {
+      creatorMembershipId: member.membershipId,
+      creatorEpoch: 0,
+    }),
+  );
+  return member;
+}
+
 async function connect(
   f: Fixture,
   overrides: Partial<StripeConnectionConfig> = {},
@@ -3031,6 +3049,14 @@ describe("conexão Stripe", () => {
           }),
         ),
       );
+      // The project's developer reads that it was rejected, not the message (#1353).
+      const { page } = await (
+        await developerOf(f)
+      ).query(api.stripe.listEvents, {
+        connectionId: id,
+        paginationOpts: { numItems: 5, cursor: null },
+      });
+      expect(page[0]!.cancellation).toMatchObject({ code: "ADN_REJECTED", rejections: null });
       const member = await person(f.t, f.scope.organizationId, "owner");
       await member.mutation(api.issuanceConsole.cancel, {
         organizationId: f.where.organizationId,
@@ -4229,19 +4255,12 @@ describe("conexão Stripe", () => {
 
     it("a mensagem do fisco vai a quem lê a emissão; ao Desenvolvedor do projeto, só o código (#1353)", async () => {
       const { f, id, first, retry } = await rejected();
-      const { organizationId, companyId, projectId } = f.where;
+      const { organizationId, companyId } = f.where;
       const seen = async (role: "admin" | "operator" | "viewer" | "developer") => {
-        const member = await person(f.t, organizationId, role, {
-          companyId,
-          sessionExpiresAt: Date.now() + 365 * 24 * 3600_000,
-        });
-        if (role === "developer")
-          await f.t.run((ctx) =>
-            ctx.db.patch("projects", projectId, {
-              creatorMembershipId: member.membershipId,
-              creatorEpoch: 0,
-            }),
-          );
+        const member =
+          role === "developer"
+            ? await developerOf(f)
+            : await person(f.t, organizationId, role, { companyId, sessionExpiresAt: later() });
         const { page } = await member.query(api.stripe.listEvents, {
           connectionId: id,
           paginationOpts: { numItems: 5, cursor: null },

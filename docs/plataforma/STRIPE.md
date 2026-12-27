@@ -529,7 +529,8 @@ aparecem no evento, e todas ficam em Emissões.
 
 O motivo da rejeição aparece na linha, com os rótulos de Emissões e o texto do
 fisco literal (#1353). O `developer` abre a tela para configurar a integração,
-mas não lê documento fiscal: recebe `rejections: null`, vê a DPS sem link e não
+mas não lê documento fiscal: recebe `rejections: null`, na nota e no
+cancelamento, vê a DPS sem link e não
 tem ação sobre o evento. `null` não é lista vazia, que seria uma recusa sem
 mensagem do fisco (prova: `platform/convex/stripe.test.ts` › "a mensagem do
 fisco vai a quem lê a emissão; ao Desenvolvedor do projeto, só o código

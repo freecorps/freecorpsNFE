@@ -2,6 +2,7 @@ import { useState, useSyncExternalStore } from "react";
 import type { FunctionReturnType } from "convex/server";
 import { clock } from "../lib/page-queries";
 import type { api } from "../../../../platform/convex/_generated/api";
+import type { ProductEnvironment } from "../lib/deployment";
 import type { Organization } from "./organizations";
 
 /**
@@ -63,14 +64,17 @@ export function useKept<T>(answer: T | undefined, scope: string): T | undefined 
   return answer ?? (kept?.scope === scope ? kept.answer : undefined);
 }
 
-/** A tela que resolve a pendência: a emissão, a importação ou a aba da empresa. */
-export function pendingTarget(org: Organization, item: Pending) {
+/**
+ * A tela que resolve a pendência: a emissão, a importação ou a aba da empresa. As emissões de
+ * `consoleHome.alerts` são as do ambiente do deployment, seja qual for o escolhido (#1353).
+ */
+export function pendingTarget(org: Organization, item: Pending, deployed: ProductEnvironment) {
   const params = { organizationSlug: org.slug };
   if (item.kind.startsWith("issuance"))
     return {
       to: "/app/$organizationSlug/issuances",
       params,
-      search: { company: item.companyId, issuance: item.recordId ?? undefined },
+      search: { company: item.companyId, env: deployed, issuance: item.recordId ?? undefined },
     } as const;
   if (item.kind === "import-failed")
     return {

@@ -675,7 +675,7 @@ export const listEvents = query({
               : null,
             previous: await previousOf(ctx, e),
             refundAction: e.refundAction ?? null,
-            cancellation: await cancellationOutcome(ctx, e, issuance),
+            cancellation: await cancellationOutcome(ctx, e, issuance, readsIssuances),
             reversed: Boolean(e.charge && e.refundEventId),
             receivedAt: e.receivedAt,
             updatedAt: e.updatedAt,

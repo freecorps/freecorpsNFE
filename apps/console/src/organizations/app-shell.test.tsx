@@ -122,6 +122,7 @@ vi.mock("convex/react", () => ({
     if (args === "skip") return undefined;
     const name = getFunctionName(query as never);
     if (name === "deployment:environments") return state.environments;
+    if (name === "deployment:current") return { environment: "sandbox" };
     if (name === "organizations:context") return state.context;
     if (name === "consoleHome:alerts") return state.alerts;
     return state.capabilities;
@@ -240,6 +241,32 @@ describe("shell do console", () => {
       await screen.findByText("Captura de NF-e (Produção) aguardando novos termos"),
     ).toBeTruthy();
     expect(screen.getByText("20/11/2026")).toBeTruthy();
+  });
+
+  it("o sino abre a emissão no ambiente do deployment, com o Painel em Produção (#1353)", async () => {
+    state.environments = ["sandbox", "production"];
+    state.alerts = {
+      pending: [
+        {
+          kind: "issuance-rejected",
+          companyId: "c1",
+          companyName: "Ipê Serviços",
+          recordId: "i1",
+          at: 0,
+        },
+      ],
+      total: 1,
+      partial: false,
+    };
+    onOrganizationPage("/app/equipe/documents");
+    renderShell(<h1>Documentos</h1>);
+    const group = screen.getByRole("radiogroup", { name: "Ambiente do painel" });
+    fireEvent.click(within(group).getByRole("radio", { name: "Produção" }));
+    fireEvent.click(screen.getByRole("button", { name: "Alertas: 1 pendência" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: /Ipê Serviços/ }));
+    expect(state.navigate).toHaveBeenLastCalledWith(
+      expect.objectContaining({ search: { company: "c1", env: "sandbox", issuance: "i1" } }),
+    );
   });
 
   it("com organização: seletor no topo, menu pelo papel e troca que desmonta antes de navegar", () => {
