@@ -2,10 +2,15 @@ import { useEffect, useRef, useState } from "react";
 import { useMutation } from "convex/react";
 import { ErrorBoundary } from "../lib/route-errors";
 import { focusLost } from "../lib/screen";
-import { usePaginatedQuery } from "../lib/convex-query";
+import { usePaginatedQuery, useQuery } from "../lib/convex-query";
 import { More, useFilledPage } from "../lib/load-more";
 import { useOpenForm } from "../lib/open-form";
-import { STRIPE_CONNECTIONS_PAGE_SIZE, stripeConnectionsArgs } from "../lib/page-queries";
+import {
+  STRIPE_CONNECTIONS_PAGE_SIZE,
+  issuanceReleaseArgs,
+  stripeConnectionsArgs,
+} from "../lib/page-queries";
+import { useScreenEnvironment } from "../lib/screen-environment";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "../../../../platform/convex/_generated/api";
 import type { Id } from "../../../../platform/convex/_generated/dataModel";
@@ -14,7 +19,7 @@ import { Feedback, SectionLink } from "../projects/project-sections";
 import { scopeLabels } from "../projects/integration-controls";
 import { Button } from "../ui/button";
 import { DataTable, type Column } from "../ui/data-table";
-import { FormField, Select, controlProps } from "../ui/form";
+import { FormField, Select } from "../ui/form";
 import {
   Callout,
   Card,
@@ -27,6 +32,7 @@ import {
 import {
   connectionStatus,
   environmentLabels,
+  errorMessages,
   marketLabels,
   stopReason,
   type Connection,
@@ -53,6 +59,19 @@ const configurationStates: Record<Connection["state"], { tone: Tone; label: stri
   access_revoked: { tone: "warning", label: "Sem acesso" },
 };
 
+/** What is missing for a connection in `environment`; `own` false is the site's Produção. */
+function noCompanyReason(grants: Grant[], environment: Connection["environment"], own: boolean) {
+  const production = environment === "production";
+  const active = grants.some((g) => g.archived) ? " ativa" : "";
+  // It may hold the scope in the Sandbox, and the server still refuses it.
+  const real = grants.some((g) => g.kind === "demonstration") ? ", fora a de demonstração," : "";
+  const release =
+    production && !own
+      ? " A conexão de Produção também exige a emissão real ativada na empresa, em Emissão NFS-e."
+      : "";
+  return `Nenhuma empresa${active} deste projeto${real} tem ${scopeLabels["documents:issue"]} (documents:issue) ${production ? "em Produção" : "no Sandbox"}.${release}`;
+}
+
 // ---------------------------------------------------------------------------------------------
 
 export function StripeConnections({
@@ -75,16 +94,25 @@ export function StripeConnections({
   const [selectedId, setSelectedId] = useState<string>(),
     [creating, setCreating] = useState(false);
   const createRef = useRef<HTMLButtonElement>(null);
-  useOpenForm(creating, "stripe-company", () => createRef.current);
   const manager = MANAGERS.includes(org.role);
-  // An archived company (#1040) takes no new connection.
-  const issuing = grants.filter((g) => !g.archived && g.scopes.includes("documents:issue"));
+  // A new connection is born in the environment chosen in the shell, like an API key (#1516).
+  const { environment, own } = useScreenEnvironment();
+  // An archived company (#1040) takes no new connection, and the demonstration one never issues.
+  const issuing = grants.filter(
+    (g) =>
+      !g.archived &&
+      g.kind !== "demonstration" &&
+      g.scopes.includes("documents:issue") &&
+      g.environments.includes(environment),
+  );
   const createReason = !manager
     ? "Só proprietários e administradores criam conexões Stripe, porque a conexão emite nota sozinha."
     : !issuing.length
-      ? `Nenhuma empresa ${grants.some((g) => g.archived) ? "ativa " : ""}deste projeto tem ${scopeLabels["documents:issue"]} (documents:issue).`
+      ? noCompanyReason(grants, environment, own)
       : "";
-  const selected = creating
+  const open = creating && !createReason;
+  useOpenForm(open, "stripe-company", () => createRef.current);
+  const selected = open
     ? undefined
     : (connections.find((c) => c.id === selectedId) ?? connections[0]);
   const company = (id: string) =>
@@ -166,7 +194,7 @@ export function StripeConnections({
                 icon="layers"
                 headingLevel={3}
                 title="Nenhuma conexão Stripe neste projeto"
-                description="Crie uma conexão para uma empresa e um ambiente; o passo a passo mostra o que fazer no painel do Stripe."
+                description="Crie uma conexão para uma empresa; o passo a passo mostra o que fazer no painel do Stripe."
               />
             }
           />
@@ -175,11 +203,14 @@ export function StripeConnections({
           <More list="conexões" {...list} />
         </div>
       </Card>
-      {creating ? (
+      {open ? (
         <ErrorBoundary
-          fallback={<Feedback error="Não foi possível carregar o perfil NFS-e da empresa." />}
+          fallback={
+            <Feedback error="Não foi possível carregar o perfil NFS-e ou a emissão real da empresa." />
+          }
         >
           <CreateConnection
+            key={environment}
             org={org}
             projectId={projectId}
             contextKey={contextKey}
@@ -220,14 +251,23 @@ function CreateConnection({
 }) {
   const create = useMutation(api.stripe.createConnection);
   const [companyId, setCompanyId] = useState<string>(grants[0]?.companyId ?? "");
-  const grant = grants.find((g) => g.companyId === companyId);
-  const environments = grant?.environments ?? [];
-  const [environment, setEnvironment] = useState<"sandbox" | "production">("sandbox");
-  const chosenEnvironment = environments.includes(environment) ? environment : environments[0];
+  // The parent opens the form only with a company to offer.
+  const grant = grants.find((g) => g.companyId === companyId) ?? grants[0]!;
+  const { environment, confirmed, own } = useScreenEnvironment();
+  const production = environment === "production";
+  // Produção may be granted to the company for a capture alone: the connection needs the issuance.
+  const site = production && !own;
+  const release = useQuery(
+    api.issuanceFiscal.status,
+    site && confirmed
+      ? issuanceReleaseArgs({ organizationId: org.id, companyId: grant.companyId })
+      : "skip",
+  );
+  const from = own ? "" : ", o ambiente escolhido na lateral";
   return (
     <Card
       title="Nova conexão Stripe"
-      description="Uma conexão liga este projeto, uma empresa e um ambiente a um endpoint de webhook do Stripe."
+      description="Uma conexão liga este projeto e uma empresa a um endpoint de webhook do Stripe."
       actions={
         <Button variant="ghost" icon="close" onClick={() => close()}>
           Fechar
@@ -235,62 +275,60 @@ function CreateConnection({
       }
     >
       <div className="ui-stack">
-        <div className="gestao-grid gestao-grid--even">
-          <FormField id="stripe-company" label="Empresa que emite">
-            <Select
-              id="stripe-company"
-              value={companyId}
-              onChange={(e) => setCompanyId(e.target.value)}
-            >
-              {grants.map((g) => (
-                <option key={g.companyId} value={g.companyId}>
-                  {g.name}
-                </option>
-              ))}
-            </Select>
-          </FormField>
-          <FormField
-            id="stripe-environment"
-            label="Ambiente"
-            help="Sandbox aceita eventos de teste e reais, com transporte simulado. Produção aceita só eventos reais (live mode)."
+        <FormField id="stripe-company" label="Empresa que emite">
+          <Select
+            id="stripe-company"
+            value={grant.companyId}
+            onChange={(e) => setCompanyId(e.target.value)}
           >
-            <Select
-              {...controlProps("stripe-environment", undefined, true)}
-              value={chosenEnvironment ?? ""}
-              onChange={(e) => setEnvironment(e.target.value as "sandbox" | "production")}
-            >
-              {environments.map((env) => (
-                <option key={env} value={env}>
-                  {environmentLabels[env]}
-                </option>
-              ))}
-            </Select>
-          </FormField>
-        </div>
-        {grant && chosenEnvironment ? (
-          <ConfigForm
-            key={grant.companyId}
-            org={org}
-            contextKey={contextKey}
-            companyId={grant.companyId}
-            grantScopes={grant.scopes}
-            editable
-            submitLabel="Criar conexão"
-            onSubmit={async (d) => {
-              const result = await create({
-                organizationId: org.id,
-                projectId,
-                companyId: grant.companyId,
-                environment: chosenEnvironment,
-                ...(d.startDay ? { startDay: d.startDay } : {}),
-                name: d.name,
-                config: configOf(d),
-              });
-              close(result.id);
-            }}
-          />
+            {grants.map((g) => (
+              <option key={g.companyId} value={g.companyId}>
+                {g.name}
+              </option>
+            ))}
+          </Select>
+        </FormField>
+        {!confirmed || (site && !release) ? (
+          <SkeletonBlock label="Conferindo o ambiente da conexão…" />
+        ) : site && release?.state !== "released" ? (
+          <Callout tone="warning">{errorMessages.ISSUANCE_PRODUCTION_DISABLED}</Callout>
         ) : (
-          <Callout tone="warning">Escolha uma empresa com ambiente concedido ao projeto.</Callout>
+          <>
+            {production ? (
+              <Callout tone="warning" title="Conexão de Produção">
+                A conexão nasce em Produção{from}. Com o segredo do Stripe salvo, cada cobrança real
+                desta configuração pode gerar sozinha uma NFS-e com validade fiscal, enquanto a
+                emissão real da empresa valer. Eventos de teste são ignorados.
+              </Callout>
+            ) : (
+              <Callout tone="info" title="Conexão do Sandbox">
+                A conexão nasce no Sandbox, o ambiente escolhido na lateral. A emissão é simulada,
+                sem validade fiscal, também para cobranças reais do Stripe. Para uma conexão de
+                Produção, troque o ambiente na lateral.
+              </Callout>
+            )}
+            <ConfigForm
+              key={grant.companyId}
+              org={org}
+              contextKey={contextKey}
+              companyId={grant.companyId}
+              grantScopes={grant.scopes}
+              editable
+              submitLabel="Criar conexão"
+              onSubmit={async (d) => {
+                const result = await create({
+                  organizationId: org.id,
+                  projectId,
+                  companyId: grant.companyId,
+                  environment,
+                  ...(d.startDay ? { startDay: d.startDay } : {}),
+                  name: d.name,
+                  config: configOf(d),
+                });
+                close(result.id);
+              }}
+            />
+          </>
         )}
       </div>
     </Card>

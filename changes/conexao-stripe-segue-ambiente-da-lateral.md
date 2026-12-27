@@ -1,0 +1,1 @@
+- A conexão Stripe nova nasce no ambiente escolhido na lateral, sem campo próprio, e o formulário diz em qual. Só aparecem as empresas concedidas ao projeto nesse ambiente. Em Produção, o painel avisa que cada cobrança real pode gerar nota com validade fiscal e, sem a emissão real da empresa ativa, explica o que falta. As conexões que já existem não mudam (#1516).
