@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { getFunctionName } from "convex/server";
 import { CompanyContext, rememberedCompany } from "./company-context";
+import { FixedProductEnvironment } from "../lib/product-environment";
 
 type Company = { id: string; name: string; cnpj: string; archived?: true };
 const state = vi.hoisted(() => ({
@@ -76,22 +77,29 @@ const full = { canRead: true, canWrite: true, canManage: true };
 const a = { id: "a", name: "Empresa A", cnpj: "11222333000181" };
 const b = { id: "b", name: "Empresa B", cnpj: "11444777000161" };
 
-function view(org = manager, selected = "", onSelect = vi.fn()) {
+function view(
+  org = manager,
+  selected = "",
+  onSelect = vi.fn(),
+  chosen: "sandbox" | "production" = "sandbox",
+) {
   render(
-    <CompanyContext
-      org={org}
-      contextKey="k"
-      selected={selected}
-      onSelect={onSelect}
-      id="empresa"
-      label="Empresa"
-    >
-      {(company, scope) => (
-        <p>
-          Trabalhando em {company.name} ({scope.companyId}, {scope.environment})
-        </p>
-      )}
-    </CompanyContext>,
+    <FixedProductEnvironment environment={chosen}>
+      <CompanyContext
+        org={org}
+        contextKey="k"
+        selected={selected}
+        onSelect={onSelect}
+        id="empresa"
+        label="Empresa"
+      >
+        {(company, scope) => (
+          <p>
+            Trabalhando em {company.name} ({scope.companyId}, {scope.environment})
+          </p>
+        )}
+      </CompanyContext>
+    </FixedProductEnvironment>,
   );
   return onSelect;
 }
@@ -116,6 +124,19 @@ it("a URL prevalece sobre a empresa lembrada", () => {
   view(manager, "a");
   expect(screen.getByText("Trabalhando em Empresa A (a, sandbox)")).toBeTruthy();
 });
+
+it.each([
+  ["sandbox", "sandbox", "sandbox"],
+  ["sandbox", "production", "production"],
+  ["production", "sandbox", "production"],
+] as const)(
+  "num deployment %s com %s na lateral, o escopo traz %s",
+  (environment, chosen, expected) => {
+    state.deployment = { environment };
+    view(manager, "a", undefined, chosen);
+    expect(screen.getByText(`Trabalhando em Empresa A (a, ${expected})`)).toBeTruthy();
+  },
+);
 
 it("explica a empresa da URL sem acesso e não a lembra", () => {
   state.access = { a: full };

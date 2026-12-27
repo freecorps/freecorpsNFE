@@ -74,14 +74,16 @@ const status = (state: "none" | "released" | "withdrawn" | "cut") => ({
 });
 const work = () =>
   render(
-    <IssuanceWork
-      org={org}
-      contextKey="k"
-      scope={scope}
-      search={{}}
-      change={() => {}}
-      actions={null}
-    />,
+    <FixedProductEnvironment environment="production">
+      <IssuanceWork
+        org={org}
+        contextKey="k"
+        scope={scope}
+        search={{}}
+        change={() => {}}
+        actions={null}
+      />
+    </FixedProductEnvironment>,
   ).container;
 
 describe("endereço de uma emissão com o ambiente (#1353)", () => {

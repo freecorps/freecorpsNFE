@@ -9,7 +9,8 @@ import {
   type UsageOrg,
 } from "../billing/usage-errors";
 import { usageErrorCode } from "../billing/usage-messages";
-import { environmentNames, useDeployment } from "../lib/deployment";
+import { environmentNames, useBaseEnvironment } from "../lib/deployment";
+import { scopeSearch } from "../lib/page-queries";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useConvex, useMutation } from "convex/react";
 import { useQuery } from "../lib/convex-query";
@@ -373,7 +374,8 @@ export function Imports({ org, contextKey }: { org: Organization; contextKey: st
   };
   // The steps follow the company in use, also when it came from memory or is the only one.
   const choice = useCompanyChoice(org, contextKey, search.company ?? "");
-  const { environment } = useDeployment();
+  // Imports exist only in the deployment's own environment (`SandboxOnly` keeps the page there).
+  const { environment } = useBaseEnvironment();
   return (
     <Page>
       <PageHeader
@@ -410,7 +412,7 @@ export function Imports({ org, contextKey }: { org: Organization; contextKey: st
             <ImportFlow
               organizationSlug={org.slug}
               key={company.id}
-              scope={scope}
+              scope={{ ...scope, environment }}
               writable={company.canWrite}
               demonstration={company.kind === "demonstration"}
               archived={company.archived}
@@ -1418,11 +1420,7 @@ function ImportResults({
                       className="ui-link ui-link--action fiscal-import-file__open"
                       to="/app/$organizationSlug/documents"
                       params={{ organizationSlug }}
-                      search={{
-                        company: scope.companyId,
-                        env: scope.environment,
-                        document: file.documentId,
-                      }}
+                      search={scopeSearch(scope, { document: file.documentId })}
                     >
                       {"Consultar documento "}
                       <span className="ui-visually-hidden">de {file.name}</span>
@@ -1461,11 +1459,7 @@ function ImportResults({
                             className="ui-link ui-link--action"
                             to="/app/$organizationSlug/documents"
                             params={{ organizationSlug }}
-                            search={{
-                              company: scope.companyId,
-                              env: scope.environment,
-                              document: document.documentId,
-                            }}
+                            search={scopeSearch(scope, { document: document.documentId })}
                           >
                             NFS-e {document.number}
                           </Link>

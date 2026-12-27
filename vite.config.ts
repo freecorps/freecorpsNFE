@@ -672,6 +672,40 @@ export default defineConfig({
         files: ["apps/console/src/**/*.{ts,tsx}"],
         rules: { "freecorps/no-unreasoned-state-sync": "error" },
       },
+      // A tela mostra o ambiente escolhido na lateral; o ambiente base, só quem está na lista
+      // seguinte (#1520, docs/desenvolvimento/lint.md, "Ambiente base nas telas").
+      {
+        files: ["apps/console/src/**/*.{ts,tsx}"],
+        rules: {
+          "no-restricted-imports": [
+            "error",
+            {
+              patterns: [
+                {
+                  group: ["**/deployment"],
+                  importNames: ["useBaseEnvironment"],
+                  message:
+                    "O ambiente base ignora o escolhido na lateral. Use o escopo de `CompanyContext` ou `useScreenEnvironment` (lib/screen-environment); a tela que precisa do base entra na lista de vite.config.ts com o motivo.",
+                },
+              ],
+            },
+          ],
+        },
+      },
+      {
+        files: [
+          // Quem resolve o ambiente da tela e a casca, que mostra o do deployment.
+          "apps/console/src/lib/screen-environment.tsx",
+          "apps/console/src/session/protected-layout.tsx",
+          // Importar XML só existe no ambiente base.
+          "apps/console/src/imports/imports.tsx",
+          // Defeitos a corrigir; a correção tira a linha.
+          "apps/console/src/operations/operations.tsx", // #1508
+          "apps/console/src/organizations/organization-home.tsx", // #1511
+          "apps/console/src/issuance/nfe-issuances.tsx", // #1513
+        ],
+        rules: { "no-restricted-imports": "off" },
+      },
       // O que roda no workerd: o Worker do console e o SDK, que roda no Workers sem adaptador.
       {
         files: ["apps/console/*.{ts,mts,js,mjs}", "packages/sdk/src/**/*.ts"],

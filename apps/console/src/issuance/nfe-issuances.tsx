@@ -5,6 +5,7 @@ import { useMutation } from "convex/react";
 import { api } from "../../../../platform/convex/_generated/api";
 import { formatIsoDateTime } from "../../../../packages/fiscal-core/src/display";
 import { useQuery } from "../lib/convex-query";
+import { environmentNames, useBaseEnvironment } from "../lib/deployment";
 import { errorCode } from "../lib/errors";
 import { ErrorBoundary } from "../lib/route-errors";
 import { formatBRL, formatCnpj, formatDateTime, formatIsoDate, groupKey } from "../lib/format";
@@ -129,12 +130,13 @@ export function NfeIssuances({ org, contextKey }: { org: Organization; contextKe
       ...options,
     });
   const detail = !!search.issuance;
+  const { environment } = useBaseEnvironment();
   const choice = useCompanyChoice(org, contextKey, search.company ?? "");
   return (
     <Page>
       {detail ? null : (
         <PageHeader
-          eyebrow="Emissões / Sandbox"
+          eyebrow={`Emissões / ${environmentNames[environment]}`}
           title="Emissões NF-e"
           description="Acompanhe as NF-e modelo 55 que seu sistema pede pela API e configure o perfil de emissão da empresa."
         />

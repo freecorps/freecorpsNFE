@@ -12,6 +12,7 @@ import { useAsyncAction } from "../lib/async-action";
 import { formatDateTime, formatDecimal, formatMoney } from "../lib/format";
 import { More } from "../lib/load-more";
 import { useOpenForm } from "../lib/open-form";
+import { scopeSearch } from "../lib/page-queries";
 import { Button } from "../ui/button";
 import { ConfirmDialog } from "../ui/dialog";
 import { FormField, Select } from "../ui/form";
@@ -410,7 +411,7 @@ function DpsLink({
       className="ui-link ui-link--action"
       to="/app/$organizationSlug/issuances"
       params={{ organizationSlug: org.slug }}
-      search={{ company: connection.companyId, env: connection.environment, issuance: dps.id }}
+      search={scopeSearch(connection, { issuance: dps.id })}
     >
       {name}
     </Link>

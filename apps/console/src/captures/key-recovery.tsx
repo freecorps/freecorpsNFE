@@ -24,6 +24,7 @@ import { checkKeyInput } from "../lib/access-key-input";
 import { ErrorBoundary } from "../lib/route-errors";
 import { ActionFailure, CopyButton, useNow } from "../lib/product-components";
 import { formatShortDateTime, groupKey } from "../lib/format";
+import { scopeSearch } from "../lib/page-queries";
 import {
   Button,
   Callout,
@@ -486,7 +487,7 @@ function Followed({
         <SkeletonBlock label="Carregando a recuperação…" />
       </div>
     );
-  const search = { company: scope.companyId, env: scope.environment };
+  const search = scopeSearch(scope);
   const link: ReactNode = status.link ? (
     <Link
       className="ui-link ui-link--action"

@@ -364,6 +364,19 @@ módulo do domínio que importa os dois lados. `createCompany` saiu de
 `lib/companyAccess.ts` para `lib/companyCore.ts` por esse motivo: o consumo de
 cota em `lib/planCore.ts` chegava de volta aos helpers de acesso (#112).
 
+## Ambiente base nas telas
+
+A regra nativa `no-restricted-imports` recusa em `apps/console/src/` o import de
+`useBaseEnvironment`, o ambiente do deployment, que no site é sempre o Sandbox.
+A tela que o usava sem querer mostrava ou gravava no Sandbox com Produção
+escolhida na lateral (#1520). O ambiente da tela vem do escopo de
+`CompanyContext` ou de `useScreenEnvironment` ([frontend.md](frontend.md)).
+
+Quem precisa do ambiente base entra na lista do override em `vite.config.ts`,
+com o motivo ou o número da issue que vai tirá-lo de lá. Limite: a regra não vê
+`"sandbox"` escrito à mão nem o ambiente do deployment que uma consulta devolve,
+como `consoleHome.summary` e `project.deploymentEnvironment`.
+
 ## Adicionar uma regra
 
 1. Crie `tooling/oxlint-plugin-freecorps/rules/<regra>.mjs` com `defineRule`

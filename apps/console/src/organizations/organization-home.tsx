@@ -18,6 +18,7 @@ import {
   type Destination,
 } from "../console-task";
 import type { Organization } from "./organizations";
+import { useBaseEnvironment } from "../lib/deployment";
 import { useOrganizationScope } from "./organization-scope";
 import { HomeRecent, usePrewarmRecent } from "./home-recent";
 import { alertsArgs, homeSummaryArgs } from "../lib/page-queries";
@@ -533,16 +534,15 @@ function MonthCounts({
   month,
   alerts,
   monthStart,
-  environment,
   companies: { count, truncated },
 }: {
   org: Organization;
-  environment: Summary["environment"];
   month: Month;
   alerts: Alerts;
   monthStart: number;
   companies: Summary["companies"];
 }) {
+  const { environment } = useBaseEnvironment();
   const params = { organizationSlug: org.slug };
   // The failed imports come with the pending items, and their limit with them.
   const partial = month.partial || alerts.partial;
@@ -699,17 +699,12 @@ function HomeSections({
         <>
           <MonthCounts
             org={org}
-            environment={summary.environment}
             month={month}
             alerts={alerts}
             monthStart={monthStart}
             companies={summary.companies}
           />
-          <HomeRecent
-            org={org}
-            contextKey={contextKey}
-            deploymentEnvironment={summary.environment}
-          />
+          <HomeRecent org={org} contextKey={contextKey} />
         </>
       ) : null}
     </>

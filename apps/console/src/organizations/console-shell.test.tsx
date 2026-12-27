@@ -392,6 +392,7 @@ describe("Início", () => {
   it("não mostra as importações recentes a quem não importa", () => {
     localStorage.setItem("fnfe:console-company:org", "c1");
     setHome({ ...summary, pending: [] });
+    state.queries["deployment:current"] = { environment: "sandbox" };
     state.queries["consoleCompany:context"] = {
       id: "c1",
       name: "Ipê Serviços",
