@@ -702,6 +702,8 @@ it("a aba Captura só consulta depois que o servidor diz o ambiente do deploymen
     "captureRelease:status": { available: false, state: "none" },
     "captures:get": null,
   };
+  // The tab compiles on demand, which under the full suite takes more than a `findBy` waits.
+  await import("./captures/captures");
   render(<RouterProvider router={router} />);
   await go("/app/equipe/companies/c1?aba=captura");
   await screen.findByText("Carregando captura…");
