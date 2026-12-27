@@ -318,14 +318,20 @@ sino (#569). `summary` não lê arquivo de importação, operação nem captura 
 atenção. `alerts` procura as operações pelo estado parado, e nunca lê a que
 está andando: uma leitura por id faria o sino rodar de novo a cada etapa
 (#1015). A exceção é a captura com o prazo dos novos termos vencido (#1188), cuja
-operação só é adiada, de hora em hora. `consoleHome.invalidation.benchmark.test.ts` conta
+operação só é adiada, de hora em hora. As importações partem do problema (arquivo
+recusado, operação parada) e chegam ao lote, não o contrário: um lote bom não
+custa leitura nem esconde o que falhou antes dele (#1356). `consoleHome.invalidation.benchmark.test.ts` conta
 quantas vezes cada uma roda de novo durante uma importação. A consulta é
 limitada em empresas e registros para caber numa transação Convex (#285); ao
-atingir um limite, a contagem aparece com "+". Uma importação com falha segue a
+atingir um limite, a contagem aparece com "+", e sem pendência na lista o Início
+e o sino dizem que a conferência foi parcial, nunca "Tudo em dia" (#1356). Uma importação com falha segue a
 mesma regra da tela de importação (`importFileOutcome`, #507): processamento
 concluído com `XML_SCHEMA_UNSUPPORTED` é XML recusado, não documento
-importado. Quando alguma empresa que o membro lê tem Produção, os documentos
-recebidos aparecem separados por ambiente. O developer vê só a tarefa de
+importado. Quando alguma empresa que o membro lê tem Produção, os totais do mês
+aparecem separados por ambiente, e as emissões reais que pedem ação entram nas
+pendências com o ambiente no título. O cartão de recebidos soma as empresas e
+não conta as NFS-e emitidas aqui; a lista para onde ele leva é de uma empresa e
+as inclui, e o cartão diz isso. O developer vê só a tarefa de
 integração, sem dados fiscais.
 
 A tarefa (#510) é uma lista fechada em `console-task.ts`. Vale `?tarefa=`, a
@@ -536,7 +542,7 @@ leva `env=`; um endereço com o outro ambiente não troca o console sozinho: diz
 de qual ambiente é e oferece a troca. O servidor confere o ambiente em cada
 consulta. O link para uma emissão segue a mesma regra (#1353): sem `env=`, a DPS
 de produção não abre numa aba nova, que começa no Sandbox. As pendências do sino
-e do Início levam o ambiente do deployment, o único que `consoleHome.alerts` lê.
+e do Início levam o ambiente do item, que `consoleHome.alerts` devolve (#1356).
 "Recentes", no Início, segue o ambiente da lateral, como Documentos; as importações
 só aparecem no ambiente do deployment, o único em que existem.
 

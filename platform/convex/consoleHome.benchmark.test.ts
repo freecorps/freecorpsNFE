@@ -19,7 +19,8 @@ import { benchmarkLimits } from "../../scripts/lib/budget.mjs";
  * 6 imports of 20 files per company. The rows are clones of records produced by the real
  * importer and by `buildSnapshot`, so their sizes are those of production rows. The ceilings in
  * `budget.json` are the "tudo no limite" reads plus 10%: of `summary` as measured in #569, of
- * `alerts` as measured in #1015. "emissões pausadas" is the most the bell reads of issuances.
+ * `alerts` as measured in #1356, which no longer reads the good batches. "emissões pausadas" is the
+ * most the bell reads of issuances; "muitos lotes" and "emissão real rejeitada" are #1356's volume.
  */
 const DAY = 86_400_000;
 const NOW = Date.UTC(2026, 9, 15, 15);
