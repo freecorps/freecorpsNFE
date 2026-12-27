@@ -25,7 +25,7 @@ export const roundingLabels: Record<FullExchangeRule["rounding"], string> = {
   truncate: "Truncar no centavo",
 };
 export const referenceLabels: Record<FullExchangeRule["reference"], string> = {
-  issue: "Data da emissão",
+  issue: "Data da emissão da DPS",
   invoice: "Data da fatura",
 };
 /** The rule in force, with every choice made: a rule saved before #381 has no reference. */
@@ -44,6 +44,6 @@ export const exchangeRuleIn = (
 export function exchangeRuleText(rule: FullExchangeRule, date?: string) {
   const rounding =
     rule.rounding === "half-up" ? "arredondado ao centavo mais próximo" : "truncado no centavo";
-  const reference = rule.reference === "invoice" ? "da fatura" : "da emissão";
+  const reference = rule.reference === "invoice" ? "da fatura" : "da emissão da DPS";
   return `PTAX de ${rule.quote === "sale" ? "venda" : "compra"} do dia útil anterior à data ${reference}${date ? ` (${formatIsoDate(date)})` : ""}, com o valor em reais ${rounding}`;
 }

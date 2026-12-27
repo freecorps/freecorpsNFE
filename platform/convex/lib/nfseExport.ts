@@ -149,7 +149,7 @@ export const REPORT_COLUMNS = [
   "numero_nfse",
   "chave_acesso",
   "competencia",
-  "data_emissao",
+  "data_emissao_dps",
   "valor_reais",
   "moeda",
   "valor_origem",

@@ -215,6 +215,8 @@ pessoa. O cancelamento parado fica na observação da nota, que segue autorizada
 e no resumo. No sandbox, o nome dos arquivos, a coluna `ambiente` e o
 resumo dizem que o conteúdo não tem validade fiscal; em produção os nomes não
 mudam. Coluna nova entra no fim, porque há quem leia o CSV por posição.
+`data_emissao_dps` é a data declarada na DPS, não a da NFS-e
+([datas da nota](ISSUANCE.md#issuanceinput)).
 
 Um XML ausente, grande demais ou com tamanho ou hash divergente não falha o
 lote: o arquivo fica fora do ZIP e o relatório marca a nota; o outro arquivo

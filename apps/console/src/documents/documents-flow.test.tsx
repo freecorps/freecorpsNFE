@@ -827,6 +827,34 @@ describe("origem da NFS-e (#1359)", () => {
     expect(screen.getByText(/Já registrado antes/)).toBeTruthy();
     expect(screen.queryByText(/importad/i)).toBeNull();
   });
+  it.each(["issued-xml", "distribution-xml", "imported-xml"])(
+    "%s: a data do fisco tem o nome do DANFSe, não o da data da DPS (#1522)",
+    (source) => {
+      show(source, { issuedAt: captured.issuedAt });
+      const named = () =>
+        [...document.querySelectorAll("dt")]
+          .filter((term) => /emissão/i.test(term.textContent))
+          .map((term) => [term.textContent, term.nextElementSibling?.textContent]);
+      expect(named()).toEqual([
+        ["Emissão da NFS-e", "02/10/2026"],
+        ["Emissão da NFS-e", "02/10/2026"],
+      ]);
+      cleanup();
+      state.search = { company: "company" };
+      render(<Documents org={org} contextKey="test" />);
+      expect(screen.getByRole("columnheader", { name: "Emissão do documento" })).toBeTruthy();
+      expect(screen.queryByRole("columnheader", { name: "Emissão" })).toBeNull();
+      cleanup();
+      // The NF-e has a single issue date (`dhEmi`), and keeps the plain name.
+      state.search = { company: "company", document: "document" };
+      state.queries["documents:detail"] = invoice({});
+      render(<Documents org={org} contextKey="test" />);
+      expect(named()).toEqual([
+        ["Emissão", "02/10/2026"],
+        ["Data de emissão", "02/10/2026"],
+      ]);
+    },
+  );
   it("a lista mostra a origem da nota", () => {
     show("distribution-xml");
     cleanup();

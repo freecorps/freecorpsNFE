@@ -381,6 +381,9 @@ no Stripe. As regras que o validador não explica sozinho:
   da fatura. Data passada vai em `dhEmi` com `T12:00:00-03:00`. A competência
   não pode ser posterior ao mês da emissão, e `dCompet` é o último dia do mês
   ou a data de emissão, o que vier antes (E0015).
+  A NFS-e tem ainda a data em que o fisco a gerou (`dhProc`), que é o `issuedAt`
+  do documento e pode ser posterior. As duas nunca levam o mesmo nome na tela
+  nem no CSV: são "Emissão da DPS" e "Emissão da NFS-e", como no DANFSe (#1522).
 - **Documento do tomador.** A máscara é aceita, mas a API pública é estrita
   quanto à caixa: as letras do CNPJ alfanumérico vão em maiúsculas
   (`ISSUANCE_TAKER_DOCUMENT_INVALID`), porque o pedido de uma integração é dado

@@ -162,6 +162,11 @@ const nfseOrigins = {
     help: "Emitida pela plataforma. A situação fiscal vem dos XML preservados, a NFS-e autorizada e os eventos dela, sem nova consulta ao fisco.",
   },
 } as const;
+/**
+ * The `issuedAt` of an NFS-e is the authority's date (`dhProc`; `DataEmissao` in the ABRASF), named
+ * as in the DANFSe. The date the issuer declares is "Emissão da DPS", shown in Emissões (#1522).
+ */
+const NFSE_ISSUED = "Emissão da NFS-e";
 /** The import's words would contradict a note the platform issued or captured. */
 const versionResults: Record<string, string> = {
   ...importCodeMessages,
@@ -981,7 +986,7 @@ function DocumentList({
                   },
                   {
                     key: "issued",
-                    header: "Emissão",
+                    header: "Emissão do documento",
                     cell: (doc) => (
                       <>
                         <span className="fiscal-num">{formatIsoDate(doc.issuedAt)}</span>
@@ -1205,7 +1210,7 @@ function DocumentDetail({
             <dd>{detail.summary.issuer ?? "Emitente não informado"}</dd>
           </div>
           <div className="fiscal-facts__item">
-            <dt>Emissão</dt>
+            <dt>{detail.model === "nfse" ? NFSE_ISSUED : "Emissão"}</dt>
             <dd className="fiscal-num">{formatIsoDate(detail.summary.issuedAt)}</dd>
           </div>
           <div className="fiscal-facts__item">
@@ -1929,7 +1934,11 @@ function DocumentData({ detail }: { detail: Detail }) {
                 </>
               ),
             },
-            { key: "issued", term: "Data de emissão", value: formatIsoDate(data.issuedAt) },
+            {
+              key: "issued",
+              term: data.kind === "service-invoice" ? NFSE_ISSUED : "Data de emissão",
+              value: formatIsoDate(data.issuedAt),
+            },
             ...(data.kind === "invoice"
               ? invoiceFields(data)
               : [

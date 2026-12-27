@@ -231,13 +231,13 @@ export function validateDraft(
   if (!profile.activities.some((a) => a.code.toUpperCase() === draft.activityCode.toUpperCase()))
     errors.activityCode = "Escolha uma atividade do perfil de emissão.";
   const today = todayInBrasilia(now);
-  if (!isCalendarDate(draft.issueDate)) errors.issueDate = "Informe a data da emissão.";
+  if (!isCalendarDate(draft.issueDate)) errors.issueDate = "Informe a data da emissão da DPS.";
   else if (draft.issueDate > today)
-    errors.issueDate = "A data da emissão não pode ser futura (horário de Brasília).";
+    errors.issueDate = "A data da emissão da DPS não pode ser futura (horário de Brasília).";
   if (!isCompetence(draft.competence))
     errors.competence = "Informe a competência no formato mês/ano.";
   else if (draft.competence > (errors.issueDate ? today : draft.issueDate).slice(0, 7))
-    errors.competence = "A competência não pode ser posterior ao mês da emissão.";
+    errors.competence = "A competência não pode ser posterior ao mês da emissão da DPS.";
   if (invoiceDateUsed(draft, profile)) {
     if (!isCalendarDate(draft.invoiceDate)) errors.invoiceDate = "Informe a data da fatura.";
     else if (draft.invoiceDate > today)
@@ -409,7 +409,7 @@ export const serverMessages: Record<string, string> = {
   ISSUANCE_WITHHOLDING_INVALID:
     "A retenção do ISS exige tomador com CNPJ e não se aplica à exportação ou ao regime especial na Sefin Nacional.",
   ISSUANCE_COMPETENCE_INVALID: "Informe a competência no formato mês/ano.",
-  ISSUANCE_COMPETENCE_FUTURE: "A competência não pode ser posterior ao mês da emissão.",
+  ISSUANCE_COMPETENCE_FUTURE: "A competência não pode ser posterior ao mês da emissão da DPS.",
   ISSUANCE_DATE_INVALID: "Informe uma data válida.",
   ISSUANCE_DATE_FUTURE: "A data não pode ser futura (horário de Brasília).",
   ISSUANCE_INVOICE_DATE_REQUIRED:
@@ -469,7 +469,7 @@ export function issuanceError(error: unknown): { message: string; field?: string
 export function fieldTargets(draft: Draft): Array<[field: string, id: string, label: string]> {
   const common: Array<[string, string, string]> = [
     ["activityCode", "issuance-activity", "Atividade do perfil"],
-    ["issueDate", "issuance-date", "Data da emissão"],
+    ["issueDate", "issuance-date", "Data da emissão da DPS"],
     ["competence", "issuance-competence", "Competência"],
     ["issuerEmail", "issuance-issuer-email", "E-mail do prestador"],
     ["description", "issuance-description", "Descrição do serviço"],
