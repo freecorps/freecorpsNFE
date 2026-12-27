@@ -4356,6 +4356,35 @@ describe("conexão Stripe", () => {
       expect(await listed()).toMatchObject({ previous: [{ id: second._id }, { id: first._id }] });
     });
 
+    it.each(["issued", "pending_data"] as const)(
+      "a correção em %s passa direto da tentativa que outra conexão do projeto teve rejeitada",
+      async (state) => {
+        const { f, first, owner, operator, eventId, complete, listed } = await rejected();
+        const b = await connect({ ...f, owner });
+        const lines = { data: [{ description: "Teste [simular:rejeicao]" }] };
+        await deliver(f, b, invoicePaid({ lines }));
+        const other = (await events(f)).find((e) => e.connectionId === b)!;
+        expect(other).toMatchObject({ state: "issued", issuanceId: first._id });
+        const taker = { ...corrected, name: "Outro Tomador Inc." };
+        await operator.mutation(api.stripe.completeEvent, { eventId: other._id, taker });
+        await step(f);
+        const second = (await issuances(f))[1]!;
+        await drive(f.t, second.operationId);
+        if (state === "pending_data")
+          await f.t.run((ctx) =>
+            ctx.db.patch("stripeEvents", eventId, { state, issuanceId: undefined }),
+          );
+        expect(await complete(operator)).toBe("OK");
+        await step(f);
+        const third = (await issuances(f))[2]!;
+        expect(await listed()).toMatchObject({
+          state: "issued",
+          issuance: { id: third._id },
+          previous: [{ id: second._id }, { id: first._id }],
+        });
+      },
+    );
+
     it.each([
       ["desligada", "STRIPE_CONNECTION_DISABLED"],
       ["com a concessão revogada", "STRIPE_CONNECTION_REVOKED"],

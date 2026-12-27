@@ -720,7 +720,7 @@ async function releaseAccess(ctx: MutationCtx, eventId: Id<"stripeEvents">) {
  * note: processing, uncertain, authorized or cancelled is refused. Whoever releases second, twice
  * or at the same time, finds the event `queued` and is refused too.
  *
- * The attempt moves past every rejected NFS-e, also those that another connection of the project
+ * The attempt moves past every rejected NFS-e of the company in the environment, also those that another connection of the project
  * or the API asked for with the same keys: with other data, their key would refuse this charge
  * forever. It stops at a key whose NFS-e may stand, and the issuance answers by it.
  */

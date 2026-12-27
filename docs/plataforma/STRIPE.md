@@ -435,8 +435,8 @@ plano permite (#1014). Se outra conexão já a emitiu, a linha fica `ignored` co
 segue só a conexão que emitiu.
 A primeira a emitir fica com a nota; se o fisco rejeitar essa NFS-e, ela
 deixa de contar, e a próxima conexão que emitir, em outro projeto, fica com o
-pagamento. No mesmo projeto a chave de idempotência é a mesma: as duas linhas
-apontam a nota rejeitada, e uma pessoa libera por qualquer uma delas. Se uma conexão emite só faturas e a outra só
+pagamento. A linha que já ficou `ignored` não se libera: corrija ou tente de
+novo pela conexão que emitiu. Se uma conexão emite só faturas e a outra só
 checkouts, o Checkout com fatura emite uma nota em qualquer ordem de chegada,
 mesmo com o `invoice.paid` sem PaymentIntent antes do `invoice_payment.paid`: a
 linha do checkout guarda o id da fatura que a sessão traz em `invoice` (#811).
@@ -490,7 +490,7 @@ Se divergirem, por exemplo na descrição, o segundo pedido pela API recebe
 HTTP 409 com `IDEMPOTENCY_CONFLICT`. Se a API chegar primeiro, o evento
 divergente fica em falha com o mesmo código. Confira a DPS original antes
 de agir: enquanto ela puder valer, liberar o evento repete a falha. Rejeitada,
-a liberação passa para a primeira chave livre (`stripe:{id}:{n}`; prova:
+na mesma empresa e ambiente, a liberação passa para a primeira chave livre (`stripe:{id}:{n}`; prova:
 `platform/convex/stripe.test.ts` › "a tentativa gasta por outro pedido só é
 pulada depois que a nota dele é rejeitada").
 
