@@ -44,6 +44,7 @@ const answersWithoutSession: Record<string, { reason: string; value: unknown }> 
       emailChange: false,
       emailRecovery: false,
       invitationEmail: false,
+      openRegistration: false,
       registration: false,
     },
   },

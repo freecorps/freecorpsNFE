@@ -205,10 +205,25 @@ it("lifts the allowlist with * only in the installation profile (#428)", () => {
   expect(recipientAllowed(listed, "A@example.invalid")).toBe(true);
   expect(recipientAllowed(listed, "b@example.invalid")).toBe(false);
 });
+it("tells whether anyone can sign up, never who is authorized (#1378)", async () => {
+  const t = platformTest();
+  const open = async () => {
+    const answer = await t.query(api.account.capabilities, {});
+    expect(JSON.stringify(answer)).not.toContain("@");
+    return answer.openRegistration;
+  };
+  expect(await open()).toBe(false);
+  vi.stubEnv("APP_ENV", "installation");
+  vi.stubEnv("API_URL", "https://rest.operator.invalid");
+  expect(await open()).toBe(false);
+  vi.stubEnv("ACCOUNT_EMAIL_RECIPIENTS", "*");
+  expect(await open()).toBe(true);
+});
 it("refuses unsigned calls, forged IPs and foreign origins before creating an account", async () => {
   const t = platformTest();
   expect(await t.query(api.account.capabilities, {})).toEqual({
     registration: true,
+    openRegistration: false,
     emailRecovery: true,
     invitationEmail: true,
     emailChange: true,

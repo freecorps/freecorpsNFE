@@ -11,7 +11,7 @@ import { authClient } from "./auth";
 import { forgetOrganization } from "./session-handoff";
 import { Button } from "../ui/button";
 import { FormField, Input, invalidFields, useFieldErrors, useStepFocus } from "../ui/form";
-import { checkFields } from "./account-validation";
+import { checkFields, codeDigits } from "./account-validation";
 import { Callout, Card, Page, PageHeader, SkeletonBlock } from "../ui/layout";
 import { discardDrafts } from "../lib/form-drafts";
 import { useRecentLogin } from "./recent-login";
@@ -290,9 +290,8 @@ function EmailCard({ email }: { email: string }) {
                 className="ui-mono"
                 inputMode="numeric"
                 autoComplete="one-time-code"
-                maxLength={8}
                 value={code}
-                onChange={(event) => setCode(event.target.value)}
+                onChange={(event) => setCode(codeDigits(event.target.value, 8))}
                 required
                 disabled={busy}
               />

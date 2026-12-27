@@ -171,6 +171,7 @@ it("isolates local databases, checks origins and disables passwordless sign-in",
     body: JSON.stringify({ email, password, name: "Foreign" }),
   });
   expect(foreign.status).toBe(403);
+  expect((await a.query(api.account.capabilities, {})).openRegistration).toBe(true);
   vi.stubEnv("CONVEX_SITE_URL", "https://modest-seal-118.convex.site");
   await expect(a.query(api.account.capabilities, {})).rejects.toThrow("loopback");
 });

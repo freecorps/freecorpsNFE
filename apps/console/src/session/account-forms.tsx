@@ -3,12 +3,17 @@ import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { useConvexAuth, useQuery } from "convex/react";
 import { api } from "../../../../platform/convex/_generated/api";
 import { authClient } from "./auth";
-import { checkFields, fieldProps, focusFirstError, type FieldErrors } from "./account-validation";
+import {
+  checkFields,
+  codeDigits,
+  fieldProps,
+  focusFirstError,
+  type FieldErrors,
+} from "./account-validation";
 import { afterLoginHref, rememberEmail, rememberedEmail, safeRedirect } from "./session-handoff";
 import { browserSessionHint } from "./session-hint";
 import { adClickId } from "../../../../platform/ad-click";
 import { AuthLayout } from "./auth-layout";
-import { local } from "../lib/environment";
 import { Button, buttonClass } from "../ui/button";
 import { Callout, SkeletonBlock } from "../ui/layout";
 import { FormField, Input, useStepFocus } from "../ui/form";
@@ -20,11 +25,8 @@ const content: Record<Mode, { title: string; description: string; submit: string
   {
     signup: {
       title: "Crie sua conta",
-      // Os perfis locais aceitam qualquer e-mail; os outros, só os autorizados no painel
-      // (`ACCOUNT_EMAIL_RECIPIENTS`), e aceitam os demais sem criar conta.
-      description: local
-        ? "Use um e-mail que você possa verificar. A senha precisa ter entre 16 e 128 caracteres."
-        : "Use um e-mail autorizado neste painel e que você possa verificar. A senha precisa ter entre 16 e 128 caracteres.",
+      description:
+        "Use um e-mail que você possa verificar. A senha precisa ter entre 16 e 128 caracteres.",
       submit: "Criar conta",
       busy: "Criando conta…",
     },
@@ -56,7 +58,10 @@ const content: Record<Mode, { title: string; description: string; submit: string
  * then, in secondary text equal for everyone, to who already had an account or an e-mail outside
  * the authorized list. It never states that the account was created or the code sent.
  */
-const SIGNUP_AUTHORIZED = local ? "" : "O código só chega a e-mail autorizado neste painel. ";
+const SIGNUP_AUTHORIZED = "O código só chega a e-mail autorizado neste painel. ";
+/** With a list, the server accepts the other addresses without creating the account. */
+const SIGNUP_LISTED =
+  "Use um e-mail autorizado neste painel e que você possa verificar. A senha precisa ter entre 16 e 128 caracteres.";
 const CODE_RESENT =
   "Se este e-mail tiver um cadastro aguardando verificação, enviamos um novo código. Use sempre o código mais recente.";
 const RECOVERY_SENT =
@@ -122,6 +127,7 @@ export function AccountForm({ mode }: { mode: Mode }) {
   const [signupPassword, setSignupPassword] = useState("");
   const [verified, setVerified] = useState(false);
   const text = content[mode];
+  const listed = capabilities?.openRegistration === false;
   const step: Mode = mode === "signup" && done ? "verify-email" : mode;
   const finished = (mode !== "signup" && done) || verified;
   // The title stays the one of the form: what happened is in the text below it.
@@ -334,7 +340,7 @@ export function AccountForm({ mode }: { mode: Mode }) {
                   <strong>{email.trim()}</strong>. Ele vale por dez minutos.
                 </p>
                 <p className="auth-note">
-                  {SIGNUP_AUTHORIZED}Já tem conta com este e-mail?{" "}
+                  {listed && SIGNUP_AUTHORIZED}Já tem conta com este e-mail?{" "}
                   <Link to="/login" search={forward} onClick={() => rememberEmail(email)}>
                     Entre
                   </Link>{" "}
@@ -347,7 +353,9 @@ export function AccountForm({ mode }: { mode: Mode }) {
               </div>
             ) : (
               <p className="auth-card__description">
-                <span {...reserve}>{text.description}</span>
+                <span {...reserve}>
+                  {mode === "signup" && listed ? SIGNUP_LISTED : text.description}
+                </span>
               </p>
             )}
             <form
@@ -390,7 +398,10 @@ export function AccountForm({ mode }: { mode: Mode }) {
                     id="otp"
                     name="otp"
                     inputMode="numeric"
-                    maxLength={8}
+                    onChange={(event) => {
+                      const digits = codeDigits(event.target.value, 8);
+                      if (digits !== event.target.value) event.target.value = digits;
+                    }}
                     autoComplete="one-time-code"
                     className="ui-mono"
                     disabled={busy}

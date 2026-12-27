@@ -1,4 +1,5 @@
 import { authClient } from "./auth";
+import { codeDigits } from "./account-validation";
 import { Button } from "../ui/button";
 import { FormField, Input, controlProps, useStepFocus } from "../ui/form";
 
@@ -28,7 +29,7 @@ export async function verifySecondFactor(
 ) {
   const result = backup
     ? await client.twoFactor.verifyBackupCode({ code: code.trim() })
-    : await client.twoFactor.verifyTotp({ code: code.replace(/\s/g, "") });
+    : await client.twoFactor.verifyTotp({ code });
   return result.error;
 }
 
@@ -71,10 +72,12 @@ export function SecondFactorField({
           name="code"
           autoComplete="one-time-code"
           inputMode={backup ? "text" : "numeric"}
-          maxLength={backup ? 32 : 8}
+          maxLength={backup ? 32 : undefined}
           value={code}
           disabled={disabled}
-          onChange={(event) => setCode(event.target.value)}
+          onChange={(event) =>
+            setCode(backup ? event.target.value : codeDigits(event.target.value, 6))
+          }
         />
       </FormField>
       <Button

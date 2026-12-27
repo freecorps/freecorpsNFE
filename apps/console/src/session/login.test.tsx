@@ -70,51 +70,48 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-describe("cadastro com e sem allowlist (#517)", () => {
-  // Os perfis locais aceitam qualquer e-mail; os outros, só os de `ACCOUNT_EMAIL_RECIPIENTS`.
-  const cases = [
-    { appEnv: "development", authorized: false },
-    { appEnv: "installation", authorized: true },
-  ];
-  for (const { appEnv, authorized } of cases) {
-    it(`${appEnv}: o login ${authorized ? "condiciona" : "não condiciona"} o cadastro ao e-mail autorizado`, async () => {
-      const page = await renderLogin(appEnv);
-      expect(page.textContent?.includes("autorizado") ?? false).toBe(authorized);
-      expect(screen.getByRole("link", { name: "Criar conta" })).toBeTruthy();
-      if (!authorized)
-        expect(screen.getByText(/Se ainda não tem uma, crie a sua abaixo\./)).toBeTruthy();
+// #1378: o build é o mesmo; quem diz se há lista é o servidor.
+describe.each([false, true])("cadastro com allowlist: %s (#517)", (authorized) => {
+  beforeEach(() => {
+    Object.assign(state.queries["account:capabilities"] as object, {
+      openRegistration: !authorized,
     });
+  });
+  it(`o login ${authorized ? "condiciona" : "não condiciona"} o cadastro ao e-mail autorizado`, async () => {
+    const page = await renderLogin("installation");
+    expect(page.textContent?.includes("autorizado") ?? false).toBe(authorized);
+    expect(screen.getByRole("link", { name: "Criar conta" })).toBeTruthy();
+    if (!authorized)
+      expect(screen.getByText(/Se ainda não tem uma, crie a sua abaixo\./)).toBeTruthy();
+  });
 
-    it(`${appEnv}: o cadastro ${authorized ? "condiciona" : "não condiciona"} o envio ao e-mail autorizado`, async () => {
-      vi.resetModules();
-      vi.stubEnv("VITE_APP_ENV", appEnv);
-      const { AccountForm } = await import("./account-forms");
-      const page = render(createElement(AccountForm, { mode: "signup" })).container;
-      expect(page.textContent?.includes("autorizado") ?? false).toBe(authorized);
-      fireEvent.change(screen.getByLabelText("Seu nome"), { target: { value: "Ana" } });
-      fireEvent.change(screen.getByLabelText("E-mail"), {
-        target: { value: "ana@example.invalid" },
-      });
-      fireEvent.change(screen.getByLabelText("Senha"), {
-        target: { value: "frase longa de teste 123" },
-      });
-      fireEvent.click(screen.getByRole("button", { name: "Criar conta" }));
-      await screen.findByText(/Procure o código de verificação de oito dígitos/);
-      // #763: one text for who just signed up and for who already had an account, without
-      // telling which, nor claiming that the account was created or the code sent.
-      const status = screen.getByRole("status").textContent ?? "";
-      expect(status).toContain("ana@example.invalid");
-      expect(status.includes("O código só chega a e-mail autorizado neste painel")).toBe(
-        authorized,
-      );
-      expect(status).toContain("Já tem conta com este e-mail?");
-      expect(status).not.toMatch(/conta (foi )?criada|enviamos|código enviado|se ainda não/i);
-      expect(screen.getByRole("link", { name: "Entre" }).getAttribute("href")).toContain("/login");
-      expect(screen.getByRole("link", { name: "recupere a senha" }).getAttribute("href")).toContain(
-        "/forgot-password",
-      );
+  it(`o cadastro ${authorized ? "condiciona" : "não condiciona"} o envio ao e-mail autorizado`, async () => {
+    vi.resetModules();
+    vi.stubEnv("VITE_APP_ENV", "installation");
+    const { AccountForm } = await import("./account-forms");
+    const page = render(createElement(AccountForm, { mode: "signup" })).container;
+    expect(page.textContent?.includes("autorizado") ?? false).toBe(authorized);
+    fireEvent.change(screen.getByLabelText("Seu nome"), { target: { value: "Ana" } });
+    fireEvent.change(screen.getByLabelText("E-mail"), {
+      target: { value: "ana@example.invalid" },
     });
-  }
+    fireEvent.change(screen.getByLabelText("Senha"), {
+      target: { value: "frase longa de teste 123" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Criar conta" }));
+    await screen.findByText(/Procure o código de verificação de oito dígitos/);
+    // #763: one text for who just signed up and for who already had an account, without
+    // telling which, nor claiming that the account was created or the code sent.
+    const status = screen.getByRole("status").textContent ?? "";
+    expect(status).toContain("ana@example.invalid");
+    expect(status.includes("O código só chega a e-mail autorizado neste painel")).toBe(authorized);
+    expect(status).toContain("Já tem conta com este e-mail?");
+    expect(status).not.toMatch(/conta (foi )?criada|enviamos|código enviado|se ainda não/i);
+    expect(screen.getByRole("link", { name: "Entre" }).getAttribute("href")).toContain("/login");
+    expect(screen.getByRole("link", { name: "recupere a senha" }).getAttribute("href")).toContain(
+      "/forgot-password",
+    );
+  });
 });
 
 describe("telas de conta enquanto account.capabilities não responde (#645)", () => {

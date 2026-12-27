@@ -41,6 +41,8 @@ import { sha256Hex } from "./lib/sha256";
 
 /**
  * What the panel offers without a session, all from the account e-mail (`accountPolicy`).
+ * `openRegistration`: any e-mail can sign up. Anyone reads this answer, so it never says which
+ * addresses are authorized when it is false.
  * `invitationEmail`: the invitation code only reaches the person by e-mail, so without it the
  * console does not offer to send invitations (#538).
  * `emailChange`: changing the login e-mail needs a code sent to the new address, so without it
@@ -50,14 +52,16 @@ export const capabilities = query({
   args: {},
   returns: v.object({
     registration: v.boolean(),
+    openRegistration: v.boolean(),
     emailRecovery: v.boolean(),
     invitationEmail: v.boolean(),
     emailChange: v.boolean(),
   }),
   handler: async () => {
-    const { accounts } = requirePlatformEnvironment();
+    const { local, accounts } = requirePlatformEnvironment();
     return {
       registration: accounts.enabled,
+      openRegistration: local || accounts.allowedRecipients === "any",
       emailRecovery: accounts.enabled,
       invitationEmail: accounts.enabled,
       emailChange: accounts.enabled,

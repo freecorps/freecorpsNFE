@@ -7,7 +7,6 @@ import { afterLoginHref, rememberEmail, rememberedEmail, safeRedirect } from "./
 import { adClickId } from "../../../../platform/ad-click";
 import { checkFields, fieldProps, focusFirstError, type FieldErrors } from "./account-validation";
 import { AuthLayout } from "./auth-layout";
-import { local } from "../lib/environment";
 import { Pending } from "./session-layout";
 import { Button } from "../ui/button";
 import { Callout } from "../ui/layout";
@@ -227,7 +226,7 @@ export function Login() {
           {redirect?.startsWith("/accept-invitation")
             ? "Entre com o e-mail que recebeu o convite. Depois do login, você confere a organização e o papel antes de aceitar."
             : capabilities?.registration
-              ? local
+              ? capabilities.openRegistration
                 ? "Use o e-mail e a senha da sua conta. Se ainda não tem uma, crie a sua abaixo."
                 : "Use o e-mail e a senha da sua conta. Crie uma conta se o seu e-mail estiver autorizado neste painel."
               : "Use o e-mail e a senha da sua conta."}
