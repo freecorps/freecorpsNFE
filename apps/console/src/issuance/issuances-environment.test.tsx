@@ -70,6 +70,7 @@ const status = (state: "none" | "released" | "withdrawn" | "cut") => ({
   requirements: { declared: true, certificate: true, profile: true },
   terms: "emissao-fiscal-2026-12-06",
   acceptedTerms: null,
+  stripe: { on: 0, awaiting: 0, projects: [] },
 });
 const work = () =>
   render(

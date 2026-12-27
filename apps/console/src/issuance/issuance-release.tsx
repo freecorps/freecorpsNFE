@@ -1,12 +1,13 @@
 import { commonMessages, errorCode, messageForError } from "../lib/errors";
-import { useRef, useState } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { useMutation } from "convex/react";
+import { Link } from "@tanstack/react-router";
 import type { FunctionReturnType } from "convex/server";
 import type { Id } from "../../../../platform/convex/_generated/dataModel";
 import { api } from "../../../../platform/convex/_generated/api";
 import { ISSUANCE_TERMS_ARCHIVE } from "../../../../platform/convex/lib/issuanceTerms";
 import { TermsText } from "../terms/capture-terms";
-import { formatDateTime, formatIsoDate } from "../lib/format";
+import { formatDateTime, formatIsoDate, plural } from "../lib/format";
 import { ActionFailure } from "../lib/product-components";
 import { ReleaseCut } from "../lib/release-cut";
 import { Button, Callout, Checkbox, ConfirmDialog, DisabledReason } from "../ui";
@@ -95,6 +96,41 @@ function Terms({ version }: { version: string }) {
   );
 }
 
+/** The production Stripe connections that do not issue by the release (#1355), and where to confirm. */
+function StripeNote({
+  organizationSlug,
+  projects,
+  title,
+  children,
+}: {
+  organizationSlug: string;
+  /** Named only to who confirms. */
+  projects: IssuanceReleaseStatus["stripe"]["projects"];
+  title?: string;
+  children: ReactNode;
+}) {
+  return (
+    <Callout tone="warning" title={title}>
+      <p>{children}</p>
+      {projects.length ? (
+        <ul>
+          {projects.map(({ id, name }) => (
+            <li key={id}>
+              <Link
+                className="ui-link"
+                to="/app/$organizationSlug/developer/$developerSection/$projectId"
+                params={{ organizationSlug, developerSection: "stripe", projectId: id }}
+              >
+                {`Stripe em ${name}`}
+              </Link>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </Callout>
+  );
+}
+
 /**
  * The company's release of the real NFS-e issuance, at the top of Emissões in Produção (ADR
  * 0013). Off, for an owner or admin, the terms, the fiscal-validity warning and "Ativar emissão
@@ -103,10 +139,12 @@ function Terms({ version }: { version: string }) {
  */
 export function IssuanceRelease({
   organizationId,
+  organizationSlug,
   companyId,
   status,
   archived = false,
 }: {
+  organizationSlug: string;
   organizationId: Id<"organizations">;
   companyId: Id<"companies">;
   status: IssuanceReleaseStatus;
@@ -198,6 +236,7 @@ export function IssuanceRelease({
         </ReleaseCut>
       </div>
     );
+  const { stripe } = status;
   if (status.state === "released")
     return (
       <div className="capture-release">
@@ -228,6 +267,18 @@ export function IssuanceRelease({
           </p>
         ) : null}
         {confirmation}
+        {stripe.awaiting ? (
+          <StripeNote
+            organizationSlug={organizationSlug}
+            projects={stripe.projects}
+            title="Conexão Stripe à espera de confirmação"
+          >
+            {stripe.awaiting} {plural(stripe.awaiting, "conexão não emite", "conexões não emitem")}{" "}
+            até um Proprietário ou Administrador confirmar: a emissão real foi desativada e ativada
+            de novo, ou a empresa foi reativada.
+            {status.canManage ? " Confira e salve a configuração:" : ""}
+          </StripeNote>
+        ) : null}
       </div>
     );
   const off =
@@ -327,6 +378,17 @@ export function IssuanceRelease({
           Ao ativar, as chaves de API de produção desta empresa que podem emitir ou cancelar são
           revogadas; crie chaves novas depois.
         </Callout>
+        {stripe.on ? (
+          <StripeNote organizationSlug={organizationSlug} projects={stripe.projects}>
+            {stripe.on}{" "}
+            {plural(
+              stripe.on,
+              "conexão Stripe de Produção está ligada e não volta a emitir sozinha",
+              "conexões Stripe de Produção estão ligadas e não voltam a emitir sozinhas",
+            )}
+            . Depois de ativar, confira e salve a configuração:
+          </StripeNote>
+        ) : null}
         <div>
           <Button
             type="submit"

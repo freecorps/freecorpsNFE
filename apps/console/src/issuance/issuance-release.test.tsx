@@ -30,6 +30,13 @@ function repository(dir = process.cwd()): string {
   return repository(dirname(dir));
 }
 const archive = join(repository(), "docs/termos/arquivo");
+vi.mock("@tanstack/react-router", () => ({
+  Link: ({ children, params }: { children: React.ReactNode; params: Record<string, string> }) => (
+    <a href={`/${params.organizationSlug}/${params.developerSection}/${params.projectId}`}>
+      {children}
+    </a>
+  ),
+}));
 afterEach(() => {
   cleanup();
   vi.resetAllMocks();
@@ -49,9 +56,11 @@ const base: IssuanceReleaseStatus = {
   requirements: { declared: true, certificate: true, profile: true },
   terms: ISSUANCE_TERMS_VERSION,
   acceptedTerms: null,
+  stripe: { on: 0, awaiting: 0, projects: [] },
 };
 const show = (status: Partial<IssuanceReleaseStatus> = {}) =>
-  render(<IssuanceRelease {...ids} status={{ ...base, ...status }} />).container;
+  render(<IssuanceRelease {...ids} organizationSlug="equipe" status={{ ...base, ...status }} />)
+    .container;
 
 describe("termos da emissão fiscal arquivados", () => {
   it("cada arquivo tem a versão e o SHA-256 que o servidor registra, e o console mostra os bytes", () => {
@@ -163,7 +172,11 @@ describe("corte geral (#1132)", () => {
     state.mutate.mockReturnValue(new Promise((resolve) => (answer = resolve)));
     const cut = { ...base, available: false, state: "cut" } as const;
     const { rerender } = render(
-      <IssuanceRelease {...ids} status={{ ...cut, releaseRecorded: true }} />,
+      <IssuanceRelease
+        {...ids}
+        organizationSlug="equipe"
+        status={{ ...cut, releaseRecorded: true }}
+      />,
     );
     expect(screen.getByText("Emissão real interrompida neste site")).toBeTruthy();
     expect(screen.getByText(/volta a valer quando a interrupção terminar/)).toBeTruthy();
@@ -184,13 +197,17 @@ describe("corte geral (#1132)", () => {
     vi.useRealTimers();
     expect(state.mutate.mock.calls).toEqual([["issuanceFiscal:disable", ids]]);
     // Convex applies the new status before the mutation resolves: the dialog leaves first.
-    rerender(<IssuanceRelease {...ids} status={cut} />);
+    rerender(<IssuanceRelease {...ids} organizationSlug="equipe" status={cut} />);
     await act(async () => answer({ version: 2 }));
     expect(screen.getByText(/está desativada e não volta sozinha/)).toBeTruthy();
     expect(screen.queryByRole("button")).toBeNull();
     // Turned on again after the cut: the confirmation of the withdrawal does not come back.
     rerender(
-      <IssuanceRelease {...ids} status={{ ...base, state: "released", releaseRecorded: true }} />,
+      <IssuanceRelease
+        {...ids}
+        organizationSlug="equipe"
+        status={{ ...base, state: "released", releaseRecorded: true }}
+      />,
     );
     expect(screen.getByRole("button", { name: "Desativar" })).toBeTruthy();
     expect(screen.queryByRole("alertdialog")).toBeNull();
@@ -211,7 +228,14 @@ describe("corte geral (#1132)", () => {
 
 describe("empresa arquivada (#1040)", () => {
   const archived = (status: Partial<IssuanceReleaseStatus>) =>
-    render(<IssuanceRelease {...ids} status={{ ...base, ...status }} archived />).container;
+    render(
+      <IssuanceRelease
+        {...ids}
+        organizationSlug="equipe"
+        status={{ ...base, ...status }}
+        archived
+      />,
+    ).container;
 
   it("não oferece ativar a emissão real, nem depois de retirada", () => {
     for (const status of [{ state: "none" }, { state: "withdrawn" }] as const) {
@@ -229,5 +253,36 @@ describe("empresa arquivada (#1040)", () => {
       acceptedTerms: { version: ISSUANCE_TERMS_VERSION, acceptedAt: 1, acceptedBy: null },
     });
     expect(screen.getByRole("button", { name: /Retirar|Desativar/ })).toBeTruthy();
+  });
+});
+
+describe("conexões Stripe na ativação da emissão real (#1355)", () => {
+  const projects = [{ id: "p1", name: "Loja" }] as IssuanceReleaseStatus["stripe"]["projects"];
+  const link = () => screen.queryByRole("link", { name: "Stripe em Loja" })?.getAttribute("href");
+
+  it("antes de ativar, avisa que as ligadas não voltam a emitir sozinhas", () => {
+    show({ state: "withdrawn", stripe: { on: 2, awaiting: 0, projects } });
+    expect(document.body.textContent).toMatch(/2 conexões Stripe de Produção estão ligadas/);
+    expect(link()).toBe("/equipe/stripe/p1");
+    cleanup();
+    show({ state: "withdrawn" });
+    expect(document.body.textContent).not.toContain("Stripe");
+  });
+
+  it("ativa, diz quantas esperam; quem não confirma lê a quem cabe, sem atalho", () => {
+    show({ state: "released", stripe: { on: 2, awaiting: 1, projects } });
+    expect(document.body.textContent).toMatch(/1 conexão não emite até um\s+Proprietário/);
+    expect(link()).toBe("/equipe/stripe/p1");
+    cleanup();
+    show({
+      state: "released",
+      canManage: false,
+      stripe: { on: 2, awaiting: 1, projects: [] },
+    });
+    expect(document.body.textContent).toMatch(/até um\s+Proprietário ou Administrador confirmar/);
+    expect(document.body.textContent).not.toContain("Confira e salve");
+    cleanup();
+    show({ state: "released", stripe: { on: 2, awaiting: 0, projects } });
+    expect(document.body.textContent).not.toContain("Stripe");
   });
 });
