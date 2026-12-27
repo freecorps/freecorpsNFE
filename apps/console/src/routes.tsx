@@ -795,7 +795,7 @@ const nfeIssuancesRoute = createRoute({
     (m, { org, contextKey }) => (
       <SandboxOnly
         title="Emissões NF-e"
-        reason="Produção não emite NF-e nesta versão. As emissões, o perfil, a numeração e a inutilização ficam no Sandbox."
+        reason="Produção não emite NF-e nesta versão."
         inNoProduction
       >
         <m.NfeIssuances org={org} contextKey={contextKey} />
