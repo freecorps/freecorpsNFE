@@ -18,8 +18,10 @@ import {
   type DpsInput,
 } from "./src/index";
 import { nfseNationalKeyPattern } from "../contracts/src/labels";
+import { readNfseForDanfse } from "./src/danfse";
 import { NFSE_KEY } from "./src/key";
 import {
+  CHAVE_102,
   LETTERED_CHAVE,
   LETTERED_CNPJ,
   PRESTADOR_CNPJ,
@@ -130,6 +132,30 @@ describe("leitura", () => {
     expect(urls).toHaveLength(3);
   });
 
+  it("lê a nota, o evento e a distribuição com a chave do leiaute 1.02, com letras no código", () => {
+    const xml = nfseXml(nationalInput, undefined, CHAVE_102).replaceAll(
+      'versao="1.01"',
+      'versao="1.02"',
+    );
+    expect(parseNfse(xml, PRESTADOR_CNPJ)).toMatchObject({
+      ok: true,
+      roles: ["issuer"],
+      document: { key: CHAVE_102, number: "42" },
+    });
+    expect(parseNfseEvent(eventXml({ key: CHAVE_102 }))).toMatchObject({
+      ok: true,
+      document: { key: CHAVE_102 },
+    });
+    const body = JSON.stringify({
+      StatusProcessamento: "DOCUMENTOS_LOCALIZADOS",
+      LoteDFe: [{ NSU: 1, ChaveAcesso: CHAVE_102, ArquivoXml: gzipB64(xml) }],
+    });
+    expect(readDistribution({ status: 200, body })).toMatchObject({
+      documents: [{ accessKey: CHAVE_102 }],
+    });
+    expect(readNfseForDanfse(xml).chaveAcesso).toBe(CHAVE_102);
+  });
+
   it.each([
     ["minúsculas", LETTERED_CNPJ.toLowerCase()],
     ["dígito verificador errado", "12ABC345000189"],
@@ -146,7 +172,7 @@ describe("leitura", () => {
     });
   });
 
-  it("recusa a chave com letra fora do CNPJ, em minúscula ou com inscrição de CPF", () => {
+  it("recusa a chave com letra fora do CNPJ e do código, em minúscula ou com inscrição de CPF", () => {
     const at = (index: number, char: string) =>
       LETTERED_CHAVE.slice(0, index) + char + LETTERED_CHAVE.slice(index + 1);
     for (const key of [
@@ -156,6 +182,7 @@ describe("leitura", () => {
       at(21, "A"),
       at(22, "A"),
       at(23, "A"),
+      at(44, "A"),
       at(49, "A"),
       LETTERED_CHAVE.toLowerCase(),
       `${LETTERED_CHAVE}0`,

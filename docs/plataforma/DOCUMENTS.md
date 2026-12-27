@@ -185,7 +185,8 @@ sai como `recipient: null` e fica no XML original. O mesmo vale para o destinat�
 da NF-e com `idEstrangeiro` (#1384), que o DANFE imprime. O resumo e o envelope ganham
 `companyRole` (`issuer`, `taker` ou `intermediary`), lido do XML e ausente nos
 demais documentos para que a forma deles não mude. O leitor aceita o CNPJ
-alfanumérico nas posições que o `TSIdNFSe` da produção restrita (NT 009) define,
+alfanumérico nas posições que o `TSIdNFSe` da NT 009 define e, na chave do
+leiaute 1.02, as letras do código aleatório (posições 46 a 49),
 em qualquer ambiente: a leitura não depende do leiaute que a emissão usa
 ([ISSUANCE.md](ISSUANCE.md#cnpj-alfanumérico)). O dígito verificador do CNPJ
 com letras é conferido; o da chave não, como na numérica.

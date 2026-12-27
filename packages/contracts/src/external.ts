@@ -355,7 +355,7 @@ export const nfseNationalKey = z
   .string()
   .regex(nfseNationalKeyPattern)
   .describe(
-    "Chave de acesso da NFS-e nacional, 50 posições, com letras maiúsculas só no CNPJ alfanumérico do emitente (ADR 0018).",
+    "Chave de acesso da NFS-e nacional, 50 posições, com letras maiúsculas só no CNPJ alfanumérico do emitente e no código aleatório, posições 46 a 49 (ADR 0018).",
   );
 export const nfseCompanyRole = z
   .enum(nfseCompanyRoles)

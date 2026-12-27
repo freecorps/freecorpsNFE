@@ -141,6 +141,8 @@ export const CHAVE = "35503082112223330001810000000000000042260800000001";
  * com letras nas posições 10 a 23, número, ano e mês, código e dígito verificador.
  */
 export const LETTERED_CHAVE = `355030822${LETTERED_CNPJ}000000000004226080000000012`;
+/** `CHAVE` no leiaute 1.02: depois do ano e mês, série da DPS (5), código com letras (4) e DV. */
+export const CHAVE_102 = "355030822112223330001810000000000042260800001A7KZ1";
 export function nfseXml(
   dps: DpsInput,
   emit = `<CNPJ>${dps.prest.cnpj}</CNPJ><IM>12345</IM>`,

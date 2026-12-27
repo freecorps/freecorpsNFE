@@ -1,5 +1,5 @@
 /**
- * Leitura do XML da NFS-e nacional autorizada (`NFSe/infNFSe`, leiaute 1.01) e dos seus eventos
+ * Leitura do XML da NFS-e nacional autorizada (`NFSe/infNFSe`, leiautes 1.01 e 1.02) e dos seus eventos
  * registrados (`evento`) para os documentos `service-invoice` e `service-invoice-event` do
  * contrato `documents/1` (ADR 0018, §5). Só lê: não valida o XSD, não
  * confere assinatura e não consulta o fisco. Valores saem do texto declarado, sem ponto
@@ -16,7 +16,7 @@ import { NFSE_KEY, isXmlCnpj } from "./key.js";
 import { wellFormed } from "./schema.js";
 
 /** Versão do leitor, gravada em cada versão de documento que ele produz. */
-export const NFSE_PARSER_VERSION = "nfse-nacional-parser/3";
+export const NFSE_PARSER_VERSION = "nfse-nacional-parser/4";
 
 /**
  * O que o leitor aceita montar em memória. A maior NFS-e que o XSD de produção (v1.01-20260209)
