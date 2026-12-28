@@ -137,8 +137,12 @@ export async function requestNfeIssuance(
   if (refusal) return deny(refusal);
   const full = nfeRequestOf(input, nfeIssuerOf(company, profile!));
   // Everything the request decides is refused here, before any number is reserved (ADR 0016, §1).
+  const now = Date.now();
+  // Frozen already in Brasília (fixed -03:00, ADR 0016, §4) so the API and the console show the
+  // date of the XML. The same instant decides the IBS/CBS group here and in the worker.
+  const issuedAt = new Date(now - 3 * 60 * 60 * 1000).toISOString().slice(0, 19) + "-03:00";
   try {
-    checkNfeRequest(full);
+    checkNfeRequest(full, issuedAt.slice(0, 10));
   } catch (error) {
     refuseRequest(error);
   }
@@ -168,7 +172,6 @@ export async function requestNfeIssuance(
   );
   const series = profile!.series;
   const number = await reserveNfeNumber(ctx, scope, series);
-  const now = Date.now();
   const snapshot: NfeSnapshot = {
     version: SNAPSHOT_VERSION,
     request: full,
@@ -176,9 +179,8 @@ export async function requestNfeIssuance(
       environment: "homologation",
       series,
       number: String(number),
-      // `dhEmi` and the key's year and month come from this instant. Frozen already in Brasília
-      // (fixed -03:00, ADR 0016, §4) so the API and the console show the date of the XML.
-      issuedAt: new Date(now - 3 * 60 * 60 * 1000).toISOString().slice(0, 19) + "-03:00",
+      // `dhEmi` and the key's year and month come from this instant.
+      issuedAt,
       software: NFE_VER_PROC,
     },
   };

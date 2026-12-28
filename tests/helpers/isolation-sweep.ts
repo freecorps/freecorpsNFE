@@ -554,6 +554,10 @@ export const plainText = new Set([
   "ibsMunicipal",
   "ibs",
   "cbs",
+  "simplesActivity",
+  "ibsRate",
+  "ibsSimples",
+  "cbsSimples",
   "method",
   "cityName",
 ]);

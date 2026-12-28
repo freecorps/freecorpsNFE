@@ -45,7 +45,8 @@ empresa, nunca do pedido. Grupo fora do conjunto do regime é recusado com
 | ICMS, CRT 3   | `ICMS00` e `ICMS20` com `modBC` 3; `ICMS40` com CST 40 e 41                                                      | ST (10, 30, 60, 70), suspensão (50), diferimento (51), 90, FCP e desoneração |
 | ICMS, CRT 1   | `ICMSSN102` com CSOSN 102, 103, 300 e 400, no campo `cst` do pedido                                              | Crédito (101, 201), ST (202, 203, 500) e 900                                 |
 | PIS e COFINS  | Alíquota (CST 01, 02) e não tributado (04, 06, 07, 08, 09); no CRT 1, também `Outr` por alíquota com CST 49 e 99 | ST (05), por quantidade e os demais `Outr`                                   |
-| IBS e CBS     | CRT 3: CST 000, `cClassTrib` 000001, sem diferimento, devolução nem redução. CRT 1: sem o grupo                  | Os demais CST e classificações; no CRT 1, o grupo inteiro                    |
+| IBS e CBS     | CST 000, `cClassTrib` 000001: `gIBSCBS` no CRT 3 e no CRT 1 com regime regular; `gTribSN` no CRT 1 sem ele       | Os demais CST e classificações, diferimento, devolução e redução             |
+| Atividade     | CRT 1: `cAtivSN` 01 (revenda de mercadoria)                                                                      | 02, 03, 04 e 90, que não são venda pelo CFOP 5102                            |
 | IPI e II      | —                                                                                                                | Os grupos inteiros; `vIPI` e `vII` saem zerados                              |
 | Transporte    | `modFrete` 0 (por conta do emitente) e 9 (sem frete), sem transportadora nem volumes                             | Frete do destinatário e de terceiros                                         |
 | Pagamento     | `tPag` 01, 02, 05, 15 e 16, soma igual a `vNF`                                                                   | Cartão e PIX (pedem o grupo `card`), 90, 99 e troco                          |
@@ -56,17 +57,25 @@ Simples e CSOSN no regime normal são rejeitados pelo autorizador, e aqui antes
 de reservar número. Os CSOSN ficam no mesmo campo `cst` porque os códigos (três
 dígitos) não colidem com os CST e o regime já diz qual tabela vale.
 
-O Simples sai sem o grupo `IBSCBS` nos itens e sem o `IBSCBSTot`, com os totais
-de IBS/CBS do pedido em `0.00`: a obrigatoriedade do grupo para o Simples, que a
-ADR 0016, §2, e a ADR 0015 dão como 01/01/2027, passou para **01/03/2027** na
-NF-e e na NFC-e (Ato Conjunto RFB/CGIBS nº 7/2026, que alterou o nº 4/2026,
-conferido em fontes secundárias em 23/12/2026, não no DOU). Daí em diante o
-Simples sem regime regular informa `gTribSN` com as alíquotas efetivas (NT
-2026.005, já no PL 010i) e o optante pelo regime regular informa
-`tpRegimeIBSCBS` 1 com `gIBSCBS`; nenhum dos dois existe nesta montagem, e o
-grupo do regime normal não serve ao Simples. PIS e COFINS do Simples vão por
-`Outr` com CST 49 ou 99, como orienta a SEFAZ-PB para o Simples, em geral com base,
-alíquota e valor zerados; a conferência é a mesma do `Aliq`.
+O IBS e a CBS do Simples seguem a NT 2026.005, item 2.3, e dependem da opção da
+empresa, que fica no perfil NF-e (`regularIbsCbs`) e nunca no pedido:
+
+- **Sem regime regular**, cada item leva `gTribSN` (`ibsCbsSimples` no pedido),
+  com as alíquotas efetivas, e a nota leva os totais dele. A obrigatoriedade
+  começa nas notas de **01/03/2027**, pela data de Brasília: a ADR 0016, §2, e a
+  ADR 0015 dão 01/01/2027, e o
+  [Ato Conjunto RFB/CGIBS nº 7/2026](https://www.cgibs.gov.br/upload/arquivos/202611/13061456-ato-conjunto-7-rfb-cgibs-alteracao-ato-4.pdf)
+  mudou a data (art. 1º, § 1º, II, do Ato nº 4/2026). Antes dela o grupo é
+  opcional, em todos os itens ou em nenhum; sem ele, a nota sai sem `IBSCBSTot`.
+  Depois, o pedido sem o grupo é recusado aqui, mesmo que a regra UB12-10 ainda
+  não rejeite o Simples: em 27/12/2026 ela só valia para o CRT 3 na homologação
+  e estava sem data na produção.
+- **Com regime regular**, a nota leva `tpRegimeIBSCBS` 1 e o `gIBSCBS` do CRT 3,
+  obrigatório desde que a opção é salva no perfil.
+
+PIS e COFINS do Simples vão por `Outr` com CST 49 ou 99, como orienta a
+SEFAZ-PB para o Simples, em geral com base, alíquota e valor zerados; a
+conferência é a mesma do `Aliq`.
 
 ## Coerência
 
@@ -90,6 +99,10 @@ compara, com os helpers decimais de `fiscal-core`.
   `0.00`.
 - A base do IBS/CBS não é comparada com o `vProd`: a NT 2026.008 retirou a
   regra UB16-10.
+- O valor do `gTribSN` não é comparado com um produto: a NT 2026.005 não diz a
+  base da alíquota efetiva nem tem regra para ela. Só o valor diferente de zero
+  com alíquota zero é recusado; os totais seguem a soma exata (W59i-10 e
+  W59j-10).
 
 A recusa é um `NfeError` com `code` e `field` (o caminho no pedido, como
 `items[0].icms.amount`); a API e o SDK respondem o caminho com pontos do

@@ -19374,7 +19374,7 @@
                           "additionalProperties": false
                         },
                         "ibsCbs": {
-                          "description": "Grupo IBSCBS do item: obrigatório no CRT 3; no CRT 1 (Simples Nacional) fica ausente até a obrigatoriedade de 01/03/2027, e os totais de IBS/CBS vão em 0.00.",
+                          "description": "gIBSCBS do item: obrigatório no CRT 3 e no CRT 1 (Simples Nacional) cujo perfil NF-e declara o regime regular do IBS e da CBS; recusado no CRT 1 sem ele, que usa ibsCbsSimples.",
                           "type": "object",
                           "properties": {
                             "cst": {
@@ -19434,6 +19434,54 @@
                             "stateAmount",
                             "municipalRate",
                             "municipalAmount",
+                            "ibsAmount",
+                            "cbsRate",
+                            "cbsAmount"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "simplesActivity": {
+                          "description": "cAtivSN, atividade do Simples Nacional: 01, a única aceita nesta versão. Só no CRT 1; obrigatório quando o item leva ibsCbs ou ibsCbsSimples.",
+                          "type": "string",
+                          "maxLength": 8
+                        },
+                        "ibsCbsSimples": {
+                          "description": "gTribSN do item, do CRT 1 sem o regime regular do IBS e da CBS: obrigatório na nota emitida a partir de 01/03/2027 e opcional antes, em todos os itens ou em nenhum. Os totais ibsCbsBase, ibsState, ibsMunicipal, ibs e cbs vão em 0.00.",
+                          "type": "object",
+                          "properties": {
+                            "cst": {
+                              "type": "string",
+                              "maxLength": 8
+                            },
+                            "classification": {
+                              "type": "string",
+                              "maxLength": 16
+                            },
+                            "ibsRate": {
+                              "type": "string",
+                              "maxLength": 32,
+                              "description": "pIBSSN, alíquota efetiva do IBS no Simples."
+                            },
+                            "ibsAmount": {
+                              "type": "string",
+                              "maxLength": 32,
+                              "description": "vIBSSN."
+                            },
+                            "cbsRate": {
+                              "type": "string",
+                              "maxLength": 32,
+                              "description": "pCBSSN, alíquota efetiva da CBS no Simples."
+                            },
+                            "cbsAmount": {
+                              "type": "string",
+                              "maxLength": 32,
+                              "description": "vCBSSN."
+                            }
+                          },
+                          "required": [
+                            "cst",
+                            "classification",
+                            "ibsRate",
                             "ibsAmount",
                             "cbsRate",
                             "cbsAmount"
@@ -19535,6 +19583,16 @@
                         "type": "string",
                         "maxLength": 32,
                         "description": "vCBS."
+                      },
+                      "ibsSimples": {
+                        "type": "string",
+                        "maxLength": 32,
+                        "description": "vIBSSN total; obrigatório quando os itens levam ibsCbsSimples."
+                      },
+                      "cbsSimples": {
+                        "type": "string",
+                        "maxLength": 32,
+                        "description": "vCBSSN total; obrigatório quando os itens levam ibsCbsSimples."
                       }
                     },
                     "required": [
@@ -45545,7 +45603,7 @@
                       "additionalProperties": false
                     },
                     "ibsCbs": {
-                      "description": "Grupo IBSCBS do item: obrigatório no CRT 3; no CRT 1 (Simples Nacional) fica ausente até a obrigatoriedade de 01/03/2027, e os totais de IBS/CBS vão em 0.00.",
+                      "description": "gIBSCBS do item: obrigatório no CRT 3 e no CRT 1 (Simples Nacional) cujo perfil NF-e declara o regime regular do IBS e da CBS; recusado no CRT 1 sem ele, que usa ibsCbsSimples.",
                       "type": "object",
                       "properties": {
                         "cst": {
@@ -45605,6 +45663,54 @@
                         "stateAmount",
                         "municipalRate",
                         "municipalAmount",
+                        "ibsAmount",
+                        "cbsRate",
+                        "cbsAmount"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "simplesActivity": {
+                      "description": "cAtivSN, atividade do Simples Nacional: 01, a única aceita nesta versão. Só no CRT 1; obrigatório quando o item leva ibsCbs ou ibsCbsSimples.",
+                      "type": "string",
+                      "maxLength": 8
+                    },
+                    "ibsCbsSimples": {
+                      "description": "gTribSN do item, do CRT 1 sem o regime regular do IBS e da CBS: obrigatório na nota emitida a partir de 01/03/2027 e opcional antes, em todos os itens ou em nenhum. Os totais ibsCbsBase, ibsState, ibsMunicipal, ibs e cbs vão em 0.00.",
+                      "type": "object",
+                      "properties": {
+                        "cst": {
+                          "type": "string",
+                          "maxLength": 8
+                        },
+                        "classification": {
+                          "type": "string",
+                          "maxLength": 16
+                        },
+                        "ibsRate": {
+                          "type": "string",
+                          "maxLength": 32,
+                          "description": "pIBSSN, alíquota efetiva do IBS no Simples."
+                        },
+                        "ibsAmount": {
+                          "type": "string",
+                          "maxLength": 32,
+                          "description": "vIBSSN."
+                        },
+                        "cbsRate": {
+                          "type": "string",
+                          "maxLength": 32,
+                          "description": "pCBSSN, alíquota efetiva da CBS no Simples."
+                        },
+                        "cbsAmount": {
+                          "type": "string",
+                          "maxLength": 32,
+                          "description": "vCBSSN."
+                        }
+                      },
+                      "required": [
+                        "cst",
+                        "classification",
+                        "ibsRate",
                         "ibsAmount",
                         "cbsRate",
                         "cbsAmount"
@@ -45706,6 +45812,16 @@
                     "type": "string",
                     "maxLength": 32,
                     "description": "vCBS."
+                  },
+                  "ibsSimples": {
+                    "type": "string",
+                    "maxLength": 32,
+                    "description": "vIBSSN total; obrigatório quando os itens levam ibsCbsSimples."
+                  },
+                  "cbsSimples": {
+                    "type": "string",
+                    "maxLength": 32,
+                    "description": "vCBSSN total; obrigatório quando os itens levam ibsCbsSimples."
                   }
                 },
                 "required": [

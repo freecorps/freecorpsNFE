@@ -40,6 +40,8 @@ export interface NfeIssuer {
   stateRegistration: string;
   /** Código de regime tributário: 1 (Simples Nacional) ou 3 (regime normal). */
   taxRegime: string;
+  /** Só no CRT 1: opção pelo regime regular do IBS e da CBS (`tpRegimeIBSCBS` 1). */
+  regularIbsCbs?: boolean;
   address: NfeAddress;
 }
 
@@ -87,6 +89,19 @@ export interface NfeIbsCbs {
   cbsAmount: string;
 }
 
+/**
+ * IBS e CBS do Simples Nacional sem regime regular (`gTribSN`, NT 2026.005), com as alíquotas
+ * efetivas e os valores que o integrador apurou.
+ */
+export interface NfeIbsCbsSimples {
+  cst: "000";
+  classification: "000001";
+  ibsRate: string;
+  ibsAmount: string;
+  cbsRate: string;
+  cbsAmount: string;
+}
+
 export interface NfeItem {
   code: string;
   /** GTIN-8, 12, 13 ou 14; sem ele, `SEM GTIN`. */
@@ -106,8 +121,12 @@ export interface NfeItem {
   icms: NfeIcms;
   pis: NfeContribution;
   cofins: NfeContribution;
-  /** Obrigatório no CRT 3; ausente no CRT 1 (ver `ACCEPTED.ibsCbsByRegime`). */
+  /** `cAtivSN`, só no CRT 1; obrigatório com qualquer grupo de IBS e CBS. */
+  simplesActivity?: "01";
+  /** Obrigatório no CRT 3 e no CRT 1 com regime regular; recusado no CRT 1 sem ele. */
   ibsCbs?: NfeIbsCbs;
+  /** Só no CRT 1 sem regime regular; obrigatório a partir de `SIMPLES_IBSCBS_FROM`. */
+  ibsCbsSimples?: NfeIbsCbsSimples;
 }
 
 /** Totais que o integrador declara; a conferência os compara com os itens. */
@@ -127,6 +146,9 @@ export interface NfeTotals {
   ibsMunicipal: string;
   ibs: string;
   cbs: string;
+  /** Totais do `gTribSN`; obrigatórios quando os itens levam `ibsCbsSimples`. */
+  ibsSimples?: string;
+  cbsSimples?: string;
 }
 
 export interface NfePayment {
@@ -149,6 +171,12 @@ export interface NfeIssueRequest {
   technicalResponsible?: { cnpj: string; contact: string; email: string; phone: string };
 }
 
+/**
+ * Data de emissão (de Brasília) a partir da qual a NF-e do Simples sai com o grupo de IBS e CBS:
+ * Ato Conjunto RFB/CGIBS nº 4/2026, art. 1º, § 1º, II, com a redação do nº 7/2026.
+ */
+export const SIMPLES_IBSCBS_FROM = "2027-03-01";
+
 /** Grupos e códigos aceitos nesta entrega, publicados no documento da emissão. */
 export const ACCEPTED = {
   taxRegimes: ["1", "3"],
@@ -161,12 +189,8 @@ export const ACCEPTED = {
     "3": ["01", "02", "04", "06", "07", "08", "09"],
   },
   ibsCbs: [{ cst: "000", classification: "000001" }],
-  /**
-   * O grupo IBSCBS do item. O Simples Nacional fica sem ele até a obrigatoriedade de 01/03/2027
-   * (Ato Conjunto RFB/CGIBS nº 4/2026, art. 1º, § 1º, com a redação do nº 7/2026); depois, o
-   * Simples sem regime regular informa `gTribSN` (NT 2026.005), que esta montagem ainda não tem.
-   */
-  ibsCbsByRegime: { "1": "absent", "3": "required" },
+  /** `cAtivSN`: a revenda de mercadoria, a única atividade do CFOP 5102 com ICMS. */
+  simplesActivities: ["01"],
   presence: ["1", "2", "3", "9"],
   freightModes: ["0", "9"],
   payments: ["01", "02", "05", "15", "16"],
@@ -305,9 +329,91 @@ interface ItemFigures {
   ibsMunicipal: ExactDecimal;
   ibs: ExactDecimal;
   cbs: ExactDecimal;
+  ibsSimples: ExactDecimal;
+  cbsSimples: ExactDecimal;
 }
 
-function item(value: NfeItem, field: string, regime: Regime): ItemFigures {
+/** Qual grupo de IBS e CBS os itens da nota levam; o mesmo para todos. */
+type IbsCbsMode = "regular" | "simples" | "none";
+
+function ibsCbsMode(request: NfeIssueRequest, regime: Regime, issuedOn: string): IbsCbsMode {
+  if (regime === "3" || request.issuer.regularIbsCbs) return "regular";
+  return issuedOn >= SIMPLES_IBSCBS_FROM ||
+    request.items.some((entry) => entry?.ibsCbsSimples !== undefined)
+    ? "simples"
+    : "none";
+}
+
+const acceptedIbsCbs = (group: { cst: string; classification: string }) =>
+  ACCEPTED.ibsCbs.some((g) => g.cst === group.cst && g.classification === group.classification);
+
+/** O grupo do item no modo da nota: o do outro modo é recusado, e o do modo é obrigatório. */
+function itemIbsCbs(value: NfeItem, field: string, regime: Regime, mode: IbsCbsMode) {
+  const none = {
+    ibsCbsBase: ZERO,
+    ibsState: ZERO,
+    ibsMunicipal: ZERO,
+    ibs: ZERO,
+    cbs: ZERO,
+    ibsSimples: ZERO,
+    cbsSimples: ZERO,
+  };
+  const activity = value.simplesActivity;
+  if (regime === "3") {
+    if (activity !== undefined) fail("NFE_ISSUE_GROUP_UNSUPPORTED", field + ".simplesActivity");
+  } else if (activity !== undefined || mode !== "none")
+    oneOf(
+      activity,
+      ACCEPTED.simplesActivities,
+      "NFE_ISSUE_GROUP_UNSUPPORTED",
+      field + ".simplesActivity",
+    );
+  if (mode !== "regular" && value.ibsCbs !== undefined)
+    fail("NFE_ISSUE_GROUP_UNSUPPORTED", field + ".ibsCbs");
+  if (mode === "none") return none;
+
+  if (mode === "simples") {
+    const group = value.ibsCbsSimples;
+    const at = field + ".ibsCbsSimples";
+    if (!group || !acceptedIbsCbs(group)) fail("NFE_ISSUE_GROUP_UNSUPPORTED", at);
+    // A NT 2026.005 não diz a base da alíquota efetiva nem confere o produto; só o percentual
+    // zero decide o valor sozinho.
+    const effective = (tax: "ibs" | "cbs") => {
+      const percent = rate(group[`${tax}Rate`], `${at}.${tax}Rate`);
+      const result = amount(group[`${tax}Amount`], `${at}.${tax}Amount`);
+      if (percent.coefficient === "0" && result.coefficient !== "0")
+        fail("NFE_ISSUE_TAX_AMOUNT_MISMATCH", `${at}.${tax}Amount`);
+      return result;
+    };
+    return { ...none, ibsSimples: effective("ibs"), cbsSimples: effective("cbs") };
+  }
+
+  if (value.ibsCbsSimples !== undefined)
+    fail("NFE_ISSUE_GROUP_UNSUPPORTED", field + ".ibsCbsSimples");
+  const ibsCbs = value.ibsCbs;
+  if (!ibsCbs || !acceptedIbsCbs(ibsCbs)) fail("NFE_ISSUE_GROUP_UNSUPPORTED", field + ".ibsCbs");
+  const ibsCbsBase = amount(ibsCbs.base, field + ".ibsCbs.base");
+  const ibsState = amount(ibsCbs.stateAmount, field + ".ibsCbs.stateAmount");
+  const ibsMunicipal = amount(ibsCbs.municipalAmount, field + ".ibsCbs.municipalAmount");
+  const ibs = amount(ibsCbs.ibsAmount, field + ".ibsCbs.ibsAmount");
+  const cbs = amount(ibsCbs.cbsAmount, field + ".ibsCbs.cbsAmount");
+  const rated: Array<[ExactDecimal, string, string]> = [
+    [ibsState, ibsCbs.stateRate, "stateAmount"],
+    [ibsMunicipal, ibsCbs.municipalRate, "municipalAmount"],
+    [cbs, ibsCbs.cbsRate, "cbsAmount"],
+  ];
+  for (const [declared, percent, name] of rated) {
+    const rateField = field + ".ibsCbs." + name.replace("Amount", "Rate");
+    if (!within(declared, percentOf(ibsCbsBase, rate(percent, rateField))))
+      fail("NFE_ISSUE_TAX_AMOUNT_MISMATCH", field + ".ibsCbs." + name);
+  }
+  // vIBS é a soma de vIBSUF e vIBSMun (NT 2025.002, UB15), sem tolerância.
+  if (!same(ibs, add(ibsState, ibsMunicipal)))
+    fail("NFE_ISSUE_TAX_AMOUNT_MISMATCH", field + ".ibsCbs.ibsAmount");
+  return { ...none, ibsCbsBase, ibsState, ibsMunicipal, ibs, cbs };
+}
+
+function item(value: NfeItem, field: string, regime: Regime, mode: IbsCbsMode): ItemFigures {
   if (!value || typeof value !== "object") fail("NFE_ISSUE_FIELD_INVALID", field);
   text(value.code, 60, field + ".code");
   if (value.gtin !== undefined && (typeof value.gtin !== "string" || !validGtin(value.gtin)))
@@ -345,7 +451,7 @@ function item(value: NfeItem, field: string, regime: Regime): ItemFigures {
   }
   const pis = contribution(value.pis, field + ".pis", regime);
   const cofins = contribution(value.cofins, field + ".cofins", regime);
-  const common = {
+  return {
     icmsBase,
     icms: icmsAmount,
     total,
@@ -355,60 +461,20 @@ function item(value: NfeItem, field: string, regime: Regime): ItemFigures {
     other: optionalAmount(value.other, field + ".other"),
     pis: pis.amount,
     cofins: cofins.amount,
-  };
-
-  const ibsCbs = value.ibsCbs;
-  if (ACCEPTED.ibsCbsByRegime[regime] === "absent") {
-    if (ibsCbs !== undefined) fail("NFE_ISSUE_GROUP_UNSUPPORTED", field + ".ibsCbs");
-    return {
-      ...common,
-      ibsCbsBase: ZERO,
-      ibsState: ZERO,
-      ibsMunicipal: ZERO,
-      ibs: ZERO,
-      cbs: ZERO,
-    };
-  }
-  if (
-    !ibsCbs ||
-    !ACCEPTED.ibsCbs.some((g) => g.cst === ibsCbs.cst && g.classification === ibsCbs.classification)
-  )
-    fail("NFE_ISSUE_GROUP_UNSUPPORTED", field + ".ibsCbs");
-  const ibsCbsBase = amount(ibsCbs.base, field + ".ibsCbs.base");
-  const ibsState = amount(ibsCbs.stateAmount, field + ".ibsCbs.stateAmount");
-  const ibsMunicipal = amount(ibsCbs.municipalAmount, field + ".ibsCbs.municipalAmount");
-  const ibs = amount(ibsCbs.ibsAmount, field + ".ibsCbs.ibsAmount");
-  const cbs = amount(ibsCbs.cbsAmount, field + ".ibsCbs.cbsAmount");
-  const rated: Array<[ExactDecimal, string, string]> = [
-    [ibsState, ibsCbs.stateRate, "stateAmount"],
-    [ibsMunicipal, ibsCbs.municipalRate, "municipalAmount"],
-    [cbs, ibsCbs.cbsRate, "cbsAmount"],
-  ];
-  for (const [declared, percent, name] of rated) {
-    const rateField = field + ".ibsCbs." + name.replace("Amount", "Rate");
-    if (!within(declared, percentOf(ibsCbsBase, rate(percent, rateField))))
-      fail("NFE_ISSUE_TAX_AMOUNT_MISMATCH", field + ".ibsCbs." + name);
-  }
-  // vIBS é a soma de vIBSUF e vIBSMun (NT 2025.002, UB15), sem tolerância.
-  if (!same(ibs, add(ibsState, ibsMunicipal)))
-    fail("NFE_ISSUE_TAX_AMOUNT_MISMATCH", field + ".ibsCbs.ibsAmount");
-
-  return {
-    ...common,
-    ibsCbsBase,
-    ibsState,
-    ibsMunicipal,
-    ibs,
-    cbs,
+    ...itemIbsCbs(value, field, regime, mode),
   };
 }
 
 /**
- * Confere o pedido inteiro e devolve o código da UF do emitente. Lança `NfeError` com o código e
- * o caminho do primeiro campo recusado. Roda antes de reservar número: não depende de série,
- * número, data nem certificado.
+ * Confere o pedido inteiro e devolve o código da UF do emitente e o grupo de IBS e CBS da nota.
+ * Lança `NfeError` com o código e o caminho do primeiro campo recusado. Roda antes de reservar
+ * número: não depende de série, número nem certificado, só da data de emissão em Brasília
+ * (`issuedOn`, AAAA-MM-DD), que decide o grupo do Simples.
  */
-export function checkNfeRequest(request: NfeIssueRequest): { stateCode: string } {
+export function checkNfeRequest(
+  request: NfeIssueRequest,
+  issuedOn: string,
+): { stateCode: string; ibsCbs: IbsCbsMode } {
   if (!request || typeof request !== "object") fail("NFE_ISSUE_FIELD_INVALID", "request");
   text(request.operationNature, 60, "operationNature");
   oneOf(request.presence, ACCEPTED.presence, "NFE_ISSUE_FIELD_INVALID", "presence");
@@ -431,6 +497,8 @@ export function checkNfeRequest(request: NfeIssueRequest): { stateCode: string }
     "NFE_ISSUE_REGIME_UNSUPPORTED",
     "issuer.taxRegime",
   );
+  if (issuer.regularIbsCbs && regime !== "1")
+    fail("NFE_ISSUE_REGIME_UNSUPPORTED", "issuer.regularIbsCbs");
   const stateCode = address(issuer.address, "issuer.address");
 
   const recipient = request.recipient;
@@ -449,7 +517,8 @@ export function checkNfeRequest(request: NfeIssueRequest): { stateCode: string }
     request.items.length > LIMITS.items
   )
     fail("NFE_ISSUE_FIELD_INVALID", "items");
-  const figures = request.items.map((entry, index) => item(entry, `items[${index}]`, regime));
+  const mode = ibsCbsMode(request, regime, issuedOn);
+  const figures = request.items.map((entry, index) => item(entry, `items[${index}]`, regime, mode));
 
   const totals = request.totals;
   if (!totals || typeof totals !== "object") fail("NFE_ISSUE_FIELD_INVALID", "totals");
@@ -474,9 +543,16 @@ export function checkNfeRequest(request: NfeIssueRequest): { stateCode: string }
     ibsMunicipal: total("ibsMunicipal"),
     ibs: total("ibs"),
     cbs: total("cbs"),
+    ibsSimples: total("ibsSimples"),
+    cbsSimples: total("cbsSimples"),
   };
+  // Sem `gTribSN` nos itens, os totais dele podem faltar: a nota sai sem eles (W59h-20).
+  const optional = (key: keyof NfeTotals) =>
+    (key === "ibsSimples" || key === "cbsSimples") &&
+    mode !== "simples" &&
+    totals[key] === undefined;
   for (const key of Object.keys(expected) as Array<keyof NfeTotals>)
-    if (!same(amount(totals[key], "totals." + key), expected[key]))
+    if (!optional(key) && !same(amount(totals[key], "totals." + key), expected[key]))
       fail("NFE_ISSUE_TOTAL_MISMATCH", "totals." + key);
   if (expected.invoice.coefficient.startsWith("-") || expected.invoice.coefficient === "0")
     fail("NFE_ISSUE_TOTAL_MISMATCH", "totals.invoice");
@@ -507,5 +583,5 @@ export function checkNfeRequest(request: NfeIssueRequest): { stateCode: string }
     email(responsible.email, "technicalResponsible.email");
     pattern(responsible.phone, /^\d{6,14}$/, "technicalResponsible.phone");
   }
-  return { stateCode };
+  return { stateCode, ibsCbs: mode };
 }

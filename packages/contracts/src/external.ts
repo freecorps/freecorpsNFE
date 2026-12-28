@@ -1177,7 +1177,24 @@ export const nfeIssuanceRequest = object({
         })
           .optional()
           .describe(
-            "Grupo IBSCBS do item: obrigatório no CRT 3; no CRT 1 (Simples Nacional) fica ausente até a obrigatoriedade de 01/03/2027, e os totais de IBS/CBS vão em 0.00.",
+            "gIBSCBS do item: obrigatório no CRT 3 e no CRT 1 (Simples Nacional) cujo perfil NF-e declara o regime regular do IBS e da CBS; recusado no CRT 1 sem ele, que usa ibsCbsSimples.",
+          ),
+        simplesActivity: field(8)
+          .optional()
+          .describe(
+            "cAtivSN, atividade do Simples Nacional: 01, a única aceita nesta versão. Só no CRT 1; obrigatório quando o item leva ibsCbs ou ibsCbsSimples.",
+          ),
+        ibsCbsSimples: object({
+          cst: field(8),
+          classification: field(16),
+          ibsRate: nfeDecimal("pIBSSN, alíquota efetiva do IBS no Simples."),
+          ibsAmount: nfeDecimal("vIBSSN."),
+          cbsRate: nfeDecimal("pCBSSN, alíquota efetiva da CBS no Simples."),
+          cbsAmount: nfeDecimal("vCBSSN."),
+        })
+          .optional()
+          .describe(
+            "gTribSN do item, do CRT 1 sem o regime regular do IBS e da CBS: obrigatório na nota emitida a partir de 01/03/2027 e opcional antes, em todos os itens ou em nenhum. Os totais ibsCbsBase, ibsState, ibsMunicipal, ibs e cbs vão em 0.00.",
           ),
       }),
     )
@@ -1199,6 +1216,12 @@ export const nfeIssuanceRequest = object({
     ibsMunicipal: nfeDecimal("vIBSMun."),
     ibs: nfeDecimal("vIBS."),
     cbs: nfeDecimal("vCBS."),
+    ibsSimples: nfeDecimal(
+      "vIBSSN total; obrigatório quando os itens levam ibsCbsSimples.",
+    ).optional(),
+    cbsSimples: nfeDecimal(
+      "vCBSSN total; obrigatório quando os itens levam ibsCbsSimples.",
+    ).optional(),
   }),
   freightMode: field(4).describe("modFrete."),
   payments: z

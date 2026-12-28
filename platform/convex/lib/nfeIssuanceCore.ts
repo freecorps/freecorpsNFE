@@ -224,6 +224,7 @@ export function normalizeNfeProfile(
   input: {
     stateRegistration: string;
     taxRegime: string;
+    regularIbsCbs?: boolean;
     series: string;
     cityCode: string;
     phone?: string;
@@ -237,6 +238,7 @@ export function normalizeNfeProfile(
   if (!/^\d{2,14}$/.test(stateRegistration)) invalid("stateRegistration");
   const taxRegime = input.taxRegime.trim();
   if (taxRegime !== "1" && taxRegime !== "3") invalid("taxRegime");
+  if (input.regularIbsCbs && taxRegime !== "1") invalid("regularIbsCbs");
   const series = canonicalSeries(input.series) ?? invalid("series");
   const cityCode = input.cityCode.trim();
   if (!/^\d{7}$/.test(cityCode)) invalid("cityCode");
@@ -247,6 +249,7 @@ export function normalizeNfeProfile(
   return {
     stateRegistration,
     taxRegime,
+    ...(input.regularIbsCbs ? { regularIbsCbs: true } : {}),
     series,
     cityCode,
     ...(phone ? { phone } : {}),
@@ -292,6 +295,7 @@ export function nfeIssuerOf(company: Doc<"companies">, profile: Doc<"nfeProfiles
     name: company.name.trim(),
     stateRegistration: profile.stateRegistration,
     taxRegime: profile.taxRegime,
+    ...(profile.regularIbsCbs ? { regularIbsCbs: true } : {}),
     address: {
       street: address.street.trim(),
       number: address.number.trim(),

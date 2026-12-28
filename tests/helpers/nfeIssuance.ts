@@ -163,6 +163,27 @@ export const nfeSimplesInput = (): NfeIssuanceInput => {
   };
 };
 
+/** The Simples sale with the effective rates of IBS and CBS (`gTribSN`, NT 2026.005). */
+export const nfeSimplesIbsCbsInput = (): NfeIssuanceInput => {
+  const input = nfeSimplesInput();
+  return {
+    ...input,
+    items: input.items.map((item) => ({
+      ...item,
+      simplesActivity: "01",
+      ibsCbsSimples: {
+        cst: "000",
+        classification: "000001",
+        ibsRate: "0.0500",
+        ibsAmount: "0.05",
+        cbsRate: "0.6200",
+        cbsAmount: "0.62",
+      },
+    })),
+    totals: { ...input.totals, ibsSimples: "0.05", cbsSimples: "0.62" },
+  };
+};
+
 /** Requested by the key of the fixture's project. */
 export const nfeRequest = (f: NfeFixture, key: string, input = nfeInput()) =>
   f.t.mutation(internal.nfeIssuance.request, {

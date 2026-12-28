@@ -291,6 +291,7 @@ const answerHeldCancellations = (
 const savedProfile = {
   stateRegistration: "123456789",
   taxRegime: "3",
+  regularIbsCbs: false,
   series: "1",
   cityCode: "3550308",
   phone: null,
