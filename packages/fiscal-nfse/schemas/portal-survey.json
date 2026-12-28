@@ -1,0 +1,276 @@
+{
+  "surveyedAt": "2026-12-27",
+  "decisions": "packages/fiscal-nfse/README.md",
+  "pages": [
+    {
+      "page": "https://www.gov.br/nfse/pt-br/biblioteca/documentacao-tecnica/documentacao-atual",
+      "files": [
+        {
+          "path": "biblioteca/documentacao-tecnica/documentacao-atual/esquemas-xsd-v1.01-20260209.zip",
+          "decision": "incorporado",
+          "package": "nfse-1.01-20260209"
+        },
+        {
+          "path": "biblioteca/documentacao-tecnica/documentacao-atual/esquemas-xsd-v1.02-20261208.zip",
+          "decision": "incorporado",
+          "package": "nfse-1.02-prodrest-20261208"
+        },
+        {
+          "path": "biblioteca/documentacao-tecnica/documentacao-atual/anexo-i-sefin-adn-dps-nfse-snnfse-v1.01-20260209.xlsx",
+          "decision": "consulta",
+          "package": null
+        },
+        {
+          "path": "biblioteca/documentacao-tecnica/documentacao-atual/anexo-i-sefin-adn-dps-nfse-snnfse-v1-02-20261210.xlsx",
+          "decision": "consulta",
+          "package": null
+        },
+        {
+          "path": "biblioteca/documentacao-tecnica/documentacao-atual/anexo-ii-sefin-adn-pedregevt-evt-snnfse-v1.01-20260122.xlsx",
+          "decision": "consulta",
+          "package": null
+        },
+        {
+          "path": "biblioteca/documentacao-tecnica/documentacao-atual/anexo-ii-sefin-adn-pedregevt-evt-snnfse-v1.02-20261208.xlsx",
+          "decision": "consulta",
+          "package": null
+        },
+        {
+          "path": "biblioteca/documentacao-tecnica/documentacao-atual/guia-emissor-publico-nacional-web-snnfse-ern-v1-5-20261209.pdf",
+          "decision": "consulta",
+          "package": null
+        },
+        {
+          "path": "biblioteca/documentacao-tecnica/documentacao-atual/guia-painel-administrativo-municipal-snnfse-v1.4-20261208.pdf",
+          "decision": "consulta",
+          "package": null
+        },
+        {
+          "path": "biblioteca/documentacao-tecnica/documentacao-atual/manual-contribuintes-emissor-publico-api-snnfse-v1.0-20250317.pdf",
+          "decision": "consulta",
+          "package": null
+        },
+        {
+          "path": "biblioteca/documentacao-tecnica/documentacao-atual/manual-contribuintes-api-adn-snnfse-v1-2-20261209.pdf",
+          "decision": "consulta",
+          "package": null
+        },
+        {
+          "path": "biblioteca/documentacao-tecnica/documentacao-atual/manual-contribuintes-emissor-publico-api-emissao-decisao-administrativa-judicial-v1.0-20260126.pdf",
+          "decision": "consulta",
+          "package": null
+        },
+        {
+          "path": "biblioteca/documentacao-tecnica/documentacao-atual/manual-municipios-api-adn-snnfse-v3-0-20261214.pdf",
+          "decision": "consulta",
+          "package": null
+        },
+        {
+          "path": "biblioteca/documentacao-tecnica/documentacao-atual/manual-municipios-cnc-api-snnfse-v1.0-20250325.pdf",
+          "decision": "consulta",
+          "package": null
+        },
+        {
+          "path": "biblioteca/documentacao-tecnica/documentacao-atual/manual-municipios-emissor-publico-api-snnfs-e-v1-3-20261214.pdf",
+          "decision": "consulta",
+          "package": null
+        },
+        {
+          "path": "biblioteca/documentacao-tecnica/documentacao-atual/anexo-a-municipio-ibge-paises-iso2-snnfse-v1.00-20251210.xlsx",
+          "decision": "consulta",
+          "package": null
+        },
+        {
+          "path": "biblioteca/documentacao-tecnica/documentacao-atual/anexo-b-nbs2-lista-servico-nacional-snnfse-v1.01-20260122.xlsx",
+          "decision": "consulta",
+          "package": null
+        },
+        {
+          "path": "biblioteca/documentacao-tecnica/documentacao-atual/anexo-c-indop-ibscbs-snnfse-v1.01.xlsx",
+          "decision": "consulta",
+          "package": null
+        },
+        {
+          "path": "biblioteca/documentacao-tecnica/documentacao-atual/anexo-iii-cnc-snnfse-v1.00-20251216.xlsx",
+          "decision": "consulta",
+          "package": null
+        },
+        {
+          "path": "biblioteca/documentacao-tecnica/documentacao-atual/anexo-iv-adn-snnfse-v1.00-20251216.xlsx",
+          "decision": "consulta",
+          "package": null
+        },
+        {
+          "path": "biblioteca/documentacao-tecnica/documentacao-atual/anexo-v-painel-adm-municipal-snnfse-v1.00-20251216.xlsx",
+          "decision": "consulta",
+          "package": null
+        }
+      ]
+    },
+    {
+      "page": "https://www.gov.br/nfse/pt-br/biblioteca/documentacao-tecnica/producao-restrita",
+      "files": [
+        {
+          "path": "biblioteca/documentacao-tecnica/producao-restrita/guia-utilizacao-do-man-v1-00-08abr2026.pdf",
+          "decision": "consulta",
+          "package": null
+        },
+        {
+          "path": "biblioteca/documentacao-tecnica/documentacao-atual/guia-emissor-publico-nacional-web-snnfse-ern-v1-5-20261209-1.pdf",
+          "decision": "consulta",
+          "package": null
+        },
+        {
+          "path": "biblioteca/documentacao-tecnica/producao-restrita/prod-res-guia-painel-administrativo-municipal-snnfse-v1-4-20261123.pdf",
+          "decision": "consulta",
+          "package": null
+        },
+        {
+          "path": "biblioteca/documentacao-tecnica/documentacao-atual/manual-municipios-api-adn-snnfse-v3-0-20261214.pdf",
+          "decision": "consulta",
+          "package": null
+        },
+        {
+          "path": "biblioteca/documentacao-tecnica/documentacao-atual/manual-municipios-emissor-publico-api-adn-snnfs-e-v1-3-20261214.pdf",
+          "decision": "consulta",
+          "package": null
+        },
+        {
+          "path": "biblioteca/documentacao-tecnica/rtc/nt-009-se-cgnfse-v1-02.pdf",
+          "decision": "consulta",
+          "package": null
+        },
+        {
+          "path": "biblioteca/documentacao-tecnica/producao-restrita/anexo_i-sefin_adn-dps_nfse-snnfse_prodrest-v1-02-20261210.xlsx",
+          "decision": "consulta",
+          "package": null
+        },
+        {
+          "path": "biblioteca/documentacao-tecnica/producao-restrita/anexo_ii-sefin_adn-pedregevt_evt-snnfse_prodrest-v1-02-20261208.xlsx",
+          "decision": "consulta",
+          "package": null
+        },
+        {
+          "path": "biblioteca/documentacao-tecnica/rtc/anexovii-indop_ibscbs_v1-03-00-nt009.xlsx",
+          "decision": "consulta",
+          "package": null
+        },
+        {
+          "path": "biblioteca/documentacao-tecnica/producao-restrita/esquemas-xsd-producao-restrita-20261208.zip",
+          "decision": "incorporado",
+          "package": "nfse-1.02-prodrest-20261208"
+        }
+      ]
+    },
+    {
+      "page": "https://www.gov.br/nfse/pt-br/biblioteca/documentacao-tecnica/rtc",
+      "files": [
+        {
+          "path": "biblioteca/documentacao-tecnica/rtc/nt-011-se-cgnfse-v1-0.pdf",
+          "decision": "consulta",
+          "package": null
+        },
+        {
+          "path": "biblioteca/documentacao-tecnica/rtc/anexo_x-snnfsedigi-v1-00-1.xlsx",
+          "decision": "consulta",
+          "package": null
+        },
+        {
+          "path": "biblioteca/documentacao-tecnica/rtc/nt-008-se-cgnfse-danfse-20261215-v-1-03-01.pdf",
+          "decision": "pendente",
+          "package": null
+        },
+        {
+          "path": "biblioteca/documentacao-tecnica/rtc/nt-009-se-cgnfse-v1-02.pdf",
+          "decision": "consulta",
+          "package": null
+        },
+        {
+          "path": "biblioteca/documentacao-tecnica/rtc/anexovi-leiautesrn_rtc_ibscbs-v1-04-02-nt009.xlsx",
+          "decision": "consulta",
+          "package": null
+        },
+        {
+          "path": "biblioteca/documentacao-tecnica/rtc/anexovii-indop_ibscbs_v1-03-00-nt009.xlsx",
+          "decision": "consulta",
+          "package": null
+        },
+        {
+          "path": "nfs-e-via/documentacao-tecnica/notas-tecnicas/nt-010-se-cgnfse-leiaute-nfse-via-v-1.00.pdf",
+          "decision": "fora do escopo",
+          "package": null
+        },
+        {
+          "path": "biblioteca/documentacao-tecnica/rtc/nt-007-se-cgnfse-v1-0.pdf",
+          "decision": "consulta",
+          "package": null
+        },
+        {
+          "path": "biblioteca/documentacao-tecnica/rtc/anexovi-leiautesrn_rtc_ibscbs-v1-03-00-2013-nt007.xlsx",
+          "decision": "consulta",
+          "package": null
+        },
+        {
+          "path": "biblioteca/documentacao-tecnica/rtc/anexovii-indop_ibscbs_v1-01-00.xlsx",
+          "decision": "consulta",
+          "package": null
+        },
+        {
+          "path": "biblioteca/documentacao-tecnica/rtc/nt-006-se-cgnfse-leiaute-nfse-via.pdf",
+          "decision": "fora do escopo",
+          "package": null
+        },
+        {
+          "path": "biblioteca/documentacao-tecnica/rtc/nt-005-se-cgnfse-novo-layout-rtc.pdf",
+          "decision": "consulta",
+          "package": null
+        },
+        {
+          "path": "biblioteca/documentacao-tecnica/rtc/anexovi-leiautesrn_rtc_ibscbs-v1-02-00.xlsx",
+          "decision": "consulta",
+          "package": null
+        },
+        {
+          "path": "biblioteca/documentacao-tecnica/producao-restrita/nt-004-se-cgnfse-novo-layout-rtc-v2-00-20251210.pdf",
+          "decision": "consulta",
+          "package": null
+        },
+        {
+          "path": "biblioteca/documentacao-tecnica/producao-restrita/anexovi-leiautesrn_rtc_ibscbs-v1-01-03-nt004.xlsx",
+          "decision": "consulta",
+          "package": null
+        },
+        {
+          "path": "biblioteca/documentacao-tecnica/rtc/anexovii-indop_ibscbs_v1-00-00.xlsx",
+          "decision": "consulta",
+          "package": null
+        },
+        {
+          "path": "biblioteca/documentacao-tecnica/producao-restrita/nfse-esquemas_xsd-rtc-v1-00-20251210.zip",
+          "decision": "consulta",
+          "package": null
+        },
+        {
+          "path": "biblioteca/documentacao-tecnica/rtc/nt-003-1-2-se-cgnfse-novo-layout-rtc.pdf",
+          "decision": "consulta",
+          "package": null
+        },
+        {
+          "path": "biblioteca/documentacao-tecnica/rtc/nota-tecnica-001-se-cgnfse-novo-layout-rtc.pdf",
+          "decision": "consulta",
+          "package": null
+        },
+        {
+          "path": "biblioteca/documentacao-tecnica/rtc/anexo_viii-tabela-correlacao-v01-02-00-20261026.xlsx",
+          "decision": "consulta",
+          "package": null
+        },
+        {
+          "path": "biblioteca/documentacao-tecnica/rtc/anexoviii-correlacaoitemnbsindopcclasstrib_ibscbs_v1-00-00.xlsx",
+          "decision": "consulta",
+          "package": null
+        }
+      ]
+    }
+  ]
+}

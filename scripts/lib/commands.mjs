@@ -140,6 +140,11 @@ export const commands = {
     "portal da NF-e (só leitura)",
     "Compara a lista de esquemas do portal com o levantamento; --hashes confere os pacotes fixados",
   ],
+  "nfse:portal": [
+    "pacotes",
+    "portal da NFS-e (só leitura)",
+    "Compara os arquivos da documentação técnica com o levantamento; --hashes confere os pacotes fixados",
+  ],
   "xml:runtime": [
     "pacotes",
     "worktree ou hospedado",

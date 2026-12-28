@@ -192,6 +192,21 @@ recusa um ZIP diferente do fixado e gera `src/schemas.json`, o catálogo
 offline que `src/schema.ts` registra no `libxml2-wasm`, como em
 `@freecorps/fiscal-nfe`. Nada é baixado em runtime.
 
+### Conferir o portal
+
+Não há tarefa agendada. Rode `bun run nfse:portal --hashes` antes de cada release,
+ao saber de uma NT nova e ao começar trabalho em XML da NFS-e. O comando compara
+as páginas Documentação Atual, Homologação/testes e RTC com
+`schemas/portal-survey.json` e, com `--hashes`, os ZIPs fixados. Saída 1 lista o
+que mudou; saída 2 quer dizer que o portal não foi lido, e nada se registra.
+Para cada arquivo novo ou retirado, atualize o levantamento com a data e a decisão:
+
+- `incorporado`: o pacote de XSD fixado em `schemas/`, com o id dele. O v1.02 da
+  Documentação Atual e o da produção restrita são o mesmo ZIP;
+- `pendente`: pede trabalho, com issue aberta (a NT 008 v1.03.01 é a #1497);
+- `consulta`: referência que nenhum código incorpora;
+- `fora do escopo`: NFS-e Via.
+
 A cópia de runtime difere do original em dois pontos, ambos no manifesto: o
 BOM UTF-8 de alguns arquivos sai, e o padrão de `TSSerieDPS` do pacote de
 produção (`^0{0,4}\d{1,5}$`) perde `^` e `$`; o da produção restrita já vem
