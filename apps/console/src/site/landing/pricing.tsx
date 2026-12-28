@@ -123,6 +123,11 @@ const rows: { label: string; value: (column: Column) => string }[] = [
   { label: usageNames.concurrency, value: (c) => integer.format(c.concurrency) },
 ];
 
+const paid = [essential, intermediate, large];
+const inOrder = (values: string[]) => `${values.slice(0, -1).join(", ")} e ${values.at(-1)}`;
+/** The quotas of work outside the two services sold here, in one sentence instead of three rows. */
+const otherQuotas = `Os planos incluem ainda, na ordem da tabela, ${inOrder(paid.map((p) => integer.format(p.capacity.exportsCount)))} exportações em lote por mês, com ${inOrder(paid.map((p) => bytesText(p.capacity.exportsBytes)))} no total, e ${inOrder(paid.map((p) => integer.format(p.limits.registry)))} consultas de CNPJ no cadastro.`;
+
 export function Pricing() {
   return (
     <section className="pricing" id="planos" aria-labelledby="pricing-title">
@@ -172,8 +177,9 @@ export function Pricing() {
             que pode trazer nenhuma ou várias notas: 5 empresas a cada 6 horas gastam cerca de 600
             por mês; a cada hora, cerca de 3.600, mais do que o Intermediário inclui. O volume soma
             os arquivos originais e os lotes que o fisco envia, e uma consulta só começa com 18 MB
-            livres nele.
+            livres nele; depois, desconta só o que chegou.
           </p>
+          <p>{otherQuotas}</p>
           <p>
             Precisa de mais de 10 empresas ou de mais volume?{" "}
             <a className="link" href={SUPPORT_MAILTO}>

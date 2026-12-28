@@ -287,6 +287,9 @@ describe("distribuição pública estática", () => {
         "Operações simultâneas": formatInteger(plan.concurrency),
       });
     }
+    expect(page.querySelector(".price-custom")!.textContent).toContain(
+      "2, 10 e 30 exportações em lote por mês, com 256 MB, 1 GB e 4 GB no total, e 10, 100 e 500 consultas de CNPJ no cadastro",
+    );
   });
 
   // #1304: the offers for search engines and the table for people never tell different prices.

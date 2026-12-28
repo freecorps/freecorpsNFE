@@ -213,7 +213,7 @@ const limits: { question: string; answer: string; link?: { href: string; label: 
   {
     question: "Dá para emitir NFS-e de exportação?",
     answer:
-      "Só por mais algum tempo. Optante do Simples emite serviço prestado até 31/12/2026. Nos subitens 1.03, 1.05, 1.09 e 16.01, qualquer regime emite até 28/02/2027. Depois dessas datas a nota precisa do grupo IBS/CBS, e o fisco ainda não publicou como classificar a exportação. Até lá, o pedido é recusado.",
+      "Só por mais algum tempo. Optante do Simples emite serviço prestado até 31/12/2026. Nos subitens 1.03, 1.05, 1.09 e 16.01, qualquer regime emite até 28/02/2027. Para serviço prestado depois desses prazos, recusamos a emissão enquanto o fisco não publicar como classificar a exportação no IBS/CBS.",
   },
   {
     question: "Posso importar os XML que já tenho?",
@@ -224,12 +224,12 @@ const limits: { question: string; answer: string; link?: { href: string; label: 
   {
     question: "E se a cota acabar?",
     answer:
-      "Nada é cobrado a mais, e as notas recebidas continuam no painel. O que passou da cota do mês volta no período seguinte: a captura da empresa pausa, a API recusa novas leituras e os downloads param. O aviso por webhook que ficou pausado é a exceção: você o reenvia pelo painel.",
+      "Nada é cobrado a mais, e as notas recebidas continuam no painel. Cada cota para só o que ela mede, até o período seguinte: a captura da empresa, as leituras pela API ou os downloads. O aviso por webhook que ficou pausado não sai sozinho depois: você o reenvia pelo painel ou pela API.",
   },
   {
     question: "E se o armazenamento encher?",
     answer:
-      "Ele não renova por mês. A captura e a emissão de todas as suas empresas, no sandbox e em produção, dividem o mesmo espaço. Quando ele enche, nenhuma nota nova entra nem é emitida até você contratar um plano maior.",
+      "Ele não renova por mês. A captura e a emissão de todas as suas empresas, no sandbox e em produção, dividem o mesmo espaço. Sem espaço, nenhuma nota nova entra nem é emitida. Como as notas guardadas não são apagadas para abrir lugar, a saída costuma ser um plano maior.",
   },
   {
     question: "Como vocês guardam o certificado?",
