@@ -516,6 +516,12 @@ Quebra de linha e falta de preenchimento no base64 são aceitas.
 | `campinas-adn`   | `producao-restrita` | `preprod-nfseapi.ima.sp.gov.br`      | `/notafiscal-ws/nfse` | RSA-SHA1   |
 | `campinas-adn`   | `producao`          | `nfseapi.campinas.sp.gov.br`         | `/notafiscal-ws/nfse` | RSA-SHA1   |
 
+Na produção, a Sefin Nacional tem um segundo endereço desde 08/12/2026, `/v2`
+no mesmo host, que só recebe o leiaute 1.02; o `/SefinNacional` continua só no
+1.01. `NfseTarget.api: "v2"` o escolhe, e quem chama passa junto o leiaute da
+DPS e do evento: o pacote não confere um contra o outro. Consulte e cancele a
+nota no endereço em que ela foi emitida.
+
 Os quatro caminhos são explícitos no `NfseEndpoint` (`submitPath`, `dpsPath`,
 `nfsePath`, relativos à base) e montados por `submitUrl`, `dpsUrl`, `nfseUrl`
 e `eventsUrl`:

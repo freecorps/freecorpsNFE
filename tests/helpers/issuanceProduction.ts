@@ -62,6 +62,8 @@ export const stub = (env: Record<string, string | undefined>) => {
 export const NOW = Date.UTC(2026, 9, 8, 15); // Thursday, 08/10/2026 12:00 in Brasília
 const KEYRING = { active: "k1", keys: { k1: "ab".repeat(32) } };
 export const SEFIN = "https://sefin.nfse.gov.br/SefinNacional";
+/** The address of the same Sefin that only takes the 1.02 layout. */
+export const SEFIN_V2 = "https://sefin.nfse.gov.br/v2";
 export const KEY = `3550308${"4".repeat(43)}`;
 export const nationalTaker = {
   kind: "national" as const,

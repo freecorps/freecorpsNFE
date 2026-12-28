@@ -141,6 +141,13 @@ export function requirePlatformEnvironment() {
         ? ("enabled" as const)
         : ("disabled" as const),
     /**
+     * The address of the production Sefin for the notes accepted from now on: `v2` (layout 1.02)
+     * with `FNFE_ISSUANCE_SEFIN_API=v2`, otherwise `v1` (`/SefinNacional`, layout 1.01). It opens
+     * no issuance, and a note already accepted keeps the address frozen in its snapshot.
+     */
+    issuanceSefinApi:
+      process.env.FNFE_ISSUANCE_SEFIN_API === "v2" ? ("v2" as const) : ("v1" as const),
+    /**
      * Companies whose NFS-e leaves the simulator for the restricted production (ADR 0004 §8,
      * phase 3): the sandbox, `FNFE_NFSE_SANDBOX_TRANSPORT=producao-restrita` **and** the company
      * in `FNFE_NFSE_RESTRICTED_COMPANIES`. Empty anywhere else.

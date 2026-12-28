@@ -85,7 +85,10 @@ Na emissão NFS-e, o executor e o reconciliador são a mesma função
 de "não encontrada". Uma requisição antiga ainda em voo pode chegar depois
 dessa consulta. `broken-resend-without-dedup` mostra que, sem a deduplicação
 do fisco pelo Id da DPS, isso daria duas notas: a garantia da emissão depende
-dessa hipótese externa, que o modelo não prova. Como a deduplicação sozinha
+dessa hipótese externa, que o modelo não prova. A Sefin de produção tem dois
+endereços, e nada prova que um deduplique o que entrou pelo outro; por isso o
+endereço fica congelado no snapshot, e envio, consulta e reenvio de uma nota
+são sempre à mesma fonte, a única do modelo. Como a deduplicação sozinha
 manteria `AtMostOneEffect` verde, `broken-resend-without-consult` pula a
 consulta mantendo a deduplicação e confere a regra da consulta em si.
 

@@ -4,7 +4,8 @@
  * explícitos por alvo, porque a base de cada um difere:
  *   - Sefin Nacional: hosts e caminhos de `convex/engine/sefin.ts`, base
  *     `/SefinNacional`: POST /nfse, GET /dps/{id}, GET /nfse/{chave},
- *     POST /nfse/{chave}/eventos.
+ *     POST /nfse/{chave}/eventos. Na produção, os mesmos sob `/v2` recebem o
+ *     leiaute 1.02 (`api: "v2"`).
  *   - Campinas (IMA): guia da Prefeitura de 18/09/2026, produção desde
  *     21/09/2026, registrado no ADR 0004. Substitui o par do legado
  *     (`novanfse.campinas.sp.gov.br` + `/notafiscal-ws/api/adn` + `/dps`),
@@ -26,7 +27,16 @@ export type NfseEnvironment = "producao-restrita" | "producao";
 export interface NfseTarget {
   id: NfseTargetId;
   environment: NfseEnvironment;
+  /**
+   * `v2`: o endereço da Sefin Nacional de produção que só recebe o leiaute 1.02. Ausente, a base
+   * de sempre, que na produção só recebe o 1.01. Uma nota segue até o fim no endereço em que foi
+   * emitida; a produção restrita e os outros alvos não têm `v2`.
+   */
+  api?: "v2";
 }
+
+/** Base do `v2` da Sefin de produção (página de APIs do Portal NFS-e, desde 08/12/2026). */
+const SEFIN_V2_BASE_PATH = "/v2";
 
 export interface NfseEndpoint extends NfseTarget {
   host: string;
@@ -130,12 +140,16 @@ export function resolveEndpoint(target: NfseTarget): NfseEndpoint {
   if (environment !== "producao" && environment !== "producao-restrita")
     return fail("TARGET_INVALID", "Ambiente deve ser producao ou producao-restrita.");
   if (!isNfseTargetId(id)) return fail("TARGET_INVALID", "Alvo NFS-e desconhecido.");
+  const { api } = target;
+  if (api !== undefined && (api !== "v2" || id !== "sefin-nacional" || environment !== "producao"))
+    return fail("TARGET_INVALID", "Só a Sefin Nacional de produção tem o endereço v2.");
   const { hosts, ...paths } = ENDPOINTS[id];
   return {
     id,
     environment,
     host: hosts[environment],
     ...paths,
+    ...(api ? { api, basePath: SEFIN_V2_BASE_PATH } : {}),
     tpAmb: environment === "producao" ? 1 : 2,
   };
 }

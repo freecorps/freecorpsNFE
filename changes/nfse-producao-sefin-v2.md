@@ -1,0 +1,1 @@
+- A emissão real de NFS-e pode passar ao leiaute 1.02 no endereço `/v2` da Sefin Nacional, por uma configuração do site que começa desligada. Cada nota é consultada e cancelada no endereço em que foi emitida, e o CNPJ com letras passa a ser aceito em produção quando ela é ligada.

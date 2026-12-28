@@ -10,6 +10,7 @@ import {
   readDistribution,
   resolveEndpoint,
   rolesOf,
+  type NfseTarget,
   type NfseTransport,
 } from "@freecorps/fiscal-nfse";
 import { ConvexError, v, type Infer } from "convex/values";
@@ -40,7 +41,7 @@ import type { MunicipalWorld } from "./lib/municipalParameterValues";
  *   the ADN of production, and the municipal parameters.
  * - Fiscal production deployment (phase 4): the company in `FNFE_NFSE_PRODUCTION_COMPANIES`, and
  *   only production hosts (`PRODUCTION_PROBE_HOSTS`): the impossible DPS in the Sefin of
- *   production, the agreement and the parameters in the ADN of production.
+ *   production, at the two addresses (`sefin-nacional-v2` is the `/v2`), the agreement and the parameters in the ADN of production.
  *
  * A 404 with the authority's JSON (`not-found`) proves that the authority accepted the client
  * certificate and answered the API; 401/403 (`ADN_ACCESS_DENIED`) says it refused it; a 404
@@ -122,7 +123,13 @@ type Granted = {
   certificate: Doc<"certificates">;
   eventId: Id<"issuanceProbeEvents">;
   environment: "producao-restrita" | "producao";
-  issuance: { id: Id<"issuances">; dpsId: string; accessKey: string; cancelled: boolean } | null;
+  issuance: {
+    id: Id<"issuances">;
+    dpsId: string;
+    accessKey: string;
+    sefinApi: "v2" | null;
+    cancelled: boolean;
+  } | null;
 };
 type Material = { pfx: Buffer; password: Buffer };
 
@@ -348,17 +355,22 @@ export const verify = internalAction({
         cert.envelope,
       );
       const consultations = [];
-      const consultTargets = production
-        ? [{ id: "sefin-nacional" as const, environment: "producao" as const }]
+      // Both addresses of the production Sefin, so the `/v2` answers here before any note goes there.
+      const consultTargets: NfseTarget[] = production
+        ? [
+            { id: "sefin-nacional", environment: "producao" },
+            { id: "sefin-nacional", environment: "producao", api: "v2" },
+          ]
         : PROBE_TARGETS.map((id) => ({ id, environment: "producao-restrita" as const }));
       for (const target of consultTargets) {
+        const name = target.api ? `${target.id}-${target.api}` : target.id;
         const host = production
           ? productionHost(resolveEndpoint(target).host)
           : resolveEndpoint(target).host;
         const { transport, state } = probeTransport(`https://${host}`, material);
         const found = await nacional.consultByDps(dpsId, { transport, target });
         consultations.push({
-          target: target.id,
+          target: name,
           host,
           outcome: found.kind,
           code: "code" in found ? found.code : null,
@@ -366,7 +378,7 @@ export const verify = internalAction({
           transportError: state.error,
           diagnostic: found.kind === "uncertain" ? found.diagnostic : null,
         });
-        reads.push({ target: target.id, host, outcome: found.kind, httpStatus: found.httpStatus });
+        reads.push({ target: name, host, outcome: found.kind, httpStatus: found.httpStatus });
       }
       const sources = production
         ? [
@@ -647,7 +659,7 @@ export const verifyIssued = internalAction({
     if (!granted.issuance || !cert.envelope)
       throw new ConvexError({ code: "ISSUANCE_PROBE_DISABLED" });
     const environment = granted.environment;
-    const { dpsId, accessKey } = granted.issuance;
+    const { dpsId, accessKey, sefinApi } = granted.issuance;
     let material: ReturnType<typeof decryptCertificate> | undefined;
     let result: "success" | "failed" = "failed";
     const reads: Read[] = [];
@@ -658,7 +670,11 @@ export const verifyIssued = internalAction({
         { ...cert, id: cert._id },
         cert.envelope,
       );
-      const target = { id: "sefin-nacional" as const, environment };
+      const target: NfseTarget = {
+        id: "sefin-nacional",
+        environment,
+        ...(sefinApi ? { api: sefinApi } : {}),
+      };
       const host =
         environment === "producao"
           ? productionHost(resolveEndpoint(target).host)

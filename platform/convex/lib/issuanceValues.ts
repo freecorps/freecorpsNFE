@@ -120,13 +120,24 @@ export const tpAmbOf = (transport: TransportMode) =>
  * The XSD the DPS and the events of a note follow. The Sefin's produção restrita runs the NT 009
  * layout since 2026-10-20 and refused the production one with E1235 on 2026-11-02 (#197); its
  * package was republished on 2026-11-24 (indDest out of IBSCBS, vFatura in comExt) and on
- * 2026-12-08 (only `versao` 1.02). Production and the IMA keep the v1.01-20260209 layout: the Sefin
- * takes 1.02 in production at another address (`/v2`), and the one we send to still takes 1.01.
- * What a layout refuses at acceptance (`cnpjFitsLayout`, #1374) follows from here: moving
- * production to 1.02 is changing this function and the address of the target together.
+ * 2026-12-08 (only `versao` 1.02), the same package the production took that day at `/v2`. The IMA
+ * keeps the v1.01-20260209 layout, and so does the production of the Sefin at the old address:
+ * layout and address go together, chosen at acceptance and frozen as `sefinApi`.
+ * What a layout refuses at acceptance (`cnpjFitsLayout`, #1374) follows from here.
  */
-export const dpsLayoutOf = (target: string, tpAmb: 1 | 2): DpsLayout =>
-  target !== "campinas-adn" && tpAmb === 2 ? "nfse-1.02-prodrest-20261208" : DPS_LAYOUT_DEFAULT;
+export const dpsLayoutOf = (target: string, tpAmb: 1 | 2, sefinApi?: SefinApi): DpsLayout =>
+  target !== "campinas-adn" && (tpAmb === 2 || sefinApi === "v2")
+    ? "nfse-1.02-prodrest-20261208"
+    : DPS_LAYOUT_DEFAULT;
+
+/** The address of the production Sefin a note belongs to; absent, the old one (layout 1.01). */
+export type SefinApi = "v2";
+/**
+ * The address frozen in an issuance's snapshot: its consultations, resends and cancellation never
+ * follow a later change of the deployment, because each address only knows its own layout.
+ */
+export const sefinApiOf = (snapshot: string) =>
+  (JSON.parse(snapshot) as { sefinApi?: SefinApi }).sefinApi;
 
 const nationalTaker = v.object({
   kind: v.literal("national"),

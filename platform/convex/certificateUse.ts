@@ -30,7 +30,7 @@ import {
   usageError,
   type UsageError,
 } from "./lib/usageCore";
-import { cancelEventTask, cancelTask, issueTask } from "./lib/issuanceValues";
+import { cancelEventTask, cancelTask, issueTask, sefinApiOf } from "./lib/issuanceValues";
 import { issuanceCertificateAllowed, restrictedTransportAllowed } from "./lib/issuanceCore";
 import { FREECORPS_OPERATOR, operatorAndReason } from "./lib/issuanceGate";
 import { nfeCertificateAllowed } from "./lib/nfeIssuanceCore";
@@ -438,6 +438,7 @@ export const authorizeProbe = internalMutation({
           id: v.id("issuances"),
           dpsId: v.string(),
           accessKey: v.string(),
+          sefinApi: v.union(v.literal("v2"), v.null()),
           /** The site recorded the cancellation as registered by the authority. */
           cancelled: v.boolean(),
         }),
@@ -479,6 +480,7 @@ export const authorizeProbe = internalMutation({
             id: policy.issuance._id,
             dpsId: policy.issuance.dpsId,
             accessKey: policy.issuance.accessKey!,
+            sefinApi: sefinApiOf(policy.issuance.snapshot) ?? null,
             cancelled: policy.issuance.state === "cancelled",
           }
         : null,

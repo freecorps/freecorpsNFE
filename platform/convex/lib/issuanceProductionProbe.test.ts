@@ -11,6 +11,7 @@ import {
   stub,
   NOW,
   SEFIN,
+  SEFIN_V2,
   KEY,
   json,
   nfseOf,
@@ -183,6 +184,19 @@ describe("emissão em production", () => {
         outcome: "not-found",
         httpStatus: 404,
       }),
+      expect.objectContaining({
+        target: "sefin-nacional-v2",
+        host: "sefin.nfse.gov.br",
+        outcome: "not-found",
+        httpStatus: 404,
+      }),
+    ]);
+    const consulted = fake.mock.calls
+      .map(([target]) => target.url)
+      .filter((url) => /dps/.test(url));
+    expect(consulted.map((url) => url.replace(/\d{42}$/, "{id}"))).toEqual([
+      `${SEFIN}/dps/{id}`,
+      `${SEFIN_V2}/dps/{id}`,
     ]);
     expect(result.adhesion).toEqual([
       expect.objectContaining({

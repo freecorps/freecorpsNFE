@@ -41,7 +41,7 @@ import { readOriginal } from "./lib/documentOriginalRead";
 import type { CapturedNote } from "./lib/issuanceOriginal";
 import { dpsInputOf, type FrozenSnapshot } from "./lib/issuanceDps";
 import { exchangeRuleOf, ptaxReferenceDate } from "./lib/issuanceExchange";
-import { VER_APLIC, dpsLayoutOf } from "./lib/issuanceValues";
+import { VER_APLIC, dpsLayoutOf, type SefinApi } from "./lib/issuanceValues";
 import { readLimitedBody } from "./lib/limitedBody";
 import type { Claim } from "./lib/operationCore";
 import { claimFields, outcome } from "./lib/operationValues";
@@ -115,6 +115,9 @@ function leafPem(chain: string) {
   return `${match[0]}\n`;
 }
 
+/** Where the note goes, all of it frozen at acceptance. */
+type Route = { transport: string; target: string; sefinApi: SefinApi | undefined };
+
 /**
  * Runs `use` with the transport of the frozen mode. Real modes open the company certificate of
  * the vault once per attempt: the same material signs and authenticates the mTLS calls to the
@@ -123,14 +126,14 @@ function leafPem(chain: string) {
 async function withIo<T>(
   ctx: ActionCtx,
   claim: Claim,
-  mode: string,
-  targetId: string,
+  { transport: mode, target: targetId, sefinApi }: Route,
   use: (io: Io) => Promise<T>,
 ): Promise<T> {
   if (!isNfseTargetId(targetId)) throw new Error("ISSUANCE_TARGET_INVALID");
   const target: NfseTarget = {
     id: targetId,
     environment: mode === "producao" ? "producao" : "producao-restrita",
+    ...(sefinApi ? { api: sefinApi } : {}),
   };
   if (mode === "simulated")
     return use({
@@ -208,16 +211,17 @@ function originPinned(mode: string, targetId: string) {
 async function withIoOrWait(
   ctx: ActionCtx,
   claim: Claim,
-  prep: { transport: string; target: string },
+  route: Route,
   task: "issue" | "cancel",
   use: (io: Io) => Promise<Outcome>,
 ): Promise<Outcome> {
   // The production origin is not the fixed one: refused before the vault and before `use`, so
   // nothing leaves now. The database decides: reconciling if anything was ever sent, otherwise
   // rejected for good.
-  if (!originPinned(prep.transport, prep.target)) return stopped(ctx, claim, task, TARGET_INVALID);
+  if (!originPinned(route.transport, route.target))
+    return stopped(ctx, claim, task, TARGET_INVALID);
   try {
-    return await withIo(ctx, claim, prep.transport, prep.target, use);
+    return await withIo(ctx, claim, route, use);
   } catch (error) {
     if (error instanceof Error && error.message === TARGET_INVALID)
       return stopped(ctx, claim, task, TARGET_INVALID);
@@ -483,7 +487,8 @@ async function runIssue(ctx: ActionCtx, claim: Claim): Promise<Outcome> {
       ? { kind: "uncertain", code: "ISSUANCE_TRANSPORT_DISABLED" }
       : rejectIssue(ctx, claim, "ISSUANCE_TRANSPORT_DISABLED", []);
   const snapshot = JSON.parse(prep.snapshot) as FrozenSnapshot;
-  return withIoOrWait(ctx, claim, prep, "issue", async (io) => {
+  const route = { ...prep, sefinApi: snapshot.sefinApi };
+  return withIoOrWait(ctx, claim, route, "issue", async (io) => {
     // Anything that may have reached the authority is consulted before it is sent again. Without
     // the persisted DPS there is nothing to consult nor to resend: a new DPS is never built then.
     if (prep.submissions > 0) {
@@ -675,7 +680,8 @@ async function runCancel(ctx: ActionCtx, claim: Claim): Promise<Outcome> {
       ? { kind: "uncertain", code: "ISSUANCE_TRANSPORT_DISABLED" }
       : rejectCancel(ctx, claim, "ISSUANCE_TRANSPORT_DISABLED", []);
   const snapshot = JSON.parse(prep.snapshot) as FrozenSnapshot;
-  return withIoOrWait(ctx, claim, prep, "cancel", async (io) => {
+  const route = { ...prep, sefinApi: snapshot.sefinApi };
+  return withIoOrWait(ctx, claim, route, "cancel", async (io) => {
     let xml: string | null;
     const eventId = `PRE${prep.accessKey}101101`;
     if (prep.event) {
@@ -684,7 +690,7 @@ async function runCancel(ctx: ActionCtx, claim: Claim): Promise<Outcome> {
     } else {
       try {
         const built = buildCancelEvent({
-          layout: dpsLayoutOf(snapshot.target, snapshot.tpAmb),
+          layout: dpsLayoutOf(snapshot.target, snapshot.tpAmb, snapshot.sefinApi),
           tpAmb: snapshot.tpAmb,
           verAplic: VER_APLIC,
           dhEvento: prep.requestedAt,
@@ -748,7 +754,7 @@ export const readCancelEvent = internalAction({
     if (!prep.allowed) return answered("ISSUANCE_TRANSPORT_DISABLED");
     let read: Awaited<ReturnType<typeof registeredCancelEvent>>;
     try {
-      read = await withIo(ctx, claim, prep.transport, prep.target, (io) =>
+      read = await withIo(ctx, claim, { ...prep, sefinApi: prep.sefinApi ?? undefined }, (io) =>
         registeredCancelEvent(prep.accessKey, io, prep.lastAttempt),
       );
     } catch (error) {
