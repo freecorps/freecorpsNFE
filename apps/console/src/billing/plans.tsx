@@ -11,7 +11,7 @@ import { useQuery } from "../lib/convex-query";
 import { useAsyncAction } from "../lib/async-action";
 import { ErrorBoundary } from "../lib/route-errors";
 import { formatBRL, formatInteger, formatBrasiliaInstant, formatBytes } from "../lib/format";
-import { usageNames } from "./usage-names";
+import { capacityNames, usageNames } from "./usage-names";
 import { Button } from "../ui/button";
 import { RadioCard } from "../ui/choice";
 import { DataTable } from "../ui/data-table";
@@ -674,14 +674,17 @@ function OfferLimits({ offer }: { offer: Offer }) {
           { term: `${usageNames.bytes} por mês`, value: formatBytes(limits.bytes) },
           { term: `${usageNames.deliveries} por mês`, value: formatInteger(limits.deliveries) },
           { term: usageNames.concurrency, value: formatInteger(offer.concurrency) },
-          { term: "Arquivos armazenados", value: formatBytes(capacity.filesBytes) },
-          { term: "Dados dos documentos armazenados", value: formatBytes(capacity.databaseBytes) },
+          { term: capacityNames.filesBytes, value: formatBytes(capacity.filesBytes) },
+          { term: capacityNames.databaseBytes, value: formatBytes(capacity.databaseBytes) },
           { term: "Membros", value: formatInteger(capacity.members) },
           { term: "Projetos", value: formatInteger(capacity.projects) },
-          { term: "Downloads por mês", value: formatBytes(capacity.downloadsBytes) },
+          {
+            term: `${capacityNames.downloadsBytes} por mês`,
+            value: formatBytes(capacity.downloadsBytes),
+          },
           { term: "Exportações por mês", value: formatInteger(capacity.exportsCount) },
           { term: "Volume exportado por mês", value: formatBytes(capacity.exportsBytes) },
-          { term: "Leituras pela API por mês", value: formatInteger(capacity.restReads) },
+          { term: `${capacityNames.restReads} por mês`, value: formatInteger(capacity.restReads) },
         ]}
       />
     </details>

@@ -35,7 +35,6 @@ body.public-site {
   --glow: #d4f36e;
   --glow-hi: #efffbe;
   --glow-ink: #0b130f;
-  --glow-dim: rgba(212, 243, 110, 0.12);
   --body: #0c1511;
   --deck: #101b16;
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);

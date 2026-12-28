@@ -1,5 +1,5 @@
 import { PLATFORM_PLANS } from "../../../../../platform/convex/lib/planCatalog";
-import { usageNames } from "../../billing/usage-names.ts";
+import { capacityNames, usageNames } from "../../billing/usage-names.ts";
 import { planEntryHref, type EntryPlan } from "../../console-task.ts";
 import { SUPPORT_MAILTO } from "../../lib/support.ts";
 
@@ -23,7 +23,11 @@ export const reais = (cents: number) => {
   return `R$ ${integer.format(Number(whole))}${centavos === "00" ? "" : `,${centavos}`}`;
 };
 
-const mebibytes = (bytes: number) => `${integer.format(bytes / 2 ** 20)} MiB`;
+/** The unit and base of `formatBytes`, which the panel shows; the plans' sizes are whole. */
+const bytesText = (bytes: number) =>
+  bytes < 2 ** 30
+    ? `${integer.format(bytes / 2 ** 20)} MB`
+    : `${integer.format(bytes / 2 ** 30)} GB`;
 
 // The Sandbox plan (`free`) is no column: it is the free test every account starts in, said in
 // the heading; Production starts at the Essencial (#708).
@@ -37,6 +41,11 @@ type Column = {
   /** What the capture of the companies may use a month in Production, in the unit that plan counts. */
   capture: string;
   bytes: string;
+  deliveries: number;
+  restReads: number;
+  downloads: string;
+  files: string;
+  database: string;
   companies: number;
   members: number;
   projects: number;
@@ -53,7 +62,12 @@ export const planColumns: Column[] = [
     annualCents: essential.annualCents,
     // In Production the Essencial counts new notes (ADR 0010, decision 10); the others, queries.
     capture: `${integer.format(essential.limits.notes)} notas novas`,
-    bytes: mebibytes(essential.limits.bytes),
+    bytes: bytesText(essential.limits.bytes),
+    deliveries: essential.limits.deliveries,
+    restReads: essential.capacity.restReads,
+    downloads: bytesText(essential.capacity.downloadsBytes),
+    files: bytesText(essential.capacity.filesBytes),
+    database: bytesText(essential.capacity.databaseBytes),
     companies: essential.capacity.companies,
     members: essential.capacity.members,
     projects: essential.capacity.projects,
@@ -65,7 +79,12 @@ export const planColumns: Column[] = [
     monthlyCents: intermediate.monthlyCents,
     annualCents: intermediate.annualCents,
     capture: `${integer.format(intermediate.limits.captures)} consultas`,
-    bytes: mebibytes(intermediate.limits.bytes),
+    bytes: bytesText(intermediate.limits.bytes),
+    deliveries: intermediate.limits.deliveries,
+    restReads: intermediate.capacity.restReads,
+    downloads: bytesText(intermediate.capacity.downloadsBytes),
+    files: bytesText(intermediate.capacity.filesBytes),
+    database: bytesText(intermediate.capacity.databaseBytes),
     companies: intermediate.capacity.companies,
     members: intermediate.capacity.members,
     projects: intermediate.capacity.projects,
@@ -77,7 +96,12 @@ export const planColumns: Column[] = [
     monthlyCents: large.monthlyCents,
     annualCents: large.annualCents,
     capture: `${integer.format(large.limits.captures)} consultas`,
-    bytes: mebibytes(large.limits.bytes),
+    bytes: bytesText(large.limits.bytes),
+    deliveries: large.limits.deliveries,
+    restReads: large.capacity.restReads,
+    downloads: bytesText(large.capacity.downloadsBytes),
+    files: bytesText(large.capacity.filesBytes),
+    database: bytesText(large.capacity.databaseBytes),
     companies: large.capacity.companies,
     members: large.capacity.members,
     projects: large.capacity.projects,
@@ -89,6 +113,11 @@ const rows: { label: string; value: (column: Column) => string }[] = [
   { label: "Empresas", value: (c) => integer.format(c.companies) },
   { label: "Captura das empresas por mês", value: (c) => c.capture },
   { label: `${usageNames.bytes} por mês`, value: (c) => c.bytes },
+  { label: `${usageNames.deliveries} por mês`, value: (c) => integer.format(c.deliveries) },
+  { label: `${capacityNames.restReads} por mês`, value: (c) => integer.format(c.restReads) },
+  { label: `${capacityNames.downloadsBytes} por mês`, value: (c) => c.downloads },
+  { label: capacityNames.filesBytes, value: (c) => c.files },
+  { label: capacityNames.databaseBytes, value: (c) => c.database },
   { label: "Projetos", value: (c) => integer.format(c.projects) },
   { label: "Membros", value: (c) => integer.format(c.members) },
   { label: usageNames.concurrency, value: (c) => integer.format(c.concurrency) },
@@ -101,8 +130,7 @@ export function Pricing() {
         <h2 id="pricing-title">Preço por mês, sem taxa de implantação.</h2>
         <p>
           Os três planos incluem a captura de NF-e e a emissão de NFS-e em produção para as suas
-          empresas. As NFS-e que as empresas emitem não gastam a cota da captura e hoje não têm
-          cota.
+          empresas. As NFS-e emitidas não têm cota por mês, mas ocupam o armazenamento do plano.
         </p>
       </div>
       <div className="price-board">
@@ -142,8 +170,9 @@ export function Pricing() {
           <p>
             No Essencial, cada nota nova conta uma vez. Nos outros, conta cada consulta ao fisco,
             que pode trazer nenhuma ou várias notas: 5 empresas a cada 6 horas gastam cerca de 600
-            por mês; a cada hora, cerca de 3.600. O volume soma os arquivos originais e os lotes que
-            o fisco envia.
+            por mês; a cada hora, cerca de 3.600, mais do que o Intermediário inclui. O volume soma
+            os arquivos originais e os lotes que o fisco envia, e uma consulta só começa com 18 MB
+            livres nele.
           </p>
           <p>
             Precisa de mais de 10 empresas ou de mais volume?{" "}

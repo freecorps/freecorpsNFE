@@ -82,7 +82,7 @@ const services: {
     facts: [
       {
         term: "Você recebe",
-        text: "Itens e valores em JSON, XML original e DANFE em PDF quando a nota chega completa. O webhook avisa cada documento novo.",
+        text: "Itens e valores em JSON, XML original e DANFE em PDF quando a nota chega completa. O webhook avisa cada documento novo, até a cota de avisos do plano.",
       },
       {
         term: "A empresa precisa de",
@@ -112,7 +112,7 @@ const services: {
       },
       {
         term: "Fica de fora",
-        text: "Sistemas próprios de prefeituras, NF-e e NFC-e. A cobertura depende do município e do regime da empresa.",
+        text: "Sistemas próprios de prefeituras, NF-e e NFC-e. A cobertura depende do município e do regime da empresa, e a exportação de serviço tem data para parar.",
       },
     ],
     guides: [
@@ -204,11 +204,16 @@ const limits: { question: string; answer: string; link?: { href: string; label: 
   {
     question: "O que já foi usado de verdade?",
     answer:
-      "A captura de uma empresa piloto, em 22/10/2026, e duas NFS-e de teste em produção: uma autorizada e cancelada pela Sefin Nacional em 08/12/2026, pelo painel, e outra no dia seguinte, pela API. As duas eram exportações de serviço. Ainda não emitimos em produção uma NFS-e de teste para tomador no Brasil.",
+      "A captura de uma empresa piloto, em 22/10/2026, e duas NFS-e de teste em produção, autorizadas e depois canceladas na Sefin Nacional: uma em 08/12/2026, pelo painel, e outra no dia seguinte, pela API. As duas eram exportações de serviço. Ainda não emitimos em produção uma NFS-e de teste para tomador no Brasil.",
   },
   {
     question: "Vocês emitem nota de produto?",
     answer: "Não. A emissão é só de NFS-e nacional. As NF-e entram pela captura da empresa.",
+  },
+  {
+    question: "Dá para emitir NFS-e de exportação?",
+    answer:
+      "Só por mais algum tempo. Optante do Simples emite serviço prestado até 31/12/2026. Nos subitens 1.03, 1.05, 1.09 e 16.01, qualquer regime emite até 28/02/2027. Depois dessas datas a nota precisa do grupo IBS/CBS, e o fisco ainda não publicou como classificar a exportação. Até lá, o pedido é recusado.",
   },
   {
     question: "Posso importar os XML que já tenho?",
@@ -219,7 +224,12 @@ const limits: { question: string; answer: string; link?: { href: string; label: 
   {
     question: "E se a cota acabar?",
     answer:
-      "A captura da empresa pausa e volta no período seguinte. As notas recebidas continuam disponíveis e não há cobrança de excedente.",
+      "Nada é cobrado a mais, e as notas recebidas continuam no painel. O que passou da cota do mês volta no período seguinte: a captura da empresa pausa, a API recusa novas leituras e os downloads param. O aviso por webhook que ficou pausado é a exceção: você o reenvia pelo painel.",
+  },
+  {
+    question: "E se o armazenamento encher?",
+    answer:
+      "Ele não renova por mês. A captura e a emissão de todas as suas empresas, no sandbox e em produção, dividem o mesmo espaço. Quando ele enche, nenhuma nota nova entra nem é emitida até você contratar um plano maior.",
   },
   {
     question: "Como vocês guardam o certificado?",

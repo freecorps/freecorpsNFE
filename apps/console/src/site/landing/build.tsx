@@ -88,7 +88,9 @@ export async function POST(request: Request) {
     const nota = await fiscal.documents.get(resource.id, {
       companyId,
     });
-    await salvarUmaVez(checked.event.eventId, nota.data);
+    // A NFS-e que você emite também gera este evento.
+    if (nota.data.model === "55")
+      await salvarUmaVez(checked.event.eventId, nota.data);
   }
   return new Response(null, { status: 204 });
 }`,

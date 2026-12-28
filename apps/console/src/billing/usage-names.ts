@@ -17,3 +17,11 @@ export const usageNames = {
   issuances: "Notas emitidas",
   concurrency: "Operações simultâneas",
 } satisfies Record<UsageMetric | "notes" | "concurrency", string>;
+
+/** What the plan stores, and the reads and downloads it admits, under the same rule. */
+export const capacityNames = {
+  filesBytes: "Arquivos armazenados",
+  databaseBytes: "Dados dos documentos armazenados",
+  downloadsBytes: "Downloads",
+  restReads: "Leituras pela API",
+};

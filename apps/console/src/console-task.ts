@@ -155,8 +155,9 @@ export function taskEntryHref(task: ConsoleTask) {
 }
 
 /**
- * The public entry of a destination (#758), with the same path as the task's: "Criar conta e
- * escolher o plano" of the pricing section ends the signup in Uso e plano. Permanent once public.
+ * The public entry of a destination (#758), with the same path as the task's: the signup
+ * ends in Uso e plano. The landing no longer links it (`planEntryHref` does); links already
+ * published keep working. Permanent once public.
  */
 export function destinationEntryHref(destination: ConsoleDestination) {
   return `/signup?${new URLSearchParams({ redirect: `/console?destino=${destination}` })}`;
