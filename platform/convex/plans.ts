@@ -19,14 +19,15 @@ import {
 import { planFor } from "./lib/usageCore";
 import { nextMark, planEnded } from "./lib/usageValues";
 import {
-  activateCatalogPlan,
   allocateOffer,
   annualOn,
+  claimSandbox,
   grantTerm,
   planAllocation,
   planSettings,
   recordTermRefund as recordTermRefundCore,
   requirePlanAdmissions,
+  sandboxClaim,
   rescindTerm as rescindTermCore,
   undoTermUpgrade as undoTermUpgradeCore,
 } from "./lib/planCore";
@@ -264,10 +265,7 @@ export const overview = query({
     requireManager(membership);
     const settings = await planSettings(ctx);
     const plan = await planFor(ctx, args.organizationId);
-    const claim = await ctx.db
-      .query("platformFreeClaims")
-      .withIndex("by_authUserId", (q) => q.eq("authUserId", user._id))
-      .unique();
+    const claim = await sandboxClaim(ctx, user._id);
     const enabled = settings?.enabled === true;
     const annualOnSale = annualOn(settings);
     const now = args.asOf;
@@ -341,29 +339,7 @@ export const claimFree = mutation({
       archived: "allowed",
     });
     requireOwner(membership);
-    await requirePlanAdmissions(ctx);
-    const prior = await ctx.db
-      .query("platformFreeClaims")
-      .withIndex("by_authUserId", (q) => q.eq("authUserId", user._id))
-      .unique();
-    const plan = await planFor(ctx, args.organizationId);
-    if (prior?.organizationId === args.organizationId && plan?.catalogTier === "free") return null;
-    if (prior || plan) deny("FREE_PLAN_UNAVAILABLE");
-    await activateCatalogPlan(
-      ctx,
-      args.organizationId,
-      "free",
-      Date.now(),
-      null,
-      0,
-      user._id,
-      "Adesão ao plano Sandbox",
-    );
-    await ctx.db.insert("platformFreeClaims", {
-      authUserId: user._id,
-      organizationId: args.organizationId,
-      createdAt: Date.now(),
-    });
+    await claimSandbox(ctx, args.organizationId, user._id);
     return null;
   },
 });

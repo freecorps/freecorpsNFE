@@ -108,6 +108,20 @@ it("mostra o plano, o preço e leva ao Stripe, que volta à etapa", async () => 
   expect(assign).toHaveBeenCalledWith("https://checkout.stripe.com/c/pay/cs_1");
 });
 
+it("diz que a organização está no Sandbox só quando ela está", () => {
+  const free = { tier: "free", endsAt: null } as const;
+  for (const card of [true, false]) {
+    show({ data: overview({ card, plan: free }) });
+    expect(screen.getByText(/no Sandbox, sem cobrança/)).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Continuar no Sandbox por enquanto" })).toBeTruthy();
+    cleanup();
+    show({ data: overview({ card, plan: null }) });
+    expect(screen.getByText(/ainda sem plano/)).toBeTruthy();
+    expect(screen.queryByText(/no Sandbox/)).toBeNull();
+    cleanup();
+  }
+});
+
 it("o resumo antes de pagar conta o que o plano limita em Produção, como Uso e plano (#1403)", () => {
   const included = () => screen.getByText(/^Produção fiscal/).textContent;
   for (const cycle of ["monthly", "annual"] as const) {

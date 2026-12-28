@@ -32,6 +32,8 @@
   }
   .auth-card {
     width: min(100%, 420px);
+    /* O texto do cartão estica o contêiner do `auth-center`; a margem o mantém no centro. */
+    margin-inline: auto;
     padding: var(--space-8);
     border-radius: var(--radius-lg);
     background: var(--color-surface-1);
@@ -188,8 +190,6 @@
    */
   .auth-card--plans {
     width: min(100%, 880px);
-    /* O texto do cartão largo estica o contêiner do `auth-center`; a margem o mantém no centro. */
-    margin-inline: auto;
   }
   @media (min-width: 800px) {
     .signup-form {
