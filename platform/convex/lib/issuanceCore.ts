@@ -756,7 +756,7 @@ const brDate = (iso: string) => iso.split("-").reverse().join("/");
 /**
  * Whether the DPS carries the group `IBSCBS`, decided once at acceptance and frozen in the
  * snapshot. The obligation comes from `ibsCbsRequirement` (Ato Conjunto RFB/CGIBS 4/2026, as
- * amended by the Ato Conjunto RFB/CGIBS 7/2026), by regime, subitem and the taxable event, which
+ * amended by the 7/2026 and the 27/2026), by regime, subitem and the taxable event, which
  * the DPS declares in `dCompet`: the route keeps the issue date, as the municipal guide does, but
  * the Ato counts the facts that occur from each date. On any target, a required group needs the
  * activity's classification. The Campinas channel sends the group even before the Ato, because
@@ -764,8 +764,8 @@ const brDate = (iso: string) => iso.split("-").reverse().join("/");
  *
  * An export with the group required is refused: its `cIndOp`, CST and `cClassTrib` are not the
  * domestic activity's (Anexo VII, 100501 is the taker's address in Brazil) and no official
- * answer gives them yet (#198, #338). The Simples keeps exporting until the Ato reaches it: from
- * 01/01/2027 in general, from 01/03/2027 in the subitems 1.03, 1.05, 1.09 and 16.01.
+ * answer gives them yet (#198, #338). The Simples keeps exporting until the Ato reaches it,
+ * on 01/03/2027.
  */
 function ibsCbsGroupOf(args: {
   simples: boolean;
@@ -781,7 +781,7 @@ function ibsCbsGroupOf(args: {
     date: args.dCompet,
   });
   const what = `${args.simples ? "optante do Simples Nacional" : "não optante"} no subitem ${subitem}`;
-  const since = `Para fato gerador desde ${brDate(requirement.since)} (Ato Conjunto RFB/CGIBS 4/2026, na redação do 7/2026)`;
+  const since = `Para fato gerador desde ${brDate(requirement.since)} (Ato Conjunto RFB/CGIBS 4/2026, com as alterações do 7/2026 e do 27/2026)`;
   if (requirement.required && args.market === "export")
     throw new ConvexError({
       code: "ISSUANCE_EXPORT_IBSCBS_UNSUPPORTED",

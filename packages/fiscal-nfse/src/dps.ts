@@ -206,7 +206,7 @@ export interface DpsInput {
 
   /**
    * Grupo IBSCBS (NT 005/2025), último filho de infDPS. Obrigatório pelas datas
-   * de `ibsCbsRequirement` (Ato Conjunto RFB/CGIBS 4/2026, na redação do 7/2026);
+   * de `ibsCbsRequirement` (Ato Conjunto RFB/CGIBS 4/2026 e alterações);
    * a IMA/Campinas o exige sempre. Domínios de cIndOp e cClassTrib vêm de tabela oficial externa.
    */
   ibsCbs?: {

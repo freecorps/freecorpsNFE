@@ -674,8 +674,8 @@ describe("distribuição pública estática", () => {
       /autorizadas e depois canceladas na Sefin Nacional: uma em 08\/12\/2026, pelo painel/,
     );
     // Dates of the IBS/CBS group (ibsCbs.ts), after which the server refuses an export.
-    expect(text).toMatch(/Simples emite serviço prestado até 31\/12\/2026/);
-    expect(text).toMatch(/1\.03, 1\.05, 1\.09 e 16\.01, qualquer regime emite até 28\/02\/2027/);
+    expect(text).toMatch(/Simples emite serviço prestado até 28\/02\/2027/);
+    expect(text).toMatch(/Fora do Simples, .* só para os subitens 1\.03, 1\.05, 1\.09 e 16\.01/);
     for (const claim of [
       /(disponível|aberta|liberada) para (todas as empresas|qualquer empresa|todos)/i,
       /disponibilidade geral|já disponível|lançamento|lançad[ao]/i,

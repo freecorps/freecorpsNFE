@@ -1,0 +1,2 @@
+- A NFS-e de optante do Simples Nacional só exige a classificação IBS/CBS para serviço prestado a partir de 01/03/2027, em qualquer subitem, e a exportação do Simples continua até 28/02/2027. Antes, os subitens gerais passariam a ser recusados em 01/01/2027 (Ato Conjunto RFB/CGIBS nº 27/2026).
+- A documentação explica o adiamento da cobrança da CBS e do Imposto Seletivo para 01/03/2027, como ficam as notas de janeiro e fevereiro e quais alíquotas de IBS e CBS a SEFAZ aceita na NF-e em cada data.

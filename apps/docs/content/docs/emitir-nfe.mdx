@@ -45,6 +45,16 @@ O IBS e a CBS dependem do regime do perfil NF-e:
 
 A plataforma não calcula imposto. Seu sistema envia base, alíquota e valor, e o pedido é recusado quando a conta não fecha. Os campos, um a um, estão na [referência da emissão](/docs/api/createnfeissuance).
 
+A plataforma não confere as alíquotas com a tabela do fisco. No grupo `ibsCbs`, a SEFAZ aceita estas, e a homologação já aceita as de 2027 em 2026 (Nota Técnica 2025.002 v1.62):
+
+| Data de emissão            | `stateRate`      | `municipalRate`  | `cbsRate`         |
+| -------------------------- | ---------------- | ---------------- | ----------------- |
+| Até 31/12/2026             | `0.10`           | `0.00`           | `0.90`            |
+| De 01/01/2027 a 28/02/2027 | `0.10` ou `0.05` | `0.00` ou `0.05` | `0.90` ou `10.40` |
+| De 01/03/2027 a 31/12/2027 | `0.05`           | `0.05`           | `10.40`           |
+
+Em janeiro e fevereiro de 2027, a orientação oficial é usar as alíquotas de 2027. O destaque ainda é teste: não entra em `totals.invoice` nem é cobrado do comprador ([Reforma Tributária](/docs/reforma-tributaria#2027)).
+
 ## Pedir a emissão [#pedir]
 
 Salve o corpo em `pedido.json` e troque `companyId` pelo ID da sua empresa. Este exemplo é de um emitente do regime normal em São Paulo, com as alíquotas de IBS e CBS de 2026:

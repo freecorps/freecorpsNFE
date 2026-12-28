@@ -578,23 +578,23 @@ Onde o ADR deixa o emissor à escolha, o padrão é `campinas-adn` e
 subitem e data do fato gerador (`dCompet`), pela tabela `IBSCBS_RULES`, com o
 mesmo formato de `ROUTE_RULES`: a primeira regra que casa regime e subitem dá
 o início da obrigação (`since`), o `ruleId` e a fonte. A fonte é o Ato
-Conjunto RFB/CGIBS 4/2026, art. 1º, III e § 1º, na redação do Ato Conjunto
-RFB/CGIBS 7/2026, que conta a obrigação pelos fatos geradores a partir de cada
-data:
+Conjunto RFB/CGIBS 4/2026, art. 1º, III e § 1º, nas redações dos Atos Conjuntos
+RFB/CGIBS 7/2026 e 27/2026, que conta a obrigação pelos fatos geradores a
+partir de cada data:
 
-| `ruleId`          | Regime                | Subitens                | Obrigatório desde |
-| ----------------- | --------------------- | ----------------------- | ----------------- |
-| `ato4-simples-ii` | Simples, MEI incluído | 1.03, 1.05, 1.09, 16.01 | 01/03/2027        |
-| `ato4-simples`    | Simples, MEI incluído | os demais               | 01/01/2027        |
-| `ato4-iii-b`      | não optante           | 1.03, 1.05, 1.09        | 01/03/2027        |
-| `ato4-iii-c`      | não optante           | 16.01                   | 01/03/2027        |
-| `ato4-iii-d`      | não optante           | os demais               | 01/10/2026        |
+| `ruleId`       | Regime                | Subitens         | Obrigatório desde |
+| -------------- | --------------------- | ---------------- | ----------------- |
+| `ato4-simples` | Simples, MEI incluído | todos            | 01/03/2027        |
+| `ato4-iii-b`   | não optante           | 1.03, 1.05, 1.09 | 01/03/2027        |
+| `ato4-iii-c`   | não optante           | 16.01            | 01/03/2027        |
+| `ato4-iii-d`   | não optante           | os demais        | 01/10/2026        |
 
-As plataformas digitais (alínea "a", 01/03/2027) e os fornecimentos fora da
-lista da LC 116 (alíneas "e" a "h", 01/01/2027) não se reconhecem pelo
-subitem; a regra fica com a data mais cedo do regime, a da alínea "d" para o
-não optante e a do § 1º, I, para o Simples. Mandar o grupo
-antes da obrigação não é rejeitado (ocorrência 0-1 no leiaute 1.01). A função
+As alíneas "a" e "e" a "h" (plataformas digitais, fornecimentos fora da lista
+da LC 116, condomínios, locações e demais) têm datas próprias e não se
+reconhecem pelo subitem; para o não optante, a regra fica com a data mais cedo,
+a da alínea "d". Mandar o grupo antes da obrigação não é rejeitado (ocorrência
+0-1 no leiaute 1.01). O optante do Simples que escolheu o regime regular da CBS
+e do IBS não tem o adiamento do § 1º, e a função não o distingue. Ela também
 não decide canal nem classificação (`cIndOp`, CST, `cClassTrib`), e não
 conhece exigências de canal, como a do validador de Campinas.
 
