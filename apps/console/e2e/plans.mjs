@@ -278,13 +278,17 @@ await withLocalBrowser(root, "plans", async () => {
       admissionsUntil: Date.now() + 24 * 60 * 60 * 1000,
       evidence,
     });
-    await page.getByRole("button", { name: "Ativar Sandbox", exact: true }).waitFor();
-    await capture("02-catalog-desktop");
-    step("activate-free-ui");
-    await page.getByRole("button", { name: "Ativar Sandbox", exact: true }).click();
-    const dialog = page.getByRole("alertdialog");
-    await dialog.getByRole("button", { name: "Confirmar ativação", exact: true }).click();
-    await dialog.waitFor({ state: "hidden" });
+    // Created in the Sandbox when the catalog had room for it: then there is nothing to activate.
+    report.sandbox = initial.subscription ? "granted-at-creation" : "activated-by-owner";
+    if (!initial.subscription) {
+      await page.getByRole("button", { name: "Ativar Sandbox", exact: true }).waitFor();
+      await capture("02-catalog-desktop");
+      step("activate-free-ui");
+      await page.getByRole("button", { name: "Ativar Sandbox", exact: true }).click();
+      const activation = page.getByRole("alertdialog");
+      await activation.getByRole("button", { name: "Confirmar ativação", exact: true }).click();
+      await activation.waitFor({ state: "hidden" });
+    }
     await page.getByRole("heading", { name: "Sandbox", exact: true }).waitFor();
     assert.equal(await page.getByText("Plano vigente", { exact: true }).isVisible(), true);
     const free = await waitForQuery(overview, (data) => data.subscription?.tier === "free");

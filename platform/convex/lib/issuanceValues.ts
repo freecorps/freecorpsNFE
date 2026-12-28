@@ -119,13 +119,14 @@ export const tpAmbOf = (transport: TransportMode) =>
 /**
  * The XSD the DPS and the events of a note follow. The Sefin's produção restrita runs the NT 009
  * layout since 2026-10-20 and refused the production one with E1235 on 2026-11-02 (#197); its
- * package was republished on 2026-11-24 (indDest out of IBSCBS, vFatura in comExt). Production and
- * the IMA keep the v1.01-20260209 layout until the Portal NFS-e publishes otherwise for them (it
- * still did on 2026-12-06). What a layout refuses at acceptance (`cnpjFitsLayout`, #1374) follows
- * from here: changing the layout of production is changing this function.
+ * package was republished on 2026-11-24 (indDest out of IBSCBS, vFatura in comExt) and on
+ * 2026-12-08 (only `versao` 1.02). Production and the IMA keep the v1.01-20260209 layout: the Sefin
+ * takes 1.02 in production at another address (`/v2`), and the one we send to still takes 1.01.
+ * What a layout refuses at acceptance (`cnpjFitsLayout`, #1374) follows from here: moving
+ * production to 1.02 is changing this function and the address of the target together.
  */
 export const dpsLayoutOf = (target: string, tpAmb: 1 | 2): DpsLayout =>
-  target !== "campinas-adn" && tpAmb === 2 ? "nfse-1.01-prodrest-20261124" : DPS_LAYOUT_DEFAULT;
+  target !== "campinas-adn" && tpAmb === 2 ? "nfse-1.02-prodrest-20261208" : DPS_LAYOUT_DEFAULT;
 
 const nationalTaker = v.object({
   kind: v.literal("national"),

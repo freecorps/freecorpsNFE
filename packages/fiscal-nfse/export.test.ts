@@ -160,8 +160,8 @@ describe("exportação de Simples de Campinas à Sefin Nacional (C6, desde 01/11
   const sefinExport = (toma: TomaExterior): DpsInput => ({
     ...nationalInput,
     // A produção restrita valida o leiaute da NT 009 desde 20/10/2026 (E1235 em 02/11, #197),
-    // no pacote republicado em 24/11/2026.
-    layout: "nfse-1.01-prodrest-20261124",
+    // no leiaute 1.02 desde 08/12/2026.
+    layout: "nfse-1.02-prodrest-20261208",
     dhEmi: "2026-11-03T10:00:00-03:00",
     dCompet: "2026-11-03",
     cLocEmi: CAMPINAS,
@@ -236,10 +236,10 @@ describe("exportação de Simples de Campinas à Sefin Nacional (C6, desde 01/11
         "POST https://sefin.producaorestrita.nfse.gov.br/SefinNacional/nfse",
       ]);
       const sent = gunzipB64(JSON.parse(requests[0]!.body!).dpsXmlGZipB64);
-      expect(validateDpsXml(sent, "nfse-1.01-prodrest-20261124")).toEqual({ valid: true });
+      expect(validateDpsXml(sent, "nfse-1.02-prodrest-20261208")).toEqual({ valid: true });
       expect(sent).toMatch(/<tpEmit>1<\/tpEmit><finNFSe>0<\/finNFSe><cLocEmi>/);
       expect(sent).toMatch(/<cNBS>111032200<\/cNBS><xDescServ>/);
-      // Pacote de 24/11/2026: destinatário é o tomador; o valor em USD vai em vFatura.
+      // Leiaute da restrita: destinatário é o tomador; o valor em USD vai em vFatura.
       expect(sent).toContain("</toma><indDest>0</indDest><serv>");
       expect(sent).toContain("<tpMoeda>220</tpMoeda><vFatura>1.00</vFatura><mecAFComexP>");
       expect(sent).toContain("http://www.w3.org/2001/04/xmldsig-more#rsa-sha256");

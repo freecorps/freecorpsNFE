@@ -304,7 +304,7 @@ describe("produção restrita (fase 3)", () => {
         await drive(f.t, cancellation!.operationId);
         expect((await view(f, accepted.issuance.id)).state).toBe("cancelled");
         const [event] = await xmlOf(f.t, id, "cancel-request");
-        expect(validatePedRegEventoXml(event!)).toEqual({ valid: true });
+        expect(validatePedRegEventoXml(event!, PRODREST)).toEqual({ valid: true });
         expect(authority.mock.calls.map(([target]) => target.url)).toEqual([
           `${SEFIN}/nfse`,
           `${SEFIN}/nfse/${KEY}/eventos`,

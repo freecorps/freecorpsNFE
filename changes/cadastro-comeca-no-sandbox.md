@@ -1,0 +1,3 @@
+- A organização criada no cadastro já começa no plano Sandbox. Antes ela nascia sem plano, e explorar a demonstração ou cadastrar uma empresa era recusado até alguém ativar o Sandbox em Uso e plano.
+- A empresa de demonstração não ocupa mais a vaga de empresa do plano. Antes, quem a explorava no Sandbox ou no Essencial não conseguia cadastrar a própria empresa.
+- O cartão de confirmação do e-mail volta a ficar no centro da tela.

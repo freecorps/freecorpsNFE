@@ -73,7 +73,7 @@ validatePedRegEventoXml(xml: string, layout?: DpsLayout): SchemaResult
 type SchemaResult = { valid: true } | { valid: false; issues: SchemaIssue[] }
 type SchemaIssue = { element: string | null; message: string; line: number | null }
 NFSE_SCHEMA_PACKAGE // "nfse-1.01-20260209", o leiaute padrão
-DPS_LAYOUTS // ["nfse-1.01-20260209", "nfse-1.01-prodrest-20261124"]
+DPS_LAYOUTS // ["nfse-1.01-20260209", "nfse-1.02-prodrest-20261208"]
 VER_APLIC_MAX // 20
 signDps(built, keys: SignerKeys, policy: "rsa-sha256" | "rsa-sha1"): string
 signEvent(built, keys: SignerKeys, policy): string
@@ -178,13 +178,13 @@ o `libxml2-wasm`.
 `schemas/nfse-1.01-20260209/` guarda, byte a byte, os seis arquivos do pacote
 oficial "Esquemas XSD v1.01-20260209" do Portal NFS-e
 ([Documentação Atual](https://www.gov.br/nfse/pt-br/biblioteca/documentacao-tecnica/documentacao-atual)),
-e `schemas/nfse-1.01-prodrest-20261124/`, os mesmos seis do pacote da produção
-restrita de 24/11/2026
+e `schemas/nfse-1.02-prodrest-20261208/`, os mesmos seis do pacote da produção
+restrita de 08/12/2026
 ([Homologação/testes](https://www.gov.br/nfse/pt-br/biblioteca/documentacao-tecnica/producao-restrita)),
-com o leiaute da NT 009. São os arquivos
-de que a DPS e o pedido de registro de evento dependem: `DPS_v1.01.xsd`,
-`pedRegEvento_v1.01.xsd`, `tiposComplexos_v1.01.xsd`,
-`tiposEventos_v1.01.xsd`, `tiposSimples_v1.01.xsd` e
+com o leiaute 1.02 (NT 009). São os arquivos
+de que a DPS e o pedido de registro de evento dependem: `DPS`,
+`pedRegEvento`, `tiposComplexos`, `tiposEventos` e `tiposSimples`, com a versão
+do leiaute no nome (`_v1.01.xsd` ou `_v1.02.xsd`), e
 `xmldsig-core-schema.xsd`. `schemas/manifest.json` registra a URL, a data de
 obtenção, o SHA-256 do ZIP e de cada arquivo e o da cópia de runtime.
 `scripts/fiscal/sync-nfse-schemas.py --download` baixa os ZIPs para `.ci-results/`,
@@ -206,9 +206,9 @@ Código fora das tabelas é recusado com `DPS_FIELD_INVALID` antes do XSD.
 ### Leiaute por ambiente
 
 `DpsInput.layout` escolhe o pacote: ausente, o de produção
-(`nfse-1.01-20260209`); `nfse-1.01-prodrest-20261124` monta o leiaute da
-NT 009, que a produção restrita da Sefin exige desde 20/10/2026, no pacote
-republicado em 24/11/2026, que substituiu o de 20/10. Nele,
+(`nfse-1.01-20260209`); `nfse-1.02-prodrest-20261208` monta o leiaute 1.02 da
+NT 009, no pacote que a produção restrita publica desde 08/12/2026. Nele, a DPS
+e o pedido de evento saem com `versao="1.02"` (na produção, 1.01 e 1.00);
 `finNFSe` sai do grupo `IBSCBS` e vem em `infDPS`, entre `tpEmit` e
 `cLocEmi`, sempre informado; `indDest`, obrigatório, e `dest` também saem do
 `IBSCBS` e vêm depois de `toma` (sem o grupo, `indDest` vale 0: o
@@ -230,7 +230,7 @@ O que o XSD mudou em relação ao legado:
   XSD.
 - `dest` é filho de `IBSCBS`, depois de `indDest`, e só existe com `indDest` 1
   (Anexo I, E0910). O legado o punha depois de `toma`, onde o leiaute da
-  produção restrita de 24/11/2026 volta a pô-lo, com `indDest`.
+  produção restrita volta a pô-lo, com `indDest`.
 - `tribMun`: sem `cLocIncid` (não existe na DPS 1.01) e `pAliq` depois de
   `tpRetISSQN`, com 2 casas (`TSDec1V2`). O legado invertia a ordem e usava 4
   casas.

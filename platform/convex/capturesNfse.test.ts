@@ -272,7 +272,7 @@ describe("fila no sandbox", () => {
     const xml = nfseXml(
       {
         ...nationalInput,
-        layout: "nfse-1.01-prodrest-20261124",
+        layout: "nfse-1.02-prodrest-20261208",
         prest: { ...nationalInput.prest, cnpj: issuer },
         toma: { ...campinasInput.toma, tipo: "CNPJ", cpfCnpj: PRESTADOR_CNPJ } as DpsInput["toma"],
       },

@@ -24,6 +24,7 @@ import {
   drive,
   xmlOf,
   simulation,
+  PRODREST,
 } from "../../tests/helpers/issuance";
 
 /**
@@ -392,8 +393,12 @@ describe("cancelamento", () => {
     // The official XSD has no nPedRegEvento; the sequence stays internal.
     expect(event).not.toContain("nPedRegEvento");
     expect(event).toContain(`<verAplic>${VER_APLIC}</verAplic>`);
-    expect(validatePedRegEventoXml(event!)).toEqual({ valid: true });
-    expect(await xmlOf(f.t, id, "cancel-event")).toHaveLength(1);
+    expect(validatePedRegEventoXml(event!, PRODREST)).toEqual({ valid: true });
+    const registered = await xmlOf(f.t, id, "cancel-event");
+    expect(registered).toHaveLength(1);
+    expect(registered[0]).toMatch(
+      /^<evento [^>]*versao="1\.02">.*<pedRegEvento [^>]*versao="1\.02">/s,
+    );
     expect(await cancel(f, "cancelar", id, reason)).toMatchObject({ reused: true });
     expect(await cancel(f, "outra-chave", id, "Outro motivo qualquer de teste")).toMatchObject({
       reused: true,

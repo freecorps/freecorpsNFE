@@ -1,5 +1,5 @@
 /**
- * DPS (Declaração de Prestação de Serviço), leiaute nacional 1.01.
+ * DPS (Declaração de Prestação de Serviço), leiautes nacionais 1.01 e 1.02.
  * Portado de `convex/engine/dps.ts` (legado congelado). A ORDEM dos elementos
  * é validada pelo XSD: a sequência abaixo é normativa, não estilo. Este módulo
  * não carrega o XSD (`/pure` e `/danfse` dependem dele); `buildDps`, em
@@ -25,7 +25,6 @@ import { PIS_COFINS_CST, PIS_COFINS_RETENTION } from "./pisCofins.js";
 import { el, opt, type XmlNode } from "./xml.js";
 
 export const NFSE_NS = "http://www.sped.fazenda.gov.br/nfse";
-export const DPS_VERSAO = "1.01";
 
 /**
  * Pacote de XSD cujo leiaute a DPS segue. O de produção é o v1.01-20260209 da
@@ -34,19 +33,25 @@ export const DPS_VERSAO = "1.01";
  * `cClassTrib` direto em `IBSCBS/valores/trib`) e recusa o de produção com E1235
  * (prova de 02/11/2026, #197). O pacote de 24/11/2026, que substituiu o de
  * 20/10, também tira `indDest` e `dest` do `IBSCBS` (`indDest` vem depois de
- * `toma` e é obrigatório) e troca `vServMoeda` por `vFatura` no `comExt`.
- * Quem monta escolhe pelo ambiente de destino.
+ * `toma` e é obrigatório) e troca `vServMoeda` por `vFatura` no `comExt`. O de
+ * 08/12/2026 mantém essa forma e só admite `versao="1.02"`. Quem monta escolhe
+ * pelo ambiente de destino.
  */
-export const DPS_LAYOUTS = ["nfse-1.01-20260209", "nfse-1.01-prodrest-20261124"] as const;
+export const DPS_LAYOUTS = ["nfse-1.01-20260209", "nfse-1.02-prodrest-20261208"] as const;
 export type DpsLayout = (typeof DPS_LAYOUTS)[number];
 export const DPS_LAYOUT_DEFAULT: DpsLayout = "nfse-1.01-20260209";
+/** `versao` da DPS em cada leiaute, também no nome dos arquivos do pacote. */
+export const DPS_VERSAO: Readonly<Record<DpsLayout, string>> = {
+  "nfse-1.01-20260209": "1.01",
+  "nfse-1.02-prodrest-20261208": "1.02",
+};
 /**
  * Se o `TSCNPJ` do leiaute admite o CNPJ alfanumérico. Leiaute novo exige a sua linha, e um teste
  * confere cada uma no XSD: quem monta pergunta aqui antes de aceitar o pedido (#1374).
  */
 const ALPHANUMERIC_CNPJ: Readonly<Record<DpsLayout, boolean>> = {
   "nfse-1.01-20260209": false,
-  "nfse-1.01-prodrest-20261124": true,
+  "nfse-1.02-prodrest-20261208": true,
 };
 /** Se um CNPJ válido cabe no leiaute. */
 export const cnpjFitsLayout = (value: string, layout: DpsLayout) =>
@@ -372,7 +377,7 @@ export function assembleDps(input: DpsInput): BuiltXml {
 
   const layout = input.layout ?? DPS_LAYOUT_DEFAULT;
   if (!DPS_LAYOUTS.includes(layout)) fail("DPS_FIELD_INVALID", "layout de DPS desconhecido.");
-  const nt009 = layout === "nfse-1.01-prodrest-20261124";
+  const nt009 = layout === "nfse-1.02-prodrest-20261208";
   // Produção restrita: indDest sai do IBSCBS e é obrigatório mesmo sem o grupo; sem ele,
   // só há o tomador, que é o destinatário (0).
   const indDest = el("indDest", String(input.ibsCbs?.indDest ?? 0));
@@ -491,7 +496,7 @@ export function assembleDps(input: DpsInput): BuiltXml {
     ],
     { Id: id },
   );
-  return { xml: el("DPS", [infDps], { xmlns: NFSE_NS, versao: DPS_VERSAO }), id };
+  return { xml: el("DPS", [infDps], { xmlns: NFSE_NS, versao: DPS_VERSAO[layout] }), id };
 }
 
 const BRASILIA_OFFSET_MS = 3 * 3600 * 1000;
