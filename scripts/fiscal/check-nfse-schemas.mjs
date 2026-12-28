@@ -24,7 +24,7 @@ const [survey, manifest] = [read("portal-survey.json"), read("manifest.json")];
 async function download(url) {
   const response = await fetch(url, {
     headers: {
-      "User-Agent": "Mozilla/5.0 (freecorpsNFE schema check)",
+      "User-Agent": "Mozilla/5.0",
       Accept: "application/json, */*",
     },
     signal: AbortSignal.timeout(60_000),
