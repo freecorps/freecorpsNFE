@@ -1,5 +1,5 @@
 import { PLATFORM_PLANS } from "../../../../../platform/convex/lib/planCatalog";
-import { capacityNames, usageNames } from "../../billing/usage-names.ts";
+import { usageNames } from "../../billing/usage-names.ts";
 import { planEntryHref, type EntryPlan } from "../../console-task.ts";
 import { SUPPORT_MAILTO } from "../../lib/support.ts";
 
@@ -21,6 +21,14 @@ export const decimalReais = (cents: number) =>
 export const reais = (cents: number) => {
   const [whole, centavos] = decimalReais(cents).split(".");
   return `R$ ${integer.format(Number(whole))}${centavos === "00" ? "" : `,${centavos}`}`;
+};
+
+/** The names Uso e plano gives them (plans.tsx). Not shared: that chunk loads with the login. */
+const capacityNames = {
+  filesBytes: "Arquivos armazenados",
+  databaseBytes: "Dados dos documentos armazenados",
+  downloadsBytes: "Downloads",
+  restReads: "Leituras pela API",
 };
 
 /** The unit and base of `formatBytes`, which the panel shows; the plans' sizes are whole. */
