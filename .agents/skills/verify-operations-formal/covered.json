@@ -1,5 +1,5 @@
 {
-  "reviewedCommit": "61702bc3a3ad287a9242f7357fe578b53503d831",
+  "reviewedCommit": "fdd26d7e5385cfbae6cdc23b5e0ae5045b581c54",
   "functions": [
     {
       "file": "platform/convex/operations.ts",
@@ -137,7 +137,7 @@
       "file": "platform/convex/issuanceWorker.ts",
       "name": "runIssue",
       "actions": ["Act", "MarkSubmitted", "Send", "Respond"],
-      "sha256": "a490e75b4f6614a30975f53a1f9824db088fb005d60d9ee0ab51e595203438cf"
+      "sha256": "894f8ad887c595fa23f3d3ca523be2f906df74d9a6ee6b8cc49ada6d7badba37"
     },
     {
       "file": "platform/convex/issuanceWorker.ts",
