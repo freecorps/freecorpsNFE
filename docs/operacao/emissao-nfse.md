@@ -249,7 +249,7 @@ do Simples de Campinas com o flag em 0
 4. Série da Sefin: a série principal do perfil (`dpsSeries`, não a de
    Campinas), entre 1 e 49999 (E0010). Em "Número inicial da DPS", ambiente
    sandbox, um início acima de qualquer número já usado nessa série na Sefin
-   restrita, inclusive pelo legado (passo 2.3). A série 2 continua a partir de 100004.
+   restrita, inclusive pelo legado (passo 2.3). A série 2 continua a partir de 100006.
 5. Tomador fictício no exterior como no passo 5, sem NIF e com
    `nifAbsence` 2.
 
