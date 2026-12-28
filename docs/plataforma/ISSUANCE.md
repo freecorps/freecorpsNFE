@@ -1521,8 +1521,9 @@ As notas de teste provaram, com o A1 do cofre: mTLS real na Sefin restrita, na
 IMA e na Sefin de produção; uma nota doméstica de Simples sem retenção no
 canal de Campinas, com RSA-SHA1, os caminhos da IMA, a reconciliação e a
 retomada da operação incerta; exportações do Simples de Campinas na Sefin
-restrita no leiaute da NT 009 (pacote de 24/11/2026), com e sem NIF, pedidas
-pelo console e pela REST hospedada; a consulta da DPS pelo Id na Sefin restrita (`verifyIssued`); a PTAX
+restrita no leiaute da NT 009, com e sem NIF, pedidas pelo console e pela REST
+hospedada, a última delas emitida e cancelada no 1.02, com letras na chave
+([evidência](../v1.0/evidence/6/2026-12-27/README.md)); a consulta da DPS pelo Id na Sefin restrita (`verifyIssued`); a PTAX
 real do BCB; os parâmetros municipais e a adesão no ADN restrito e de
 produção; o DANFSe de uma NFS-e real; e, em produção, uma exportação de teste
 pedida pelo console e outra pela REST, com os webhooks entregues ao receptor de
@@ -1553,8 +1554,6 @@ real:
   identificada ([Canal de Campinas](#canal-de-campinas)). A exportação de não
   optante pelo `campinas-adn` não tem prova e provavelmente volta com o mesmo
   E0187.
-- Leiaute 1.02 na restrita: a DPS e o pedido de cancelamento passam no XSD
-  oficial, mas nenhum foi à Sefin restrita desde a troca.
 - Leiaute de produção: a DPS de produção (`tpAmb` 1) continua no pacote
   v1.01-20260209, no endereço antigo da Sefin, que não tem data de fim
   publicada. Passar ao 1.02 pede trocar juntos o leiaute e o endereço, que
