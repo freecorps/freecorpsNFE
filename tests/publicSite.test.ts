@@ -258,38 +258,59 @@ describe("distribuição pública estática", () => {
   });
 
   // Each limit that can stop a paying company is in the table, with the catalog's number in the
-  // panel's unit: none is found out only after the purchase.
-  it("mostra na tabela os limites que o servidor aplica, na unidade do painel", () => {
+  // panel's unit: none is found out only after the purchase. The plans repeat only the main ones.
+  it("mostra os limites que o servidor aplica, os principais no plano e todos na tabela", () => {
     const page = parse(landing());
     const { essential, intermediate, large } = PLATFORM_PLANS;
-    const plans = { essencial: essential, intermediario: intermediate, grande: large };
-    for (const [id, plan] of Object.entries(plans)) {
-      const specs = Object.fromEntries(
-        [...page.querySelectorAll(`.price-${id} .price-specs > div`)].map((row) => [
-          row.querySelector("dt")!.textContent,
-          row.querySelector("dd")!.textContent,
+    const plans = [
+      ["essencial", essential],
+      ["intermediario", intermediate],
+      ["grande", large],
+    ] as const;
+    const text = (el: Element | null) => el?.textContent ?? "";
+    const table = page.querySelector(".price-all table")!;
+    expect(page.querySelector("details.price-all")!.hasAttribute("open")).toBe(false);
+    expect([...table.querySelectorAll("thead th")].map(text)).toEqual(
+      plans.map(([, plan]) => plan.name),
+    );
+    for (const [index, [id, plan]] of plans.entries()) {
+      const capture =
+        "notes" in plan.limits
+          ? `${formatInteger(plan.limits.notes)} notas novas`
+          : `${formatInteger(plan.limits.captures)} consultas`;
+      const all = Object.fromEntries(
+        [...table.querySelectorAll("tbody tr:has(td)")].map((row) => [
+          text(row.querySelector("th")),
+          text(row.querySelectorAll("td")[index]!),
         ]),
       );
-      expect(specs).toEqual({
-        Empresas: formatInteger(plan.capacity.companies),
-        "Captura das empresas por mês":
-          "notes" in plan.limits
-            ? `${formatInteger(plan.limits.notes)} notas novas`
-            : `${formatInteger(plan.limits.captures)} consultas`,
-        "Volume recebido por mês": formatBytes(plan.limits.bytes),
-        "Avisos por webhook por mês": formatInteger(plan.limits.deliveries),
-        "Leituras pela API por mês": formatInteger(plan.capacity.restReads),
-        "Downloads por mês": formatBytes(plan.capacity.downloadsBytes),
+      expect(all).toEqual({
+        "Captura das empresas": capture,
+        "Volume recebido": formatBytes(plan.limits.bytes),
+        "Avisos por webhook": formatInteger(plan.limits.deliveries),
+        "Leituras pela API": formatInteger(plan.capacity.restReads),
+        Downloads: formatBytes(plan.capacity.downloadsBytes),
+        "Exportações em lote": formatInteger(plan.capacity.exportsCount),
+        "Volume exportado": formatBytes(plan.capacity.exportsBytes),
+        "Consultas de CNPJ": formatInteger(plan.limits.registry),
         "Arquivos armazenados": formatBytes(plan.capacity.filesBytes),
         "Dados dos documentos armazenados": formatBytes(plan.capacity.databaseBytes),
+        Empresas: formatInteger(plan.capacity.companies),
         Projetos: formatInteger(plan.capacity.projects),
         Membros: formatInteger(plan.capacity.members),
         "Operações simultâneas": formatInteger(plan.concurrency),
       });
+      const main = [...page.querySelectorAll(`.price-${id} .price-specs > div`)].map((row) => [
+        text(row.querySelector("dt")),
+        text(row.querySelector("dd")),
+      ]);
+      expect(main).toEqual([
+        ["Empresas", all.Empresas],
+        ["Captura das empresas por mês", capture],
+        ["Leituras pela API por mês", all["Leituras pela API"]],
+        ["Arquivos armazenados", all["Arquivos armazenados"]],
+      ]);
     }
-    expect(page.querySelector(".price-custom")!.textContent).toContain(
-      "2, 10 e 30 exportações em lote por mês, com 256 MB, 1 GB e 4 GB no total, e 10, 100 e 500 consultas de CNPJ no cadastro",
-    );
   });
 
   // #1304: the offers for search engines and the table for people never tell different prices.

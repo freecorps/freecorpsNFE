@@ -46,6 +46,9 @@ type Column = {
   downloads: string;
   files: string;
   database: string;
+  exports: number;
+  exported: string;
+  registry: number;
   companies: number;
   members: number;
   projects: number;
@@ -68,6 +71,9 @@ export const planColumns: Column[] = [
     downloads: bytesText(essential.capacity.downloadsBytes),
     files: bytesText(essential.capacity.filesBytes),
     database: bytesText(essential.capacity.databaseBytes),
+    exports: essential.capacity.exportsCount,
+    exported: bytesText(essential.capacity.exportsBytes),
+    registry: essential.limits.registry,
     companies: essential.capacity.companies,
     members: essential.capacity.members,
     projects: essential.capacity.projects,
@@ -85,6 +91,9 @@ export const planColumns: Column[] = [
     downloads: bytesText(intermediate.capacity.downloadsBytes),
     files: bytesText(intermediate.capacity.filesBytes),
     database: bytesText(intermediate.capacity.databaseBytes),
+    exports: intermediate.capacity.exportsCount,
+    exported: bytesText(intermediate.capacity.exportsBytes),
+    registry: intermediate.limits.registry,
     companies: intermediate.capacity.companies,
     members: intermediate.capacity.members,
     projects: intermediate.capacity.projects,
@@ -102,6 +111,9 @@ export const planColumns: Column[] = [
     downloads: bytesText(large.capacity.downloadsBytes),
     files: bytesText(large.capacity.filesBytes),
     database: bytesText(large.capacity.databaseBytes),
+    exports: large.capacity.exportsCount,
+    exported: bytesText(large.capacity.exportsBytes),
+    registry: large.limits.registry,
     companies: large.capacity.companies,
     members: large.capacity.members,
     projects: large.capacity.projects,
@@ -109,24 +121,47 @@ export const planColumns: Column[] = [
   },
 ];
 
-const rows: { label: string; value: (column: Column) => string }[] = [
-  { label: "Empresas", value: (c) => integer.format(c.companies) },
-  { label: "Captura das empresas por mês", value: (c) => c.capture },
-  { label: `${usageNames.bytes} por mês`, value: (c) => c.bytes },
-  { label: `${usageNames.deliveries} por mês`, value: (c) => integer.format(c.deliveries) },
-  { label: `${capacityNames.restReads} por mês`, value: (c) => integer.format(c.restReads) },
-  { label: `${capacityNames.downloadsBytes} por mês`, value: (c) => c.downloads },
-  { label: capacityNames.filesBytes, value: (c) => c.files },
-  { label: capacityNames.databaseBytes, value: (c) => c.database },
-  { label: "Projetos", value: (c) => integer.format(c.projects) },
-  { label: "Membros", value: (c) => integer.format(c.members) },
-  { label: usageNames.concurrency, value: (c) => integer.format(c.concurrency) },
-];
+type Row = { label: string; value: (column: Column) => string };
 
-const paid = [essential, intermediate, large];
-const inOrder = (values: string[]) => `${values.slice(0, -1).join(", ")} e ${values.at(-1)}`;
-/** The quotas of work outside the two services sold here, in one sentence instead of three rows. */
-const otherQuotas = `Os planos incluem ainda, na ordem da tabela, ${inOrder(paid.map((p) => integer.format(p.capacity.exportsCount)))} exportações em lote por mês, com ${inOrder(paid.map((p) => bytesText(p.capacity.exportsBytes)))} no total, e ${inOrder(paid.map((p) => integer.format(p.limits.registry)))} consultas de CNPJ no cadastro.`;
+const companies: Row = { label: "Empresas", value: (c) => integer.format(c.companies) };
+const capture: Row = { label: "Captura das empresas por mês", value: (c) => c.capture };
+const reads: Row = {
+  label: `${capacityNames.restReads} por mês`,
+  value: (c) => integer.format(c.restReads),
+};
+const files: Row = { label: capacityNames.filesBytes, value: (c) => c.files };
+
+/** What tells the plans apart at a glance; every limit is in the table below the plans. */
+const highlights = [companies, capture, reads, files];
+
+const groups: { title: string; rows: Row[] }[] = [
+  {
+    title: "Por mês",
+    rows: [
+      { label: "Captura das empresas", value: capture.value },
+      { label: usageNames.bytes, value: (c) => c.bytes },
+      { label: usageNames.deliveries, value: (c) => integer.format(c.deliveries) },
+      { label: capacityNames.restReads, value: reads.value },
+      { label: capacityNames.downloadsBytes, value: (c) => c.downloads },
+      { label: "Exportações em lote", value: (c) => integer.format(c.exports) },
+      { label: "Volume exportado", value: (c) => c.exported },
+      { label: usageNames.registry, value: (c) => integer.format(c.registry) },
+    ],
+  },
+  {
+    title: "Armazenamento, que não renova",
+    rows: [files, { label: capacityNames.databaseBytes, value: (c) => c.database }],
+  },
+  {
+    title: "Conta",
+    rows: [
+      companies,
+      { label: "Projetos", value: (c) => integer.format(c.projects) },
+      { label: "Membros", value: (c) => integer.format(c.members) },
+      { label: usageNames.concurrency, value: (c) => integer.format(c.concurrency) },
+    ],
+  },
+];
 
 export function Pricing() {
   return (
@@ -157,7 +192,7 @@ export function Pricing() {
               </a>
             </header>
             <dl className="price-specs">
-              {rows.map((row) => (
+              {highlights.map((row) => (
                 <div key={row.label}>
                   <dt>{row.label}</dt>
                   <dd>{row.value(column)}</dd>
@@ -166,6 +201,44 @@ export function Pricing() {
             </dl>
           </article>
         ))}
+        {/* Opens without JavaScript, as the phone menu does. */}
+        <details className="price-all">
+          <summary>
+            <span className="btn btn-ghost btn-sm">
+              <span className="when-closed">Ver todos os limites</span>
+              <span className="when-open">Ocultar os limites</span>
+            </span>
+          </summary>
+          <table aria-label="Limites de cada plano">
+            <thead>
+              <tr>
+                <td />
+                {planColumns.map((column) => (
+                  <th key={column.id} scope="col">
+                    {column.name}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            {groups.map((group) => (
+              <tbody key={group.title}>
+                <tr>
+                  <th scope="rowgroup" colSpan={4}>
+                    {group.title}
+                  </th>
+                </tr>
+                {group.rows.map((row) => (
+                  <tr key={row.label}>
+                    <th scope="row">{row.label}</th>
+                    {planColumns.map((column) => (
+                      <td key={column.id}>{row.value(column)}</td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            ))}
+          </table>
+        </details>
       </div>
       <div className="price-foot">
         <div className="price-custom">
@@ -179,7 +252,6 @@ export function Pricing() {
             os arquivos originais e os lotes que o fisco envia, e uma consulta só começa com 18 MB
             livres nele; depois, desconta só o que chegou.
           </p>
-          <p>{otherQuotas}</p>
           <p>
             Precisa de mais de 10 empresas ou de mais volume?{" "}
             <a className="link" href={SUPPORT_MAILTO}>

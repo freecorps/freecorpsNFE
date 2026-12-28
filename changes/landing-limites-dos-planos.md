@@ -1,2 +1,2 @@
-- A página inicial mostra todos os limites que podem parar uma empresa: avisos por webhook, leituras pela API, downloads e armazenamento de cada plano, com o que acontece quando cada um acaba.
+- Os preços da página inicial mostram os pontos principais de cada plano e um botão que abre todos os limites, como avisos por webhook, leituras pela API, downloads e armazenamento. A página também diz o que acontece quando cada um acaba.
 - A página inicial diz até quando a exportação de serviço pode ser emitida, e que o armazenamento não renova por mês.
