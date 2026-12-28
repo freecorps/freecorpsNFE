@@ -201,9 +201,10 @@ as páginas Documentação Atual, Homologação/testes e RTC com
 que mudou; saída 2 quer dizer que o portal não foi lido, e nada se registra.
 Para cada arquivo novo ou retirado, atualize o levantamento com a data e a decisão:
 
-- `incorporado`: o pacote de XSD fixado em `schemas/`, com o id dele. O v1.02 da
+- `incorporado`: o pacote de XSD fixado em `schemas/`, com o id dele, ou a nota
+  que o código segue, sem id (a NT 008 v1.03.01, no DANFSe). O v1.02 da
   Documentação Atual e o da produção restrita são o mesmo ZIP;
-- `pendente`: pede trabalho, com issue aberta (a NT 008 v1.03.01 é a #1497);
+- `pendente`: pede trabalho, com issue aberta;
 - `consulta`: referência que nenhum código incorpora;
 - `fora do escopo`: NFS-e Via.
 
@@ -275,15 +276,12 @@ Valores, alíquotas e datas do DANFSe saem de `formatDecimal`, `formatRate` e
 console; o `formatDecimal` que este subcaminho exportava saiu.
 
 **Norma.** Nota Técnica SE/CGNFS-e nº 008, "Especificações Técnicas do
-DANFSe", versão 1.02, de 14/07/2026
-([PDF no Portal NFS-e](https://www.gov.br/nfse/pt-br/biblioteca/documentacao-tecnica/rtc/nt-008-se-cgnfse-danfse-20260714-v1-02.pdf),
-em Documentação técnica › Reforma Tributária). A
-[versão 1.03.01](https://www.gov.br/nfse/pt-br/biblioteca/documentacao-tecnica/rtc/nt-008-se-cgnfse-danfse-20261215-v-1-03-01.pdf),
-de 15/12/2026, muda o modelo (entre outros, campos do Simples Nacional,
-ajustes da base de cálculo e o DANFSe Especial) e o pacote ainda não a segue; a
-regra de PIS/COFINS é a mesma nas duas. Desde
-03/08/2026 a API de geração do DANFSe do ADN está suspensa, e o emissor gera o
-documento.
+DANFSe", versão 1.03.01, de 15/12/2026
+([PDF no Portal NFS-e](https://www.gov.br/nfse/pt-br/biblioteca/documentacao-tecnica/rtc/nt-008-se-cgnfse-danfse-20261215-v-1-03-01.pdf),
+em Documentação técnica › Reforma Tributária). A nota não traz data de início
+nem transição desde a 1.02; o DANFSe já preservado não é refeito e continua
+no modelo v2.0. Desde 03/08/2026 a API de geração do DANFSe do ADN está
+suspensa, e o emissor gera o documento.
 
 - **Entrada.** O XML devolvido pelo fisco, não um resumo montado pelo
   chamador. `readNfseForDanfse` devolve cada campo do DANFSe já no formato da
@@ -296,25 +294,28 @@ documento.
   "Valor Líquido da NFS-e + IBS/CBS". Títulos de bloco em 7 pt, negrito e
   caixa alta; rótulos em 6 pt negrito (7 pt e caixa alta na identificação);
   conteúdo em 7 pt. Os blocos seguem a ordem do modelo: cabeçalho
-  ("DANFSe v2.0", "Documento Auxiliar da NFS-e", município do emitente,
+  ("DANFSe v2.1", "Documento Auxiliar da NFS-e", município do emitente,
   ambiente gerador e tipo de ambiente), dados da NFS-e com a chave de 50
   dígitos num bloco só e o QR, prestador/fornecedor, tomador/adquirente,
   destinatário, intermediário, serviço prestado, tributação municipal
-  (ISSQN), federal (exceto CBS), IBS/CBS, valor total e informações
-  complementares.
-- **Campos.** Cada campo obrigatório dos itens 2.1.2 a 2.1.12 sai do caminho
+  (ISSQN), federal (exceto CBS), IBS/CBS, Simples Nacional, valor total e
+  informações complementares.
+- **Campos.** Cada campo obrigatório dos itens 2.1.2 a 2.1.13 sai do caminho
   do XML que a tabela do item 2.4.5 indica, com as descrições das opções do
   leiaute (situação, emitente, finalidade, Simples Nacional, tributação e
   retenção do ISSQN e de PIS/COFINS) e os formatos da tabela: datas
   DD/MM/AAAA hh:mm:ss, CNPJ e CPF com pontuação, CEP nn.nnn-nnn, código
   nacional nn.nn.nn / municipal, NBS n.nnnn.nn.nn. Campo sem informação no
-  XML sai com traço (nota 12); texto que não cabe na célula termina em
+  XML sai com traço (nota 14); texto que não cabe na célula termina em
   reticências. Sem tomador, destinatário ou intermediário, o bloco traz só a
   frase do item 2.3 ("... NÃO IDENTIFICADO NA NFS-e"); com `indDest` 0, "O
-  DESTINATÁRIO É O PRÓPRIO TOMADOR/ADQUIRENTE DA OPERAÇÃO". A linha de
-  benefício municipal e deduções some quando os quatro campos faltam
-  (nota 5); a de PIS/COFINS de apuração própria só sai com competência até
-  2026 (nota 6). "Contribuições Sociais - Retidas" é o `vRetCSLL`, que apesar do
+  DESTINATÁRIO É O PRÓPRIO TOMADOR/ADQUIRENTE DA OPERAÇÃO". Com
+  `tribISSQN` 4 (não incidência), o bloco do ISSQN traz só "TRIBUTAÇÃO
+  MUNICIPAL (ISSQN) - OPERAÇÃO NÃO SUJEITA AO ISSQN" (nota 4). A linha de
+  benefício municipal e ajustes some quando os quatro campos faltam
+  (nota 6); a de PIS/COFINS de apuração própria só sai com competência até
+  2026 (nota 7). Sem o grupo `IBSCBS` na DPS, "Valor Líquido da NFS-e +
+  IBS/CBS" repete o `vLiq`. "Contribuições Sociais - Retidas" é o `vRetCSLL`, que apesar do
   nome já soma o que foi retido de PIS, COFINS e CSLL conforme o
   `tpRetPisCofins`, e `vPis` e `vCofins` são só o débito próprio
   ([NT 007](https://www.gov.br/nfse/pt-br/biblioteca/documentacao-tecnica/rtc/nt-007-se-cgnfse-v1-0.pdf),
@@ -326,18 +327,28 @@ documento.
   prestador é o emitente (`tpEmit` 1), o que a DPS não traz dele (nome,
   endereço, telefone, IM, e-mail) vem do grupo `emit` que o fisco preenche;
   com outro emitente, o `emit` é o tomador ou o intermediário e não é usado.
-  "Total Deduções/Reduções" e "Exclusões e Reduções da Base de Cálculo"
-  seguem as fórmulas do `vBC` no XSD de cada leiaute: no de 02/2026, o da
-  norma, `vDR` ou `vCalcDR` mais `vCalcReeRepRes`; no da NT 009,
+  "Total de Ajustes (Deduções/Reduções)" e "Ajustes da Base de Cálculo"
+  seguem a fórmula do leiaute do XML: no da NT 009, o da norma,
   `vAjusteBCISSQN` mais `vCalcAjusteBCISSQN`, e `vCalcAjusteBCIBSCBS` ou
-  `vCalcAjusteBCLocImoveis` no lugar de `vCalcReeRepRes`.
-- **Descrição e informações complementares** passam de 1.297 e 1.997
-  caracteres com reticências (campos de 1.300 e 2.000), e dividem o espaço livre da página; a linha
-  "Totais Aproximados dos Tributos cfe. Lei nº 12.741/2012" é fixa e nunca
-  sai cortada. As informações seguem a ordem e os prefixos da norma ("Inf.
-  Cont.:", "NFS-e Subst.:", "Doc. Ref.:", "Cod. Obra:", "Insc. Imob.:",
-  "Cod. Evt.:", "Doc. Tec.:", "Núm. Ped.:", "Item Ped.:", "Inf. A. T.
-  Mun.:"), separadas por `|`.
+  `vCalcAjusteBCLocImoveis`; no de 02/2026, `vDR` ou `vCalcDR` mais
+  `vCalcReeRepRes`. O ajuste de comércio exterior (`vAjusteBCIBSCBSComExt`)
+  entra na soma com o próprio sinal, e o resultado sai sem ele, como a norma
+  manda. O `vBC` do XSD soma esse ajuste e subtrai as outras parcelas, então,
+  quando ele existe, o campo impresso não é a diferença até a base; a base
+  impressa é sempre o `vBC` do XML.
+- **Simples Nacional.** O bloco sai para o optante e some para o não optante
+  (item 2.3.3); a linha de alíquotas e valores some sem nenhum dado (nota 6).
+  `regApIBSCBSSN`, `cAtvSN`, `vReceitaBrutaSN`, `gTribSN` e `opSimpNac` 4
+  estão na NT 009 v1.02 e no Anexo VI, mas em nenhum XSD publicado, nem no
+  1.02 de 08/12/2026. O DANFSe já os lê; até o fisco devolvê-los, saem com
+  traço ou são suprimidos.
+- **Descrição e informações complementares** têm campos de 1.300 e 2.000
+  caracteres e dividem o espaço livre da página. A linha dos totais
+  aproximados dos tributos é fixa e nunca sai cortada; com `pTotTribSN`, ela é
+  "Alíquota no Simples Nacional: %" (nota 12). As informações seguem a ordem e
+  os prefixos da norma, separadas por `|`. Só a do contribuinte (`xInfComp`) é
+  abreviada: as demais saem inteiras e tomam espaço dela e da descrição, e só
+  são cortadas quando sozinhas não cabem na página única.
 - **QR** com a URL do item 2.4.3,
   `https://www.nfse.gov.br/ConsultaPublica/?tpc=1&chave=` seguida da chave,
   desenhado em vetor a partir da matriz de `qrcode` (`QRCode.create`), sem PNG
@@ -368,7 +379,10 @@ desta entrega:
   `xLocPrestacao`, `xLocIncid`, `xLocalidadeIncid`) para o mesmo código e
   imprime "- / UF" nos demais, com a UF do prefixo do código e o código ao
   lado, em "Código IBGE / CEP".
-- Canhoto: o bloco é opcional (item 2.1.13) e não sai.
+- DANFSe Especial (seção 3 e Anexo II): não é gerado. É o modelo das operações
+  que antes não tinham documento fiscal, como locação de imóveis e condomínio;
+  o XML de uma delas sai no modelo padrão.
+- Canhoto: o bloco é opcional (item 2.1.14) e não sai.
 - Cancelada e substituída: a marca d'água do item 2.5 não sai. O DANFSe é
   gerado uma vez, na autorização, e preservado com hash; o cancelamento não o
   refaz ([ISSUANCE.md](../../docs/plataforma/ISSUANCE.md#documento-emitido-artefatos-uso-e-auditoria)).
@@ -387,8 +401,9 @@ desta entrega:
   texto uma vez. A quebra (`src/lineBreak.ts`, fora das entradas do
   pacote) mede cada palavra uma vez, a junção com a anterior em poucos
   caracteres e, se a palavra for maior que a linha, cada caractere
-  sozinho e com o anterior. As linhas são as mesmas de medir cada
-  candidata com o kerning do pdf-lib. Uma célula corta o texto em 600
+  sozinho e com o anterior. A largura é a soma da de cada caractere, sem o
+  kerning que o pdf-lib desconta ao medir e não aplica ao escrever: com ele, a
+  linha passava da borda. Uma célula corta o texto em 600
   caracteres antes de medir, e a descrição e as informações, nos limites da
   norma.
 - **Determinismo.** Sem data de criação nem produtor: o mesmo XML e as mesmas

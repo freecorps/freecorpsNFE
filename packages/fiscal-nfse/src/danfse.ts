@@ -1,14 +1,14 @@
 /**
  * DANFSe em PDF, gerado a partir do XML da NFS-e autorizada, no modelo da Nota Técnica
- * SE/CGNFS-e nº 008, versão 1.02, de 14/07/2026 ("Especificações Técnicas do DANFSe",
- * DANFSe v2.0). A API nacional do DANFSe foi suspensa em 03/08/2026; desde então o emissor gera
- * o documento auxiliar.
+ * SE/CGNFS-e nº 008, versão 1.03.01, de 15/12/2026 ("Especificações Técnicas do DANFSe",
+ * DANFSe v2.1). A API nacional do DANFSe foi suspensa em 03/08/2026; desde então o emissor gera
+ * o documento auxiliar. O DANFSe Especial (seção 3 da NT) não é gerado.
  *
  * O PDF segue o Anexo I da NT: página A4 única, em retrato, com os blocos na ordem do modelo
  * (cabeçalho, dados da NFS-e com o QR de consulta, prestador, tomador, destinatário,
- * intermediário, serviço, tributação municipal, federal e IBS/CBS, valor total e informações
- * complementares), rótulos e descrições da norma, traço (-) no campo sem informação no XML
- * (nota 12) e reticências no texto que não cabe. Divergências deliberadas, registradas no README
+ * intermediário, serviço, tributação municipal, federal e IBS/CBS, Simples Nacional, valor total e
+ * informações complementares), rótulos e descrições da norma, traço (-) no campo sem informação no
+ * XML (nota 14) e reticências no texto que não cabe. Divergências deliberadas, registradas no README
  * do pacote: Helvetica no lugar de Arial e Microsoft Sans Serif (fontes não redistribuíveis), o
  * quadro da logomarca com o texto "NFS-e" no lugar da imagem oficial, o nome do município só
  * quando o XML o traz, sem o canhoto (opcional) e sem a marca d'água de cancelada ou
@@ -48,7 +48,7 @@ export interface DanfseOptions {
   mark?: DanfseMark;
 }
 
-/** Campo sem informação no XML (NT 008, item 2.4.5, nota 12). */
+/** Campo sem informação no XML (NT 008, item 2.4.5, nota 14). */
 export const DASH = "-";
 
 /** Pessoa de um bloco do DANFSe, com cada campo já no formato da NT 008 ou `-`. */
@@ -87,7 +87,11 @@ export interface DanfseData {
     situacao: string;
     finalidade: string;
   };
-  prestador: DanfseParty & { simplesNacional: string; regimeApuracao: string };
+  prestador: DanfseParty & {
+    simplesNacional: string;
+    regimeApuracao: string;
+    regimeApuracaoIbsCbs: string;
+  };
   tomador: DanfseParty | string;
   destinatario: DanfseParty | string;
   intermediario: DanfseParty | string;
@@ -96,6 +100,7 @@ export interface DanfseData {
     nbs: string;
     localPrestacao: string;
     descricaoTributacao: string;
+    atividadeSimples: string;
     descricao: string;
   };
   issqn: {
@@ -107,7 +112,7 @@ export interface DanfseData {
     processo: string;
     beneficio: string;
     calculoBm: string;
-    deducoes: string;
+    ajustes: string;
     descontoIncondicionado: string;
     baseCalculo: string;
     aliquota: string;
@@ -118,13 +123,13 @@ export interface DanfseData {
     irrf: string;
     previdenciaria: string;
     contribuicoes: string;
-    /** Linha de PIS/COFINS: só para competência até 2026 (nota 6). */
+    /** Linha de PIS/COFINS: só para competência até 2026 (nota 7). */
     pisCofins: { pis: string; cofins: string; descricao: string } | null;
   };
   ibsCbs: {
     cstClassTrib: string;
     indicadorOperacao: string;
-    exclusoes: string;
+    ajustes: string;
     baseCalculo: string;
     reducoes: string;
     aliquotasIbs: string;
@@ -137,6 +142,14 @@ export interface DanfseData {
     aliquotaEfetivaCbs: string;
     valorCbs: string;
   };
+  /** Bloco do Simples Nacional; null para o não optante (item 2.3.3). */
+  simples: {
+    receitaBruta: string;
+    aliquotaIbs: string;
+    valorIbs: string;
+    aliquotaCbs: string;
+    valorCbs: string;
+  } | null;
   total: {
     valorServico: string;
     descontoIncondicionado: string;
@@ -146,9 +159,12 @@ export interface DanfseData {
     ibsCbs: string;
     valorLiquidoIbsCbs: string;
   };
-  /** Informações complementares, já na ordem e com os prefixos da NT 008, unidas por " | ". */
-  informacoes: string;
-  /** Linha fixa dos totais aproximados dos tributos (Lei 12.741/2012, nota 10). */
+  /**
+   * Informações complementares, na ordem e com os prefixos da NT 008, unidas por " | ". Só
+   * `contribuinte` (`xInfComp`) pode ser abreviada para dar lugar às `demais` (item 2.1.13).
+   */
+  informacoes: { contribuinte: string; demais: string };
+  /** Linha fixa dos totais aproximados dos tributos (Lei 12.741/2012, nota 12). */
   totaisTributos: string;
 }
 
@@ -179,6 +195,25 @@ const SIMPLES: Record<string, string> = {
   "1": "Não Optante",
   "2": "Optante - Microempreendedor Individual (MEI)",
   "3": "Optante - Microempresa ou Empresa de Pequeno Porte (ME/EPP)",
+  "4": "Optante Pendente",
+};
+// Domínios da NT 009, item 2.4. Nenhum XSD publicado traz ainda `opSimpNac` 4, `regApIBSCBSSN`,
+// `cAtvSN`, `vReceitaBrutaSN` nem `gTribSN`: a leitura já os aceita e, sem eles, sai o traço.
+const REGIME_SN_IBSCBS: Record<string, string> = {
+  "1": "IBS e CBS apurados pelo SN",
+  "2": "CBS apurada pelo SN e IBS apurado pelo regime regular",
+  "3": "IBS e CBS apurados pelo regime regular",
+};
+const ATIVIDADE_SN: Record<string, string> = {
+  "7": "Prestação de serviços, cessão de direitos, de uso ou de espaço com incidência do ISS, tributados exclusivamente pelo Anexo III",
+  "8": "Prestação de serviços contábeis autorizados a pagar o ISS em valor fixo em guia do Município - Anexo III",
+  "9": 'Prestação de serviços - Sujeitos ao Fator "R" - Anexo III ou V',
+  "10": "Prestação de serviços de transporte municipal rodoviário, metroviário, ferroviário e aquaviário de passageiros relacionados no subitem 16.01 da lista anexa à LC 116/2003 - Anexo III",
+  "11": "Locação de bens móveis e operações com serviços, bens imateriais e direitos, inclusive com bens imóveis, sem incidência de ISS - Anexo III",
+  "12": "Prestação de serviços da área da construção civil relacionados nos subitens 7.02 e 7.05 da lista anexa à LC 116/2003 - Anexo III",
+  "13": "Prestação de serviços da área da construção civil relacionados nos subitens 7.02 e 7.05 da lista anexa à LC 116/2003 - Anexo IV",
+  "14": "Prestação de serviços - Anexo IV",
+  "90": "Operações não tributadas",
 };
 const REGIME_SN: Record<string, string> = {
   "1": "Regime de apuração dos tributos federais e municipal pelo Simples Nacional",
@@ -294,6 +329,12 @@ function child(scope: El | null | undefined, name: string): El | null {
   }
   return null;
 }
+/** Todos os filhos diretos com o nome, para grupo que se repete. */
+const children = (scope: El | null | undefined, name: string): El[] =>
+  Array.from(
+    { length: scope?.childNodes.length ?? 0 },
+    (_, i) => scope!.childNodes[i] as unknown as El & { nodeType: number; localName?: string },
+  ).filter((node) => node.nodeType === 1 && node.localName === name);
 /** Caminho de filhos diretos: `path(inf, "IBSCBS", "valores", "uf")`. */
 const path = (scope: El | null | undefined, ...names: string[]) =>
   names.reduce<El | null>((node, name) => child(node, name), scope ?? null);
@@ -448,6 +489,7 @@ export function readNfseForDanfse(nfseXml: string): DanfseData {
     ...party(prest, places, tpEmit === null || tpEmit === "1" ? emit : null),
     simplesNacional: describe(SIMPLES, own(regTrib, "opSimpNac")),
     regimeApuracao: describe(REGIME_SN, own(regTrib, "regApTribSN")),
+    regimeApuracaoIbsCbs: describe(REGIME_SN_IBSCBS, own(regTrib, "regApIBSCBSSN")),
   };
 
   // Serviço.
@@ -465,6 +507,11 @@ export function readNfseForDanfse(nfseXml: string): DanfseData {
         .filter(Boolean)
         .join(" / ") || DASH,
     descricaoTributacao: or(own(inf, "xTribMun") ?? own(inf, "xTribNac")),
+    // O campo tem duas posições: "07" e "7" são o mesmo código.
+    atividadeSimples: describe(
+      ATIVIDADE_SN,
+      own(cServ, "cAtvSN")?.replace(/^0(?=\d$)/, "") ?? null,
+    ),
     descricao: or(own(cServ, "xDescServ")),
   };
 
@@ -497,9 +544,9 @@ export function readNfseForDanfse(nfseXml: string): DanfseData {
     beneficio: describe(BENEFICIO, own(nfseValores, "tpBM")),
     calculoBm: brl(own(nfseValores, "vCalcBM") ?? own(child(tribMun, "BM"), "vRedBCBM")),
     // As parcelas que o vBC do ISSQN desconta, pela fórmula do XSD: "vDR ou vCalcDR +
-    // vCalcReeRepRes" no leiaute de 02/2026 (a da NT 008) e "vAjusteBCISSQN +
-    // vCalcAjusteBCISSQN" no da NT 009.
-    deducoes: brl(
+    // vCalcReeRepRes" no leiaute de 02/2026 e "vAjusteBCISSQN + vCalcAjusteBCISSQN" no da NT 009,
+    // que é o da tabela da NT 008.
+    ajustes: brl(
       sum([
         own(child(dpsValores, "vAjusteBC"), "vAjusteBCISSQN"),
         own(nfseValores, "vCalcAjusteBCISSQN"),
@@ -562,9 +609,12 @@ export function readNfseForDanfse(nfseXml: string): DanfseData {
             or(ufOf(cLocalidadeIncid)),
           ].join(" / ")
         : DASH,
-    exclusoes: brl(
-      nfseIbs
+    // A tabela da NT 008 soma o ajuste de comércio exterior, que pode ser negativo, e manda
+    // imprimir o resultado sem o sinal.
+    ajustes: brl(
+      (nfseIbs
         ? sum([
+            own(child(dpsValores, "vAjusteBC"), "vAjusteBCIBSCBSComExt"),
             vDescIncond,
             // vCalcReeRepRes no leiaute de 02/2026; na NT 009, o ajuste que o substitui no vBC.
             vCalcReeRepRes ??
@@ -574,7 +624,8 @@ export function readNfseForDanfse(nfseXml: string): DanfseData {
             vPis,
             vCofins,
           ])
-        : null,
+        : null
+      )?.replace(/^-/, "") ?? null,
     ),
     baseCalculo: brl(own(ibsValores, "vBC")),
     reducoes: percents([
@@ -593,6 +644,19 @@ export function readNfseForDanfse(nfseXml: string): DanfseData {
     valorCbs: brl(vCBS),
   };
 
+  const opSimpNac = own(regTrib, "opSimpNac"),
+    gTribSN = child(totCIBS, "gTribSN");
+  const simples =
+    opSimpNac === null || opSimpNac === "1"
+      ? null
+      : {
+          receitaBruta: brl(own(ibsValores, "vReceitaBrutaSN")),
+          aliquotaIbs: percent(own(gTribSN, "pIBSSN")),
+          valorIbs: brl(own(gTribSN, "vIBSSN")),
+          aliquotaCbs: percent(own(gTribSN, "pCBSSN")),
+          valorCbs: brl(own(gTribSN, "vCBSSN")),
+        };
+
   const total = {
     valorServico: brl(own(child(dpsValores, "vServPrest"), "vServ")),
     descontoIncondicionado: brl(vDescIncond),
@@ -600,28 +664,52 @@ export function readNfseForDanfse(nfseXml: string): DanfseData {
     retencoes: brl(own(nfseValores, "vTotalRet")),
     valorLiquido: brl(own(nfseValores, "vLiq")),
     ibsCbs: brl(sum([vIBSTot, vCBS])),
-    valorLiquidoIbsCbs: brl(own(totCIBS, "vTotNF")),
+    // Sem o grupo IBSCBS na DPS, a NT 008 manda repetir aqui o valor líquido.
+    valorLiquidoIbsCbs: brl(dpsIbs ? own(totCIBS, "vTotNF") : own(nfseValores, "vLiq")),
   };
 
   // Informações complementares, na ordem e com os prefixos do item 2.4.5.
-  const infoCompl = child(serv, "infoCompl");
-  const informacoes = (
+  const infoCompl = child(serv, "infoCompl"),
+    obra = child(serv, "obra"),
+    imovel = child(dpsIbs, "imovel");
+  const xInfComp = own(infoCompl, "xInfComp");
+  /** Localização de obra ou imóvel: o leiaute aceita só uma das formas por grupo. */
+  const local = (kind: "Obra" | "Imóvel", group: El | null): Array<[string, string | null]> => {
+    const end = child(group, "end");
+    return [
+      [`Inf. ${kind} - CIB:`, own(group, "cCIB")],
+      [`Inf. ${kind} - CEP:`, own(end, "CEP")],
+      [`Inf. ${kind} - CEP Ext.:`, own(child(end, "endExt"), "cEndPost")],
+    ];
+  };
+  // O leiaute 1.02 repete o imóvel por unidade (`gUnidImob`); o anterior traz um só.
+  const unidades = children(imovel, "gUnidImob");
+  const imoveis = unidades.length ? unidades : [imovel];
+  const demais = (
     [
-      ["Inf. Cont.:", own(infoCompl, "xInfComp")],
       ["NFS-e Subst.:", own(child(infDps, "subst"), "chSubstda")],
       ["Doc. Ref.:", own(infoCompl, "docRef")],
-      ["Cod. Obra:", own(child(serv, "obra"), "cObra")],
-      ["Insc. Imob.:", textOf(infDps, "inscImobFisc")],
+      ["Inf. Obra - Cód. Obra:", own(obra, "cObra")],
+      ...local("Obra", obra),
+      ...imoveis.flatMap((unit) => local("Imóvel", unit)),
+      [
+        "Insc. Imob.:",
+        [obra, ...imoveis]
+          .map((group) => own(group, "inscImobFisc"))
+          .filter(Boolean)
+          .join(", ") || null,
+      ],
       ["Cod. Evt.:", own(child(serv, "atvEvento"), "idAtvEvt")],
       ["Doc. Tec.:", own(infoCompl, "idDocTec")],
       ["Núm. Ped.:", own(infoCompl, "xPed")],
       ["Item Ped.:", all(child(infoCompl, "gItemPed"), "xItemPed").join(", ") || null],
       ["Inf. A. T. Mun.:", own(inf, "xOutInf")],
-    ] as const
+    ] as Array<[string, string | null]>
   )
     .filter(([, value]) => value)
     .map(([label, value]) => `${label} ${value}`)
     .join(" | ");
+  const informacoes = { contribuinte: xInfComp ? `Inf. Cont.: ${xInfComp}` : "", demais };
   const totTrib = path(dpsValores, "trib", "totTrib");
   const monet = child(totTrib, "vTotTrib"),
     pct = child(totTrib, "pTotTrib");
@@ -631,11 +719,14 @@ export function readNfseForDanfse(nfseXml: string): DanfseData {
       : own(pct, rate) !== null
         ? percent(own(pct, rate))
         : DASH;
+  const pTotTribSN = own(totTrib, "pTotTribSN");
   const totaisTributos =
-    "Totais Aproximados dos Tributos cfe. Lei nº 12.741/2012: " +
-    `Federais: ${approx("vTotTribFed", "pTotTribFed")}; ` +
-    `Estaduais: ${approx("vTotTribEst", "pTotTribEst")}; ` +
-    `Municipais: ${approx("vTotTribMun", "pTotTribMun")}`;
+    pTotTribSN !== null
+      ? `Alíquota no Simples Nacional: ${percent(pTotTribSN)}`
+      : "Totais Aproximados dos Tributos cfe. Lei nº 12.741/2012: " +
+        `Federais: ${approx("vTotTribFed", "pTotTribFed")}; ` +
+        `Estaduais: ${approx("vTotTribEst", "pTotTribEst")}; ` +
+        `Municipais: ${approx("vTotTribMun", "pTotTribMun")}`;
 
   return {
     chaveAcesso: chave,
@@ -658,6 +749,7 @@ export function readNfseForDanfse(nfseXml: string): DanfseData {
     issqn,
     federal,
     ibsCbs,
+    simples,
     total,
     informacoes,
     totaisTributos,
@@ -690,6 +782,10 @@ const WATERMARK = rgb(0.65, 0.65, 0.65);
 /** Limite de caracteres da descrição do serviço e das informações complementares (item 2.4.5). */
 const DESCRIPTION_CHARS = 1300;
 const INFO_CHARS = 2000;
+/** O que resta à informação do contribuinte quando as demais tomam o campo: rótulo e um trecho. */
+const INFO_MIN_CHARS = 100;
+/** As demais informações saem inteiras até onde a página comporta; o corte só limita o trabalho. */
+const OTHERS_CHARS = 12_000;
 /** Nenhuma célula comporta mais que isto: o texto é cortado antes de medir, em tempo linear. */
 const CELL_CHARS = 600;
 
@@ -709,19 +805,37 @@ function encoder(font: PDFFont) {
       .join("");
 }
 
+const widths = new WeakMap<PDFFont, Map<string, number>>();
+
+/**
+ * Largura desenhada: a soma da de cada caractere. O `widthOfTextAtSize` do pdf-lib desconta o
+ * kerning entre pares, mas o texto é escrito sem ele, e a linha medida assim passa da borda.
+ */
+function widthOf(font: PDFFont, text: string, size: number): number {
+  let cache = widths.get(font);
+  if (!cache) widths.set(font, (cache = new Map()));
+  let units = 0;
+  for (const char of text) {
+    let width = cache.get(char);
+    if (width === undefined) cache.set(char, (width = font.widthOfTextAtSize(char, 1000)));
+    units += width;
+  }
+  return (units * size) / 1000;
+}
+
 function wrap(text: string, font: PDFFont, size: number, maxWidth: number): string[] {
-  return breakLines(text, maxWidth, size / 1000, (part) => font.widthOfTextAtSize(part, 1000));
+  return breakLines(text, maxWidth, size / 1000, (part) => widthOf(font, part, 1000));
 }
 
 /** Uma linha que cabe em `width`; o que passa termina em reticências (item 2.1). */
 function fit(text: string, font: PDFFont, size: number, width: number): string {
   const capped = text.length > CELL_CHARS ? text.slice(0, CELL_CHARS) : text;
-  if (capped === text && font.widthOfTextAtSize(text, size) <= width) return text;
-  const head = wrap(capped, font, size, width - font.widthOfTextAtSize("...", size))[0];
+  if (capped === text && widthOf(font, text, size) <= width) return text;
+  const head = wrap(capped, font, size, width - widthOf(font, "...", size))[0];
   // A quebra devolve ao menos um caractere por linha: numa célula mais estreita que um caractere
   // e as reticências, nada cabe e nada sai.
   const shown = head ? `${head}...` : "";
-  return font.widthOfTextAtSize(shown, size) <= width ? shown : "";
+  return widthOf(font, shown, size) <= width ? shown : "";
 }
 
 /**
@@ -794,7 +908,7 @@ export async function renderDanfse(nfseXml: string, options: DanfseOptions = {})
     const f = opts.font ?? font;
     let shown = safe(value);
     if (opts.width !== undefined) shown = fit(shown, f, size, opts.width);
-    const dx = opts.center && opts.width ? (opts.width - f.widthOfTextAtSize(shown, size)) / 2 : 0;
+    const dx = opts.center && opts.width ? (opts.width - widthOf(f, shown, size)) / 2 : 0;
     page.drawText(shown, {
       x: x + dx,
       y: A4.height - top,
@@ -821,7 +935,7 @@ export async function renderDanfse(nfseXml: string, options: DanfseOptions = {})
   text("NFS-e", LEFT + 0.19 * CM, y + 0.95 * CM, 18, { font: bold });
   const center = LEFT + 5.11 * CM,
     centerWidth = 10.19 * CM;
-  text("DANFSe v2.0", center, y + 10, 9, { font: bold, width: centerWidth, center: true });
+  text("DANFSe v2.1", center, y + 10, 9, { font: bold, width: centerWidth, center: true });
   text("Documento Auxiliar da NFS-e", center, y + 19.5, 9, {
     font: bold,
     width: centerWidth,
@@ -966,7 +1080,11 @@ export async function renderDanfse(nfseXml: string, options: DanfseOptions = {})
     {
       label: "Regime de Apuração Tributária pelo SN",
       value: data.prestador.regimeApuracao,
-      span: 3,
+      span: 2,
+    },
+    {
+      label: "Reg. Apur. Tributária pelo SN para IBS/CBS",
+      value: data.prestador.regimeApuracaoIbsCbs,
     },
   ]);
   rule(y);
@@ -991,38 +1109,81 @@ export async function renderDanfse(nfseXml: string, options: DanfseOptions = {})
   ]);
   text(clip(s.descricaoTributacao, 170), LEFT + PAD, y + 7.5, 7, { width: WIDTH - 2 * PAD });
   y += 10;
+  if (s.atividadeSimples !== DASH)
+    row([
+      {
+        label: "Código da Atividade do Simples Nacional",
+        value: clip(s.atividadeSimples, 170),
+        span: 4,
+      },
+    ]);
   text("Descrição do Serviço", LEFT + PAD, y + 7, 6, { font: bold });
   y += 8.5;
   const descriptionTop = y;
   const textWidth = WIDTH - 2 * PAD;
   const description = wrap(safe(clip(s.descricao, DESCRIPTION_CHARS)), font, 7, textWidth);
-  const info = data.informacoes
-    ? wrap(safe(clip(data.informacoes, INFO_CHARS)), font, 7, textWidth)
-    : [];
   const totals = wrap(safe(data.totaisTributos), font, 7, textWidth);
+
+  // Informações complementares: só a do contribuinte é abreviada, primeiro até o limite de
+  // caracteres do campo e depois até as linhas que sobram (item 2.1.13).
+  const others = safe(data.informacoes.demais.slice(0, OTHERS_CHARS));
+  const contributor = safe(
+    clip(data.informacoes.contribuinte, Math.max(INFO_CHARS - others.length, INFO_MIN_CHARS)),
+  );
+  const infoLines = (kept: number) => {
+    const head =
+      kept >= contributor.length ? contributor : kept > 0 ? `${contributor.slice(0, kept)}...` : "";
+    const joined = [head, others].filter(Boolean).join(" | ");
+    return joined ? wrap(joined, font, 7, textWidth) : [];
+  };
+  const info = infoLines(contributor.length);
+  /** As informações em até `max` linhas, com o maior trecho da do contribuinte que couber. */
+  const infoWithin = (max: number) => {
+    if (info.length <= max) return info;
+    let low = 0,
+      high = contributor.length;
+    while (high - low > 1) {
+      const middle = (low + high) >> 1;
+      if (infoLines(middle).length <= max) low = middle;
+      else high = middle;
+    }
+    return cut(infoLines(low), max);
+  };
 
   // Altura fixa de tudo o que vem depois da descrição.
   const i = data.issqn;
-  const optionalIssRow = [i.beneficio, i.calculoBm, i.deducoes, i.descontoIncondicionado].some(
+  const withoutIss = i.tipoTributacao === TRIB_ISSQN["4"];
+  const optionalIssRow = [i.beneficio, i.calculoBm, i.ajustes, i.descontoIncondicionado].some(
     (v) => v !== DASH,
   );
+  const sn = data.simples;
+  const simplesTaxRow =
+    sn !== null &&
+    [sn.aliquotaIbs, sn.valorIbs, sn.aliquotaCbs, sn.valorCbs].some((v) => v !== DASH);
   const fixedBelow =
-    ROW * (3 + (optionalIssRow ? 1 : 0)) +
+    (withoutIss ? NOTE_ROW : ROW * (3 + (optionalIssRow ? 1 : 0))) +
     ROW * (data.federal.pisCofins ? 2 : 1) +
     ROW * 4 +
+    ROW * (sn ? (simplesTaxRow ? 2 : 1) : 0) +
     ROW_ID * 2 +
     10 + // título das informações complementares
     LEAD * totals.length +
     4;
   const lines = Math.max(0, Math.floor((BOTTOM - descriptionTop - fixedBelow) / LEAD));
   // Descrição e informações dividem as linhas livres: quem precisa de menos que a metade fica
-  // inteiro e o outro leva o resto; cada um corta o seu texto com reticências.
+  // inteiro e o outro leva o resto; cada um corta o seu texto com reticências. As informações que
+  // a norma manda exibir por completo passam na frente, menos da primeira linha da descrição.
   const half = Math.floor(lines / 2);
-  const descriptionShown = Math.min(description.length, Math.max(half, lines - info.length));
+  const required = Math.min(infoLines(0).length, Math.max(0, lines - 1));
+  const descriptionShown = Math.min(
+    description.length,
+    Math.max(half, lines - info.length),
+    lines - required,
+  );
   const infoShown = Math.min(info.length, lines - descriptionShown);
   const ellipsis = (line: string) => {
-    const room = textWidth - font.widthOfTextAtSize("...", 7);
-    return `${font.widthOfTextAtSize(line, 7) <= room ? line : (wrap(line, font, 7, room)[0] ?? "")}...`;
+    const room = textWidth - widthOf(font, "...", 7);
+    return `${widthOf(font, line, 7) <= room ? line : (wrap(line, font, 7, room)[0] ?? "")}...`;
   };
   const cut = (source: string[], shown: number) =>
     shown >= source.length
@@ -1038,35 +1199,38 @@ export async function renderDanfse(nfseXml: string, options: DanfseOptions = {})
   y = Math.max(y, BOTTOM - fixedBelow - LEAD * infoShown) + 2;
   rule(y);
 
-  // Tributação municipal (item 2.1.8).
-  titled("Tributação Municipal (ISSQN)", [
-    { label: "Tipo de Tributação do ISSQN", value: i.tipoTributacao },
-    {
-      label: "Município / Sigla UF / País de Incidência do ISSQN",
-      value: i.localIncidencia,
-      span: 2,
-    },
-  ]);
-  row([
-    { label: "Regime Especial de Tributação do ISSQN", value: i.regimeEspecial },
-    { label: "Tipo de Imunidade do ISSQN", value: i.imunidade },
-    { label: "Suspensão da Exigibilidade do ISSQN", value: i.suspensao },
-    { label: "Número Processo Suspensão", value: i.processo },
-  ]);
-  if (optionalIssRow)
-    row([
-      { label: "Benefício Municipal", value: i.beneficio },
-      { label: "Cálculo do BM", value: i.calculoBm },
-      { label: "Total Deduções/Reduções", value: i.deducoes },
-      { label: "Desconto Incondicionado", value: i.descontoIncondicionado },
+  // Tributação municipal (item 2.1.8); sem incidência, só a frase da nota 4.
+  if (withoutIss) note("TRIBUTAÇÃO MUNICIPAL (ISSQN) - OPERAÇÃO NÃO SUJEITA AO ISSQN");
+  else {
+    titled("Tributação Municipal (ISSQN)", [
+      { label: "Tipo de Tributação do ISSQN", value: i.tipoTributacao },
+      {
+        label: "Município / Sigla UF / País de Incidência do ISSQN",
+        value: i.localIncidencia,
+        span: 2,
+      },
     ]);
-  row([
-    { label: "BC ISSQN", value: i.baseCalculo },
-    { label: "Alíquota Aplicada", value: i.aliquota },
-    { label: "Retenção do ISSQN", value: i.retencao },
-    { label: "ISSQN Apurado", value: i.apurado },
-  ]);
-  rule(y);
+    row([
+      { label: "Regime Especial de Tributação do ISSQN", value: i.regimeEspecial },
+      { label: "Tipo de Imunidade do ISSQN", value: i.imunidade },
+      { label: "Suspensão da Exigibilidade do ISSQN", value: i.suspensao },
+      { label: "Número Processo Suspensão", value: i.processo },
+    ]);
+    if (optionalIssRow)
+      row([
+        { label: "Benefício Municipal", value: i.beneficio },
+        { label: "Cálculo do BM", value: i.calculoBm },
+        { label: "Total de Ajustes (Deduções/Reduções)", value: i.ajustes },
+        { label: "Desconto Incondicionado", value: i.descontoIncondicionado },
+      ]);
+    row([
+      { label: "BC ISSQN", value: i.baseCalculo },
+      { label: "Alíquota Aplicada", value: i.aliquota },
+      { label: "Retenção do ISSQN", value: i.retencao },
+      { label: "ISSQN Apurado", value: i.apurado },
+    ]);
+    rule(y);
+  }
 
   // Tributação federal (item 2.1.9).
   const f = data.federal;
@@ -1094,8 +1258,8 @@ export async function renderDanfse(nfseXml: string, options: DanfseOptions = {})
     },
   ]);
   row([
-    { label: "Exclusões e Reduções da Base de Cálculo", value: t.exclusoes },
-    { label: "Base de Cálculo Após Exclusões e Reduções", value: t.baseCalculo },
+    { label: "Ajustes da Base de Cálculo", value: t.ajustes },
+    { label: "Base de Cálculo Após Ajustes", value: t.baseCalculo },
     { label: "Red. Alíquota IBS / Red. Alíquota CBS", value: t.reducoes },
     { label: "Alíquota - IBS UF / IBS Mun", value: t.aliquotasIbs },
   ]);
@@ -1113,7 +1277,22 @@ export async function renderDanfse(nfseXml: string, options: DanfseOptions = {})
   ]);
   rule(y);
 
-  // Valor total (item 2.1.11).
+  // Simples Nacional (item 2.1.11); a segunda linha some sem nenhum dado (nota 6).
+  if (sn) {
+    titled("Simples Nacional", [
+      { label: "Receita Bruta no Simples Nacional", value: sn.receitaBruta },
+    ]);
+    if (simplesTaxRow)
+      row([
+        { label: "Alíq. Total do IBS no Simples Nacional", value: sn.aliquotaIbs },
+        { label: "Valor Apurado do IBS no Simples Nacional", value: sn.valorIbs },
+        { label: "Alíq. da CBS no Simples Nacional", value: sn.aliquotaCbs },
+        { label: "Valor Apurado da CBS no Simples Nacional", value: sn.valorCbs },
+      ]);
+    rule(y);
+  }
+
+  // Valor total (item 2.1.12).
   const v = data.total;
   titled(
     "Valor Total da NFS-e",
@@ -1135,11 +1314,11 @@ export async function renderDanfse(nfseXml: string, options: DanfseOptions = {})
   );
   rule(y);
 
-  // Informações complementares (item 2.1.12), até o fim da página.
+  // Informações complementares (item 2.1.13), até o fim da página.
   shade(LEFT, y, COL, 10);
   text("INFORMAÇÕES COMPLEMENTARES", LEFT + PAD, y + 7.5, 7, { font: bold, width: COL - 2 * PAD });
   y += 10;
-  for (const line of [...cut(info, infoShown), ...totals]) {
+  for (const line of [...infoWithin(infoShown), ...totals]) {
     text(line, LEFT + PAD, y + 7, 7);
     y += LEAD;
   }
@@ -1159,7 +1338,7 @@ export async function renderDanfse(nfseXml: string, options: DanfseOptions = {})
     const size = 60,
       angle = (40 * Math.PI) / 180,
       label = "SIMULADA",
-      width = font.widthOfTextAtSize(label, size);
+      width = widthOf(font, label, size);
     page.drawText(label, {
       x: A4.width / 2 - (width / 2) * Math.cos(angle) + (size / 3) * Math.sin(angle),
       y: A4.height / 2 - (width / 2) * Math.sin(angle) - (size / 3) * Math.cos(angle),

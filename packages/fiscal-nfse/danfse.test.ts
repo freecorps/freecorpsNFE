@@ -50,9 +50,28 @@ const IBSCBS_NFSE =
   `<totCIBS><vTotNF>392.87</vTotNF><gIBS><vIBSTot>0.39</vIBSTot><gIBSUFTot><vIBSUF>0.39</vIBSUF></gIBSUFTot>` +
   `<gIBSMunTot><vIBSMun>0.00</vIBSMun></gIBSMunTot></gIBS><gCBS><vCBS>3.42</vCBS></gCBS></totCIBS></IBSCBS>`;
 
-/** Rótulos dos campos obrigatórios da NT 008 v1.02 (itens 2.1.2 a 2.1.12), como no Anexo I. */
+const naoOptante: DpsInput = {
+  ...campinasInput,
+  prest: { ...campinasInput.prest, opSimpNac: 1, regApTribSN: undefined },
+};
+/** Optante com os campos que a NT 009 criou e nenhum XSD publicado traz ainda. */
+const simplesXml = nfseXml(
+  campinasInput,
+  IBSCBS_NFSE.replace(
+    "<valores><vBC>389.06</vBC>",
+    "<valores><vBC>389.06</vBC><vReceitaBrutaSN>397.00</vReceitaBrutaSN>",
+  ).replace(
+    "</totCIBS>",
+    "<gTribSN><pIBSSN>1.25</pIBSSN><vIBSSN>4.96</vIBSSN><pCBSSN>0.75</pCBSSN>" +
+      "<vCBSSN>2.98</vCBSSN></gTribSN></totCIBS>",
+  ),
+)
+  .replace("</regApTribSN>", "</regApTribSN><regApIBSCBSSN>1</regApIBSCBSSN>")
+  .replace("</cServ>", "<cAtvSN>14</cAtvSN></cServ>");
+
+/** Rótulos dos campos obrigatórios da NT 008 v1.03.01 (itens 2.1.2 a 2.1.13), como no Anexo I. */
 const NT008_LABELS = [
-  "DANFSe v2.0",
+  "DANFSe v2.1",
   "Documento Auxiliar da NFS-e",
   "Ambiente Gerador:",
   "Tipo de Ambiente:",
@@ -78,6 +97,7 @@ const NT008_LABELS = [
   "E-mail",
   "Simples Nacional na Data de Competência",
   "Regime de Apuração Tributária pelo SN",
+  "Reg. Apur. Tributária pelo SN para IBS/CBS",
   "TOMADOR / ADQUIRENTE",
   "SERVIÇO PRESTADO",
   "Código de Tributação Nacional / Municipal",
@@ -105,8 +125,8 @@ const NT008_LABELS = [
   "TRIBUTAÇÃO IBS / CBS",
   "CST / cClassTrib",
   "Indicador de Operação / Código IBGE Incidência / Município Incidência / Sigla UF",
-  "Exclusões e Reduções da Base de Cálculo",
-  "Base de Cálculo Após Exclusões e Reduções",
+  "Ajustes da Base de Cálculo",
+  "Base de Cálculo Após Ajustes",
   "Red. Alíquota IBS / Red. Alíquota CBS",
   "Alíquota - IBS UF / IBS Mun",
   "Alíq. Efetiva Municipal - IBS",
@@ -117,6 +137,8 @@ const NT008_LABELS = [
   "Alíquota - CBS",
   "Alíquota Efetiva - CBS",
   "Valor Total Apurado - CBS",
+  "SIMPLES NACIONAL",
+  "Receita Bruta no Simples Nacional",
   "VALOR TOTAL DA NFS-E",
   "VALOR DA OPERAÇÃO / SERVIÇO",
   "Desconto Incondicionado",
@@ -203,7 +225,7 @@ describe("leitura do XML para o DANFSe", () => {
         cstClassTrib: "000 / 000001",
         indicadorOperacao: "100501 / 3509502 / Campinas / SP",
         // Das parcelas da soma (desconto, reembolso, ISSQN, PIS e COFINS), só o vISSQN existe.
-        exclusoes: "R$ 7,94",
+        ajustes: "R$ 7,94",
         baseCalculo: "R$ 389,06",
         reducoes: "- / - / 10,00%",
         aliquotasIbs: "0,10% / 0,00%",
@@ -225,7 +247,7 @@ describe("leitura do XML para o DANFSe", () => {
         ibsCbs: "R$ 3,81",
         valorLiquidoIbsCbs: "R$ 392,87",
       },
-      informacoes: "",
+      informacoes: { contribuinte: "", demais: "" },
       totaisTributos:
         "Totais Aproximados dos Tributos cfe. Lei nº 12.741/2012: " +
         "Federais: R$ 0,00; Estaduais: R$ 0,00; Municipais: R$ 7,94",
@@ -258,7 +280,7 @@ describe("leitura do XML para o DANFSe", () => {
     expect(febr.issqn).toMatchObject({
       beneficio: "Redução da BC em %",
       calculoBm: "R$ 3,00",
-      deducoes: "R$ 15,00",
+      ajustes: "R$ 15,00",
       descontoIncondicionado: "R$ 2,00",
     });
     expect(febr.total).toMatchObject({
@@ -266,7 +288,7 @@ describe("leitura do XML para o DANFSe", () => {
       descontoCondicionado: "R$ 1,50",
     });
     // 2,00 de desconto + 5,00 de reembolso + 7,94 de ISSQN.
-    expect(febr.ibsCbs.exclusoes).toBe("R$ 14,94");
+    expect(febr.ibsCbs.ajustes).toBe("R$ 14,94");
     // NT 009: vAjusteBCISSQN + vCalcAjusteBCISSQN, e o ajuste do IBS/CBS no lugar do reembolso.
     const nt009 = readNfseForDanfse(
       base
@@ -280,8 +302,8 @@ describe("leitura do XML para o DANFSe", () => {
           "<valores><vBC>389.06</vBC><vCalcAjusteBCIBSCBS>500.00</vCalcAjusteBCIBSCBS>",
         ),
     );
-    expect(nt009.issqn.deducoes).toBe("R$ 150,00");
-    expect(nt009.ibsCbs.exclusoes).toBe("R$ 509,94");
+    expect(nt009.issqn.ajustes).toBe("R$ 150,00");
+    expect(nt009.ibsCbs.ajustes).toBe("R$ 509,94");
   });
 
   it("PIS/COFINS retidos vão para as contribuições retidas, e a linha some depois de 2026", () => {
@@ -345,6 +367,92 @@ describe("leitura do XML para o DANFSe", () => {
     },
   );
 
+  it("lê os campos do Simples Nacional da NT 009, e o não optante fica sem o bloco", () => {
+    expect(readNfseForDanfse(simplesXml).prestador.regimeApuracaoIbsCbs).toBe(
+      "IBS e CBS apurados pelo SN",
+    );
+    expect(readNfseForDanfse(simplesXml).servico.atividadeSimples).toBe(
+      "Prestação de serviços - Anexo IV",
+    );
+    expect(readNfseForDanfse(simplesXml).simples).toEqual({
+      receitaBruta: "R$ 397,00",
+      aliquotaIbs: "1,25%",
+      valorIbs: "R$ 4,96",
+      aliquotaCbs: "0,75%",
+      valorCbs: "R$ 2,98",
+    });
+    // XML dos leiautes publicados: o optante tem o bloco, sem dado nenhum.
+    expect(readNfseForDanfse(nfseXml(campinasInput, IBSCBS_NFSE)).simples).toEqual({
+      receitaBruta: "-",
+      aliquotaIbs: "-",
+      valorIbs: "-",
+      aliquotaCbs: "-",
+      valorCbs: "-",
+    });
+    expect(readNfseForDanfse(nfseXml(naoOptante, IBSCBS_NFSE)).simples).toBeNull();
+  });
+
+  it("ajuste de comércio exterior entra na soma e o resultado sai sem o sinal", () => {
+    const ajustes = (value: string) =>
+      readNfseForDanfse(
+        nfseXml(campinasInput, IBSCBS_NFSE).replace(
+          "</vServPrest>",
+          `</vServPrest><vAjusteBC><vAjusteBCIBSCBSComExt>${value}</vAjusteBCIBSCBSComExt></vAjusteBC>`,
+        ),
+      ).ibsCbs.ajustes;
+    // O ISSQN de 7,94 é a outra parcela.
+    expect(ajustes("10.00")).toBe("R$ 17,94");
+    expect(ajustes("-10.00")).toBe("R$ 2,06");
+  });
+
+  it("sem IBSCBS na DPS, o líquido com IBS/CBS repete o valor líquido", () => {
+    expect(readNfseForDanfse(nfseXml(nationalInput)).total.valorLiquidoIbsCbs).toBe("R$ 389,06");
+  });
+
+  it("obra e imóvel saem com os prefixos da norma, nos dois leiautes", () => {
+    const serv = (xml: string) =>
+      nfseXml(campinasInput, IBSCBS_NFSE).replace("</cServ>", `</cServ>${xml}`);
+    expect(
+      readNfseForDanfse(
+        serv(
+          "<obra><inscImobFisc>IM-1</inscImobFisc><cObra>OBRA-1</cObra></obra>" +
+            "<infoCompl><docRef>DOC-1</docRef><xInfComp>Contrato 10</xInfComp></infoCompl>",
+        ),
+      ).informacoes,
+    ).toEqual({
+      contribuinte: "Inf. Cont.: Contrato 10",
+      demais: "Doc. Ref.: DOC-1 | Inf. Obra - Cód. Obra: OBRA-1 | Insc. Imob.: IM-1",
+    });
+    expect(
+      readNfseForDanfse(serv("<obra><end><endExt><cEndPost>AB-9</cEndPost></endExt></end></obra>"))
+        .informacoes.demais,
+    ).toBe("Inf. Obra - CEP Ext.: AB-9");
+    const imovel = (xml: string) =>
+      readNfseForDanfse(
+        nfseXml(campinasInput, IBSCBS_NFSE).replace(
+          /<\/IBSCBS>(?=<\/infDPS>)/,
+          `<imovel>${xml}</imovel></IBSCBS>`,
+        ),
+      ).informacoes.demais;
+    expect(imovel("<inscImobFisc>A1</inscImobFisc><cCIB>CIB00001</cCIB>")).toBe(
+      "Inf. Imóvel - CIB: CIB00001 | Insc. Imob.: A1",
+    );
+    expect(
+      imovel(
+        "<cMun>3509502</cMun><gUnidImob><inscImobFisc>A1</inscImobFisc><cCIB>CIB00001</cCIB></gUnidImob>" +
+          "<gUnidImob><inscImobFisc>A2</inscImobFisc><end><CEP>13010000</CEP></end></gUnidImob>",
+      ),
+    ).toBe("Inf. Imóvel - CIB: CIB00001 | Inf. Imóvel - CEP: 13010000 | Insc. Imob.: A1, A2");
+  });
+
+  it("com pTotTribSN, os totais dos tributos dão lugar à alíquota do Simples", () => {
+    const xml = nfseXml(nationalInput).replace(
+      /<totTrib>.*<\/totTrib>/,
+      "<totTrib><pTotTribSN>6.00</pTotTribSN></totTrib>",
+    );
+    expect(readNfseForDanfse(xml).totaisTributos).toBe("Alíquota no Simples Nacional: 6,00%");
+  });
+
   it("recusa XML ilegível, sem DPS ou sem chave", () => {
     expect(() => readNfseForDanfse("<NFSe")).toThrow(/ilegível/);
     expect(() =>
@@ -395,6 +503,66 @@ describe("DANFSe em PDF", () => {
     expect(page!.text).not.toContain("SIMULADA");
     expect(page!.qr).toBe(consultaPublicaUrl(CHAVE));
     expect(outside(pages)).toEqual([]);
+  });
+
+  it("todos os blocos preenchidos cabem na página, com o Simples Nacional completo", async () => {
+    const pessoa = (cnpj: string) =>
+      `<CNPJ>${cnpj}</CNPJ><xNome>${"Nome Empresarial Sintético ".repeat(6)}</xNome>` +
+      `<end><endNac><cMun>3509502</cMun><CEP>13010000</CEP></endNac><xLgr>Rua</xLgr><nro>1</nro>` +
+      `<xBairro>Centro</xBairro></end><fone>1930000000</fone><email>a@b.example</email>`;
+    const pages = await readPdfText(
+      await renderDanfse(
+        simplesXml
+          .replace(
+            "</toma>",
+            `</toma><interm>${pessoa("11444777000161")}</interm><dest>${pessoa("11444777000161")}</dest>`,
+          )
+          .replace(
+            "<xDescServ>Licenciamento de software (teste)",
+            `<xDescServ>${"Descrição longa do serviço prestado. ".repeat(40)}`,
+          )
+          .replace(
+            "</cServ>",
+            `</cServ><infoCompl><docRef>FIM-DOC-REF</docRef><xInfComp>${"Texto livre do contribuinte. ".repeat(70)}</xInfComp></infoCompl>`,
+          ),
+      ),
+    );
+    expect(pages).toHaveLength(1);
+    const { text } = pages[0]!;
+    for (const label of [
+      "Código da Atividade do Simples Nacional",
+      "Alíq. Total do IBS no Simples Nacional",
+      "Valor Apurado do IBS no Simples Nacional",
+      "Alíq. da CBS no Simples Nacional",
+      "Valor Apurado da CBS no Simples Nacional",
+      "DESTINATÁRIO DA OPERAÇÃO",
+      "INTERMEDIÁRIO DA OPERAÇÃO",
+      "Descrição longa do serviço",
+      // Só a informação do contribuinte é abreviada: a que vem depois dela sai inteira.
+      "... | Doc. Ref.: FIM-DOC-REF",
+      "Municipais: R$ 7,94",
+    ])
+      expect(text).toContain(label);
+    expect(outside(pages)).toEqual([]);
+    const boxes = pages[0]!.boxes.filter((box) => box.str.trim());
+    expect(Math.min(...boxes.map((box) => box.y))).toBeGreaterThan(0.3 * (72 / 2.54));
+  });
+
+  it("não optante sai sem o bloco do Simples; não incidência troca o bloco do ISSQN pela frase", async () => {
+    const [regular] = await readPdfText(await renderDanfse(nfseXml(naoOptante, IBSCBS_NFSE)));
+    expect(regular!.text).not.toMatch(/SIMPLES NACIONAL|Receita Bruta/);
+    const [semIssqn] = await readPdfText(
+      await renderDanfse(
+        nfseXml(campinasInput, IBSCBS_NFSE).replace(
+          "<tribISSQN>1</tribISSQN>",
+          "<tribISSQN>4</tribISSQN>",
+        ),
+      ),
+    );
+    expect(semIssqn!.text).toContain(
+      "TRIBUTAÇÃO MUNICIPAL (ISSQN) - OPERAÇÃO NÃO SUJEITA AO ISSQN",
+    );
+    expect(semIssqn!.text).not.toContain("BC ISSQN");
   });
 
   it("produção sai sem expressão de teste; o simulador sai com ela e com a marca d'água", async () => {

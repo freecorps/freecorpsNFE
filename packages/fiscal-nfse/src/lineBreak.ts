@@ -7,10 +7,10 @@
  * Quebra `text` em linhas de até `maxWidth`; palavra maior que a linha vira pedaços tão longos
  * quanto couberem, ao menos um caractere.
  *
- * `measure` dá a largura em unidades da fonte (corpo 1000), com o kerning entre pares, como o
- * `widthOfTextAtSize` do pdf-lib; `scale` leva ao corpo desenhado. As unidades são inteiras e
- * somam sem erro, então somar pedaços dá a mesma largura que medir o texto inteiro, e as linhas
- * são as mesmas de medir cada candidata. O custo é linear: cada palavra é medida uma vez; a
+ * `measure` dá a largura em unidades da fonte (corpo 1000), com ou sem o kerning entre pares, e
+ * `scale` leva ao corpo desenhado. As unidades são inteiras e somam sem erro, então somar
+ * pedaços dá a mesma largura que medir o texto inteiro, e as linhas são as mesmas de medir cada
+ * candidata. O custo é linear: cada palavra é medida uma vez; a
  * junção com a anterior mede "x y" e, sozinhas, as letras x e y; e a palavra cortada mede ainda
  * cada caractere sozinho e com o anterior. Os testes conferem que, na Helvetica do DANFSe, um
  * caractere sempre alarga o pedaço (o kerning nunca o encolhe): por isso o corte para na primeira
