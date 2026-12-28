@@ -50,6 +50,7 @@
     "nfse:test": "vp test run packages/fiscal-nfse",
     "xml:prove": "node scripts/distribution/prove-xml-package.mjs",
     "xml:portal": "node scripts/fiscal/check-nfe-schemas.mjs",
+    "nfse:portal": "node scripts/fiscal/check-nfse-schemas.mjs",
     "platform:check": "node scripts/build/build-fiscal-packages.mjs && node scripts/build/typecheck.mjs -p tsconfig.platform.json && node scripts/build/typecheck.mjs -p apps/console/tsconfig.json",
     "platform:test": "vp run test:platform && vp run test:packages",
     "archive:cold": "node scripts/cold-tier/cold-archive.mjs",
