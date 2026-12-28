@@ -1,6 +1,6 @@
 /**
  * Prova contra os XSD oficiais da NFS-e nacional (pacotes v1.01-20260209 e da
- * produção restrita de 20/10/2026, do Portal NFS-e, em `schemas/`). Dados
+ * produção restrita de 08/12/2026, do Portal NFS-e, em `schemas/`). Dados
  * sintéticos; nada aqui prova autorização.
  */
 import { createHash } from "node:crypto";
@@ -11,6 +11,7 @@ import catalog from "./src/schemas.json" with { type: "json" };
 import {
   COM_EXT_DEFAULTS,
   DPS_LAYOUTS,
+  DPS_VERSAO,
   NfseError,
   PIS_COFINS_CST,
   PIS_COFINS_RETENTION,
@@ -24,6 +25,7 @@ import {
   validatePedRegEventoXml,
   type CancelEventInput,
   type DpsInput,
+  type DpsLayout,
   type SchemaResult,
   type TomaExterior,
   type TomaNacional,
@@ -106,8 +108,8 @@ describe("XSD oficial incorporado", () => {
         archiveSha256: "e7935cbd9470527c6cc32984c1b2263e614183bf0139ce2733eaaed2de9a8072",
       }),
       expect.objectContaining({
-        id: "nfse-1.01-prodrest-20261124",
-        archiveSha256: "1ca83c1a7929f6d5684c9a17700fe3d3a375e4ea12b7ccb832bfc369768902c0",
+        id: "nfse-1.02-prodrest-20261208",
+        archiveSha256: "1674752917cda3f7d7ba318c4550e2dd9a1c5af93009680f24f42616db4529e3",
       }),
     ]);
     expect(manifest.sources.map((source) => source.id)).toEqual([...DPS_LAYOUTS]);
@@ -179,7 +181,7 @@ describe("DPS no XSD oficial", () => {
     },
   };
 
-  const NT009 = "nfse-1.01-prodrest-20261124" as const;
+  const NT009 = "nfse-1.02-prodrest-20261208" as const;
   // Uma lista só: cada fixture passa no XSD de produção e no da NT 009; a falha traz o nome dela.
   it("toda fixture de DPS passa no XSD de produção e no da NT 009 em produção restrita", () => {
     const refused = Object.entries(fixtures).flatMap(([name, input]) => {
@@ -205,8 +207,10 @@ describe("DPS no XSD oficial", () => {
   });
 
   it("as tabelas de CST e de retenção do PIS/COFINS são as enumerações dos dois XSD", () => {
-    const enumeration = (layout: string, type: string) => {
-      const xsd = (catalog as Record<string, string>)[`${layout}/tiposSimples_v1.01.xsd`]!;
+    const enumeration = (layout: DpsLayout, type: string) => {
+      const xsd = (catalog as Record<string, string>)[
+        `${layout}/tiposSimples_v${DPS_VERSAO[layout]}.xsd`
+      ]!;
       const start = xsd.indexOf(`<xs:simpleType name="${type}"`);
       const block = xsd.slice(start, xsd.indexOf("</xs:simpleType>", start));
       return [...block.matchAll(/<xs:enumeration value="([^"]*)"/g)].map((m) => m[1]!);
@@ -225,13 +229,29 @@ describe("DPS no XSD oficial", () => {
       expect(PIS_COFINS_RETENTION[code]).toMatch(/^PIS\/COFINS(\/CSLL)? Não Retidos$/);
   });
 
-  it("o leiaute de produção na produção restrita reproduz a recusa E1235 de 02/11/2026", () => {
-    const result = validateDpsXml(buildDps(nationalInput).xml, NT009);
-    expect(elements(result)).toEqual(["cLocEmi"]);
-    expect(result.valid ? "" : result.issues[0]!.message).toMatch(/cMotivoEmisTI, finNFSe/);
+  it("a restrita só admite a versão 1.02, na DPS e no pedido de evento", () => {
+    const dps = buildDps({ ...nationalInput, layout: NT009 }).xml;
+    const event = buildCancelEvent({ ...cancelInput, layout: NT009 }).xml;
+    expect(dps).toMatch(/^<DPS [^>]*versao="1\.02">/);
+    expect(event).toMatch(/^<pedRegEvento [^>]*versao="1\.02">/);
+    expect(validatePedRegEventoXml(event, NT009)).toEqual({ valid: true });
+    for (const old of ["1.00", "1.01"]) {
+      const downgraded = (xml: string) => xml.replace('versao="1.02"', `versao="${old}"`);
+      expect(elements(validateDpsXml(downgraded(dps), NT009))).toContain("DPS");
+      expect(elements(validatePedRegEventoXml(downgraded(event), NT009))).toContain("pedRegEvento");
+    }
+    // Produção e Campinas não mudam: DPS 1.01 e pedido de evento 1.00.
+    expect(buildDps(nationalInput).xml).toMatch(/^<DPS [^>]*versao="1\.01">/);
+    expect(buildCancelEvent(cancelInput).xml).toMatch(/^<pedRegEvento [^>]*versao="1\.00">/);
   });
 
-  it("restrita de 24/11/2026: indDest e dest depois de toma, vFatura no lugar de vServMoeda", () => {
+  it("o leiaute de produção na produção restrita reproduz a recusa E1235 de 02/11/2026", () => {
+    const result = validateDpsXml(buildDps(nationalInput).xml, NT009);
+    expect(elements(result)).toEqual(["DPS", "cLocEmi"]);
+    expect(result.valid ? "" : result.issues[1]!.message).toMatch(/cMotivoEmisTI, finNFSe/);
+  });
+
+  it("restrita: indDest e dest depois de toma, vFatura no lugar de vServMoeda", () => {
     const withDest = buildDps({
       ...campinasInput,
       layout: NT009,

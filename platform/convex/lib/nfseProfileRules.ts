@@ -95,7 +95,7 @@ export function approxTaxRate(value: string) {
 /**
  * Codes of the export group `comExt` an activity may choose (#370), with the label the console
  * shows. Each one is in the enumeration of both XSD (production `nfse-1.01-20260209` and
- * produção restrita `nfse-1.01-prodrest-20261124`). Left out: "desconhecido" (`mdPrestacao` 0,
+ * produção restrita `nfse-1.02-prodrest-20261208`). Left out: "desconhecido" (`mdPrestacao` 0,
  * `vincPrest` 9, `mecAFComexP`/`mecAFComexT` 00, `movTempBens` 0), which the layout reserves
  * for a municipality sharing a note with the ADN, and `mdPrestacao` 5 (consumption both here
  * and abroad), which only the produção restrita layout knows and asks for a second, domestic

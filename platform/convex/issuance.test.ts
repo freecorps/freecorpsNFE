@@ -93,6 +93,8 @@ describe("emissão em sandbox", () => {
     const [nfse] = await xmlOf(f.t, done.id, "nfse");
     expect(nfse).toContain(`Id="NFS${done.accessKey}"`);
     expect(nfse).toContain("sem validade fiscal");
+    // A nota simulada segue o leiaute da DPS que recebeu.
+    expect(nfse).toMatch(/^<NFSe [^>]*versao="1\.02">.*<DPS [^>]*versao="1\.02">/s);
     const state = await f.t.run(async (ctx) => ({
       document: await ctx.db.get("fiscalDocuments", done.documentId!),
       usage: await ctx.db.query("usageEvents").collect(),

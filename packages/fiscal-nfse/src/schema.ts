@@ -3,7 +3,7 @@
  * e um catálogo offline (`schemas.json`), gerado por
  * `scripts/fiscal/sync-nfse-schemas.py` a partir dos originais em `schemas/`. São dois
  * pacotes do Portal NFS-e: o de produção (v1.01-20260209) e o da produção restrita
- * de 24/11/2026, com o leiaute da NT 009; `DpsLayout` escolhe qual. Nada é
+ * de 08/12/2026, com o leiaute 1.02 (NT 009); `DpsLayout` escolhe qual. Nada é
  * baixado em runtime. O catálogo distribuído traz os originais intactos (CC BY-ND
  * 3.0, decisão de 20/10/2026); só ao carregar, em memória, o BOM sai e o padrão de
  * `TSSerieDPS` perde as âncoras que o manifesto registra.
@@ -19,7 +19,7 @@ import {
 import { fail } from "./errors.js";
 import schemas from "./schemas.json" with { type: "json" };
 
-import { DPS_LAYOUT_DEFAULT, type DpsLayout } from "./dps.js";
+import { DPS_LAYOUT_DEFAULT, DPS_VERSAO, type DpsLayout } from "./dps.js";
 
 /** Pacote do leiaute padrão (produção); o da produção restrita é `DpsLayout`. */
 export const NFSE_SCHEMA_PACKAGE: DpsLayout = DPS_LAYOUT_DEFAULT;
@@ -79,14 +79,10 @@ export function wellFormed(xml: string): boolean {
 }
 
 type Root = "DPS" | "pedRegEvento";
-const entrypoints: Record<Root, string> = {
-  DPS: "DPS_v1.01.xsd",
-  pedRegEvento: "pedRegEvento_v1.01.xsd",
-};
 // Compilado uma vez por processo e pacote; o esquema é imutável.
 const validators = new Map<string, XsdValidator>();
 function validatorFor(root: Root, layout: DpsLayout): XsdValidator {
-  const path = `${layout}/${entrypoints[root]}`;
+  const path = `${layout}/${root}_v${DPS_VERSAO[layout]}.xsd`;
   let validator = validators.get(path);
   if (!validator) {
     const schema = XmlDocument.fromString(catalog[path]!, { ...parseOptions, url: base + path });
@@ -141,12 +137,12 @@ function validate(xml: string, root: Root, layout: DpsLayout): SchemaResult {
   }
 }
 
-/** DPS (assinada ou não, com ou sem prolog) contra `DPS_v1.01.xsd` do pacote do leiaute. */
+/** DPS (assinada ou não, com ou sem prolog) contra o XSD da DPS do pacote do leiaute. */
 export function validateDpsXml(xml: string, layout: DpsLayout = DPS_LAYOUT_DEFAULT): SchemaResult {
   return validate(xml, "DPS", layout);
 }
 
-/** Pedido de registro de evento contra `pedRegEvento_v1.01.xsd` do pacote do leiaute. */
+/** Pedido de registro de evento contra o XSD do pedido no pacote do leiaute. */
 export function validatePedRegEventoXml(
   xml: string,
   layout: DpsLayout = DPS_LAYOUT_DEFAULT,

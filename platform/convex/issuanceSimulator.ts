@@ -56,13 +56,17 @@ function syntheticKey(dpsId: string, dhEmi: string) {
 }
 const escapeXml = (value: string) =>
   value.replace(/[&<>"']/g, (char) => `&#${char.charCodeAt(0)};`);
+/** The answer follows the layout of what was sent: `versao` of the request's root element. */
+const versionOf = (request: string, fallback: string) =>
+  /^<[^>]*\sversao="([^"]+)"/.exec(request)?.[1] ?? fallback;
 /** `emit` carries the provider's name, as in the real invoice; the DPS has only the CNPJ. */
 function syntheticNfse(accessKey: string, dpsXml: string, issuer: { cnpj: string; name: string }) {
   const dps = dpsXml.replace(/^<\?xml[^>]*\?>/, "");
+  const version = versionOf(dps, "1.01");
   const dhEmi = /<dhEmi>([^<]+)<\/dhEmi>/.exec(dps)?.[1] ?? "";
   const number = String(Number(accessKey.slice(23, 36)));
   return (
-    `<NFSe xmlns="http://www.sped.fazenda.gov.br/nfse" versao="1.01"><infNFSe Id="NFS${accessKey}">` +
+    `<NFSe xmlns="http://www.sped.fazenda.gov.br/nfse" versao="${version}"><infNFSe Id="NFS${accessKey}">` +
     `<xLocEmi>Sandbox freecorpsNFE</xLocEmi><nNFSe>${number}</nNFSe><cStat>100</cStat>` +
     `<dhProc>${dhEmi}</dhProc><ambGer>2</ambGer>` +
     `<emit><CNPJ>${issuer.cnpj}</CNPJ><xNome>${escapeXml(issuer.name)}</xNome></emit>` +
@@ -71,16 +75,16 @@ function syntheticNfse(accessKey: string, dpsXml: string, issuer: { cnpj: string
   );
 }
 /**
- * The registered event in the TCEvento layout (`tiposEventos_v1.01.xsd`), so the documents read it
- * as they will read the authority's (#986). `verAplic` names the simulator, the stand-in for the
- * text "sem validade fiscal" the layout has no field for; `dhProc` repeats the request's
+ * The registered event in the TCEvento layout (`tiposEventos_v1.01.xsd` or its 1.02), so the
+ * documents read it as they will read the authority's (#986). `verAplic` names the simulator, the
+ * stand-in for the text "sem validade fiscal" the layout has no field for; `dhProc` repeats the request's
  * `dhEvento`, so a replay answers the same bytes. Unsigned.
  */
 function syntheticEvent(accessKey: string, requestXml: string) {
   const request = requestXml.replace(/^<\?xml[^>]*\?>/, "");
   const dhEvento = /<dhEvento>([^<]+)<\/dhEvento>/.exec(request)?.[1] ?? "";
   return (
-    `<evento xmlns="http://www.sped.fazenda.gov.br/nfse" versao="1.00"><infEvento Id="EVT${accessKey}101101001">` +
+    `<evento xmlns="http://www.sped.fazenda.gov.br/nfse" versao="${versionOf(request, "1.00")}"><infEvento Id="EVT${accessKey}101101001">` +
     `<verAplic>sandbox-freecorpsNFE</verAplic><ambGer>2</ambGer><nSeqEvento>1</nSeqEvento>` +
     `<dhProc>${dhEvento}</dhProc><nDFSe>1</nDFSe>` +
     `${request}</infEvento></evento>`
