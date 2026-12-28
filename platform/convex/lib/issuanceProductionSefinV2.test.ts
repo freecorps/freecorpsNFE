@@ -31,7 +31,7 @@ describe("endereço da Sefin de produção", () => {
   usePlatformEnvironment({
     siteUrl: "http://localhost:5199",
     convexSiteUrl: "http://127.0.0.1:3258",
-    secret: "synthetic-issuance-sefin-v2",
+    secret: "synthetic-issuance-production",
     now: NOW,
   });
   afterEach(() => vi.restoreAllMocks());
