@@ -1,6 +1,6 @@
 /**
- * Eventos da NFS-e nacional, pedRegEvento versão 1.00 (aceita pelo
- * `pedRegEvento_v1.01.xsd`). Portado de `convex/engine/events.ts`.
+ * Eventos da NFS-e nacional: pedRegEvento versão 1.00 na produção (aceita pelo
+ * `pedRegEvento_v1.01.xsd`) e 1.02 na produção restrita. Portado de `convex/engine/events.ts`.
  * Implementado: e101101 (cancelamento por solicitação do emitente). Id do
  * pedido = "PRE" + chave (50) + código do evento. A assinatura enveloped é
  * sobre <infPedReg>, mesmo signer da DPS.
@@ -11,7 +11,14 @@
  */
 import { normalizeCnpj } from "@freecorps/fiscal-core";
 import { fail } from "./errors.js";
-import { NFSE_NS, VER_APLIC_MAX, xsdLength, type BuiltXml, type DpsLayout } from "./dps.js";
+import {
+  DPS_LAYOUT_DEFAULT,
+  NFSE_NS,
+  VER_APLIC_MAX,
+  xsdLength,
+  type BuiltXml,
+  type DpsLayout,
+} from "./dps.js";
 import { NFSE_KEY } from "./key.js";
 import { assertSchema } from "./schema.js";
 import { el } from "./xml.js";
@@ -28,7 +35,11 @@ export const EVENTOS_QUE_CANCELAM: readonly string[] = Object.freeze([
   "105104",
   "305101",
 ]);
-export const PED_REG_EVENTO_VERSAO = "1.00";
+/** `versao` do pedido em cada leiaute; o 1.02 não admite outra. */
+export const PED_REG_EVENTO_VERSAO: Readonly<Record<DpsLayout, string>> = {
+  "nfse-1.01-20260209": "1.00",
+  "nfse-1.02-prodrest-20261208": "1.02",
+};
 
 export interface CancelEventInput {
   /** Leiaute (pacote de XSD) da rota da nota; ausente, o de produção. */
@@ -77,7 +88,11 @@ export function buildCancelEvent(input: CancelEventInput): BuiltXml {
     ],
     { Id: id },
   );
-  const xml = el("pedRegEvento", [infPedReg], { xmlns: NFSE_NS, versao: PED_REG_EVENTO_VERSAO });
-  assertSchema(xml, "pedRegEvento", input.layout);
+  const layout = input.layout ?? DPS_LAYOUT_DEFAULT;
+  const xml = el("pedRegEvento", [infPedReg], {
+    xmlns: NFSE_NS,
+    versao: PED_REG_EVENTO_VERSAO[layout],
+  });
+  assertSchema(xml, "pedRegEvento", layout);
   return { xml, id };
 }

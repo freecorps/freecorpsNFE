@@ -1,0 +1,1 @@
+- A emissão de NFS-e no sandbox e na homologação do fisco passa ao leiaute 1.02: a DPS e o pedido de cancelamento saem com `versao="1.02"`. O emitente com letra na última posição da ordem do CNPJ passa a poder cancelar a nota de homologação. A emissão com validade fiscal e o canal de Campinas não mudam.

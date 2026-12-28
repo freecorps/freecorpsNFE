@@ -914,14 +914,8 @@ O leiaute de produção só tem CNPJ numérico no `TSCNPJ`; o da produção rest
 (`packages/fiscal-nfse`) diz se ele admite letras, com um teste que lê o
 `TSCNPJ` de cada XSD. O aceite recusa o prestador e o tomador que não cabem,
 antes de reservar número, e a prontidão usa a mesma pergunta. Quando a produção
-ganhar o leiaute novo, a recusa cai com a troca em `dpsLayoutOf`. Campinas usa o
+passar ao leiaute novo, a recusa cai com a troca em `dpsLayoutOf`. Campinas usa o
 leiaute de produção também na homologação e recusa nos dois ambientes.
-
-No pacote de 24/11/2026, o `TSChaveNFSe` do evento põe as letras nas posições 7
-a 20 da chave, e o CNPJ ocupa de 10 a 23, como no `TSIdNFSe`. Um emitente com
-letra na última posição da ordem (`12.ABC.345/01DE-35`) emite na restrita, mas o
-pedido de cancelamento não cabe no XSD e termina com `EVENT_SCHEMA_INVALID`, sem
-envio. A plataforma não corrige o XSD oficial; confira o pacote seguinte.
 
 A captura do ADN segue só para empresa de CNPJ numérico: nenhuma fonte oficial
 diz que `cnpjConsulta` aceita letras. A empresa numérica recebe normalmente a
@@ -942,9 +936,10 @@ ordem interna.
 
 **Leiaute por ambiente.** A DPS e o pedido de cancelamento para a Sefin
 Nacional com `tpAmb` 2 (produção restrita e o sandbox simulado) seguem o leiaute
-da NT 009, do pacote da produção restrita de 24/11/2026: a Sefin restrita recusa
-a DPS do leiaute anterior com E1235. Os de produção (`tpAmb` 1) e os da IMA seguem o v1.01-20260209,
-que a Documentação Atual do Portal ainda publica. O leiaute sai do snapshot
+1.02 (NT 009), do pacote da produção restrita de 08/12/2026, que só admite
+`versao="1.02"`. Os de produção (`tpAmb` 1) e os da IMA seguem o
+v1.01-20260209: a Sefin de produção recebe o 1.02 em outro endereço (`/v2`), e o
+endereço para onde a plataforma envia continua no 1.01. O leiaute sai do snapshot
 congelado (destino e `tpAmb`), então uma nova tentativa monta os mesmos bytes;
 uma DPS já montada num leiaute que o ambiente deixou de aceitar é reenviada
 como está e deve ser recusada.
@@ -1526,8 +1521,8 @@ As notas de teste provaram, com o A1 do cofre: mTLS real na Sefin restrita, na
 IMA e na Sefin de produção; uma nota doméstica de Simples sem retenção no
 canal de Campinas, com RSA-SHA1, os caminhos da IMA, a reconciliação e a
 retomada da operação incerta; exportações do Simples de Campinas na Sefin
-restrita no leiaute da NT 009, com e sem NIF, pedidas pelo console e pela REST
-hospedada; a consulta da DPS pelo Id na Sefin restrita (`verifyIssued`); a PTAX
+restrita no leiaute da NT 009 (pacote de 24/11/2026), com e sem NIF, pedidas
+pelo console e pela REST hospedada; a consulta da DPS pelo Id na Sefin restrita (`verifyIssued`); a PTAX
 real do BCB; os parâmetros municipais e a adesão no ADN restrito e de
 produção; o DANFSe de uma NFS-e real; e, em produção, uma exportação de teste
 pedida pelo console e outra pela REST, com os webhooks entregues ao receptor de
@@ -1558,9 +1553,12 @@ real:
   identificada ([Canal de Campinas](#canal-de-campinas)). A exportação de não
   optante pelo `campinas-adn` não tem prova e provavelmente volta com o mesmo
   E0187.
-- Leiaute de produção: a Sefin de produção (`tpAmb` 1) continua no pacote
-  v1.01-20260209; se ela adotar a NT 009, a DPS de produção também precisa
-  trocar de leiaute (pré-condição 6 do
+- Leiaute 1.02 na restrita: a DPS e o pedido de cancelamento passam no XSD
+  oficial, mas nenhum foi à Sefin restrita desde a troca.
+- Leiaute de produção: a DPS de produção (`tpAmb` 1) continua no pacote
+  v1.01-20260209, no endereço antigo da Sefin, que não tem data de fim
+  publicada. Passar ao 1.02 pede trocar juntos o leiaute e o endereço, que
+  passa a ser o `/v2` (pré-condição 6 do
   [runbook](../operacao/emissao-nfse.md#pré-condições-para-a-primeira-liberação)).
   O critério do 404 com o JSON do fisco foi visto na Sefin restrita e na IMA;
   falta a Sefin de produção, que só o probe de produção no site consulta.

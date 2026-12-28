@@ -29,8 +29,8 @@ import { encryptCertificate } from "../../platform/convex/lib/certificateCrypto"
 export const GENERATED =
   "<dhProc>2026-10-08T12:00:05-03:00</dhProc><emit><CNPJ>11222333000181</CNPJ></emit>";
 
-/** Sefin produção restrita (and the simulated sandbox, tpAmb 2): NT 009 layout since 20/10/2026, package of 24/11/2026. */
-export const PRODREST = "nfse-1.01-prodrest-20261124" as const;
+/** Sefin produção restrita (and the simulated sandbox, tpAmb 2): layout 1.02, package of 08/12/2026. */
+export const PRODREST = "nfse-1.02-prodrest-20261208" as const;
 type T = PlatformTest;
 
 /** Organization, project, declared company with an NFS-e profile in São Paulo (Sefin Nacional). */

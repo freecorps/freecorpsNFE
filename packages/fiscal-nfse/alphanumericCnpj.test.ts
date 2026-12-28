@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vite-plus/test";
 import {
   DPS_LAYOUTS,
+  DPS_VERSAO,
   NfseError,
   buildCancelEvent,
   buildDps,
@@ -37,7 +38,7 @@ import {
  * rota: a produção restrita o admite, a produção só tem dígitos. Tudo aqui é sintético.
  */
 const PRODUCTION = "nfse-1.01-20260209";
-const RESTRICTED = "nfse-1.01-prodrest-20261124";
+const RESTRICTED = "nfse-1.02-prodrest-20261208";
 const taker = { ...campinasInput.toma, tipo: "CNPJ", cpfCnpj: LETTERED_CNPJ } as DpsInput["toma"];
 const lettered: DpsInput = {
   ...nationalInput,
@@ -201,10 +202,29 @@ describe("leitura", () => {
 });
 
 describe("montagem", () => {
+  it("a chave que o leitor aceita cabe no TSChaveNFSe do 1.02; só o DV do CNPJ é mais rígido", () => {
+    const xsd = readFileSync(
+      new URL(`./schemas/${RESTRICTED}/tiposSimples_v1.02.xsd`, import.meta.url),
+      "utf8",
+    );
+    const type = /<xs:simpleType name="TSChaveNFSe">[\s\S]*?<xs:pattern value="([^"]+)"/.exec(
+      xsd,
+    )![1];
+    const official = new RegExp(`^(?:${type})$`);
+    const letterAt = (pattern: RegExp) =>
+      Array.from({ length: CHAVE_102.length }, (_, index) => index + 1).filter((position) =>
+        pattern.test(`${CHAVE_102.slice(0, position - 1)}Z${CHAVE_102.slice(position)}`),
+      );
+    const [ours, theirs] = [letterAt(NFSE_KEY), letterAt(official)];
+    expect(ours).toEqual([...Array.from({ length: 12 }, (_, i) => i + 10), 46, 47, 48, 49]);
+    expect(theirs.filter((position) => !ours.includes(position))).toEqual([22, 23]);
+    expect(ours.filter((position) => !theirs.includes(position))).toEqual([]);
+  });
+
   it("`cnpjFitsLayout` diz o mesmo que o TSCNPJ de cada XSD", () => {
     for (const layout of DPS_LAYOUTS) {
       const xsd = readFileSync(
-        new URL(`./schemas/${layout}/tiposSimples_v1.01.xsd`, import.meta.url),
+        new URL(`./schemas/${layout}/tiposSimples_v${DPS_VERSAO[layout]}.xsd`, import.meta.url),
         "utf8",
       );
       const type = /<xs:simpleType name="TSCNPJ">[\s\S]*?<xs:pattern value="([^"]+)"/.exec(xsd)![1];
@@ -240,13 +260,15 @@ describe("montagem", () => {
     const subst = { chSubstda: LETTERED_CHAVE, cMotivo: "01" as const };
     expect(code(() => buildDps({ ...lettered, subst }))).toBe("OK");
     expect(code(() => buildDps({ ...nationalInput, subst }))).toBe("DPS_SCHEMA_INVALID");
-    // O TSChaveNFSe oficial só admite letras até a 20ª posição, e o CNPJ vai até a 23ª: com letra
-    // na última posição da ordem, a nota sai e o pedido de evento não cabe no XSD do fisco.
+    // Letra na última posição da ordem do CNPJ e no código da chave: o pedido também sai (1.02).
     const official = "12ABC34501DE35";
     const chNFSe = LETTERED_CHAVE.replace(LETTERED_CNPJ, official);
-    expect(
-      code(() => buildCancelEvent({ ...event, layout: RESTRICTED, cnpjAutor: official, chNFSe })),
-    ).toBe("EVENT_SCHEMA_INVALID");
+    for (const key of [chNFSe, CHAVE_102])
+      expect(
+        code(() =>
+          buildCancelEvent({ ...event, layout: RESTRICTED, cnpjAutor: official, chNFSe: key }),
+        ),
+      ).toBe("OK");
   });
 
   it("o numérico segue igual nos dois leiautes", () => {
