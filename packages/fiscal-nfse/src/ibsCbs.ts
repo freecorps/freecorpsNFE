@@ -4,10 +4,10 @@
  * `ROUTE_RULES`: mudar a obrigação é mudar dados, com vigência e fonte.
  *
  * Fonte: Ato Conjunto RFB/CGIBS nº 4, de 30/07/2026, art. 1º, III (NFS-e) e
- * § 1º (Simples Nacional), com a redação do Ato Conjunto RFB/CGIBS nº 7, de
- * 11/11/2026 (DOU de 13/11/2026), que adiou as alíneas "a" a "c" para
- * 01/03/2027, as "e" a "h" para 01/01/2027 e dividiu o Simples entre as duas
- * datas. O Ato conta a obrigação "em relação aos fatos geradores que vierem a
+ * § 1º (Simples Nacional), com as redações do Ato Conjunto RFB/CGIBS nº 7, de
+ * 11/11/2026, que adiou as alíneas "a" a "c" para 01/03/2027, e do nº 27, de
+ * 22/12/2026, que levou para 01/03/2027 as alíneas "e" a "g" e todo o Simples.
+ * O Ato conta a obrigação "em relação aos fatos geradores que vierem a
  * ocorrer a partir" de cada data; a data de referência é, portanto, a do fato
  * gerador, que a DPS declara em `dCompet`, e não a da emissão. A CGNFS-e
  * informou em 07/08/2026 que, até 31/12/2026, a ausência do grupo não gera
@@ -50,38 +50,33 @@ export interface IbsCbsRule {
 const ATO = "Ato Conjunto RFB/CGIBS 4/2026";
 const REDACAO = "na redação do Ato Conjunto RFB/CGIBS 7/2026";
 
-/** Subitens das alíneas "b" (1.03, 1.05 e 1.09) e "c" (16.01) do art. 1º, III. */
-const ALINEAS_B_C = ["1.03", "1.05", "1.09", "16.01"] as const;
-
 /**
  * Regras em ordem de precedência: a primeira que casa decide. Todo subitem da
  * LC 116 casa alguma regra, e a última de cada regime não filtra subitem. Os
  * ids ficam os da primeira versão, porque a emissão congela o `ruleId`; a data
- * e a fonte são as da redação vigente.
+ * e a fonte são as da redação vigente. O `ato4-simples-ii`, dos subitens que o
+ * Ato 7/2026 separava no Simples, só existe em emissões já congeladas.
  *
  * Escolha conservadora: o Ato também põe em datas próprias as plataformas
- * digitais e os serviços que elas intermedeiam (alínea "a", 01/03/2027) e os
- * fornecimentos fora da lista da LC 116 (alíneas "e" a "h", 01/01/2027).
- * Nenhum dos dois se reconhece pelo subitem; a NFS-e daqui sempre tem um
- * subitem da lista. Por isso qualquer subitem fora das alíneas "b" e "c" segue
- * a data mais cedo do regime: a da alínea "d" (01/10/2026) para o não optante
- * e a do § 1º, I (01/01/2027) para o Simples. Mandar o grupo antes da
- * obrigação não é rejeitado (ocorrência 0-1 no leiaute 1.01); omiti-lo depois
- * dela é desconformidade.
+ * digitais e os serviços que elas intermedeiam (alínea "a", 01/03/2027), os
+ * fornecimentos fora da lista da LC 116, os condomínios e as locações (alíneas
+ * "e" a "g", 01/03/2027) e os demais (alínea "h", 01/01/2027). Nenhum deles se
+ * reconhece pelo subitem; a NFS-e daqui sempre tem um subitem da lista. Por
+ * isso qualquer subitem do não optante fora das alíneas "b" e "c" segue a data
+ * mais cedo, a da alínea "d" (01/10/2026). Mandar o grupo antes da obrigação
+ * não é rejeitado (ocorrência 0-1 no leiaute 1.01); omiti-lo depois dela é
+ * desconformidade.
+ *
+ * Limite: o § 1º só adia o optante do Simples que não escolheu o regime
+ * regular da CBS e do IBS. Nem o perfil NFS-e nem a DPS dizem essa escolha, e
+ * quem a fez segue aqui a data do Simples, mais tarde que a dele no Ato.
  */
 export const IBSCBS_RULES: readonly IbsCbsRule[] = [
   {
-    id: "ato4-simples-ii",
-    regimes: ["simples-nacional"],
-    subitens: ALINEAS_B_C,
-    since: "2027-03-01",
-    source: `${ATO}, art. 1º, § 1º, II, e III, "b" e "c", ${REDACAO}`,
-  },
-  {
     id: "ato4-simples",
     regimes: ["simples-nacional"],
-    since: "2027-01-01",
-    source: `${ATO}, art. 1º, § 1º, I, ${REDACAO}; Anexo I da NFS-e v1.01, aba "LEIAUTE DPS_NFS-e", linha 335`,
+    since: "2027-03-01",
+    source: `${ATO}, art. 1º, § 1º, na redação do Ato Conjunto RFB/CGIBS 27/2026`,
   },
   {
     id: "ato4-iii-b",
@@ -101,7 +96,7 @@ export const IBSCBS_RULES: readonly IbsCbsRule[] = [
     id: "ato4-iii-d",
     regimes: ["nao-optante"],
     since: "2026-10-01",
-    source: `${ATO}, art. 1º, III, "d" (data mais cedo, também para as alíneas "a" e "e" a "h", ${REDACAO})`,
+    source: `${ATO}, art. 1º, III, "d" (data mais cedo, também para as alíneas "a" e "e" a "h")`,
   },
 ];
 

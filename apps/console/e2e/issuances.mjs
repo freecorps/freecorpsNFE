@@ -147,7 +147,7 @@ await withLocalBrowser(root, "issuances", async () => {
       companyId,
       municipalityCode: "3550308",
       // Simples ME/EPP: a non-opting provider already needs the IBS/CBS classification (Ato
-      // Conjunto RFB/CGIBS 4/2026, as amended by the 7/2026), which this synthetic activity does
+      // Conjunto RFB/CGIBS 4/2026, as amended), which this synthetic activity does
       // not carry.
       opSimpNac: 3,
       regApTribSN: 1,

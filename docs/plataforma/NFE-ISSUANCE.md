@@ -64,8 +64,8 @@ empresa, que fica no perfil NF-e (`regularIbsCbs`) e nunca no pedido:
   com as alíquotas efetivas, e a nota leva os totais dele. A obrigatoriedade
   começa nas notas de **01/03/2027**, pela data de Brasília: a ADR 0016, §2, e a
   ADR 0015 dão 01/01/2027, e o
-  [Ato Conjunto RFB/CGIBS nº 7/2026](https://www.cgibs.gov.br/upload/arquivos/202611/13061456-ato-conjunto-7-rfb-cgibs-alteracao-ato-4.pdf)
-  mudou a data (art. 1º, § 1º, II, do Ato nº 4/2026). Antes dela o grupo é
+  [Ato Conjunto RFB/CGIBS nº 27/2026](https://www.cgibs.gov.br/upload/arquivos/202612/23212123-ato-conjunto-rfb-cgibs-27pdf-261223-212048.pdf)
+  a fixou para todos os documentos (art. 1º, § 1º, do Ato nº 4/2026). Antes dela o grupo é
   opcional, em todos os itens ou em nenhum; sem ele, a nota sai sem `IBSCBSTot`.
   Depois, o pedido sem o grupo é recusado aqui, mesmo que a regra UB12-10 ainda
   não rejeite o Simples: em 27/12/2026 ela só valia para o CRT 3 na homologação
@@ -76,6 +76,13 @@ empresa, que fica no perfil NF-e (`regularIbsCbs`) e nunca no pedido:
 PIS e COFINS do Simples vão por `Outr` com CST 49 ou 99, como orienta a
 SEFAZ-PB para o Simples, em geral com base, alíquota e valor zerados; a
 conferência é a mesma do `Aliq`.
+
+No CRT 3, `pis` e `cofins` são obrigatórios no pedido em qualquer data. A NT
+2025.002 v1.62 deixa de exigir os dois grupos na nota emitida de 2027 em diante
+(Q01-20 e S01-20, exceção 2), e as contribuições acabam em 01/03/2027: a partir
+daí, falta decidir se o pedido passa a omiti-los. As alíquotas de IBS e CBS não
+são comparadas com as vigentes; quem recusa é o autorizador (UB18-10, UB37-10 e
+UB56-20), que até 28/02/2027 aceita as de 2026 e as de 2027.
 
 ## Coerência
 

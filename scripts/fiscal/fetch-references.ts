@@ -45,7 +45,7 @@ const sources = {
   // IT 2025.002: one workbook brings the CST table and the cClassTrib table; cCredPres has its
   // own. Like the CFOP, each publication has its own link, and the file name is checked.
   cclasstrib: {
-    url: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=Lt6DZCZap0g=",
+    url: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=twJ9haV4jgE=",
     termsUrl:
       "https://www.nfe.fazenda.gov.br/portal/listaConteudo.aspx?tipoConteudo=%2FNJarYc9nus%3D",
     name: "Portal Nacional da NF-e / Tabela de cClassTrib e CST do IBS e da CBS",

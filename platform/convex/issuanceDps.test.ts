@@ -187,7 +187,7 @@ describe("grupo IBSCBS pelo Ato Conjunto 4/2026", () => {
     expect(await sequences(march)).toEqual([]);
   });
 
-  it("Simples de Campinas exporta pela Sefin em 28/11/2026, sem o grupo; o 1.05 só é alcançado em 03/2027", async () => {
+  it("Simples de Campinas exporta pela Sefin em 28/11/2026, sem o grupo; o Simples só é alcançado em 03/2027", async () => {
     vi.setSystemTime(Date.UTC(2026, 10, 28, 15)); // Saturday 28/11/2026 12:00 in Brasília
     const f = await fixture(platformTest(), {
       profile: campinasProfile({ opSimpNac: 3, regApTribSN: 1 }),
@@ -201,7 +201,7 @@ describe("grupo IBSCBS pelo Ato Conjunto 4/2026", () => {
     expect(exportation.dps).toContain("<tribISSQN>3</tribISSQN>");
     for (const piece of ["<IBSCBS>", "<cTribMun>", "<IM>"])
       expect(exportation.dps).not.toContain(piece);
-    expect(exportation.group).toEqual({ required: false, ruleId: "ato4-simples-ii" });
+    expect(exportation.group).toEqual({ required: false, ruleId: "ato4-simples" });
     // MEI is Simples too: the same answer for the last day of 2026.
     vi.setSystemTime(Date.UTC(2026, 11, 31, 15));
     const mei = await fixture(platformTest(), { profile: { opSimpNac: 2 } });
@@ -210,47 +210,27 @@ describe("grupo IBSCBS pelo Ato Conjunto 4/2026", () => {
       "mei",
       exported({ issueDate: "2026-12-31", competence: "2026-12" }),
     );
-    expect(last.group).toEqual({ required: false, ruleId: "ato4-simples-ii" });
-    // From 01/01/2027 the Simples has the group required for the subitens outside the alíneas
-    // "b" and "c" (§ 1º, I, as amended by the Ato 7/2026): no export of a consultancy, and the
-    // profile needs the classification for a domestic one. The 1.05 still exports without it.
+    expect(last.group).toEqual({ required: false, ruleId: "ato4-simples" });
+    // The Ato 27/2026 postponed the whole Simples to 01/03/2027: in January, any subitem still
+    // issues without the group, the consultancy (17.01) included, at home and abroad.
     vi.setSystemTime(Date.UTC(2027, 0, 4, 15));
     const mei2027 = await fixture(platformTest(), {
       profile: { opSimpNac: 2, activities: [softwareLicense, consulting] },
     });
-    await expect(
-      request(
-        mei2027,
-        "a",
-        exported({ activityCode: "consultoria", issueDate: "2027-01-04", competence: "2027-01" }),
-      ),
-    ).rejects.toMatchObject({ data: { code: "ISSUANCE_EXPORT_IBSCBS_UNSUPPORTED" } });
-    await expect(
-      request(
-        mei2027,
-        "b",
-        domestic({ activityCode: "consultoria", competence: "2027-01", issRate: undefined }),
-      ),
-    ).rejects.toMatchObject({
-      data: { code: "NFSE_ROUTE_PROFILE_INCOMPLETE", missing: ["ibsCbs"] },
-    });
-    const january = await issued(
-      mei2027,
-      "c",
+    const january = [
       exported({ issueDate: "2027-01-04", competence: "2027-01" }),
-    );
-    expect(january.target).toBe("sefin-nacional");
-    expect(january.dps).not.toContain("<IBSCBS>");
-    expect(january.group).toEqual({ required: false, ruleId: "ato4-simples-ii" });
-    const januaryDomestic = await issued(
-      mei2027,
-      "d",
+      exported({ activityCode: "consultoria", issueDate: "2027-01-04", competence: "2027-01" }),
       domestic({ competence: "2027-01", issRate: undefined }),
-    );
-    expect(januaryDomestic.dps).not.toContain("<IBSCBS>");
-    expect(januaryDomestic.group).toEqual({ required: false, ruleId: "ato4-simples-ii" });
-    // From 01/03/2027 the 1.05 of the Simples has the group required too (§ 1º, II): the export
-    // is refused, and the domestic invoice carries the group.
+      domestic({ activityCode: "consultoria", competence: "2027-01", issRate: undefined }),
+    ];
+    for (const [index, input] of january.entries()) {
+      const note = await issued(mei2027, `janeiro-${index}`, input);
+      expect(note.target).toBe("sefin-nacional");
+      expect(note.dps).not.toContain("<IBSCBS>");
+      expect(note.group).toEqual({ required: false, ruleId: "ato4-simples" });
+    }
+    // From 01/03/2027 the Simples has the group required: the export is refused, and the
+    // domestic invoice carries the group.
     vi.setSystemTime(Date.UTC(2027, 2, 2, 15));
     const mei2027March = await fixture(platformTest(), { profile: { opSimpNac: 2 } });
     await expect(
@@ -271,7 +251,7 @@ describe("grupo IBSCBS pelo Ato Conjunto 4/2026", () => {
       domestic({ competence: "2027-03", issRate: undefined }),
     );
     expect(domestic2027.dps).toMatch(SEFIN_GROUP);
-    expect(domestic2027.group).toEqual({ required: true, ruleId: "ato4-simples-ii" });
+    expect(domestic2027.group).toEqual({ required: true, ruleId: "ato4-simples" });
   });
 
   it("no canal de Campinas o grupo vai antes do Ato, pelo validador da IMA, e a decisão é congelada", async () => {

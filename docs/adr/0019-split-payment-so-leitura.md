@@ -67,6 +67,12 @@ Enquanto as duas se contradizem, o 110001 continua recusado como
 quando chegar o primeiro 110001 real ou um esclarecimento oficial. O custo
 aceito: até lá, um 110300 cancelado aparece no histórico sem o cancelamento.
 
+> **Nota de 27/12/2026.** O esclarecimento oficial chegou: a NT 2026.011 v1.01,
+> de 24/12/2026
+> ([portal](https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=8//E5DW4zYk=)),
+> pôs o 110300 na regra P23-10, e o XSD do PL 010i v1.03 também o lista. A
+> condição desta seção está cumprida, e a #955 pode seguir.
+
 ## Quando reabrir
 
 **Transmissão.** Precisa das duas condições: cronograma oficial do CGIBS ou da

@@ -47,29 +47,18 @@ describe("não optante (Ato Conjunto RFB/CGIBS 4/2026, art. 1º, III)", () => {
   });
 });
 
-describe("Simples Nacional, MEI incluído (art. 1º, § 1º, com o Ato 7/2026)", () => {
+describe("Simples Nacional, MEI incluído (art. 1º, § 1º, com o Ato 27/2026)", () => {
   const at = (subitem: string, date: string) =>
     ibsCbsRequirement({ regime: "simples-nacional", subitem, date });
 
-  it('inciso I: subitens fora de "b" e "c" só a partir de 01/01/2027', () => {
-    for (const subitem of ["17.01", "1.01", "7.02", "16.02"]) {
-      for (const date of ["2026-10-01", "2026-12-01", "2026-12-31"])
+  it("qualquer subitem só a partir de 01/03/2027", () => {
+    for (const subitem of ["17.01", "1.01", "7.02", "16.02", "1.03", "01.05", "1.09", "16.01"]) {
+      // 01/01/2027 era a data dos subitens gerais no Ato 7/2026; o 27/2026 a adiou.
+      for (const date of ["2026-10-01", "2026-12-31", "2027-01-01", "2027-02-28"])
         expect(at(subitem, date)).toMatchObject({ required: false, ruleId: "ato4-simples" });
-      expect(at(subitem, "2027-01-01")).toMatchObject({
-        required: true,
-        ruleId: "ato4-simples",
-        since: "2027-01-01",
-      });
-    }
-  });
-
-  it("inciso II: 1.03, 1.05, 1.09 e 16.01 só a partir de 01/03/2027", () => {
-    for (const subitem of ["1.03", "1.05", "01.05", "1.09", "16.01"]) {
-      for (const date of ["2026-12-31", "2027-01-01", "2027-02-28"])
-        expect(at(subitem, date)).toMatchObject({ required: false, ruleId: "ato4-simples-ii" });
       expect(at(subitem, "2027-03-01")).toMatchObject({
         required: true,
-        ruleId: "ato4-simples-ii",
+        ruleId: "ato4-simples",
         since: "2027-03-01",
       });
     }

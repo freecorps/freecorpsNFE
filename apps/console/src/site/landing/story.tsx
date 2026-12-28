@@ -213,7 +213,7 @@ const limits: { question: string; answer: string; link?: { href: string; label: 
   {
     question: "Dá para emitir NFS-e de exportação?",
     answer:
-      "Só por mais algum tempo. Optante do Simples emite serviço prestado até 31/12/2026. Nos subitens 1.03, 1.05, 1.09 e 16.01, qualquer regime emite até 28/02/2027. Para serviço prestado depois desses prazos, recusamos a emissão enquanto o fisco não publicar como classificar a exportação no IBS/CBS.",
+      "Só por mais algum tempo. Optante do Simples emite serviço prestado até 28/02/2027. Fora do Simples, o mesmo prazo vale só para os subitens 1.03, 1.05, 1.09 e 16.01; os demais já não emitem. Para serviço prestado depois disso, recusamos a emissão enquanto o fisco não publicar como classificar a exportação no IBS/CBS.",
   },
   {
     question: "Posso importar os XML que já tenho?",

@@ -63,8 +63,8 @@ os dois da NT 2025.002 v1.60: `cIdentProd` pode se repetir até 500 vezes no
 `identProd`, e o `vBCIBSCBS` do total passa a ser facultativo. Nenhuma nota
 aceita pelo v1.02 é recusada. O `e112110` e o `tiposBasico_v1.03.xsd` têm os
 mesmos bytes. O `e110001` do pacote, que continua de fora, lista o 110300 entre
-os eventos canceláveis, ao contrário da regra P23-10 da NT 2026.011: a leitura
-do cancelamento segue na #955.
+os eventos canceláveis, como a regra P23-10 da NT 2026.011 desde a v1.01, de
+24/12/2026: a leitura do cancelamento segue na #955.
 
 **Nenhum pacote publicado até 26/12/2026 traz os campos das NT 2026.012 e
 2026.013**, nem na lista oficial nem na de testes. O XSD oficial não se edita,
@@ -232,8 +232,8 @@ Limites do 110300:
 - O cancelamento dele, pelo evento genérico 110001, continua
   `XML_EVENT_UNSUPPORTED`. Um 110300 cancelado continua no histórico como se
   valesse; o original do 110001 fica preservado, fora do documento. A NT
-  2026.011 contradiz a NT 2026.006 sobre esse cancelamento, e a leitura espera
-  a #955 ([ADR 0019](../adr/0019-split-payment-so-leitura.md#4-o-cancelamento-110001-espera-a-fonte-oficial)).
+  2026.011 v1.01 confirmou esse cancelamento, que a v1.00 excluía, e a leitura
+  ficou só à espera da implementação, na #955 ([ADR 0019](../adr/0019-split-payment-so-leitura.md#4-o-cancelamento-110001-espera-a-fonte-oficial)).
 - Não há fonte oficial que diga se a distribuição (NFeDistribuicaoDFe) entrega
   o 110300 ao destinatário. A captura o aceita se ele chegar, mas a entrega não
   foi observada.

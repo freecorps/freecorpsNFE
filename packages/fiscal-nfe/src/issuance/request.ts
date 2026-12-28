@@ -173,7 +173,7 @@ export interface NfeIssueRequest {
 
 /**
  * Data de emissão (de Brasília) a partir da qual a NF-e do Simples sai com o grupo de IBS e CBS:
- * Ato Conjunto RFB/CGIBS nº 4/2026, art. 1º, § 1º, II, com a redação do nº 7/2026.
+ * Ato Conjunto RFB/CGIBS nº 4/2026, art. 1º, § 1º, na redação do nº 27/2026.
  */
 export const SIMPLES_IBSCBS_FROM = "2027-03-01";
 

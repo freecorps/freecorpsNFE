@@ -138,8 +138,8 @@ it("a permanência no Emissor Nacional só aparece para não optante de São Pau
 
 it("o aviso de IBS/CBS vira com o dia de Brasília, com o formulário aberto (#1400)", () => {
   vi.useFakeTimers();
-  // 23:58 of 31/12/2026 in Brasília; the Simples requirement starts on 01/01/2027.
-  vi.setSystemTime(Date.UTC(2027, 0, 1, 2, 58));
+  // 23:58 of 28/02/2027 in Brasília; the Simples requirement starts on 01/03/2027.
+  vi.setSystemTime(Date.UTC(2027, 2, 1, 2, 58));
   state.profile = saved;
   render(<NfseProfile org={org} company={company(true)} contextKey="k" />);
   fireEvent.click(screen.getByRole("button", { name: "Editar perfil" }));

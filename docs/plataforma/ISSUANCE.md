@@ -670,9 +670,16 @@ O grupo `IBSCBS` da DPS 1.01 tem ocorrência 0-1 no leiaute. A obrigação de
 informá-lo na NFS-e vem do
 [Ato Conjunto RFB/CGIBS nº 4, de 30/07/2026](https://www.cgibs.gov.br/upload/arquivos/202607/31091735-20260730-16h30-ato-conjunto-rfb-cgibs-na-c2-ba-4-260731-090909.pdf),
 art. 1º, III e § 1º, "em relação aos fatos geradores que vierem a ocorrer a
-partir" de cada data, na redação do
-[Ato Conjunto RFB/CGIBS nº 7, de 11/11/2026](https://cgibs.gov.br/upload/arquivos/202611/13061456-ato-conjunto-7-rfb-cgibs-alteracao-ato-4.pdf)
-(DOU de 13/11/2026), que adiou parte das alíneas e dividiu o Simples Nacional.
+partir" de cada data. O
+[nº 7, de 11/11/2026](https://cgibs.gov.br/upload/arquivos/202611/13061456-ato-conjunto-7-rfb-cgibs-alteracao-ato-4.pdf),
+adiou parte das alíneas, e o
+[nº 27, de 22/12/2026](https://www.cgibs.gov.br/upload/arquivos/202612/23212123-ato-conjunto-rfb-cgibs-27pdf-261223-212048.pdf),
+levou para 01/03/2027 as alíneas "e" a "g" e todo o Simples Nacional não
+optante pelo regime regular da CBS e do IBS. O adiamento da cobrança para
+01/03/2027, homologado no STF em 21/12/2026 e ainda sem o referendo do
+Plenário, não muda essas datas: o
+[comunicado conjunto de 24/12/2026](https://www.gov.br/fazenda/pt-br/canais_atendimento/imprensa/notas-conjuntas/comite-gestor-do-IBS-e-receita-federal-emitem-comunicado-conjunto-sobre-adiamento-da-reforma-tributaria)
+mantém o destaque nas notas como teste.
 A [orientação da CGNFS-e de 07/08/2026](https://www.gov.br/nfse/pt-br/noticias/cgnfs-e-orienta-sobre-os-prazos-para%20destaque-de-ibs-cbs-nas-notas-fiscais-de-servico)
 diz que, até 31/12/2026, a ausência das informações de IBS/CBS não gera
 rejeição no sistema nacional, mas deixa o documento em desconformidade,
@@ -683,30 +690,36 @@ A regra é pura, em `packages/fiscal-nfse/src/ibsCbs.ts` (`IBSCBS_RULES`,
 `ibsCbsRequirement`), no formato de `ROUTE_RULES`: a primeira regra que casa
 regime e subitem dá o início da obrigação, com fonte.
 
-| `ruleId`          | Regime                         | Subitem da LC 116        | Grupo obrigatório desde | Fonte (Ato Conjunto 4/2026, redação do 7/2026) |
-| ----------------- | ------------------------------ | ------------------------ | ----------------------- | ---------------------------------------------- |
-| `ato4-simples-ii` | Simples Nacional, MEI incluído | 1.03, 1.05, 1.09 e 16.01 | 01/03/2027              | art. 1º, § 1º, II, e III, "b" e "c"            |
-| `ato4-simples`    | Simples Nacional, MEI incluído | todos os outros          | 01/01/2027              | art. 1º, § 1º, I                               |
-| `ato4-iii-b`      | não optante                    | 1.03, 1.05 e 1.09        | 01/03/2027              | art. 1º, III, "b"                              |
-| `ato4-iii-c`      | não optante                    | 16.01                    | 01/03/2027              | art. 1º, III, "c"                              |
-| `ato4-iii-d`      | não optante                    | todos os outros          | 01/10/2026              | art. 1º, III, "d"                              |
+| `ruleId`       | Regime                         | Subitem da LC 116 | Grupo obrigatório desde | Fonte (Ato Conjunto 4/2026)          |
+| -------------- | ------------------------------ | ----------------- | ----------------------- | ------------------------------------ |
+| `ato4-simples` | Simples Nacional, MEI incluído | todos             | 01/03/2027              | art. 1º, § 1º, na redação do 27/2026 |
+| `ato4-iii-b`   | não optante                    | 1.03, 1.05 e 1.09 | 01/03/2027              | art. 1º, III, "b", redação do 7/2026 |
+| `ato4-iii-c`   | não optante                    | 16.01             | 01/03/2027              | art. 1º, III, "c", redação do 7/2026 |
+| `ato4-iii-d`   | não optante                    | todos os outros   | 01/10/2026              | art. 1º, III, "d"                    |
 
 Os ids são os da primeira versão da tabela, porque a emissão congela o
-`ruleId`; a data e a fonte seguem a redação vigente. Uma emissão aceita entre
-01/12/2026 e a publicação desta regra, de não optante nos subitens das alíneas
-"b" e "c", congelou o grupo obrigatório e o levou; mandá-lo antes da obrigação
+`ruleId`; a data e a fonte seguem a redação vigente. O `ato4-simples-ii`, que
+separava quatro subitens do Simples no Ato 7/2026, só aparece em emissões
+aceitas antes desta mudança. Uma emissão de não optante nos subitens das
+alíneas "b" e "c", aceita entre 01/12/2026 e a publicação da regra do Ato
+7/2026, congelou o grupo obrigatório e o levou; mandá-lo antes da obrigação
 não é rejeitado.
 
 - _Data de referência._ O Ato conta pelo fato gerador, e a DPS o declara em
   `dCompet`: a regra usa `dCompet`, não a data da emissão. Uma nota de
   setembro emitida em 01/10/2026 sai sem o grupo; uma de outubro, com ele. A
   rota continua pela data da emissão, como o guia de Campinas.
-- _Escolha conservadora._ As plataformas digitais (alínea "a") e os
-  fornecimentos fora da lista da LC 116 (alíneas "e" a "h") não se reconhecem
-  pelo subitem; a NFS-e daqui sempre tem um subitem da lista. Todo subitem
-  fora das alíneas "b" e "c" segue a data mais cedo do regime. Mandar o grupo
-  antes da obrigação não é rejeitado (0-1 no leiaute); omiti-lo depois é
-  desconformidade.
+- _Escolha conservadora._ As plataformas digitais (alínea "a") e as alíneas
+  "e" a "h" (fora da lista da LC 116, condomínios, locações e demais) não se
+  reconhecem pelo subitem; a NFS-e daqui sempre tem um subitem da lista. Todo
+  subitem do não optante fora das alíneas "b" e "c" segue a data mais cedo, a
+  da "d". Mandar o grupo antes da obrigação não é rejeitado (0-1 no leiaute);
+  omiti-lo depois é desconformidade.
+- _Simples com regime regular._ O § 1º não alcança o optante do Simples que
+  escolheu o regime regular da CBS e do IBS: para ele valem as datas do inciso
+  III. O perfil NFS-e não guarda essa escolha (o da NF-e guarda, em `regularIbsCbs`), e o campo dela na DPS
+  (`regApIBSCBSSN`, da NT 009) não está em nenhum dos XSD fixados, então a
+  plataforma o trata como os demais do Simples. **Limite:** até 28/02/2027, a nota dele sai sem o grupo.
 - _Perfil._ Com o grupo obrigatório, a atividade precisa da classificação
   IBS/CBS (`cIndOp`, CST e `cClassTrib`) em qualquer canal, senão o pedido é
   recusado antes de reservar número (`NFSE_ROUTE_PROFILE_INCOMPLETE`,
@@ -1518,8 +1531,8 @@ os locais são definitivos e nada é transmitido.
   a exportação com `ISSUANCE_EXPORT_IBSCBS_UNSUPPORTED` enquanto o `cIndOp`, o
   CST e o `cClassTrib` da exportação não tiverem fonte oficial (#198, #338); o
   mesmo vale para o não optante desde 01/10/2026 ou 01/03/2027. O Ato Conjunto
-  RFB/CGIBS 7/2026, posterior à ADR, adiou o Simples para 01/03/2027 nos
-  subitens 1.03, 1.05, 1.09 e 16.01. Para a Freecorps (01.05), isso bloqueia a
+  RFB/CGIBS 27/2026, posterior à ADR, adiou o Simples para 01/03/2027 em todos
+  os subitens. Para a Freecorps (01.05), isso bloqueia a
   exportação a partir das competências de 03/2027 até a resposta.
 
 ## O que não está provado

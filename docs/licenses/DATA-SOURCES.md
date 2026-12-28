@@ -138,10 +138,10 @@ operação nem substitui a orientação fiscal do contribuinte.
 
 ## IBS e CBS: tabelas da IT 2025.002 no Portal Nacional da NF-e
 
-Pesquisa de 10/12/2026, para a #546. O [Portal Nacional da NF-e][nfe-diversos]
+Pesquisa de 10/12/2026, para a #546, com a classificação relida em 27/12/2026. O [Portal Nacional da NF-e][nfe-diversos]
 publica, na área de documentos diversos, as tabelas da Reforma Tributária do
 Consumo do Informe Técnico 2025.002: a planilha de classificação tributária
-(abas "CST" e "cClass", versão v1.71, publicada em 30/10/2026) e a de crédito
+(abas "CST" e "cClass", versão v1.80, publicada em 23/12/2026) e a de crédito
 presumido (cCredPres, v1.70, publicada em 01/10/2026). Os códigos, descrições
 e percentuais derivam da Lei Complementar 214/2025 e dos seus regulamentos;
 os indicadores são leiaute técnico dos documentos fiscais eletrônicos.
@@ -161,12 +161,12 @@ guarda o artigo e o link. O manifesto continua `review-required` e o payload
 fica fora do repositório e dos pacotes; distribuir o arquivo segue a revisão
 por artefato da #83.
 
-Texto de atribuição para os 18 CST e as 173 classificações examinadas:
+Texto de atribuição para os 18 CST e as 182 classificações examinadas:
 
 > Fonte: Portal Nacional da NF-e, Tabela de Classificação Tributária do IBS e
-> da CBS da IT 2025.002 v1.71. Coleta em 10/12/2026 (UTC). Seleção e
-> normalização por Freecorps, versões locais 2026-12-10-6d53aad10cf6eb0e (CST)
-> e 2026-12-10-9cdda6c33d183079 (cClassTrib). Sem endosso oficial.
+> da CBS da IT 2025.002 v1.80. Coleta em 28/12/2026 (UTC). Seleção e
+> normalização por Freecorps, versões locais 2026-12-28-6d53aad10cf6eb0e (CST)
+> e 2026-12-28-ee2784dcd9857b31 (cClassTrib). Sem endosso oficial.
 
 Texto de atribuição para os 13 códigos de crédito presumido examinados:
 
