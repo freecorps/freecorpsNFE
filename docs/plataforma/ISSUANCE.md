@@ -1587,7 +1587,7 @@ real:
   que o XSD trata como caracteres; o catálogo de runtime tira as duas âncoras
   (registro no manifesto). Que o validador do fisco leia o padrão da mesma
   forma é inferência: a DPS real com série 20001 foi autorizada.
-- O DANFSe no modelo da NT SE/CGNFS-e nº 008 v1.02: cada campo obrigatório foi
+- O DANFSe no modelo da NT SE/CGNFS-e nº 008 v1.03.01: cada campo obrigatório foi
   conferido contra a norma com XML sintético, com as divergências registradas
   no [README](../../packages/fiscal-nfse/README.md#danfse). Nenhuma NFS-e real
   passou pelo modelo novo, e o grupo `IBSCBS` da NFS-e devolvido pela Sefin não

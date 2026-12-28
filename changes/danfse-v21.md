@@ -1,0 +1,2 @@
+- O DANFSe das NFS-e emitidas passa ao modelo v2.1 da NT 008 v1.03.01, com o bloco do Simples Nacional, o regime de apuração do IBS/CBS, os ajustes da base de cálculo e os dados de obra e imóvel nas informações complementares. DANFSe já emitido não muda (#1497).
+- Linha longa da descrição do serviço ou das informações complementares não passa mais da borda do DANFSe, e só o texto livre do emitente é abreviado quando falta espaço (#1497).
