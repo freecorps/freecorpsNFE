@@ -15,10 +15,12 @@ export const documentModels = ["55", "57", "65", "67", "nfse"] as const;
 export const nfseKeyPattern = /^nfse:[0-9]{7}:[0-9]{14}:[A-Za-z0-9.%_-]*:[0-9]{1,15}$/;
 /**
  * The access key of the national NFS-e (ADR 0018, §5): 50 positions, as the issuance stores it.
- * Letters only in the issuer's CNPJ, positions 10 to 21 (`TSIdNFSe` of NT 009, #1374). The SDK
- * takes this file without `fiscal-nfse`, so it is a copy of `NFSE_KEY`, pinned by a test there.
+ * Letters only in the issuer's CNPJ, positions 10 to 21 (#1374), and, since layout 1.02, in the
+ * random code, positions 46 to 49 (`TSIdNFSe` of NT 009). The SDK takes this file without
+ * `fiscal-nfse`, so it is a copy of `NFSE_KEY`, pinned by a test there.
  */
-export const nfseNationalKeyPattern = /^[0-9]{8}(?:[0-9]{13}|2[0-9A-Z]{12})[0-9]{29}$/;
+export const nfseNationalKeyPattern =
+  /^[0-9]{8}(?:[0-9]{13}|2[0-9A-Z]{12})[0-9]{24}[0-9A-Z]{4}[0-9]$/;
 /** Role of the company in a national NFS-e, read from the XML (ADR 0018, §5). */
 export const nfseCompanyRoles = ["issuer", "taker", "intermediary"] as const;
 export type NfseCompanyRole = (typeof nfseCompanyRoles)[number];
