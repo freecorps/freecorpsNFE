@@ -17,6 +17,7 @@ export type {
   NfeAddress,
   NfeContribution,
   NfeIbsCbs,
+  NfeIbsCbsSimples,
   NfeIcms,
   NfeIssueRequest,
   NfeIssuer,

@@ -1,0 +1,2 @@
+- A NF-e do Simples Nacional aceita o IBS e a CBS com as alíquotas efetivas (`simplesActivity` e `ibsCbsSimples` no item, `ibsSimples` e `cbsSimples` nos totais). O grupo é opcional até 28/02/2027 e obrigatório nas notas emitidas a partir de 01/03/2027 (#1123).
+- O perfil NF-e da empresa do Simples Nacional declara a opção pelo regime regular do IBS e da CBS; com ela, a nota leva o mesmo grupo do regime normal (#1123).

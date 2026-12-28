@@ -63,6 +63,7 @@ const scope = { organizationId: "org", companyId: "company" } as unknown as NfeS
 const profile = {
   stateRegistration: "123456789",
   taxRegime: "3",
+  regularIbsCbs: false,
   series: "1",
   cityCode: "3550308",
   phone: null,
@@ -285,6 +286,25 @@ it("o perfil salva o Simples Nacional (CRT 1) escolhido no regime", async () => 
     "nfeIssuanceConsole:saveProfile",
     expect.objectContaining({ expectedVersion: 2, taxRegime: "1" }),
   );
+});
+
+it("o regime regular do IBS e da CBS só aparece no Simples e não segue para o CRT 3", async () => {
+  work();
+  fireEvent.click(screen.getByRole("button", { name: "Editar perfil" }));
+  const regime = screen.getByLabelText("Regime tributário (CRT)");
+  const save = async () => {
+    state.mutate.mockRejectedValueOnce(new ConvexError({ code: "NFE_PROFILE_CHANGED" }));
+    await act(async () => {
+      fireEvent.submit(screen.getByRole("form", { name: "Perfil NF-e" }));
+    });
+    return state.mutate.mock.lastCall?.[1];
+  };
+  expect(screen.queryByLabelText("IBS e CBS")).toBeNull();
+  fireEvent.change(regime, { target: { value: "1" } });
+  fireEvent.change(screen.getByLabelText("IBS e CBS"), { target: { value: "sim" } });
+  expect(await save()).toMatchObject({ taxRegime: "1", regularIbsCbs: true });
+  fireEvent.change(regime, { target: { value: "3" } });
+  expect(await save()).not.toHaveProperty("regularIbsCbs");
 });
 
 it("a recusa do campo do perfil aparece no campo, e a do perfil mudado explica o que fazer", async () => {

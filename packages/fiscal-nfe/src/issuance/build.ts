@@ -7,12 +7,12 @@ import { randomInt } from "node:crypto";
 import { accessKeyDigit } from "@freecorps/fiscal-core";
 import { fail, NFE_NS, realDateTime } from "../xml.js";
 import {
-  ACCEPTED,
   checkNfeRequest,
   type NfeAddress,
   type NfeContribution,
   type NfeIssueRequest,
   type NfeItem,
+  type NfeTotals,
 } from "./request.js";
 
 /** O que a plataforma decide e guarda no snapshot antes da primeira transmissão. */
@@ -165,11 +165,14 @@ function det(value: NfeItem, index: number) {
     tag("vSeg", value.insurance) +
     tag("vDesc", value.discount) +
     tag("vOutro", value.other) +
-    "<indTot>1</indTot></prod><imposto>" +
+    "<indTot>1</indTot>" +
+    tag("cAtivSN", value.simplesActivity) +
+    "</prod><imposto>" +
     icms(value.icms) +
     contribution("PIS", value.pis) +
     contribution("COFINS", value.cofins) +
     (g === undefined ? "" : ibsCbs(g)) +
+    (value.ibsCbsSimples === undefined ? "" : ibsCbsSimples(value.ibsCbsSimples)) +
     "</imposto></det>"
   );
 }
@@ -189,14 +192,55 @@ function ibsCbs(g: NonNullable<NfeItem["ibsCbs"]>) {
   );
 }
 
+/** Simples sem regime regular: `gTribSN` no lugar do `gIBSCBS` (NT 2026.005, 2.3). */
+function ibsCbsSimples(g: NonNullable<NfeItem["ibsCbsSimples"]>) {
+  return (
+    "<IBSCBS>" +
+    tag("CST", g.cst) +
+    tag("cClassTrib", g.classification) +
+    "<gTribSN>" +
+    `<gIBSSN>${tag("pIBSSN", g.ibsRate)}${tag("vIBSSN", g.ibsAmount)}</gIBSSN>` +
+    `<gCBSSN>${tag("pCBSSN", g.cbsRate)}${tag("vCBSSN", g.cbsAmount)}</gCBSSN>` +
+    "</gTribSN></IBSCBS>"
+  );
+}
+
+/** O total acompanha os itens: sem grupo neles, sem `IBSCBSTot` (W34-20). */
+function ibsCbsTotal(mode: ReturnType<typeof checkNfeRequest>["ibsCbs"], totals: NfeTotals) {
+  if (mode === "none") return "";
+  if (mode === "simples")
+    return (
+      "<IBSCBSTot><gTribSN>" +
+      tag("vIBSSN", totals.ibsSimples) +
+      tag("vCBSSN", totals.cbsSimples) +
+      "</gTribSN></IBSCBSTot>"
+    );
+  return (
+    "<IBSCBSTot>" +
+    tag("vBCIBSCBS", totals.ibsCbsBase) +
+    "<gIBS><gIBSUF><vDif>0.00</vDif><vDevTrib>0.00</vDevTrib>" +
+    tag("vIBSUF", totals.ibsState) +
+    "</gIBSUF><gIBSMun><vDif>0.00</vDif><vDevTrib>0.00</vDevTrib>" +
+    tag("vIBSMun", totals.ibsMunicipal) +
+    "</gIBSMun>" +
+    tag("vIBS", totals.ibs) +
+    "<vCredPres>0.00</vCredPres><vCredPresCondSus>0.00</vCredPresCondSus></gIBS>" +
+    "<gCBS><vDif>0.00</vDif><vDevTrib>0.00</vDevTrib>" +
+    tag("vCBS", totals.cbs) +
+    "<vCredPres>0.00</vCredPres><vCredPresCondSus>0.00</vCredPresCondSus></gCBS>" +
+    "</IBSCBSTot>"
+  );
+}
+
 /**
  * Confere o pedido e a numeração, calcula a chave de acesso e monta o `NFe` sem assinatura. A
  * mesma entrada produz os mesmos bytes: a plataforma guarda o XML assinado e nunca remonta o de um
  * número reservado.
  */
 export function buildNfe(request: NfeIssueRequest, assignment: NfeAssignment): BuiltNfe {
-  const { stateCode } = checkNfeRequest(request);
   if (!assignment || typeof assignment !== "object") fail("NFE_ISSUE_FIELD_INVALID", "assignment");
+  const issuedAt = brasilia(assignment.issuedAt);
+  const { stateCode, ibsCbs: ibsCbsMode } = checkNfeRequest(request, issuedAt.slice(0, 10));
   const { series, number, numericCode, environment } = assignment;
   if (environment !== "production" && environment !== "homologation")
     fail("NFE_ISSUE_ENVIRONMENT_INVALID", "environment");
@@ -211,7 +255,6 @@ export function buildNfe(request: NfeIssueRequest, assignment: NfeAssignment): B
     !/^[!-~](?:[ -~]{0,18}[!-~])?$/.test(assignment.software)
   )
     fail("NFE_ISSUE_FIELD_INVALID", "software");
-  const issuedAt = brasilia(assignment.issuedAt);
   const tpAmb = environment === "production" ? "1" : "2";
 
   const base =
@@ -255,6 +298,7 @@ export function buildNfe(request: NfeIssueRequest, assignment: NfeAssignment): B
     address("enderEmit", issuer.address) +
     tag("IE", issuer.stateRegistration) +
     tag("CRT", issuer.taxRegime) +
+    tag("tpRegimeIBSCBS", issuer.regularIbsCbs ? "1" : undefined) +
     "</emit><dest>" +
     tag("CNPJ", recipient.cnpj) +
     tag("xNome", recipientName) +
@@ -279,22 +323,7 @@ export function buildNfe(request: NfeIssueRequest, assignment: NfeAssignment): B
     tag("vOutro", totals.other) +
     tag("vNF", totals.invoice) +
     "</ICMSTot>" +
-    // Sem IBSCBS nos itens (CRT 1, até a obrigatoriedade), sem o total.
-    (ACCEPTED.ibsCbsByRegime[issuer.taxRegime as "1" | "3"] === "absent"
-      ? ""
-      : "<IBSCBSTot>" +
-        tag("vBCIBSCBS", totals.ibsCbsBase) +
-        "<gIBS><gIBSUF><vDif>0.00</vDif><vDevTrib>0.00</vDevTrib>" +
-        tag("vIBSUF", totals.ibsState) +
-        "</gIBSUF><gIBSMun><vDif>0.00</vDif><vDevTrib>0.00</vDevTrib>" +
-        tag("vIBSMun", totals.ibsMunicipal) +
-        "</gIBSMun>" +
-        tag("vIBS", totals.ibs) +
-        "<vCredPres>0.00</vCredPres><vCredPresCondSus>0.00</vCredPresCondSus></gIBS>" +
-        "<gCBS><vDif>0.00</vDif><vDevTrib>0.00</vDevTrib>" +
-        tag("vCBS", totals.cbs) +
-        "<vCredPres>0.00</vCredPres><vCredPresCondSus>0.00</vCredPresCondSus></gCBS>" +
-        "</IBSCBSTot>") +
+    ibsCbsTotal(ibsCbsMode, totals) +
     "</total>" +
     `<transp>${tag("modFrete", request.freightMode)}</transp><pag>` +
     request.payments

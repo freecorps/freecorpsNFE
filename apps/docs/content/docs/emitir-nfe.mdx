@@ -37,7 +37,11 @@ Esta versão emite a venda de mercadoria a outra empresa, dentro do mesmo estado
 - pagamento em dinheiro (`01`), cheque (`02`), crédito da loja (`05`), boleto (`15`) ou depósito (`16`). Cartão e PIX recebem `NFE_ISSUE_PAYMENT_UNSUPPORTED`;
 - frete por conta do remetente (`0`) ou sem frete (`9`).
 
-No regime normal, cada item leva o grupo `ibsCbs`. No Simples Nacional, o pedido omite o grupo e envia os totais dele como `"0.00"`.
+O IBS e a CBS dependem do regime do perfil NF-e:
+
+- **Regime normal.** Cada item leva o grupo `ibsCbs`.
+- **Simples Nacional.** Cada item leva `simplesActivity` com `"01"` e o grupo `ibsCbsSimples`, com as alíquotas efetivas; os totais vão em `ibsSimples` e `cbsSimples`, e os do regime normal, como `"0.00"`. O grupo é obrigatório nas notas emitidas a partir de 01/03/2027. Antes disso, você pode omiti-lo em todos os itens.
+- **Simples Nacional com o regime regular do IBS e da CBS.** Declare a opção no perfil. Cada item leva `simplesActivity` e o grupo `ibsCbs`, como no regime normal.
 
 A plataforma não calcula imposto. Seu sistema envia base, alíquota e valor, e o pedido é recusado quando a conta não fecha. Os campos, um a um, estão na [referência da emissão](/docs/api/createnfeissuance).
 

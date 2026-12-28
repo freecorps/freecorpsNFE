@@ -68,6 +68,7 @@ export const profile = query({
       ? {
           stateRegistration: row.stateRegistration,
           taxRegime: row.taxRegime,
+          regularIbsCbs: row.regularIbsCbs ?? false,
           series: row.series,
           cityCode: row.cityCode,
           phone: row.phone ?? null,
@@ -106,6 +107,7 @@ export const saveProfile = mutation({
     const same =
       current.stateRegistration === fields.stateRegistration &&
       current.taxRegime === fields.taxRegime &&
+      (current.regularIbsCbs ?? false) === (fields.regularIbsCbs ?? false) &&
       current.series === fields.series &&
       current.cityCode === fields.cityCode &&
       (current.phone ?? "") === (fields.phone ?? "");

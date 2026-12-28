@@ -1,5 +1,5 @@
 /// <reference types="vite/client" />
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it, vi } from "vite-plus/test";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { createHash } from "node:crypto";
@@ -26,6 +26,7 @@ import {
   nfeInput,
   nfeProfile,
   nfeRequest,
+  nfeSimplesIbsCbsInput,
   nfeSimplesInput,
   nfeView,
   type NfeFixture,
@@ -688,6 +689,26 @@ describe("painel", () => {
     ).toEqual({ version: 2, changed: true });
     expect(await f.owner.query(api.nfeIssuanceConsole.profile, mine)).toMatchObject({
       taxRegime: "1",
+      regularIbsCbs: false,
+    });
+    // The regular regime of IBS and CBS belongs to the Simples: it turns on, off, and never in CRT 3.
+    const save = (expectedVersion: number, taxRegime: string, regularIbsCbs?: boolean) =>
+      f.owner.mutation(api.nfeIssuanceConsole.saveProfile, {
+        ...mine,
+        ...profile,
+        taxRegime,
+        ...(regularIbsCbs === undefined ? {} : { regularIbsCbs }),
+        expectedVersion,
+      });
+    expect(await code(save(2, "3", true))).toBe("NFE_PROFILE_INVALID");
+    expect(await save(2, "1", true)).toEqual({ version: 3, changed: true });
+    expect(await save(3, "1", true)).toEqual({ version: 3, changed: false });
+    expect(await f.owner.query(api.nfeIssuanceConsole.profile, mine)).toMatchObject({
+      regularIbsCbs: true,
+    });
+    expect(await save(3, "1", false)).toEqual({ version: 4, changed: true });
+    expect(await f.owner.query(api.nfeIssuanceConsole.profile, mine)).toMatchObject({
+      regularIbsCbs: false,
     });
   });
 });
@@ -1065,6 +1086,35 @@ describe("REST /v1/nfe-issuances", () => {
     const created = await call(f, "/v1/nfe-issuances", { method: "POST", body, key: "rest-sn" });
     expect(created.status).toBe(202);
     const { data } = (await created.json()) as { data: { issuance: { id: string } } };
+    expect((await settle(f, data.issuance.id)).state).toBe("authorized");
+  });
+
+  it("em 01/03/2027 de Brasília a REST passa a exigir o grupo do Simples, sem consumir número na recusa", async () => {
+    vi.setSystemTime(Date.UTC(2027, 2, 1, 2, 59, 59));
+    const f = await nfeFixture();
+    await f.t.run(async (ctx) => {
+      const profile = await ctx.db.query("nfeProfiles").first();
+      await ctx.db.patch("nfeProfiles", profile!._id, { taxRegime: "1" });
+    });
+    const post = (key: string, input: ReturnType<typeof nfeInput>) =>
+      call(f, "/v1/nfe-issuances", {
+        method: "POST",
+        body: { companyId: f.scope.companyId, ...input },
+        key,
+      });
+    expect((await post("sn-vespera", nfeSimplesInput())).status).toBe(202);
+    vi.setSystemTime(Date.UTC(2027, 2, 1, 3));
+    const refused = await post("sn-sem-grupo", nfeSimplesInput());
+    expect(refused.status).toBe(400);
+    expect(await refused.json()).toMatchObject({
+      error: { code: "NFE_ISSUE_GROUP_UNSUPPORTED", field: "items.0.simplesActivity" },
+    });
+    const created = await post("sn-com-grupo", nfeSimplesIbsCbsInput());
+    expect(created.status).toBe(202);
+    const { data } = (await created.json()) as {
+      data: { issuance: { id: string; number: number } };
+    };
+    expect(data.issuance.number).toBe(2);
     expect((await settle(f, data.issuance.id)).state).toBe("authorized");
   });
 

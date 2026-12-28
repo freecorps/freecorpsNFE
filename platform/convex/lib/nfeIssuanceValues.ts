@@ -300,7 +300,18 @@ export const nfeIssuanceInput = v.object({
         rate: v.optional(text),
         amount: v.optional(text),
       }),
-      // Required for CRT 3, absent for CRT 1; checkNfeRequest decides by the profile's regime.
+      // checkNfeRequest decides which group the item brings, by the profile's regime and the date.
+      simplesActivity: v.optional(text),
+      ibsCbsSimples: v.optional(
+        v.object({
+          cst: text,
+          classification: text,
+          ibsRate: text,
+          ibsAmount: text,
+          cbsRate: text,
+          cbsAmount: text,
+        }),
+      ),
       ibsCbs: v.optional(
         v.object({
           cst: text,
@@ -333,6 +344,8 @@ export const nfeIssuanceInput = v.object({
     ibsMunicipal: text,
     ibs: text,
     cbs: text,
+    ibsSimples: v.optional(text),
+    cbsSimples: v.optional(text),
   }),
   freightMode: text,
   payments: v.array(v.object({ method: text, amount: text })),
@@ -344,6 +357,8 @@ export const nfeProfileFields = {
   stateRegistration: v.string(),
   /** Código de regime tributário: "1" (Simples Nacional) or "3" (regime normal). */
   taxRegime: v.string(),
+  /** Only in CRT 1: IBS and CBS by the regular regime (`tpRegimeIBSCBS` 1). Absent is no. */
+  regularIbsCbs: v.optional(v.boolean()),
   series: v.string(),
   /** IBGE code of the issuer's municipality; its first two digits are the UF of the company. */
   cityCode: v.string(),
@@ -352,6 +367,7 @@ export const nfeProfileFields = {
 export const nfeProfileView = v.object({
   stateRegistration: v.string(),
   taxRegime: v.string(),
+  regularIbsCbs: v.boolean(),
   series: v.string(),
   cityCode: v.string(),
   phone: v.union(v.string(), v.null()),

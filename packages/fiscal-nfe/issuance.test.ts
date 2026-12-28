@@ -156,6 +156,42 @@ function simples(): NfeIssueRequest {
   return r;
 }
 
+/** O Simples sem regime regular, com as alíquotas efetivas em cada item (`gTribSN`). */
+function simplesIbsCbs(): NfeIssueRequest {
+  const r = simples();
+  const group = { cst: "000", classification: "000001" } as const;
+  r.items.forEach((entry, index) => {
+    entry.simplesActivity = "01";
+    entry.ibsCbsSimples = {
+      ...group,
+      ibsRate: "0.0500",
+      ibsAmount: index ? "0.06" : "0.05",
+      cbsRate: "0.6200",
+      cbsAmount: "0.65",
+    };
+  });
+  r.totals.ibsSimples = "0.11";
+  r.totals.cbsSimples = "1.30";
+  return r;
+}
+
+/** O Simples que optou pelo regime regular: os grupos do CRT 3 com `tpRegimeIBSCBS` 1. */
+function simplesRegular(): NfeIssueRequest {
+  const r = simples();
+  const normal = request();
+  r.issuer.regularIbsCbs = true;
+  r.items.forEach((entry, index) => {
+    entry.simplesActivity = "01";
+    entry.ibsCbs = normal.items[index]!.ibsCbs;
+  });
+  const { ibsCbsBase, ibsState, ibsMunicipal, ibs, cbs } = normal.totals;
+  Object.assign(r.totals, { ibsCbsBase, ibsState, ibsMunicipal, ibs, cbs });
+  return r;
+}
+
+/** A conferência na véspera da obrigatoriedade do Simples, salvo quando o caso é a data. */
+const check = (r: NfeIssueRequest, issuedOn = "2027-02-28") => checkNfeRequest(r, issuedOn);
+
 const assignment = (overrides: Partial<NfeAssignment> = {}): NfeAssignment => ({
   environment: "homologation",
   series: "1",
@@ -278,6 +314,46 @@ describe("emissão NF-e 55: montagem, chave e assinatura", () => {
     );
     expect(prepared.xml).toContain("<COFINSOutr><CST>49</CST>");
     expect(prepared.xml).not.toContain("IBSCBS");
+    expect(prepared.xml).not.toContain("cAtivSN");
+  });
+
+  it.each<[string, NfeIssueRequest, string[], string[]]>([
+    [
+      "sem regime regular leva gTribSN no item e no total",
+      simplesIbsCbs(),
+      [
+        "<indTot>1</indTot><cAtivSN>01</cAtivSN></prod>",
+        "<IBSCBS><CST>000</CST><cClassTrib>000001</cClassTrib><gTribSN>" +
+          "<gIBSSN><pIBSSN>0.0500</pIBSSN><vIBSSN>0.05</vIBSSN></gIBSSN>" +
+          "<gCBSSN><pCBSSN>0.6200</pCBSSN><vCBSSN>0.65</vCBSSN></gCBSSN></gTribSN></IBSCBS>",
+        "<IBSCBSTot><gTribSN><vIBSSN>0.11</vIBSSN><vCBSSN>1.30</vCBSSN></gTribSN></IBSCBSTot>",
+      ],
+      ["tpRegimeIBSCBS", "gIBSCBS", "vBCIBSCBS"],
+    ],
+    [
+      "com regime regular leva tpRegimeIBSCBS e gIBSCBS",
+      simplesRegular(),
+      [
+        "<CRT>1</CRT><tpRegimeIBSCBS>1</tpRegimeIBSCBS></emit>",
+        "<cAtivSN>01</cAtivSN></prod>",
+        "<cClassTrib>000001</cClassTrib><gIBSCBS>",
+        "<IBSCBSTot><vBCIBSCBS>",
+      ],
+      ["gTribSN"],
+    ],
+  ])("Simples Nacional %s, no XSD e na importação", (_, r, present, absent) => {
+    const { xml } = prepareNfe(r, assignment({ issuedAt: "2027-03-01T12:00:00Z" }), keys);
+    for (const part of present) expect(xml).toContain(part);
+    for (const part of absent) expect(xml).not.toContain(part);
+  });
+
+  it("monta pela data de Brasília: 28/02 às 23h59 sai sem o grupo, 01/03 à meia-noite recusa", () => {
+    const at = (issuedAt: string) => () => prepareNfe(simples(), assignment({ issuedAt }), keys);
+    expect(at("2027-03-01T02:59:59Z")().xml).not.toContain("IBSCBS");
+    expect(refusal(at("2027-03-01T03:00:00Z"))).toEqual({
+      code: "NFE_ISSUE_GROUP_UNSUPPORTED",
+      field: "items[0].simplesActivity",
+    });
   });
 
   it("recusa o certificado que não confere com a chave antes de devolver o XML", () => {
@@ -298,7 +374,7 @@ const item0 = (r: NfeIssueRequest) => r.items[0]!;
 
 describe("conferência do pedido, antes de qualquer reserva", () => {
   it("aceita o pedido do corpus e devolve a UF do emitente", () => {
-    expect(checkNfeRequest(request())).toEqual({ stateCode: "35" });
+    expect(check(request())).toEqual({ stateCode: "35", ibsCbs: "regular" });
   });
 
   it.each<[string, Edit, string, string]>([
@@ -359,11 +435,118 @@ describe("conferência do pedido, antes de qualquer reserva", () => {
   ])("recusa grupo ou operação fora do recorte: %s", (_, edit, code, field) => {
     const r = request();
     edit(r);
-    expect(refusal(() => checkNfeRequest(r))).toEqual({ code, field });
+    expect(refusal(() => check(r))).toEqual({ code, field });
   });
 
   it("aceita o pedido do Simples Nacional", () => {
-    expect(checkNfeRequest(simples())).toEqual({ stateCode: "35" });
+    expect(check(simples())).toEqual({ stateCode: "35", ibsCbs: "none" });
+    expect(check(simplesIbsCbs())).toEqual({ stateCode: "35", ibsCbs: "simples" });
+    expect(check(simplesRegular())).toEqual({ stateCode: "35", ibsCbs: "regular" });
+  });
+
+  it.each<[string, () => NfeIssueRequest, Edit, string, string]>([
+    [
+      "item sem o grupo que os outros levam",
+      simplesIbsCbs,
+      (r) => delete r.items[1]!.ibsCbsSimples,
+      "NFE_ISSUE_GROUP_UNSUPPORTED",
+      "items[1].ibsCbsSimples",
+    ],
+    [
+      "grupo sem a atividade",
+      simplesIbsCbs,
+      (r) => delete item0(r).simplesActivity,
+      "NFE_ISSUE_GROUP_UNSUPPORTED",
+      "items[0].simplesActivity",
+    ],
+    [
+      "atividade fora do CFOP 5102",
+      simplesIbsCbs,
+      (r) => (item0(r).simplesActivity = "03" as never),
+      "NFE_ISSUE_GROUP_UNSUPPORTED",
+      "items[0].simplesActivity",
+    ],
+    [
+      "CST de outra tributação",
+      simplesIbsCbs,
+      (r) => (item0(r).ibsCbsSimples!.cst = "410" as never),
+      "NFE_ISSUE_GROUP_UNSUPPORTED",
+      "items[0].ibsCbsSimples",
+    ],
+    [
+      "gIBSCBS sem a opção no perfil",
+      simplesIbsCbs,
+      (r) => (item0(r).ibsCbs = request().items[0]!.ibsCbs),
+      "NFE_ISSUE_GROUP_UNSUPPORTED",
+      "items[0].ibsCbs",
+    ],
+    [
+      "valor com alíquota zero",
+      simplesIbsCbs,
+      (r) => (item0(r).ibsCbsSimples!.ibsRate = "0.00"),
+      "NFE_ISSUE_TAX_AMOUNT_MISMATCH",
+      "items[0].ibsCbsSimples.ibsAmount",
+    ],
+    [
+      "total do gTribSN fora da soma (W59j-10)",
+      simplesIbsCbs,
+      (r) => (r.totals.cbsSimples = "1.31"),
+      "NFE_ISSUE_TOTAL_MISMATCH",
+      "totals.cbsSimples",
+    ],
+    [
+      "total do gTribSN ausente (W59h-10)",
+      simplesIbsCbs,
+      (r) => delete r.totals.ibsSimples,
+      "NFE_ISSUE_VALUE_INVALID",
+      "totals.ibsSimples",
+    ],
+    [
+      "total do gTribSN sem o grupo nos itens (W59h-20)",
+      simples,
+      (r) => (r.totals.ibsSimples = "0.11"),
+      "NFE_ISSUE_TOTAL_MISMATCH",
+      "totals.ibsSimples",
+    ],
+    [
+      "gTribSN com o regime regular",
+      simplesRegular,
+      (r) => (item0(r).ibsCbsSimples = simplesIbsCbs().items[0]!.ibsCbsSimples),
+      "NFE_ISSUE_GROUP_UNSUPPORTED",
+      "items[0].ibsCbsSimples",
+    ],
+    [
+      "regime regular sem gIBSCBS",
+      simplesRegular,
+      (r) => delete item0(r).ibsCbs,
+      "NFE_ISSUE_GROUP_UNSUPPORTED",
+      "items[0].ibsCbs",
+    ],
+    [
+      "gTribSN no CRT 3",
+      request,
+      (r) => (item0(r).ibsCbsSimples = simplesIbsCbs().items[0]!.ibsCbsSimples),
+      "NFE_ISSUE_GROUP_UNSUPPORTED",
+      "items[0].ibsCbsSimples",
+    ],
+    [
+      "atividade do Simples no CRT 3",
+      request,
+      (r) => (item0(r).simplesActivity = "01"),
+      "NFE_ISSUE_GROUP_UNSUPPORTED",
+      "items[0].simplesActivity",
+    ],
+    [
+      "opção pelo regime regular no CRT 3",
+      request,
+      (r) => (r.issuer.regularIbsCbs = true),
+      "NFE_ISSUE_REGIME_UNSUPPORTED",
+      "issuer.regularIbsCbs",
+    ],
+  ])("recusa IBS e CBS do Simples: %s", (_, from, edit, code, field) => {
+    const r = from();
+    edit(r);
+    expect(refusal(() => check(r))).toEqual({ code, field });
   });
 
   it.each<[string, Edit, string, string]>([
@@ -400,7 +583,7 @@ describe("conferência do pedido, antes de qualquer reserva", () => {
   ])("recusa no Simples Nacional: %s", (_, edit, code, field) => {
     const r = simples();
     edit(r);
-    expect(refusal(() => checkNfeRequest(r))).toEqual({ code, field });
+    expect(refusal(() => check(r))).toEqual({ code, field });
   });
 
   it.each<[string, Edit, string, string]>([
@@ -457,7 +640,7 @@ describe("conferência do pedido, antes de qualquer reserva", () => {
   ])("recusa valor incoerente sem recalcular: %s", (_, edit, code, field) => {
     const r = request();
     edit(r);
-    expect(refusal(() => checkNfeRequest(r))).toEqual({ code, field });
+    expect(refusal(() => check(r))).toEqual({ code, field });
   });
 
   // vFrete, vSeg, vDesc e vOutro do item são TDec_1302Opc no PL 010i: ausentes ou acima de zero.
@@ -478,7 +661,7 @@ describe("conferência do pedido, antes de qualquer reserva", () => {
         return r;
       };
       for (const zero of ["0", "0.00"])
-        expect(refusal(() => checkNfeRequest(only(zero)))).toEqual({
+        expect(refusal(() => check(only(zero)))).toEqual({
           code: "NFE_ISSUE_VALUE_INVALID",
           field: `items[0].${name}`,
         });
@@ -495,7 +678,7 @@ describe("conferência do pedido, antes de qualquer reserva", () => {
     const r = request();
     item0(r).icms = { ...item0(r).icms, amount: "18.91" } as never;
     r.totals.icms = "18.91";
-    expect(checkNfeRequest(r).stateCode).toBe("35");
+    expect(check(r).stateCode).toBe("35");
   });
 
   it.each<[string, Edit, string, string]>([
@@ -550,7 +733,7 @@ describe("conferência do pedido, antes de qualquer reserva", () => {
   ])("recusa campo malformado: %s", (_, edit, code, field) => {
     const r = request();
     edit(r);
-    expect(refusal(() => checkNfeRequest(r))).toEqual({ code, field });
+    expect(refusal(() => check(r))).toEqual({ code, field });
   });
 });
 

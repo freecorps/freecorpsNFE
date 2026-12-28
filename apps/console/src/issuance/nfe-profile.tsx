@@ -19,12 +19,13 @@ import { useStartNumber } from "./start-number";
 type Profile = NonNullable<FunctionReturnType<typeof api.nfeIssuanceConsole.profile>>;
 type Sequence = FunctionReturnType<typeof api.nfeIssuanceConsole.sequences>[number];
 export type NfeScope = { organizationId: Id<"organizations">; companyId: Id<"companies"> };
-type Field = "stateRegistration" | "taxRegime" | "series" | "cityCode" | "phone";
+type Field = "stateRegistration" | "taxRegime" | "regularIbsCbs" | "series" | "cityCode" | "phone";
 
 /** `NFE_PROFILE_INVALID` names the refused field; each one says what the server accepts. */
 export const nfeFieldMessages: Record<Field | "start", string> = {
   stateRegistration: "Informe a inscrição estadual com 2 a 14 dígitos (pontos e traços saem).",
   taxRegime: "Escolha o Simples Nacional (CRT 1) ou o regime normal (CRT 3).",
+  regularIbsCbs: "O regime regular do IBS e da CBS só se declara no Simples Nacional (CRT 1).",
   series: "Informe uma série de 0 a 889.",
   cityCode: "Informe o código IBGE de 7 dígitos de um município da UF da empresa.",
   phone: "Informe o telefone com DDD, de 6 a 14 dígitos, ou deixe em branco.",
@@ -64,7 +65,21 @@ const taxRegimeLabels: Record<string, string> = {
 };
 const taxRegimeHelp =
   "Simples Nacional ou regime normal. Excesso de sublimite (CRT 2) e MEI (CRT 4) ainda não emitem.";
-const empty = { stateRegistration: "", taxRegime: "3", series: "1", cityCode: "", phone: "" };
+/** How the Simples pays IBS and CBS: `regularIbsCbs` of the profile, "sim" in the form. */
+const ibsCbsLabels = {
+  nao: "Dentro do Simples Nacional",
+  sim: "Pelo regime regular",
+} as const;
+const ibsCbsHelp =
+  "Escolha o regime regular só se a empresa fez essa opção. Ela decide o grupo de IBS e CBS que cada item da nota leva.";
+const empty = {
+  stateRegistration: "",
+  taxRegime: "3",
+  regularIbsCbs: "nao",
+  series: "1",
+  cityCode: "",
+  phone: "",
+};
 type Draft = typeof empty;
 
 /**
@@ -160,6 +175,14 @@ export function NfeProfileCard({
                 term: "Regime tributário (CRT)",
                 value: taxRegimeLabels[profile.taxRegime] ?? profile.taxRegime,
               },
+              ...(profile.taxRegime === "1"
+                ? [
+                    {
+                      term: "IBS e CBS",
+                      value: ibsCbsLabels[profile.regularIbsCbs ? "sim" : "nao"],
+                    },
+                  ]
+                : []),
               { term: "Série", value: <span className="ui-mono">{profile.series}</span> },
               {
                 term: "Município (código IBGE)",
@@ -197,6 +220,7 @@ function ProfileForm({
       ? {
           stateRegistration: profile.stateRegistration,
           taxRegime: profile.taxRegime,
+          regularIbsCbs: profile.regularIbsCbs ? "sim" : "nao",
           series: profile.series,
           cityCode: profile.cityCode,
           phone: profile.phone ?? "",
@@ -222,6 +246,10 @@ function ProfileForm({
         ...scope,
         stateRegistration: draft.stateRegistration,
         taxRegime: draft.taxRegime,
+        // The choice is hidden outside the Simples, so it is not sent either.
+        ...(draft.taxRegime === "1" && draft.regularIbsCbs === "sim"
+          ? { regularIbsCbs: true }
+          : {}),
         series: draft.series,
         cityCode: draft.cityCode,
         ...(phone ? { phone } : {}),
@@ -306,6 +334,26 @@ function ProfileForm({
             </Select>
           </FormField>
         </div>
+        {draft.taxRegime === "1" ? (
+          <div data-span={6}>
+            <FormField
+              id="nfe-profile-regularIbsCbs"
+              label="IBS e CBS"
+              help={ibsCbsHelp}
+              error={errors.regularIbsCbs}
+            >
+              <Select
+                {...controlProps("nfe-profile-regularIbsCbs", errors.regularIbsCbs, ibsCbsHelp)}
+                value={draft.regularIbsCbs}
+                onChange={(e) => set("regularIbsCbs")(e.target.value)}
+                disabled={busy}
+              >
+                <option value="nao">{ibsCbsLabels.nao}</option>
+                <option value="sim">{ibsCbsLabels.sim}</option>
+              </Select>
+            </FormField>
+          </div>
+        ) : null}
         <div data-span={2}>
           {field("series", "Série", { help: SERIES_HELP, maxLength: 3, inputMode: "numeric" })}
         </div>
