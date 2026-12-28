@@ -169,6 +169,20 @@ it("o que se digita e envia antes de o endereço chegar vale para a tabela nova"
   await expect.element(text).toHaveValue("5102");
 });
 
+it("tentar novamente refaz a consulta que falhou e deixa o foco no lugar", async () => {
+  const options = at("?table=ncm&q=cafe&date=2026-10-05");
+  const { convex } = options;
+  convex.answer(api.references.search, new Error("falhou"));
+  await using _screen = await render(screenOf, options);
+  const retry = page.getByRole("button", { name: "Tentar novamente" });
+  await expect.element(retry).toBeVisible();
+  convex.answer(api.references.search, undefined);
+  (retry.element() as HTMLElement).focus();
+  await userEvent.keyboard("{Enter}");
+  await expect.element(retry).not.toBeInTheDocument();
+  await expect.poll(() => document.activeElement?.tagName).toMatch(/^H[1-4]$/);
+});
+
 it("voltar e avançar refazem a consulta e os campos, na primeira página", async () => {
   await using screen = await render(screenOf, at("?table=ncm&q=cafe&date=2026-10-05"));
   await page.getByRole("button", { name: "Próxima página" }).click();

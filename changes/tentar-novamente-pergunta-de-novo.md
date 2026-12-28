@@ -1,0 +1,1 @@
+- "Tentar novamente" pergunta de novo ao servidor. Antes, a página, o cartão ou a consulta que falhava podia repetir a mesma falha por até um minuto, mesmo com a causa resolvida. O foco do teclado também não se perde mais quando o botão some.

@@ -134,6 +134,37 @@ export function ScreenAnnouncer() {
 }
 
 /**
+ * Call it right before a control that leaves the screen when it works, as "Tentar novamente" does.
+ * Once the control is gone, the focus goes to the last heading before it that stayed; when the
+ * whole page left with it, to the page's heading as soon as one shows. A focus that already has
+ * another place stays there.
+ */
+export function keepPlace() {
+  const pressed = document.activeElement;
+  if (!pressed || focusLost()) return;
+  const headings = [...document.querySelectorAll<HTMLElement>("#main :is(h1, h2, h3, h4)")]
+    .filter(
+      (heading) => heading.compareDocumentPosition(pressed) & Node.DOCUMENT_POSITION_FOLLOWING,
+    )
+    .reverse();
+  const observer = new MutationObserver(() => {
+    if (document.activeElement === pressed) return;
+    if (focusLost()) {
+      const heading =
+        headings.find(
+          (candidate) =>
+            candidate.isConnected && !candidate.closest("[hidden], details:not([open])"),
+        ) ?? pageHeading();
+      if (!heading) return;
+      if (!heading.hasAttribute("tabindex")) heading.tabIndex = -1;
+      heading.focus({ preventScroll: true });
+    }
+    observer.disconnect();
+  });
+  observer.observe(document.body, { childList: true, subtree: true });
+}
+
+/**
  * Whether the focus has nowhere useful: on the body, on the content's frame, or on a control the
  * screen just hid (the browser moves it to the body only later).
  */

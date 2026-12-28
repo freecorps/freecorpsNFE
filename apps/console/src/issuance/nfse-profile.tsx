@@ -1059,7 +1059,6 @@ function ProfileContent({
 
 /** Issuing profile of a declared company. The demonstration company has none. */
 export function NfseProfile(props: { org: Organization; company: Company; contextKey: string }) {
-  const [attempt, setAttempt] = useState(0);
   return (
     <>
       {props.company.archived ? null : (
@@ -1073,17 +1072,16 @@ export function NfseProfile(props: { org: Organization; company: Company; contex
         </div>
       )}
       <ErrorBoundary
-        key={attempt}
-        fallback={
+        fallback={(_error, reset) => (
           <Callout
             tone="danger"
             role="alert"
             title="Não foi possível carregar o perfil de emissão"
-            actions={<Button onClick={() => setAttempt((n) => n + 1)}>Tentar novamente</Button>}
+            actions={<Button onClick={reset}>Tentar novamente</Button>}
           >
             Confira sua conexão e o acesso à empresa antes de tentar novamente.
           </Callout>
-        }
+        )}
       >
         <ProfileContent {...props} />
       </ErrorBoundary>
