@@ -278,8 +278,9 @@ await withLocalBrowser(root, "plans", async () => {
       admissionsUntil: Date.now() + 24 * 60 * 60 * 1000,
       evidence,
     });
-    // With the catalog already on, the organization was created in the Sandbox: nothing to activate.
-    if (!initial.enabled) {
+    // Created in the Sandbox when the catalog had room for it: then there is nothing to activate.
+    report.sandbox = initial.subscription ? "granted-at-creation" : "activated-by-owner";
+    if (!initial.subscription) {
       await page.getByRole("button", { name: "Ativar Sandbox", exact: true }).waitFor();
       await capture("02-catalog-desktop");
       step("activate-free-ui");

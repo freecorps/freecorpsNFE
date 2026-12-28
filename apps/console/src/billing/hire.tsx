@@ -170,13 +170,15 @@ export function Hire({
       Ir para Uso e plano
     </Link>
   );
+  // The first organization starts in the Sandbox when there is room for it; the others have no plan.
+  const inSandbox = data.plan?.tier === "free";
   const sandbox = (
     <Link
       className={buttonClass({ variant: "secondary" })}
       to="/app/$organizationSlug"
       params={params}
     >
-      Continuar no Sandbox por enquanto
+      {inSandbox ? "Continuar no Sandbox por enquanto" : "Ir para o Início"}
     </Link>
   );
   const refusal = (
@@ -309,7 +311,7 @@ export function Hire({
             `O ${name} não pode ser contratado agora`,
             left
               ? "A situação da cobrança e os planos disponíveis ficam em Uso e plano."
-              : "A organização está pronta e segue no Sandbox, sem cobrança. Os planos disponíveis ficam em Uso e plano.",
+              : `A organização está pronta${inSandbox ? " e segue no Sandbox, sem cobrança" : ", ainda sem plano"}. Os planos disponíveis ficam em Uso e plano.`,
           )}
           <div className="ui-actions">
             {usage}
@@ -347,7 +349,7 @@ export function Hire({
           left ? `Contratação do ${name}` : `Falta o pagamento do ${name}`,
           left
             ? "O plano pago começa quando o Stripe confirmar o pagamento."
-            : "A organização foi criada e está no Sandbox, sem cobrança. O plano pago começa quando o Stripe confirmar o pagamento.",
+            : `A organização foi criada${inSandbox ? " e está no Sandbox, sem cobrança" : ", ainda sem plano"}. O plano pago começa quando o Stripe confirmar o pagamento.`,
         )}
         {left ? (
           <Callout role="status" tone="info" actions={usage}>
