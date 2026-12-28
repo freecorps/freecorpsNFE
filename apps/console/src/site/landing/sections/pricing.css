@@ -61,13 +61,16 @@
 }
 .price-specs {
   display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   align-content: start;
-  gap: 18px;
+  gap: 18px 16px;
   margin: 0;
   padding: clamp(24px, 3vw, 36px);
 }
+/* A label of two lines keeps the value level with its neighbour's. */
 .price-specs > div {
   display: grid;
+  align-content: end;
   gap: 2px;
 }
 .price-specs dt {
@@ -79,6 +82,69 @@
   color: var(--text);
   font-size: 17px;
   font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+/* Every limit of the three plans, closed until asked for. */
+.price-all {
+  grid-column: 1 / -1;
+  padding: 18px clamp(24px, 3vw, 36px);
+  border-top: 1px solid var(--line);
+}
+.price-all summary {
+  width: fit-content;
+  margin-inline: auto;
+  border-radius: 999px;
+  list-style: none;
+  cursor: pointer;
+}
+.price-all summary::-webkit-details-marker {
+  display: none;
+}
+.price-all summary .btn::after {
+  content: "";
+  width: 7px;
+  height: 7px;
+  margin: -3px 0 0 10px;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg);
+  transition: transform 180ms var(--ease-out);
+}
+.price-all[open] summary .btn::after {
+  margin-top: 4px;
+  transform: rotate(225deg);
+}
+.price-all:not([open]) .when-open,
+.price-all[open] .when-closed {
+  display: none;
+}
+.price-all table {
+  width: 100%;
+  margin: 22px 0 10px;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-size: 15px;
+}
+.price-all tr > * {
+  padding: 6px 16px 6px 0;
+  text-align: left;
+  vertical-align: baseline;
+  font-weight: 400;
+}
+.price-all thead th {
+  color: var(--text);
+  font-weight: 600;
+}
+.price-all tbody th {
+  color: var(--muted);
+}
+.price-all tbody th[scope="rowgroup"] {
+  padding-top: 26px;
+  color: var(--text);
+  font-weight: 600;
+}
+.price-all tbody td {
+  color: var(--text);
   font-variant-numeric: tabular-nums;
 }
 .price-foot {
@@ -143,12 +209,26 @@
     border-top: 1px solid var(--line);
   }
   .price-specs {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 14px 16px;
   }
-  /* A label of two lines keeps the value level with its neighbour's. */
-  .price-specs > div {
-    align-content: end;
+  .price-all {
+    padding-inline: 16px;
+  }
+  .price-all table {
+    font-size: 13px;
+  }
+  .price-all tr > * {
+    padding-right: 8px;
+  }
+  .price-all thead > tr > * {
+    width: 23%;
+    font-size: 12px;
+  }
+  .price-all thead > tr > :nth-child(3) {
+    width: 26%;
+  }
+  .price-all thead > tr > :first-child {
+    width: 30%;
   }
   .price-foot {
     grid-template-columns: minmax(0, 1fr);

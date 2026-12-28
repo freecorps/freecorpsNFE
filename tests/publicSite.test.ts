@@ -23,6 +23,7 @@ import { hashedFileName } from "../apps/console/site-assets.ts";
 import { apiOperations, apiSlug, type Spec } from "../apps/docs/app/lib/openapi.ts";
 import { initAdvancedSearch, withOperation } from "../apps/docs/app/lib/search-index.ts";
 import { verifyWebhook } from "../packages/contracts/src/webhooks.ts";
+import { formatBytes, formatInteger } from "../apps/console/src/lib/format.ts";
 import { signatureExample } from "../apps/console/src/site/landing/build.tsx";
 import { normalizeNfe, parseNfeModel } from "../packages/fiscal-nfe/src/index.ts";
 import { exampleXml, NfeView } from "../apps/docs/app/components/xml-viewer.tsx";
@@ -254,6 +255,62 @@ describe("distribuição pública estática", () => {
     expect(guides.ajuda).toContain(
       "O canal é o mesmo para todas as organizações, em qualquer plano. Respondemos assim que possível, sem prazo garantido.",
     );
+  });
+
+  // Each limit that can stop a paying company is in the table, with the catalog's number in the
+  // panel's unit: none is found out only after the purchase. The plans repeat only the main ones.
+  it("mostra os limites que o servidor aplica, os principais no plano e todos na tabela", () => {
+    const page = parse(landing());
+    const { essential, intermediate, large } = PLATFORM_PLANS;
+    const plans = [
+      ["essencial", essential],
+      ["intermediario", intermediate],
+      ["grande", large],
+    ] as const;
+    const text = (el: Element | null) => el?.textContent ?? "";
+    const table = page.querySelector(".price-all table")!;
+    expect(page.querySelector("details.price-all")!.hasAttribute("open")).toBe(false);
+    expect([...table.querySelectorAll("thead th")].map(text)).toEqual(
+      plans.map(([, plan]) => plan.name),
+    );
+    for (const [index, [id, plan]] of plans.entries()) {
+      const capture =
+        "notes" in plan.limits
+          ? `${formatInteger(plan.limits.notes)} notas novas`
+          : `${formatInteger(plan.limits.captures)} consultas`;
+      const all = Object.fromEntries(
+        [...table.querySelectorAll("tbody tr:has(td)")].map((row) => [
+          text(row.querySelector("th")),
+          text(row.querySelectorAll("td")[index]!),
+        ]),
+      );
+      expect(all).toEqual({
+        "Captura das empresas": capture,
+        "Volume recebido": formatBytes(plan.limits.bytes),
+        "Avisos por webhook": formatInteger(plan.limits.deliveries),
+        "Leituras pela API": formatInteger(plan.capacity.restReads),
+        Downloads: formatBytes(plan.capacity.downloadsBytes),
+        "Exportações em lote": formatInteger(plan.capacity.exportsCount),
+        "Volume exportado": formatBytes(plan.capacity.exportsBytes),
+        "Consultas de CNPJ": formatInteger(plan.limits.registry),
+        "Arquivos armazenados": formatBytes(plan.capacity.filesBytes),
+        "Dados dos documentos armazenados": formatBytes(plan.capacity.databaseBytes),
+        Empresas: formatInteger(plan.capacity.companies),
+        Projetos: formatInteger(plan.capacity.projects),
+        Membros: formatInteger(plan.capacity.members),
+        "Operações simultâneas": formatInteger(plan.concurrency),
+      });
+      const main = [...page.querySelectorAll(`.price-${id} .price-specs > div`)].map((row) => [
+        text(row.querySelector("dt")),
+        text(row.querySelector("dd")),
+      ]);
+      expect(main).toEqual([
+        ["Empresas", all.Empresas],
+        ["Captura das empresas por mês", capture],
+        ["Leituras pela API por mês", all["Leituras pela API"]],
+        ["Arquivos armazenados", all["Arquivos armazenados"]],
+      ]);
+    }
   });
 
   // #1304: the offers for search engines and the table for people never tell different prices.
@@ -613,7 +670,12 @@ describe("distribuição pública estática", () => {
     expect(text).toMatch(
       /Ainda não emitimos em produção uma NFS-e de teste para tomador no Brasil/,
     );
-    expect(text).toMatch(/autorizada e cancelada pela Sefin Nacional em 08\/12\/2026/);
+    expect(text).toMatch(
+      /autorizadas e depois canceladas na Sefin Nacional: uma em 08\/12\/2026, pelo painel/,
+    );
+    // Dates of the IBS/CBS group (ibsCbs.ts), after which the server refuses an export.
+    expect(text).toMatch(/Simples emite serviço prestado até 31\/12\/2026/);
+    expect(text).toMatch(/1\.03, 1\.05, 1\.09 e 16\.01, qualquer regime emite até 28\/02\/2027/);
     for (const claim of [
       /(disponível|aberta|liberada) para (todas as empresas|qualquer empresa|todos)/i,
       /disponibilidade geral|já disponível|lançamento|lançad[ao]/i,
