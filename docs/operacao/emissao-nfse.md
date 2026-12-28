@@ -310,7 +310,7 @@ reenviado. Em todos os casos, registre código e mensagem e feche a janela
 | E0084  | O município emissor não confere com os cadastros CNPJ/CNC (`cLocEmi`, CNPJ e IM)               | Pare: pode ser a mesma falta de IM do E0116. Confira o cadastro e trate como o E0116 se a IM for a causa                                                                             |
 | E0160  | `opSimpNac` não confere com o cadastro do Simples na competência                               | Corrija o perfil com o contador                                                                                                                                                      |
 | E0010  | Série fora da faixa do aplicativo próprio                                                      | Ajuste `dpsSeries` para 1 a 49999                                                                                                                                                    |
-| E1235  | Falha de schema no fisco: a DPS não segue o XSD que o ambiente valida                          | Compare a mensagem com o pacote de XSD do ambiente (a produção restrita valida o 1.02) e corrija o leiaute numa PR própria, com o XSD novo fixado                                    |
+| E1235  | Falha de schema no fisco: a DPS não segue o XSD que o ambiente valida                          | Compare a mensagem com o pacote de XSD do ambiente (a produção restrita e o `/v2` validam o 1.02) e corrija o leiaute numa PR própria, com o XSD novo fixado                         |
 
 Qualquer outro código: registre e compare com o Anexo I do ambiente que
 recusou (aba "RN DPS_NFS-e") antes de mudar perfil ou código.
@@ -365,15 +365,32 @@ artifact do run.
    fiscal, e a emissão guiada pelo seletor de ambiente (feita na fase 3 da
    ADR 0013);
 5. o texto dos termos da emissão fiscal revisado pelo dono do projeto;
-6. o leiaute da DPS de produção conferido. A DPS com `tpAmb` 1 segue o XSD
-   v1.01-20260209; a produção restrita passou ao leiaute 1.02 (NT 009), que a
-   Sefin de produção recebe em `/v2` desde 08/12/2026. Antes da primeira
-   liberação, confira na Documentação Atual do Portal NFS-e se o endereço antigo
-   ainda recebe o 1.01; se não, a DPS de `tpAmb` 1 passa ao 1.02, com o endereço
-   novo (`dpsLayoutOf` em
-   `platform/convex/lib/issuanceValues.ts`, que leva junto o cancelamento e o
-   aceite do [CNPJ alfanumérico](../plataforma/ISSUANCE.md#cnpj-alfanumérico), com o XSD fixado em
-   `packages/fiscal-nfse`) numa PR própria, antes da primeira nota real.
+6. o leiaute da DPS de produção conferido. Sem `FNFE_ISSUANCE_SEFIN_API`, a DPS
+   com `tpAmb` 1 segue o XSD v1.01-20260209, no endereço antigo da Sefin. Antes
+   da primeira liberação, confira na Documentação Atual do Portal NFS-e se ele
+   ainda recebe o 1.01; se não, [passe a produção ao `/v2`](#passar-a-produção-ao-v2).
+
+### Passar a produção ao `/v2`
+
+A Sefin de produção recebe o leiaute 1.02 só em `/v2`, desde 08/12/2026
+([leiaute por ambiente](../plataforma/ISSUANCE.md#transmissão-e-reconciliação)). A troca é
+uma variável do site e vale para todas as empresas liberadas:
+
+1. Rode o `probe` de produção de uma empresa liberada. Ele consulta uma DPS
+   impossível nos dois endereços; siga só se `sefin-nacional-v2` responder
+   `not-found` com 404, como `sefin-nacional`. Outro desfecho (403, ou
+   `uncertain` com 404) diz que o certificado ou o caminho não serve: pare e
+   corrija numa PR.
+2. No painel do Convex do site, grave `FNFE_ISSUANCE_SEFIN_API=v2` e confira
+   `issuanceSefinApi: v2` no
+   [resumo do deployment](deploy-producao.md#perfil-e-chaves-fiscais-do-site).
+3. Emita uma nota, rode `verify_issued` e cancele-a se for de teste.
+
+Para voltar, remova a variável. Uma nota já aceita termina no endereço em que
+foi emitida, nos dois sentidos. Leva junto o aceite do
+[CNPJ alfanumérico](../plataforma/ISSUANCE.md#cnpj-alfanumérico), que só cabe no 1.02.
+Uma versão do site anterior a esta variável não conhece o endereço congelado:
+com notas emitidas no `/v2`, não volte o deploy para antes dela.
 
 ### Proteções do GitHub
 

@@ -23,6 +23,7 @@ import {
   nfseCancelDocumentTask,
   nfseDocumentTask,
   rejectionItem,
+  sefinApiOf,
   CANCEL_EVENT_READS,
 } from "./lib/issuanceValues";
 import { originalSourceOf } from "./lib/documentOriginalRead";
@@ -1041,6 +1042,7 @@ export const prepareCancelEventRead = internalMutation({
       accessKey: v.string(),
       transport: v.string(),
       target: v.string(),
+      sefinApi: v.union(v.literal("v2"), v.null()),
       allowed: v.boolean(),
       /** The event already preserved: it is read again from here, never asked for again. */
       saved: v.union(v.null(), stored),
@@ -1057,6 +1059,7 @@ export const prepareCancelEventRead = internalMutation({
       accessKey,
       transport: issuance.transport,
       target: issuance.target,
+      sefinApi: sefinApiOf(issuance.snapshot) ?? null,
       allowed: await transportAllowed(ctx, issuance, "cancel"),
       saved: event ? { storageId: event.storageId, sha256: event.sha256, size: event.size } : null,
       lastAttempt: op.attempts >= op.maxAttempts,

@@ -197,6 +197,7 @@ const routes: Record<string, Expected> = {
       productEnv: "sandbox",
       fiscalEnv: "disabled",
       issuanceFiscal: "disabled",
+      issuanceSefinApi: "v1",
       captureFiscal: "disabled",
       manifestFiscal: "disabled",
       nfseCaptureFiscal: "disabled",

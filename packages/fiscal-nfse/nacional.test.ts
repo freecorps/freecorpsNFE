@@ -69,6 +69,22 @@ describe("alvos", () => {
     expect(resolveEndpoint(SEFIN).host).toBe("sefin.producaorestrita.nfse.gov.br");
   });
 
+  it("sefin-nacional v2: só na produção, com os mesmos caminhos sob /v2", () => {
+    const v2 = { id: "sefin-nacional", environment: "producao", api: "v2" } as const;
+    const endpoint = resolveEndpoint(v2);
+    const { api: _, ...old } = v2;
+    expect(endpoint).toEqual({ ...resolveEndpoint(old), api: "v2", basePath: "/v2" });
+    expect(submitUrl(endpoint)).toBe("https://sefin.nfse.gov.br/v2/nfse");
+    for (const target of [
+      { ...v2, environment: "producao-restrita" },
+      { ...v2, id: "campinas-adn" },
+      { ...v2, api: "v3" },
+    ])
+      expect(() => resolveEndpoint(target as never)).toThrow(
+        expect.objectContaining({ code: "TARGET_INVALID" }),
+      );
+  });
+
   it("campinas-adn: hosts do guia de 18/09/2026, base /notafiscal-ws/nfse, RSA-SHA1", () => {
     expect(resolveEndpoint({ id: "campinas-adn", environment: "producao" })).toEqual({
       id: "campinas-adn",

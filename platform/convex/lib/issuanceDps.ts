@@ -102,7 +102,7 @@ export function dpsInputOf(snapshot: FrozenSnapshot, brlAmount: string | null): 
   const approx = snapshot.activity.approxTaxRates;
   const approxMunicipal = exported ? undefined : approx?.municipal;
   return {
-    layout: dpsLayoutOf(snapshot.target, snapshot.tpAmb),
+    layout: dpsLayoutOf(snapshot.target, snapshot.tpAmb, snapshot.sefinApi),
     tpAmb: snapshot.tpAmb,
     dhEmi: snapshot.dhEmi,
     verAplic: VER_APLIC,

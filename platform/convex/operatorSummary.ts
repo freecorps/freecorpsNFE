@@ -201,6 +201,8 @@ export const deployment = internalQuery({
     productEnv: v.union(v.literal("sandbox"), v.literal("production")),
     fiscalEnv: v.string(),
     issuanceFiscal: v.union(v.literal("enabled"), v.literal("disabled")),
+    // The address of the production Sefin for new notes; it opens nothing by itself.
+    issuanceSefinApi: v.union(v.literal("v1"), v.literal("v2")),
     // `halted`: both variables open the capture, but the persisted general stop closes it (#424).
     captureFiscal: v.union(v.literal("enabled"), v.literal("disabled"), v.literal("halted")),
     // The NFS-e capture's own two variables and stop (ADR 0018, §2).
@@ -215,6 +217,7 @@ export const deployment = internalQuery({
       productEnv,
       fiscalEnv,
       issuanceFiscal,
+      issuanceSefinApi,
       captureFiscal,
       nfseCaptureFiscal,
       manifestFiscal,
@@ -227,6 +230,7 @@ export const deployment = internalQuery({
       productEnv,
       fiscalEnv,
       issuanceFiscal,
+      issuanceSefinApi,
       captureFiscal: halted ? ("halted" as const) : captureFiscal,
       nfseCaptureFiscal: nfseHalted ? ("halted" as const) : nfseCaptureFiscal,
       manifestFiscal: halted && manifestFiscal === "enabled" ? ("halted" as const) : manifestFiscal,

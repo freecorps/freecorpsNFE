@@ -131,7 +131,8 @@ da [captura NFS-e](captura-fiscal.md#captura-nfs-e), ainda não gravado),
 [erros inesperados](monitoramento.md#erro-inesperado). A emissão NFS-e real
 roda neste deployment, liberada por empresa, com `FNFE_ISSUANCE_FISCAL=enabled`
 como chave geral ([ISSUANCE.md](../plataforma/ISSUANCE.md#chave-geral-do-site),
-ADR 0013).
+ADR 0013). Publicar também preserva `FNFE_ISSUANCE_SEFIN_API`, o
+[endereço da Sefin](emissao-nfse.md#passar-a-produção-ao-v2) das notas novas.
 
 A [conversão dos anúncios](../plataforma/PUBLIC.md#conversão-dos-anúncios-425)
 fica desligada sem `FNFE_AD_CONVERSIONS=enabled`; as credenciais

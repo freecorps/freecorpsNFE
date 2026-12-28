@@ -840,9 +840,9 @@ diferente e teve nota autorizada no homolog antigo da IMA, que não validava o
 esquema.
 
 **Caminhos.** A base da IMA é `/notafiscal-ws/nfse` (guia de 18/09/2026, ADR
-0004 §6), e a da Sefin, `/SefinNacional`; os caminhos são explícitos por alvo
-no pacote (`submitUrl`, `dpsUrl`, `nfseUrl`, `eventsUrl`). Na consulta por DPS
-da Sefin, o `{id}` são os 42 dígitos, sem o prefixo "DPS" (`dpsIdForm`): com o
+0004 §6), e a da Sefin, `/SefinNacional` (ou `/v2`, na produção em 1.02); os
+caminhos são explícitos por alvo no pacote (`submitUrl`, `dpsUrl`, `nfseUrl`,
+`eventsUrl`). Na consulta por DPS da Sefin, o `{id}` são os 42 dígitos, sem o prefixo "DPS" (`dpsIdForm`): com o
 prefixo, a Sefin restrita responde 400 com E2400, e uma emissão em
 reconciliação não acharia a própria DPS. Na IMA, o `{id}` continua o Id
 inteiro.
@@ -908,14 +908,15 @@ pela IMA na DPS e no pedido de cancelamento.
 
 ## CNPJ alfanumérico
 
-O leiaute de produção só tem CNPJ numérico no `TSCNPJ`; o da produção restrita
-(NT 009) admite letras maiúsculas. A regra mora num lugar só: `dpsLayoutOf`
+O leiaute 1.01 só tem CNPJ numérico no `TSCNPJ`; o 1.02 (NT 009) admite letras
+maiúsculas. A regra mora num lugar só: `dpsLayoutOf`
 (`lib/issuanceValues.ts`) diz o leiaute da rota e `cnpjFitsLayout`
 (`packages/fiscal-nfse`) diz se ele admite letras, com um teste que lê o
 `TSCNPJ` de cada XSD. O aceite recusa o prestador e o tomador que não cabem,
-antes de reservar número, e a prontidão usa a mesma pergunta. Quando a produção
-passar ao leiaute novo, a recusa cai com a troca em `dpsLayoutOf`. Campinas usa o
-leiaute de produção também na homologação e recusa nos dois ambientes.
+antes de reservar número, e a prontidão usa a mesma pergunta. Na produção, a
+recusa cai quando as notas novas vão ao `/v2`
+([leiaute por ambiente](#transmissão-e-reconciliação)). Campinas usa o 1.01
+também na homologação e recusa nos dois ambientes.
 
 A captura do ADN segue só para empresa de CNPJ numérico: nenhuma fonte oficial
 diz que `cnpjConsulta` aceita letras. A empresa numérica recebe normalmente a
@@ -937,12 +938,18 @@ ordem interna.
 **Leiaute por ambiente.** A DPS e o pedido de cancelamento para a Sefin
 Nacional com `tpAmb` 2 (produção restrita e o sandbox simulado) seguem o leiaute
 1.02 (NT 009), do pacote da produção restrita de 08/12/2026, que só admite
-`versao="1.02"`. Os de produção (`tpAmb` 1) e os da IMA seguem o
-v1.01-20260209: a Sefin de produção recebe o 1.02 em outro endereço (`/v2`), e o
-endereço para onde a plataforma envia continua no 1.01. O leiaute sai do snapshot
-congelado (destino e `tpAmb`), então uma nova tentativa monta os mesmos bytes;
-uma DPS já montada num leiaute que o ambiente deixou de aceitar é reenviada
-como está e deve ser recusada.
+`versao="1.02"`. Os da IMA seguem o v1.01-20260209. Na produção (`tpAmb` 1), a
+Sefin tem dois endereços e cada um só recebe um leiaute: `/SefinNacional`, o
+v1.01-20260209, e `/v2`, o 1.02. A variável `FNFE_ISSUANCE_SEFIN_API=v2` do site
+manda as notas novas ao `/v2`; ausente ou com outro valor, elas seguem no
+endereço antigo. Ela não abre a emissão, que continua na
+[chave geral](#chave-geral-do-site) e na liberação da empresa, e
+`operatorSummary:deployment` a informa em `issuanceSefinApi`. O endereço fica
+congelado no snapshot (`sefinApi`): consulta, reenvio, cancelamento e verificação
+de uma nota vão sempre aonde ela foi emitida, e ligar ou retirar a variável só
+muda as próximas. O leiaute também sai do snapshot (destino, `tpAmb` e endereço),
+então uma nova tentativa monta os mesmos bytes; uma DPS já montada num leiaute
+que o ambiente deixou de aceitar é reenviada como está e deve ser recusada.
 
 Um XML montado acima do teto do executor termina com `NFSE_XML_LIMIT`, sem
 gravar, transmitir ou tentar de novo. Se o XML excedido for uma resposta de
@@ -1554,11 +1561,13 @@ real:
   identificada ([Canal de Campinas](#canal-de-campinas)). A exportação de não
   optante pelo `campinas-adn` não tem prova e provavelmente volta com o mesmo
   E0187.
-- Leiaute de produção: a DPS de produção (`tpAmb` 1) continua no pacote
-  v1.01-20260209, no endereço antigo da Sefin, que não tem data de fim
-  publicada. Passar ao 1.02 pede trocar juntos o leiaute e o endereço, que
-  passa a ser o `/v2` (pré-condição 6 do
-  [runbook](../operacao/emissao-nfse.md#pré-condições-para-a-primeira-liberação)).
+- Leiaute 1.02 na produção: nenhuma nota nem consulta foi ao `/v2` da Sefin. A
+  página de APIs do Portal NFS-e publica só a base; os caminhos abaixo dela são
+  os mesmos do endereço antigo por suposição, que o probe de produção confere
+  sem emitir ([passar ao `/v2`](../operacao/emissao-nfse.md#passar-a-produção-ao-v2)).
+  O endereço antigo não tem data de fim publicada. A distribuição e os parâmetros
+  municipais continuam na base antiga do ADN; se as notas em 1.02 só saem em
+  `adn.nfse.gov.br/v2`, a captura e a distribuição precisam mudar também.
   O critério do 404 com o JSON do fisco foi visto na Sefin restrita e na IMA;
   falta a Sefin de produção, que só o probe de produção no site consulta.
 - A IM nunca vai à Sefin (E0120), na premissa não verificada de que a empresa

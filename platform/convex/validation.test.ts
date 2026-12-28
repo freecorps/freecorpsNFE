@@ -51,6 +51,7 @@ it("limits the public HTTP interface to health and reports invalid configuration
     productEnv: "sandbox",
     fiscalEnv: validationTarget.environment.FISCAL_ENV,
     issuanceFiscal: "disabled",
+    issuanceSefinApi: "v1",
     captureFiscal: "disabled",
     manifestFiscal: "disabled",
     nfseCaptureFiscal: "disabled",

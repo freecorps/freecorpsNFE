@@ -50,6 +50,7 @@ import {
   type IssuanceInput,
   type IssuanceListView,
   type IssuanceView,
+  type SefinApi,
   type TransportMode,
 } from "./issuanceValues";
 
@@ -355,9 +356,17 @@ export function issuerRefusals(
   ];
 }
 
+/** The address of the Sefin a note accepted now goes to; only the real production has two. */
+export const sefinApiFor = (target: string, transport: TransportMode): SefinApi | undefined =>
+  transport === "producao" &&
+  target === PRODUCTION_TARGET &&
+  requirePlatformEnvironment().issuanceSefinApi === "v2"
+    ? "v2"
+    : undefined;
+
 /** Whether the layout of the note's route takes the CNPJ, asked before a number is reserved. */
 export const cnpjFitsRoute = (cnpj: string, target: string, transport: TransportMode) =>
-  cnpjFitsLayout(cnpj, dpsLayoutOf(target, tpAmbOf(transport)));
+  cnpjFitsLayout(cnpj, dpsLayoutOf(target, tpAmbOf(transport), sefinApiFor(target, transport)));
 
 /**
  * The company's active A1 for a real transport, pinned by id and version, or why there is none
@@ -872,6 +881,7 @@ export function buildSnapshot(args: {
       reason: route.code,
       message: route.message,
     });
+  const sefinApi = sefinApiFor(route.target, args.transport);
   if (!cnpjFitsRoute(company.cnpj, route.target, args.transport))
     deny("ISSUANCE_ISSUER_CNPJ_UNSUPPORTED");
   const { taker } = request;
@@ -946,6 +956,7 @@ export function buildSnapshot(args: {
     tpAmb: tpAmbOf(args.transport),
     transport: args.transport,
     target: route.target,
+    ...(sefinApi ? { sefinApi } : {}),
     route: { ruleId: route.ruleId, source: route.source },
     issuer: {
       cnpj: company.cnpj,
