@@ -269,6 +269,70 @@ it("rewrap preserves certificate identity and records the new master key version
   });
   expect(JSON.stringify(events)).not.toContain(f.material.password.toString());
 });
+it("o vencimento apaga o envelope do ativo e do substituído, preserva o histórico e não toca nos outros (#1502)", async () => {
+  const f = await fixture({ now: Date.now() - 86400_000 + 60_000 });
+  const activate = async (material = f.material) => {
+    const id = await f.owner.client.action(api.certificateWorker.upload, {
+      ...f.scope,
+      pfx: Uint8Array.from(material.pfx).buffer,
+      password: material.password.toString(),
+    });
+    await f.t.action(internal.certificateWorker.validate, { id });
+    return id;
+  };
+  const read = (id: Id<"certificates">) => f.t.query(internal.certificates.encrypted, { id });
+  const expire = async (...ids: Id<"certificates">[]) => {
+    for (const id of ids) await f.t.mutation(internal.certificates.expire, { id });
+  };
+  const audits = () =>
+    f.t.run(async (ctx) =>
+      (await ctx.db.query("certificateAudit").collect())
+        .filter((row) => row.action === "expiration")
+        .map((row) => [row.certificateId, row.result, row.keyVersion]),
+    );
+  const replaced = await activate();
+  const active = await activate();
+  const outsider = await signedIn(f.t);
+  const other = await outsider.client.mutation(api.organizations.create, {
+    name: "Outra organização",
+    slug: `other-${crypto.randomUUID()}`,
+  });
+  // As expired as this one: only its own job may touch it.
+  const foreign = await f.t.run(async (ctx) => {
+    const { _id, _creationTime, ...row } = (await ctx.db.get("certificates", active))!;
+    return ctx.db.insert("certificates", { ...row, organizationId: other.organizationId });
+  });
+  const untouched = await read(foreign);
+  // Still valid: an early job changes nothing.
+  await expire(replaced, active);
+  expect((await read(replaced))!.envelope).toBeDefined();
+  expect((await read(active))!.envelope).toBeDefined();
+  expect(await audits()).toEqual([]);
+
+  vi.setSystemTime(Date.now() + 60_001);
+  await expire(replaced, active);
+  const valid = await activate(syntheticCertificate());
+  await expire(replaced, active, valid);
+  for (const [id, state] of [
+    [replaced, "replaced"],
+    [active, "expired"],
+  ] as const) {
+    const row = (await read(id))!;
+    expect(row).toMatchObject({ state, metadata: { cnpj: "00000000000191" } });
+    expect(row.envelope).toBeUndefined();
+  }
+  expect(await audits()).toEqual([
+    [replaced, "envelope_removed", "v1"],
+    [active, "expired", "v1"],
+  ]);
+  expect(await read(valid)).toMatchObject({ state: "active", envelope: { keyVersion: "v1" } });
+  expect(await read(foreign)).toEqual(untouched);
+
+  // A rewrap finds nothing to protect in the one without an envelope, and is no error.
+  const before = await read(active);
+  await f.owner.client.action(api.certificateWorker.rewrap, { ...f.scope, id: active });
+  expect(await read(active)).toEqual(before);
+});
 it("envio vazio ou acima do teto é recusado sem versão, auditoria nem reserva (#1049)", async () => {
   const f = await fixture();
   const send = (pfx: ArrayBuffer, password: string) =>

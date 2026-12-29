@@ -382,6 +382,7 @@ const certificateResults: Record<string, string> = {
   active: "Certificado ativo",
   replaced: "Certificado substituído",
   expired: "Certificado expirado",
+  envelope_removed: "Arquivo do certificado vencido apagado",
   revoked: "Certificado revogado",
   rewrapped: "Proteção do certificado renovada",
   CERTIFICATE_INVALID: "Arquivo ou senha não abriu o certificado",

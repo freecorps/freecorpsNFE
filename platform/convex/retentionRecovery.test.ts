@@ -69,8 +69,9 @@ it("depois de um restore, rearma o vencimento dos certificados e encerra o que v
   const membershipId = (await f.rows("memberships"))[0]!._id;
   const insert = (
     version: number,
-    state: "active" | "validating" | "replaced",
+    state: "active" | "validating" | "replaced" | "expired",
     notAfter?: number,
+    sealed = false,
   ) =>
     f.t.run((ctx) =>
       ctx.db.insert("certificates", {
@@ -83,6 +84,17 @@ it("depois de um restore, rearma o vencimento dos certificados e encerra o que v
         envelopeRevision: 0,
         createdAt: NOW - DAY,
         updatedAt: NOW - DAY,
+        ...(sealed
+          ? {
+              envelope: {
+                format: 1 as const,
+                keyVersion: "v1",
+                wrappedKey: new ArrayBuffer(1),
+                pfx: new ArrayBuffer(1),
+                password: new ArrayBuffer(1),
+              },
+            }
+          : {}),
         ...(notAfter
           ? {
               metadata: {
@@ -100,10 +112,17 @@ it("depois de um restore, rearma o vencimento dos certificados e encerra o que v
   const expired = await insert(2, "active", NOW - HOUR);
   const valid = await insert(3, "active", NOW + 5 * DAY);
   const uploading = await insert(4, "validating");
+  // #1502: the envelopes the backup brings back of certificates past their validity, and the one
+  // of a replaced certificate that still has some.
+  const replacedSealed = await insert(5, "replaced", NOW - HOUR, true);
+  const expiredSealed = await insert(6, "expired", NOW - HOUR, true);
+  const replacedValid = await insert(7, "replaced", NOW + 5 * DAY, true);
+  const envelopes = async () =>
+    (await f.rows("certificates")).filter((cert) => cert.envelope).map((cert) => cert._id);
   await f.t.run((ctx) =>
     ctx.db.insert("certificateHeads", {
       ...f.scope,
-      nextVersion: 5,
+      nextVersion: 8,
       latestId: uploading,
       activeId: expired,
     }),
@@ -111,7 +130,7 @@ it("depois de um restore, rearma o vencimento dos certificados e encerra o que v
   const states = async () =>
     Object.fromEntries((await f.rows("certificates")).map((cert) => [cert._id, cert.state]));
 
-  expect(await f.missing()).toMatchObject({ certificates: 3 });
+  expect(await f.missing()).toMatchObject({ certificates: 6 });
   await f.recover();
   // Only this phase: fake timers clamp the audit's 365-day job and run it at once.
   expect(await f.missing()).not.toHaveProperty("certificates");
@@ -120,19 +139,26 @@ it("depois de um restore, rearma o vencimento dos certificados e encerra o que v
     [expired]: "expired",
     [valid]: "active",
     [uploading]: "rejected",
+    [replacedSealed]: "replaced",
+    [expiredSealed]: "expired",
+    [replacedValid]: "replaced",
   });
+  expect(await envelopes()).toEqual([replacedValid]);
   expect((await f.rows("certificateHeads"))[0]!.activeId).toBeUndefined();
 
   // Again: nothing to schedule, and no second audit of the expiry.
   const expiries = async () => (await f.jobs()).filter((name) => name.startsWith("certificates:"));
-  expect(await expiries()).toEqual(["certificates:expire"]);
+  expect(await expiries()).toEqual(["certificates:expire", "certificates:expire"]);
   await f.recover();
-  expect(await expiries()).toEqual(["certificates:expire"]);
+  expect(await expiries()).toEqual(["certificates:expire", "certificates:expire"]);
   await f.settle(5 * DAY);
   expect((await states())[valid]).toBe("expired");
-  expect(
-    (await f.rows("certificateAudit")).filter((row) => row.action === "expiration"),
-  ).toHaveLength(2);
+  expect(await envelopes()).toEqual([]);
+  const results = (await f.rows("certificateAudit"))
+    .filter((row) => row.action === "expiration")
+    .map((row) => row.result);
+  expect(results.filter((result) => result === "expired")).toHaveLength(2);
+  expect(results.filter((result) => result === "envelope_removed")).toHaveLength(3);
 });
 
 it("depois de um restore, rearma o segredo anterior do webhook, os erros da plataforma, as consultas e os tíquetes", async () => {

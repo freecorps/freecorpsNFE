@@ -89,16 +89,23 @@ describe("continuidade da captura em Produção", () => {
     const { owner, streamId, operationId } = await consoleStart(f);
     const next = await cycle(f, streamId, operationId);
     const expired = await headOf(f);
-    await f.t.run(async (ctx) => {
-      await ctx.db.patch("certificates", expired.activeId!, { state: "expired" });
-      await ctx.db.patch("certificateHeads", expired._id, { activeId: undefined });
+    const old = await f.t.run(async (ctx) => {
+      const cert = (await ctx.db.get("certificates", expired.activeId!))!;
+      await ctx.db.patch("certificates", cert._id, {
+        metadata: { ...cert.metadata!, notAfter: Date.now() },
+      });
+      return cert;
     });
+    await f.t.mutation(internal.certificates.expire, { id: old._id });
+    // Its envelope left with the validity (#1502), and the pause says the same as before.
+    const kept = await f.t.run((ctx) => ctx.db.get("certificates", old._id));
+    expect(kept).toMatchObject({ state: "expired" });
+    expect(kept!.envelope).toBeUndefined();
     expect(await claimAt(f, next)).toBeNull();
     expect((await streamOf(f, streamId)).code).toBe("CERTIFICATE_UNAVAILABLE");
     expect(await scheduledResume(f)).toBeNull();
     // The owner uploads the renewed A1; the vault validates it and makes it active.
     const uploaded = await f.t.run(async (ctx) => {
-      const old = (await ctx.db.get("certificates", expired.latestId!))!;
       const { _id, _creationTime, metadata, ...copy } = old;
       const id = await ctx.db.insert("certificates", {
         ...copy,

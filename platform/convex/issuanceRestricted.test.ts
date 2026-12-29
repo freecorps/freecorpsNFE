@@ -1002,6 +1002,8 @@ describe("produção restrita (fase 3)", () => {
           await ctx.db.patch("certificates", id, {
             metadata: { ...metadata!, notAfter: Date.now() - 1 },
           });
+          await ctx.runMutation(internal.certificates.expire, { id });
+          expect((await ctx.db.get("certificates", id))!.envelope).toBeUndefined();
         }),
       revogado: (f: Fixture, id: Id<"certificates">) =>
         f.t.run((ctx) => ctx.db.patch("certificates", id, { state: "revoked" })),

@@ -185,8 +185,6 @@ const unreachedFromA: Record<string, string> = {
   "access:overview": "papel da sessão na validação, sem argumento de escopo (access.test.ts)",
   "billing:abandonCheckout":
     "cobrança desligada no ambiente da varredura; billing.test.ts, 'o Checkout de outra organização não é alcançado pelo id'",
-  "certificateWorker:rewrap":
-    "exige envelope cifrado real; certificates.test.ts, 'rewrap recusa estranho, ... certificado de outra empresa'",
   "companies:create":
     "a confirmação pela consulta exige campos escolhidos; companies.test.ts, 'consulta antes do cadastro só para owner/admin da organização dona da consulta'",
   "companies:setGrant":
@@ -233,6 +231,8 @@ const answersWithoutA: Record<string, string> = {
   "nfseCaptureRelease:status": flag,
   "captures:history":
     "o fluxo gerado não tem histórico; capturesHistory.test.ts, 'the history obeys the capture's access and the stream's organization (#433)'",
+  "certificateWorker:rewrap":
+    "o certificado gerado não tem envelope, e não há o que reempacotar; certificates.test.ts, 'rewrap recusa estranho, ... certificado de outra empresa'",
   "companies:deletion": flag,
   "companyArchive:effects": count,
   "contentRead:documentVersionsToken": token,
