@@ -1086,6 +1086,31 @@ describe("captura em Produção no Início", () => {
         `import-failed:${batches[0]}`,
       ]),
     );
+    // Past the limit, a seen batch that fails again takes the place of the oldest problem: by a
+    // refused file of the oldest batch, and by the stopped operation of a batch without refusals.
+    await mark(s.owner, id, pending);
+    const oldest = await s.t.run(async (ctx) => {
+      const files = await ctx.db
+        .query("importFiles")
+        .withIndex("by_importId", (q) => q.eq("importId", s.records.importId))
+        .collect();
+      await ctx.db.patch("operations", files[0]!.operationId!, { updatedAt: NOW + 2 * DAY });
+      const { _id, _creationTime, ...batch } = (await ctx.db.get("imports", batches[0]!))!;
+      const refused = (await ctx.db
+        .query("importFiles")
+        .withIndex("by_importId", (q) => q.eq("importId", batches[1]!))
+        .first())!;
+      const { _id: _f, _creationTime: _c, ...file } = refused;
+      for (let n = 10; n < 20; n++) {
+        const importId = await ctx.db.insert("imports", { ...batch, key: `lote-${n}` });
+        await ctx.db.insert("importFiles", { ...file, importId });
+      }
+      await ctx.db.patch("importFiles", refused._id, { refusedAt: NOW + 2 * DAY });
+      return batches[1]!;
+    });
+    const again = await alertsOf(s.owner, id);
+    const listed = [...again.pending, ...again.rest].map((one) => one.recordId);
+    expect(listed).toEqual(expect.arrayContaining([oldest, s.records.importId]));
   });
 
   it("lista a captura de NFS-e em atenção pela liberação dela, sem o aviso de 30 dias da NF-e", async () => {

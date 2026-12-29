@@ -639,7 +639,11 @@ async function failedImportsOf(
     .order("desc")
     .take(MAX_ROWS + 1);
   for (const file of refused) problem(file.importId, file.refusedAt);
-  const refusedIds = [...new Set(refused.map((file) => file.importId))];
+  // The limit keeps the latest problems: a batch that fails again is not hidden by older ones.
+  const when = (importId: Id<"imports">) => latest.get(importId) ?? 0;
+  const refusedIds = [...new Set(refused.map((file) => file.importId))].sort(
+    (a, b) => when(b) - when(a),
+  );
   if (refused.length > MAX_ROWS || refusedIds.length > MAX_PENDING) partial = true;
   for (const batch of await Promise.all(
     refusedIds.slice(0, MAX_PENDING).map((importId) => ctx.db.get("imports", importId)),
@@ -661,34 +665,38 @@ async function failedImportsOf(
     );
     if (operations.length > left) partial = true;
     for (const { _id, updatedAt } of operations.slice(0, left)) {
-      const read = settled.get(_id);
-      if (read) {
-        problem(read, updatedAt);
-        continue;
+      let importId = settled.get(_id);
+      if (!importId) {
+        const file =
+          (await ctx.db
+            .query("importFiles")
+            .withIndex("by_operationId", (q) => q.eq("operationId", _id))
+            .first()) ??
+          (await ctx.db
+            .query("importFiles")
+            .withIndex("by_processingOperationId", (q) => q.eq("processingOperationId", _id))
+            .first());
+        // A reprocessing took its place, or it never was an import's: a document published here.
+        if (!file || currentOperation(file) !== _id) continue;
+        importId = file.importId;
+        if (failed.size < MAX_PENDING || failed.has(importId))
+          for (const sibling of await ctx.db
+            .query("importFiles")
+            .withIndex("by_importId", (q) => q.eq("importId", file.importId))
+            .take(MAX_IMPORT_FILES))
+            settled.set(currentOperation(sibling), file.importId);
       }
-      const file =
-        (await ctx.db
-          .query("importFiles")
-          .withIndex("by_operationId", (q) => q.eq("operationId", _id))
-          .first()) ??
-        (await ctx.db
-          .query("importFiles")
-          .withIndex("by_processingOperationId", (q) => q.eq("processingOperationId", _id))
-          .first());
-      // A reprocessing took its place, or it never was an import's: a document published here.
-      if (!file || currentOperation(file) !== _id) continue;
-      // Past the limit, only the batches already listed go on: this may be their latest problem.
-      if (failed.size >= MAX_PENDING && !failed.has(file.importId)) {
-        partial = true;
-        continue;
-      }
-      for (const sibling of await ctx.db
-        .query("importFiles")
-        .withIndex("by_importId", (q) => q.eq("importId", file.importId))
-        .take(MAX_IMPORT_FILES))
-        settled.set(currentOperation(sibling), file.importId);
-      problem(file.importId, updatedAt);
-      if (!failed.has(file.importId)) add(await ctx.db.get("imports", file.importId));
+      problem(importId, updatedAt);
+      if (failed.has(importId)) continue;
+      const oldest =
+        failed.size >= MAX_PENDING
+          ? [...failed.keys()].reduce((a, b) => (when(b) < when(a) ? b : a))
+          : null;
+      if (oldest) partial = true;
+      if (oldest && when(oldest) >= when(importId)) continue;
+      add(await ctx.db.get("imports", importId));
+      // A batch of another month is not added, and takes no one's place.
+      if (oldest && failed.has(importId)) failed.delete(oldest);
     }
     left -= Math.min(operations.length, left);
   }
