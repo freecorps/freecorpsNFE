@@ -1,0 +1,105 @@
+---
+title: Ler XML de NF-e em TypeScript
+description: Extraia chave, itens e total de um XML de NF-e modelo 55 no Node.js, com o pacote do npm. Sem conta, sem chave de API e sem enviar o arquivo.
+---
+
+O pacote `@freecorps/fiscal-nfe` lê o XML dentro do seu processo e devolve um objeto com tipos. A leitura não usa a rede. Para ver uma nota só, sem programar, abra o [visualizador de XML](/docs/visualizar-xml-nfe).
+
+## Antes de começar [#requisitos]
+
+- **Node.js 22.18 ou mais recente.** A partir dela, o Node [executa TypeScript sem compilar](https://nodejs.org/learn/typescript/run-natively). O pacote em si aceita Node 20.20.2 ou mais recente; numa versão sem esse recurso, compile o script antes.
+- **A licença.** O pacote usa a Licença Freecorps 1.0, que não é software livre. O uso interno é permitido, sem limite de documentos. Oferecer a leitura a terceiros, mesmo grátis ou dentro de um ERP, pede autorização escrita ([Licenças](/docs/licencas#freecorps)).
+- **Um XML.** O exemplo usa uma nota fictícia: <a href="/examples/nfe-demonstracao.xml" download>nfe-demonstracao.xml</a>.
+
+## Instalar [#instalar]
+
+```bash title="Projeto novo"
+npm init -y
+npm pkg set type=module
+npm install --save-exact @freecorps/fiscal-nfe@0.1.0
+```
+
+Este guia vale para a 0.1.0, a versão publicada no npm. O código no GitHub pode estar à frente dela.
+
+## Ler a nota [#ler]
+
+Salve como `ler-nfe.ts`, na mesma pasta do XML:
+
+```ts title="ler-nfe.ts"
+import { readFile } from "node:fs/promises";
+import { NfeError, parseNfeModel } from "@freecorps/fiscal-nfe";
+
+const file = process.argv[2] ?? "nfe-demonstracao.xml";
+
+// Leia os bytes, não um texto: o pacote confere a codificação do arquivo.
+const bytes = await readFile(file);
+
+try {
+  const { document } = parseNfeModel(bytes);
+  if (document.kind !== "invoice") {
+    throw new Error(`O arquivo é um resumo ou um evento (${document.kind}), sem os itens da nota.`);
+  }
+  console.log(`Chave: ${document.key}`);
+  for (const item of document.products) {
+    console.log(
+      `${item.item}. ${item.code} ${item.description}: ` +
+        `${item.quantity} ${item.unit} x ${item.unitPrice} = ${item.total}`,
+    );
+  }
+  console.log(`Total: ${document.total}`);
+} catch (error) {
+  process.exitCode = 1;
+  if (error instanceof NfeError) {
+    const field = error.field ? ` no campo ${error.field}` : "";
+    console.error(`${file} não foi lido: ${error.code}${field}`);
+  } else {
+    console.error(`${file} não foi lido: ${error instanceof Error ? error.message : error}`);
+  }
+}
+```
+
+```bash title="Rodar"
+node ler-nfe.ts nfe-demonstracao.xml
+```
+
+```text title="Saída"
+Chave: 35260912ABC34501DE35550010000000691123456788
+1. ITEM-69 PRODUTO SINTETICO: 2.0000 UN x 12.3456789012 = 24.69
+Total: 24.69
+```
+
+## Guardar valores e códigos sem perder nada [#valores]
+
+Quantidades, preços e totais chegam como texto, com as casas que o XML declara: `2.0000` e `12.3456789012`. Não os converta com `Number`: a conversão apaga os zeros e pode arredondar. Guarde o texto ou use um tipo decimal exato no banco e nas contas.
+
+A chave, o CNPJ, o NCM e o número do pedido também são texto. A chave e o CNPJ podem ter letras, como na nota de exemplo, e uma coluna numérica perde os zeros à esquerda.
+
+`null` quer dizer que o XML não traz o campo, e é diferente de `"0.00"`. O que o pacote não interpreta aparece pelo nome em `metadata.unsupportedFields`. Por isso, guarde sempre o arquivo original.
+
+## Quando o arquivo é recusado [#erros]
+
+A recusa chega como `NfeError`, com um código estável em `code` e, em alguns casos, o campo em `field`. O erro não repete o conteúdo da nota.
+
+| `code`                      | O que aconteceu                                                            |
+| --------------------------- | -------------------------------------------------------------------------- |
+| `XML_MALFORMED`             | O arquivo não é um XML ou foi cortado                                      |
+| `XML_NAMESPACE_UNSUPPORTED` | É um XML, mas não de NF-e                                                  |
+| `XML_MODEL_UNSUPPORTED`     | A nota não é modelo 55. Na 0.1.0, a NFC-e (65) cai aqui                    |
+| `XML_DECIMAL_INVALID`       | Um valor não está no formato decimal do leiaute, como `24,69`, com vírgula |
+
+## O que a leitura não garante [#limites]
+
+`parseNfeModel` lê o que o arquivo declara. Ele aceita uma nota com a assinatura quebrada.
+
+| O que você quer saber                                   | Como                                                                                       |
+| ------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| O que está escrito na nota                              | `parseNfeModel`, neste guia                                                                |
+| Se o XML segue o leiaute e não mudou depois de assinado | `processNfe(bytes)`, do mesmo pacote e sem rede: o resultado de cada etapa vem em `checks` |
+| Se a nota foi autorizada ou cancelada                   | [Consulte a chave no Portal da NF-e](/docs/consultar-danfe)                                |
+
+Nem `processNfe` prova que a nota vale. Ele não confere a cadeia ICP-Brasil do certificado, e o protocolo dentro do arquivo é uma declaração de quem o enviou.
+
+## Próximos passos [#proximos]
+
+- Para guardar o original, receber webhooks e consultar as notas depois, use a [importação pela API](/docs/importar-xml).
+- As partes do arquivo estão em [O que é o XML da NF-e modelo 55](/docs/xml-nfe-modelo-55).
