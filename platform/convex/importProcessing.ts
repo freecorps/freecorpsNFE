@@ -178,6 +178,11 @@ export const stage = internalMutation({
             .eq("fiscalKey", args.fiscalKey!),
         )
         .unique();
+      // The authority's answer to the platform's own request: the company issued this note here,
+      // whoever brought its XML first (#1524).
+      const issued = artifact.source === "issued-xml";
+      if (doc && issued && !doc.direction)
+        await patchFiscal(ctx, "fiscalDocuments", doc._id, { direction: "emitted" });
       documentId =
         doc?._id ??
         (await insertFiscal(ctx, "fiscalDocuments", {
@@ -185,6 +190,7 @@ export const stage = internalMutation({
           companyId: op.companyId,
           environment: op.environment,
           model,
+          ...(issued ? { direction: "emitted" as const } : {}),
           fiscalKey: args.fiscalKey,
           completeness: -1,
           createdAt: Date.now(),

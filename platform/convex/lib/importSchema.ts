@@ -100,9 +100,10 @@ export const importTables = {
     companyId: v.id("companies"),
     environment: scopeFields.environment,
     model: documentModel,
-    // Absent: received (imported or captured). `emitted`: NFS-e authorized by the platform,
-    // linked from `issuances.documentId`, published in `documents/1` from its `issued-xml`
-    // original (ADR 0018, §5). The Início's counts and the summary listing leave it out.
+    // Absent: received (imported or captured), or an NF-e the platform issued before #1524.
+    // `emitted`: a note authorized by the platform and published in `documents/1` from its
+    // `issued-xml` original, NFS-e (`issuances.documentId`; ADR 0018, §5) or NF-e (ADR 0016).
+    // The Início's counts and the summary listing leave it out.
     direction: v.optional(v.literal("emitted")),
     // #108: the `tpAmb` that the note's own XML declares, written by each published version
     // (`importProcessing.publishVersion`); "1" is never replaced. A received note may be real
@@ -160,7 +161,7 @@ export const importTables = {
       "environment",
       "completeness",
     ])
-    // The Início's first received document (`consoleHome`): an NFS-e the site issued, published
+    // The Início's first received document (`consoleHome`): a note the site issued, published
     // since ADR 0018, is not one, and the index skips it without reading it.
     .index("by_organizationId_companyId_environment_direction_completeness", [
       "organizationId",

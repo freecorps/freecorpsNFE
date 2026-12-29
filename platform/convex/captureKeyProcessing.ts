@@ -157,7 +157,7 @@ async function blockedUntil(ctx: MutationCtx, stream: Doc<"captureStreams">, now
 
 /** The NF-e the organization already holds complete (`nfeProc`) for the key, if any. */
 async function completeDocument(ctx: MutationCtx, op: Doc<"operations">, accessKey: string) {
-  // The same key may also name a note the company issued (`direction`); only the received one counts.
+  // A note the company issued here counts too: its XML is already held, whatever `direction` says.
   for await (const document of ctx.db
     .query("fiscalDocuments")
     .withIndex("by_organizationId_companyId_environment_model_fiscalKey", (q) =>
@@ -168,7 +168,7 @@ async function completeDocument(ctx: MutationCtx, op: Doc<"operations">, accessK
         .eq("model", "55")
         .eq("fiscalKey", accessKey),
     ))
-    if (!document.direction && document.completeness === 2) return document;
+    if (document.completeness === 2) return document;
   return null;
 }
 

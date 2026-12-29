@@ -829,7 +829,8 @@ async function expireBatch(
  * homologação (`tpAmb` "2"). The Sandbox environment only means the platform did not reach the
  * fisco: an imported NF-e of `tpAmb` 1 is real wherever it is stored, and a note without the mark
  * (a summary, a version from before #108, an ABRASF NFS-e) is not known to be a test one. Emitted
- * NFS-e of a Sandbox come from the simulator; those of Production have a Production row.
+ * notes of a Sandbox come from the simulator or from homologação; those of Production have a
+ * Production row.
  */
 async function realDocument(ctx: QueryCtx, organizationId: Id<"organizations">) {
   const received = (tpAmb: "1" | undefined) =>

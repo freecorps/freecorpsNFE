@@ -509,9 +509,9 @@ essa versão promete, nunca menos.
   declara; "1" nunca é trocado. Sem a marca ficam o resumo (`resNFe`), a
   NFS-e ABRASF importada e as notas publicadas antes da #108, e nenhuma dessas
   é dada como homologação. Não há preenchimento retroativo: a organização com
-  nota antiga só perde o expurgo antecipado. A NFS-e emitida fica fora da
-  conferência: no Sandbox ela sai do simulador, e em Produção já tem linha de
-  Produção.
+  nota antiga só perde o expurgo antecipado. A nota emitida aqui fica fora
+  da conferência: no Sandbox ela sai do simulador ou da homologação, e em
+  Produção já tem linha de Produção.
 - **O original recusado.** Um arquivo importado e recusado sem documento não
   tem `fiscalDocuments.tpAmb`; a importação grava em `documentArtifacts.tpAmb`
   o `tpAmb` que ele declara. Conta como Produção o que não se sabe ser teste:

@@ -324,7 +324,7 @@ export const summary = query({
       const importable = environment === "sandbox" || company.kind !== "demonstration";
       if (!importable || facts.documentCompanyId) continue;
       if (
-        // The same rows the index query below reads: an NFS-e the site issued is in neither.
+        // The same rows the index query below reads: a note the site issued is in neither.
         documents.some(
           (document) =>
             document.environment === environment &&

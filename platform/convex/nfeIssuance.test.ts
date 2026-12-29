@@ -63,6 +63,22 @@ async function settle(f: NfeFixture, issuanceId: string, steps = 6) {
   }
   return nfeView(f, issuanceId);
 }
+/** Lets the fixture's key read the documents, which its issuance scopes do not. */
+async function grantRead(f: NfeFixture) {
+  await f.t.run(async (ctx) => {
+    const key = (await ctx.db.get("apiKeys", f.scope.keyId))!;
+    await ctx.db.patch("apiKeys", key._id, { scopes: [...key.scopes, "documents:read"] });
+    const grant = (await ctx.db
+      .query("projectCompanies")
+      .withIndex("by_projectId_and_companyId", (q) =>
+        q.eq("projectId", f.scope.projectId).eq("companyId", f.scope.companyId),
+      )
+      .unique())!;
+    await ctx.db.patch("projectCompanies", grant._id, {
+      scopes: [...grant.scopes, "documents:read"],
+    });
+  });
+}
 const marker = (name: string) => nfeInput({ additionalInfo: `Pedido sintetico [simular:${name}]` });
 async function simulation(f: NfeFixture, accessKey: string) {
   return f.t.run(async (ctx) =>
@@ -874,19 +890,7 @@ describe("logomarca do DANFE (#1129)", () => {
     expect((await redPixels(first)).every((count) => count > 100)).toBe(true);
     // Served again from the cache while the logo stays, by the console and by the REST.
     expect(hash(await danfe())).toBe(hash(first));
-    await f.t.run(async (ctx) => {
-      const key = (await ctx.db.get("apiKeys", f.scope.keyId))!;
-      await ctx.db.patch("apiKeys", key._id, { scopes: [...key.scopes, "documents:read"] });
-      const grant = (await ctx.db
-        .query("projectCompanies")
-        .withIndex("by_projectId_and_companyId", (q) =>
-          q.eq("projectId", f.scope.projectId).eq("companyId", mine.companyId),
-        )
-        .unique())!;
-      await ctx.db.patch("projectCompanies", grant._id, {
-        scopes: [...grant.scopes, "documents:read"],
-      });
-    });
+    await grantRead(f);
     const rest = await f.t.fetch(
       `/v1/documents/${done.documentId}/danfe?companyId=${mine.companyId}`,
       { headers: { Authorization: `Bearer ${f.secret}`, "X-Environment": "sandbox" } },
@@ -1015,6 +1019,54 @@ describe("REST /v1/nfe-issuances", () => {
     const bytes = new TextEncoder().encode(xml);
     const imported = await reimport(f, bytes);
     expect(imported).toBe(done.documentId);
+  });
+
+  it("a NF-e emitida fica fora dos recebidos do Início e continua na lista, antes ou depois de importada (#1524)", async () => {
+    const f = await nfeFixture();
+    const g = await nfeFixture(f.t);
+    const month = async () =>
+      (
+        await f.owner.query(api.consoleHome.summary, {
+          organizationId: f.scope.organizationId,
+          contextKey: "inicio",
+          monthStart: Date.UTC(2026, 11, 1, 3),
+          asOf: NOW,
+        })
+      ).month!.received;
+    await grantRead(f);
+    const listed = async () => {
+      const list = await call(f, `/v1/documents?companyId=${f.scope.companyId}`);
+      const { data } = (await list.json()) as { data: { page: Array<{ id: string }> } };
+      return new Set(data.page.map((row) => row.id));
+    };
+    const procOf = (h: NfeFixture, issuanceId: string) =>
+      h.t.run(async (ctx) => {
+        const row = (await ctx.db.get("nfeIssuances", issuanceId as Id<"nfeIssuances">))!;
+        const original = (await ctx.db.get("documentArtifacts", row.documentArtifactId!))!;
+        return (await ctx.storage.get(original.storageId!))!.arrayBuffer();
+      });
+
+    // Issued, and only then imported: the note stays issued.
+    const first = await settle(f, (await nfeRequest(f, "nfe-emitida")).issuance.id);
+    expect(await month()).toBe(0);
+    expect(await reimport(f, new Uint8Array(await procOf(f, first.id)), "a")).toBe(
+      first.documentId,
+    );
+    expect(await month()).toBe(0);
+
+    // Authorized and imported before the platform published it: one note, issued here.
+    const second = (await nfeRequest(f, "nfe-importada-antes")).issuance;
+    await drive(f.t, second.operationId as Id<"operations">, 6);
+    const early = await reimport(f, new Uint8Array(await procOf(f, second.id)), "b");
+    expect(await month()).toBe(1);
+    expect((await settle(f, second.id)).documentId).toBe(early);
+    expect(await month()).toBe(0);
+
+    // The same company's note, issued elsewhere and only imported here, is a received one.
+    const foreign = await settle(g, (await nfeRequest(g, "nfe-de-fora")).issuance.id);
+    const received = await reimport(f, new Uint8Array(await procOf(g, foreign.id)), "c");
+    expect(await month()).toBe(1);
+    expect(await listed()).toEqual(new Set([first.documentId, early, received]));
   });
 
   it("o nfeProc no bucket frio só conta na cota quando é entregue, uma vez (#1410)", async () => {
@@ -1229,15 +1281,17 @@ describe("REST /v1/nfe-issuances", () => {
     );
   });
 
-  async function reimport(f: NfeFixture, bytes: Uint8Array) {
+  async function reimport(f: NfeFixture, bytes: Uint8Array, key = "reimport") {
     const sha256 = createHash("sha256").update(bytes).digest("hex");
     await f.t.run(async (ctx) => {
-      const key = (await ctx.db.get("apiKeys", f.scope.keyId))!;
-      await ctx.db.patch("apiKeys", key._id, { scopes: [...key.scopes, "documents:import"] });
+      const row = (await ctx.db.get("apiKeys", f.scope.keyId))!;
+      await ctx.db.patch("apiKeys", row._id, {
+        scopes: [...new Set([...row.scopes, "documents:import" as const])],
+      });
     });
     const reserve = await call(f, "/v1/imports", {
       method: "POST",
-      key: "reimport",
+      key,
       body: {
         companyId: f.scope.companyId,
         files: [{ name: "nota.xml", size: bytes.length, sha256 }],
@@ -1248,7 +1302,7 @@ describe("REST /v1/nfe-issuances", () => {
       .data;
     const upload = await call(f, `/v1/imports/${batch.importId}/files/${batch.fileIds[0]}/upload`, {
       method: "POST",
-      key: "reimport-upload",
+      key: `${key}-upload`,
       body: {},
     });
     const ticket = ((await upload.json()) as { data: { token: string } }).data;
@@ -1262,7 +1316,7 @@ describe("REST /v1/nfe-issuances", () => {
       `/v1/imports/${batch.importId}/files/${batch.fileIds[0]}/confirm`,
       {
         method: "POST",
-        key: "reimport-confirm",
+        key: `${key}-confirm`,
         body: {},
       },
     );
