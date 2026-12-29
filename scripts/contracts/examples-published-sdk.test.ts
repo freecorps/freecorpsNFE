@@ -81,6 +81,7 @@ describe("exemplos públicos do SDK", () => {
       `import type { FreecorpsClient } from "@freecorps/freecorpsnfe-sdk";
        declare const client: FreecorpsClient, operationId: string;`,
     ],
+    ["ibs-cbs-xml-nfe", "ler-ibs-cbs.ts", ""],
   ])(
     "o bloco do guia %s, %s, compila contra a versão publicada",
     (page, title, context) => {

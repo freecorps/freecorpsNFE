@@ -204,9 +204,10 @@ O site também serve os arquivos de `apps/console/public/` e, em `/developer/`,
 as cópias que o build faz do OpenAPI, do SDK.md e de `examples/`. Nesta revisão,
 `examples/nfe-demonstracao.xml` corresponde por SHA-256 a
 `tests/fixtures/nfe/4.00/invoice-alphanumeric.xml`, do gerador sintético,
-com certificado de teste embutido. A origem foi conferida, mas esse download
-continua sujeito ao aceite próprio do site; não autoriza copiar o corpus
-inteiro. Os exemplos de código de `/developer/` têm escopo MIT explícito;
+com certificado de teste embutido. `examples/nfe-ibs-cbs-2027.xml` (#1428) é
+sintético e assinado com o mesmo certificado de teste. A origem dos dois foi
+conferida, mas esses downloads continuam sujeitos ao aceite próprio do site,
+que não autoriza copiar o corpus inteiro. Os exemplos de código de `/developer/` têm escopo MIT explícito;
 isso não relicencia automaticamente o XML, OpenAPI, SDK.md ou os demais textos.
 Geist e Geist Mono 5.3.0 trazem cinco WOFF2 e dois textos OFL em `public/fonts/`;
 landing, guias e painel usam esses mesmos arquivos, também servidos em cópias

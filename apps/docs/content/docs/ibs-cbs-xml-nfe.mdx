@@ -1,0 +1,156 @@
+---
+title: IBS e CBS no XML da NF-e em 2027
+description: Onde ficam os campos de IBS e CBS no XML da NF-e modelo 55, como lê-los pela API e pelo SDK, e a diferença entre vNF e vNFTot.
+---
+
+Este guia é para quem adapta um sistema que já lê NF-e. Ele mostra onde estão os campos da reforma no XML e onde a API os devolve. O calendário completo da reforma está em [Reforma Tributária](/docs/reforma-tributaria).
+
+Revisado em 29/12/2026, pela NT 2025.002 v1.62 e pelo leiaute 4.00 da NF-e.
+
+## Duas notas para comparar [#exemplos]
+
+As duas são fictícias, com CNPJ e chave sintéticos, e trazem `tpAmb` 2:
+
+| Arquivo                                                                    | O que traz                                                                                  |
+| -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| <a href="/examples/nfe-demonstracao.xml" download>nfe-demonstracao.xml</a> | Setembro de 2026, sem nenhum grupo da reforma                                               |
+| <a href="/examples/nfe-ibs-cbs-2027.xml" download>nfe-ibs-cbs-2027.xml</a> | 02/03/2027, um item de R$ 100,00, IBS de 0,1%, CBS de 10,4%, `vNF` 100.00 e `vNFTot` 110.50 |
+
+Importe as duas na empresa de demonstração, [pelo painel](/docs/importar-pelo-painel) ou [pela API](/docs/importar-xml), e compare as respostas.
+
+## Onde cada campo aparece [#campos]
+
+No item, os campos ficam no grupo `det/imposto/IBSCBS`. A API os devolve em `taxes`, na [lista de itens](/docs/importar-xml#ler):
+
+| No XML, dentro de `IBSCBS` | `path` em `taxes`                | Valor no exemplo |
+| -------------------------- | -------------------------------- | ---------------- |
+| Situação tributária        | `IBSCBS.CST`                     | `000`            |
+| Classificação tributária   | `IBSCBS.cClassTrib`              | `000001`         |
+| Base de cálculo            | `IBSCBS.gIBSCBS.vBC`             | `100.00`         |
+| IBS do estado, alíquota    | `IBSCBS.gIBSCBS.gIBSUF.pIBSUF`   | `0.0500`         |
+| IBS do estado, valor       | `IBSCBS.gIBSCBS.gIBSUF.vIBSUF`   | `0.05`           |
+| IBS do município, alíquota | `IBSCBS.gIBSCBS.gIBSMun.pIBSMun` | `0.0500`         |
+| IBS do município, valor    | `IBSCBS.gIBSCBS.gIBSMun.vIBSMun` | `0.05`           |
+| IBS, valor total do item   | `IBSCBS.gIBSCBS.vIBS`            | `0.10`           |
+| CBS, alíquota              | `IBSCBS.gIBSCBS.gCBS.pCBS`       | `10.4000`        |
+| CBS, valor                 | `IBSCBS.gIBSCBS.gCBS.vCBS`       | `10.40`          |
+
+Na nota, os totais ficam em `total/IBSCBSTot`. A API os devolve em `payload.totals`, no JSON do documento:
+
+| No XML, dentro de `total` | Na resposta da API              | Valor no exemplo |
+| ------------------------- | ------------------------------- | ---------------- |
+| Base do IBS e da CBS      | `totals`, `IBSCBSTot.vBCIBSCBS` | `100.00`         |
+| Total do IBS              | `totals`, `IBSCBSTot.gIBS.vIBS` | `0.10`           |
+| Total da CBS              | `totals`, `IBSCBSTot.gCBS.vCBS` | `10.40`          |
+| `ICMSTot/vNF`             | `declaredTotals.vNF` e `total`  | `100.00`         |
+| `vNFTot`                  | `declaredTotals.vNFTot`         | `110.50`         |
+
+`path` repete o caminho do XML, com pontos. Os outros campos do grupo, como diferimento e crédito presumido, seguem a mesma regra.
+
+**Só no arquivo original:** o total do item (`vItem`) e o regime do emitente (`CRT` e `tpRegimeIBSCBS`). A API não os devolve. [Baixe o original](/docs/importar-xml#ler) para lê-los.
+
+## Ler com o SDK [#sdk]
+
+Funciona com o [SDK](/docs/sdk) 0.3.0, a versão publicada no npm. A chave precisa de `documents:read`.
+
+```ts title="ler-ibs-cbs.ts"
+import { FreecorpsClient } from "@freecorps/freecorpsnfe-sdk";
+
+const client = new FreecorpsClient({
+  baseUrl: "https://api.nfe.freecorps.com.br",
+  apiKey: process.env.FREECORPS_API_KEY!,
+  environment: "sandbox",
+});
+const companyId = process.env.FREECORPS_COMPANY_ID!;
+const documentId = process.env.FREECORPS_DOCUMENT_ID!;
+
+// null: o XML não traz o campo. "0.00": o XML traz o campo com valor zero.
+type Declared = { path: string; value: string | { declared: string } };
+const declared = (fields: Declared[], path: string) => {
+  const value = fields.find((field) => field.path === path)?.value;
+  return value === undefined ? null : typeof value === "string" ? value : value.declared;
+};
+
+const { data: document } = await client.documents.get(documentId, { companyId });
+if (document.payload.kind !== "invoice") throw new Error("O documento não é uma nota completa.");
+const { declaredTotals, totals } = document.payload;
+console.log("vNF", declaredTotals.vNF);
+console.log("vNFTot", declaredTotals.vNFTot);
+console.log("IBS da nota", declared(totals, "IBSCBSTot.gIBS.vIBS"));
+console.log("CBS da nota", declared(totals, "IBSCBSTot.gCBS.vCBS"));
+
+let cursor: string | undefined;
+do {
+  const { data } = await client.documents.items(documentId, {
+    companyId,
+    versionId: document.version.id,
+    cursor,
+  });
+  for (const item of data.page) {
+    console.log(
+      `Item ${item.item}`,
+      "cClassTrib",
+      declared(item.taxes, "IBSCBS.cClassTrib"),
+      "IBS",
+      declared(item.taxes, "IBSCBS.gIBSCBS.vIBS"),
+      "CBS",
+      declared(item.taxes, "IBSCBS.gIBSCBS.gCBS.vCBS"),
+    );
+  }
+  cursor = data.nextCursor ?? undefined;
+} while (cursor);
+```
+
+```text title="Nota com os grupos"
+vNF 100.00
+vNFTot 110.50
+IBS da nota 0.10
+CBS da nota 10.40
+Item 1 cClassTrib 000001 IBS 0.10 CBS 10.40
+```
+
+```text title="Nota sem os grupos"
+vNF 24.69
+vNFTot null
+IBS da nota null
+CBS da nota null
+Item 1 cClassTrib null IBS null CBS null
+```
+
+Os valores são o texto do XML, sem arredondar. Some com um tipo decimal exato, nunca com `Number`.
+
+## Os dois totais da nota [#totais]
+
+- **`vNF`** é o total de sempre, sem IBS, CBS e Imposto Seletivo. É o `total` da API e da listagem, e não mudou.
+- **`vNFTot`** é o "Valor total da NF-e com IBS / CBS / IS".
+
+A plataforma não troca um pelo outro nem calcula o que falta. Até 26/04/2027, uma nota com IBS e CBS pode ser autorizada sem `vNFTot`. Nesse caso `declaredTotals.vNFTot` vem `null`: não o trate como zero nem como igual ao `vNF`.
+
+## O que vale em cada data [#vigencia]
+
+| A partir de | O que vale na NF-e modelo 55                                                                                                                 | Fonte                                                       |
+| ----------- | -------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
+| 03/08/2026  | Começa a obrigação de informar IBS e CBS, em regra. Simples Nacional, tributação monofásica e quem não é contribuinte do ICMS têm outra data | [Ato Conjunto nº 4/2026][ato4], art. 1º, I e §§ 1º, 2º e 4º |
+| 01/01/2027  | A obrigação alcança a nota com tributação monofásica                                                                                         | [Ato Conjunto nº 4/2026][ato4], art. 1º, § 2º               |
+| 01/03/2027  | A obrigação alcança o Simples Nacional que não optou pelo regime regular de IBS e CBS                                                        | [Ato Conjunto nº 27/2026][ato27], art. 1º                   |
+| 01/03/2027  | IBS e CBS deixam de ser teste. Até 28/02/2027, eles não devem compor o valor a pagar                                                         | [NT 2025.002 v1.62][nt], p. 7, observação 2                 |
+| 26/04/2027  | A Sefaz passa a rejeitar a nota que traz os grupos sem `vItem` ou sem `vNFTot`                                                               | [NT 2025.002 v1.62][nt], regras VB01-05 e W60-05            |
+
+A obrigação legal e a rejeição são coisas diferentes. Na NT v1.62, a regra que rejeita a nota do regime normal sem o grupo `IBSCBS` (UB12-10) ainda não tem data em produção. Seu sistema pode receber uma nota autorizada sem os campos, mesmo de quem já deveria informá-los.
+
+O MEI (`CRT` 4) não informa o grupo ([NT 2026.005 v1.01][nt5], item 2.3). Confira com o contador o que vale para cada empresa.
+
+## O que a plataforma não faz [#limites]
+
+- Não calcula nem confere base, alíquota ou valor de IBS e CBS. Ela devolve o que o XML declara.
+- Ainda não reconhece no schema os campos das NTs 2026.012 (preço final) e 2026.013 (novo grupo do Imposto Seletivo), porque o pacote oficial de schemas não saiu. A nota que os trouxer é guardada e lida, mas fica com `XSD_INVALID` e situação `unknown`, e o DANFE sai marcado "SEM VALOR FISCAL". Quando o pacote sair, [reprocesse](/docs/importar-xml#reprocessar) o documento.
+
+## Próximos passos [#proximos]
+
+- Para ler o XML na sua máquina, sem conta, siga [Ler XML de NF-e em TypeScript](/docs/ler-xml-nfe-typescript). Os caminhos em `taxes` e `totals` são os mesmos.
+- Para receber cada nota nova sem consultar em laço, use [webhooks](/docs/webhooks).
+
+[ato4]: https://www.cgibs.gov.br/upload/arquivos/202607/31091735-20260730-16h30-ato-conjunto-rfb-cgibs-na-c2-ba-4-260731-090909.pdf
+[ato27]: https://www.cgibs.gov.br/upload/arquivos/202612/23212123-ato-conjunto-rfb-cgibs-27pdf-261223-212048.pdf
+[nt]: https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=jSbrC2dPO8M%3D
+[nt5]: https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=zSgnErINMF8%3D
