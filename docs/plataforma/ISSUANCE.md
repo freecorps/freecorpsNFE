@@ -378,7 +378,10 @@ no Stripe. As regras que o validador não explica sozinho:
 
 - **Datas.** `issueDate` é a data civil de Brasília, nunca futura, e é a
   referência da PTAX, salvo quando a [regra de câmbio](#regra-de-câmbio) usa a
-  da fatura. Data passada vai em `dhEmi` com `T12:00:00-03:00`. A competência
+  da fatura. Data passada vai em `dhEmi` com `T12:00:00-03:00`; a de hoje vai
+  com um minuto a menos que o aceite, sem voltar ao dia anterior, porque o
+  relógio da Sefin atrasa e ela recusa `dhEmi` à frente dele (E0008). Nos
+  primeiros segundos do dia a folga é menor. A competência
   não pode ser posterior ao mês da emissão, e `dCompet` é o último dia do mês
   ou a data de emissão, o que vier antes (E0015).
   A NFS-e tem ainda a data em que o fisco a gerou (`dhProc`), que é o `issuedAt`
