@@ -1,6 +1,6 @@
 ---
 title: Emitir NFS-e
-description: Peça uma emissão, acompanhe o estado, baixe o XML e o DANFSe e cancele. Ensaie no sandbox e emita em produção depois de ativar a emissão real.
+description: Emita NFS-e nacional pela API ou com o SDK para Node.js, acompanhe o estado, baixe o XML e o DANFSe e cancele. Ensaie no sandbox e emita em produção depois de ativar a emissão real.
 contract: true
 ---
 
@@ -186,7 +186,9 @@ Para o fechamento contábil, o painel exporta de uma vez os XMLs das notas de um
 
 <Op id="cancelIssuance" />, com `Idempotency-Key` e o corpo `{ companyId, reasonCode, reason }`. `reasonCode` é `"1"` para erro na emissão, `"2"` para serviço não prestado ou `"9"` para outros. Nota emitida pelo canal de Campinas não aceita o `"1"`. `reason` tem de 15 a 255 caracteres. Só uma nota `authorized` pode ser cancelada. O resultado chega por `issuance.cancelled` ou `issuance.cancellation_rejected`.
 
-## Com o SDK [#sdk]
+## Emitir NFS-e com Node.js [#sdk]
+
+O script abaixo usa o [SDK](/docs/sdk) publicado no npm e vai do pedido aos arquivos da nota: confere a prontidão, escolhe a atividade, emite, espera o desfecho e salva o XML e o DANFSe. Ele só emite no sandbox, com tomador fictício.
 
 <ul className="downloads">
   <li>
@@ -196,11 +198,46 @@ Para o fechamento contábil, o painel exporta de uma vez os XMLs das notas de um
   </li>
 </ul>
 
-O exemplo usa o [SDK](/docs/sdk#instalar) para conferir a prontidão, escolher a atividade, emitir, acompanhar o estado e baixar o XML autorizado. Ele lê `FREECORPS_BASE_URL`, `FREECORPS_API_KEY`, `FREECORPS_COMPANY_ID` e `FREECORPS_IDEMPOTENCY_KEY`; `FREECORPS_ACTIVITY_CODE` é opcional e, sem ela, vale a primeira atividade do perfil. A consulta de prontidão é do SDK 0.4.0, ainda não publicado; com a 0.3.0, chame <Op id="getIssuanceReadiness" /> pela API REST. Com `FREECORPS_MARKET=export`, emite uma exportação para um tomador fictício no exterior.
+1. Com Node 22.18 ou mais recente, crie um projeto e baixe o script para a pasta dele:
 
-```bash title="Emitir com o SDK"
-node --experimental-strip-types nfse-issuance.ts
+   ```bash title="Projeto novo"
+   npm init -y
+   npm pkg set type=module
+   npm install --save-exact @freecorps/freecorpsnfe-sdk@0.3.0
+   ```
+
+2. Cumpra os [requisitos](#requisitos): empresa declarada, perfil de emissão, concessão com `documents:issue` e chave de API de `sandbox`.
+3. Defina as variáveis:
+
+   | Variável                             | Valor                                                                 |
+   | ------------------------------------ | --------------------------------------------------------------------- |
+   | `FREECORPS_BASE_URL`                 | `https://api.nfe.freecorps.com.br`                                    |
+   | `FREECORPS_API_KEY`                  | A chave do projeto. Não a escreva no script                           |
+   | `FREECORPS_COMPANY_ID`               | O ID da empresa declarada                                             |
+   | `FREECORPS_IDEMPOTENCY_KEY`          | Uma chave sua para esta nota, como `pedido-42`                        |
+   | `FREECORPS_ACTIVITY_CODE` (opcional) | O código da atividade. Sem ela, vale a primeira do perfil             |
+   | `FREECORPS_DESCRIPTION` (opcional)   | A descrição do serviço. Aceita os [marcadores do simulador](#simular) |
+   | `FREECORPS_MARKET` (opcional)        | `export` emite uma exportação para um tomador fictício no exterior    |
+
+4. Rode:
+
+   ```bash title="Emitir"
+   node nfse-issuance.ts
+   ```
+
+```text title="Saída da nota autorizada no simulador"
+Emissão …: authorized
+Salvo: nfse-….xml
+Salvo: danfse-….pdf
 ```
+
+**Se a conexão cair, rode de novo com a mesma `FREECORPS_IDEMPOTENCY_KEY`.** O pedido que já chegou não vira outra nota: o script recebe a mesma emissão e segue dela. Trocar a chave pede uma nota nova. A mesma chave vale para o mesmo pedido: se o mês de Brasília virar entre as duas execuções, a competência muda, e a API responde `IDEMPOTENCY_CONFLICT`. Nesse caso, [consulte a emissão](#estado).
+
+Para ver uma rejeição, use uma chave nova e `FREECORPS_DESCRIPTION='Teste [simular:rejeicao]'`. O script mostra `rejected` e o motivo, que vem em `issuance.rejections`.
+
+A competência é o mês no horário de Brasília, e não em UTC: entre 21h e meia-noite do último dia do mês, a data em UTC já está no mês seguinte, e a API recusa o pedido.
+
+O script consulta a prontidão pela rota REST porque o método `client.issuances.getReadiness` só chega na 0.4.0, ainda não publicada. Para emitir de verdade, leia antes [Emitir em produção](#producao).
 
 ## Ensaiar desfechos [#simular]
 

@@ -40,6 +40,9 @@ const client = new FreecorpsClient({ baseUrl, apiKey, environment: "sandbox" });
 const companyId = required("FREECORPS_COMPANY_ID");
 // One key per invoice intent: repeating the call with it never issues a second invoice.
 const idempotencyKey = required("FREECORPS_IDEMPOTENCY_KEY");
+// FREECORPS_DESCRIPTION replaces the service description. In the sandbox a marker in it picks the
+// simulated outcome: "[simular:rejeicao]" is refused.
+const description = process.env.FREECORPS_DESCRIPTION ?? "Serviço sintético de demonstração";
 // FREECORPS_ACTIVITY_CODE picks an activity of the profile; without it, the first one is used.
 // FREECORPS_MARKET=export issues an export to a synthetic taker abroad. The DPS XSD requires the
 // whole foreign address: postal code, state, street, number and district (the region or "N/A"
@@ -137,7 +140,7 @@ try {
           issuerEmail: "fiscal@prestador.example",
           market: exporting ? "export" : "domestic",
           taker: exporting ? foreign : national,
-          description: "Serviço sintético de demonstração",
+          description,
           // Money is decimal text, never a number. An export is in the foreign currency, without
           // ISS rate: the platform converts it by PTAX.
           amount: exporting
@@ -151,6 +154,9 @@ try {
     )
   ).data.issuance;
 } catch (error) {
+  // No answer is not a refusal: the API may have accepted the request. The same key follows it.
+  if (error instanceof FreecorpsError && ["NETWORK_ERROR", "TIMEOUT"].includes(error.code))
+    throw new Error("A API não respondeu. Rode de novo com a mesma FREECORPS_IDEMPOTENCY_KEY.");
   if (error instanceof FreecorpsError)
     throw new Error(`Pedido recusado: ${error.code}${error.field ? ` em ${error.field}` : ""}`);
   throw error;
@@ -165,14 +171,23 @@ for (let i = 0; issuance.state === "processing" && i < 30; i++) {
 console.log(
   `Emissão ${issuance.id}: ${issuance.state}${issuance.code ? ` (${issuance.code})` : ""}`,
 );
+// Why the authority refused: the code above only says that it did.
+for (const { code, message } of issuance.rejections)
+  console.log(`Motivo: ${code ?? "sem código"} ${message}`);
 if (issuance.state === "authorized") {
-  const nfse = issuance.artifacts.find((artifact) => artifact.kind === "nfse");
-  if (nfse) {
-    const xml = await client.downloadIssuanceArtifact({
+  // The XML is the invoice; the DANFSe is its printable PDF.
+  for (const [kind, extension] of [
+    ["nfse", "xml"],
+    ["danfse", "pdf"],
+  ] as const) {
+    const artifact = issuance.artifacts.find((item) => item.kind === kind);
+    if (!artifact) continue;
+    const bytes = await client.downloadIssuanceArtifact({
       issuanceId: issuance.id,
-      artifactId: nfse.id,
+      artifactId: artifact.id,
       companyId,
     });
-    writeFileSync(`nfse-${issuance.id}.xml`, xml);
+    writeFileSync(`${kind}-${issuance.id}.${extension}`, bytes);
+    console.log(`Salvo: ${kind}-${issuance.id}.${extension}`);
   }
 }
