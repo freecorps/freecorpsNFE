@@ -4,7 +4,7 @@ description: A importação para quem integra por programa. Reserva, envio, conf
 contract: true
 ---
 
-Este guia é para quem integra um sistema. Para enviar XMLs pelo painel, sem chave e sem programar, veja [Importar XML pelo painel](/docs/importar-pelo-painel); o processamento e os resultados são os mesmos. Se ainda não fez nenhuma chamada, comece pela [primeira chamada](/docs/primeira-chamada), que executa este fluxo com um script pronto.
+Este guia é para quem integra um sistema. Para enviar XMLs pelo painel, sem chave e sem programar, veja [Importar XML pelo painel](/docs/importar-pelo-painel); o processamento e os resultados são os mesmos. Se ainda não fez nenhuma chamada, comece pela [primeira chamada](/docs/primeira-chamada), que executa este fluxo com um script pronto. Para só extrair os itens de um arquivo, sem conta, [leia o XML em TypeScript](/docs/ler-xml-nfe-typescript).
 
 A importação aceita XML de NF-e modelo 55 (nota completa, resumo ou evento), de NFC-e modelo 65 (só a nota completa) e de CT-e modelo 57 e CT-e OS modelo 67, com os eventos deles ([o que cada modelo traz](#modelos)). MDF-e e NFS-e são recusados com o motivo. Os lotes NFS-e no leiaute de exportação ABRASF deixaram de ser aceitos e são recusados com `XML_NAMESPACE_UNSUPPORTED`. As permissões da chave, os [escopos](/docs/conceitos#escopos), precisam incluir `documents:import` para importar e `documents:read` para ler o resultado. No serviço hospedado, a importação roda em `sandbox`, e a chave deve ser desse ambiente.
 

@@ -12,6 +12,7 @@
     "importar-pelo-painel",
     "consultar-danfe",
     "visualizar-xml-nfe",
+    "ler-xml-nfe-typescript",
     "importar-xml",
     "exportar-documentos",
     "webhooks",
