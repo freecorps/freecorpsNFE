@@ -122,7 +122,21 @@ it("no Início, a pendência vista sai, fica recolhida e volta com Mostrar de no
   await page.getByText("2 pendências marcadas como vistas").click();
   await page.getByRole("button", { name: `Mostrar de novo: ${REAL}, ${real.companyName}` }).click();
   await expect.element(card.getByText(REAL)).toBeVisible();
+  await expect.poll(focused).toBe(seenLabel(REAL, real));
   await expect.element(bell("Alertas: 1 pendência")).toBeVisible();
+});
+
+it("dois X seguidos valem os dois, sem esperar a resposta do primeiro", async () => {
+  const convex = server([real, tests]);
+  const sent: string[] = [];
+  convex.handle(api.consoleHome.setAlertsSeen, (args) => {
+    sent.push((args.items as Item[])[0]!.recordId);
+    return new Promise(() => {});
+  });
+  await using _screen = await render(shell, { convex, path: "/app/equipe" });
+  await page.getByRole("button", { name: seenLabel(REAL, real) }).click();
+  await page.getByRole("button", { name: seenLabel(TEST, tests) }).click();
+  expect(sent).toEqual(["i1", "i2"]);
 });
 
 it("quando o servidor recusa, a pendência fica e a tela diz por quê", async () => {

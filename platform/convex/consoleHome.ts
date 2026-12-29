@@ -717,7 +717,6 @@ async function failedImportsOf(
   if (newest.length > MAX_UNINDEXED_IMPORTS) partial = true;
   await Promise.all(
     newest.slice(0, MAX_UNINDEXED_IMPORTS).map(async (batch) => {
-      if (failed.has(batch._id)) return;
       // Only an accepted file has an operation; the others were not sent or still wait.
       const files = await ctx.db
         .query("importFiles")
@@ -725,6 +724,8 @@ async function failedImportsOf(
           q.eq("importId", batch._id).eq("state", "accepted"),
         )
         .take(MAX_IMPORT_FILES);
+      for (const file of files) problem(batch._id, file.refusedAt);
+      if (failed.has(batch._id)) return;
       for (const file of files)
         if (
           batch.marksRefusals

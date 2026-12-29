@@ -19,12 +19,10 @@ const pendingDate = (item: Pending) =>
  */
 export default function BellItems({
   pending,
-  busy,
   onPick,
   onSeen,
 }: {
   pending: Pending[];
-  busy: boolean;
   onPick: (item: Pending) => void;
   onSeen: (item: Pending) => void;
 }) {
@@ -36,7 +34,6 @@ export default function BellItems({
         action={{
           icon: "close",
           label: `Marcar como vista: ${title}, ${item.companyName}`,
-          disabled: busy,
           onSelect: () => onSeen(item),
         }}
       >

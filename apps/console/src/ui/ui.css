@@ -1296,9 +1296,6 @@
     outline: 2px solid var(--color-focus);
     outline-offset: -2px;
   }
-  .ui-menu__row-action[aria-busy] {
-    opacity: 0.5;
-  }
   @media (hover: hover) and (pointer: fine) {
     .ui-menu__row-action:hover {
       color: var(--color-text);

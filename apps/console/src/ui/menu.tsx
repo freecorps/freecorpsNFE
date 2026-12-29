@@ -271,7 +271,7 @@ export function MenuRow({
   action,
   children,
 }: {
-  action: { icon: IconName; label: string; disabled?: boolean; onSelect: () => void };
+  action: { icon: IconName; label: string; onSelect: () => void };
   children: ReactNode;
 }) {
   return (
@@ -284,11 +284,7 @@ export function MenuRow({
         tabIndex={-1}
         aria-label={action.label}
         title={action.label}
-        // `aria-disabled` o tiraria das setas e soltaria o foco enquanto o servidor responde.
-        aria-busy={action.disabled || undefined}
-        onClick={() => {
-          if (!action.disabled) action.onSelect();
-        }}
+        onClick={action.onSelect}
       >
         <Icon name={action.icon} />
       </button>

@@ -105,7 +105,7 @@ const countLabel = (count: number, partial: boolean, seen: number) =>
 export function AlertsBell({ org, contextKey }: { org: Organization; contextKey: string }) {
   const navigate = useNavigate();
   const alerts = useQuery(api.consoleHome.alerts, alertsArgs({ org, contextKey }, useHourClock()));
-  const { mark, busy, error } = useAlertsSeen(org);
+  const { mark, error } = useAlertsSeen(org);
   const total = alerts?.total ?? 0;
   const seen = alerts?.seenTotal ?? 0;
   const more = alerts ? total - alerts.pending.length : 0;
@@ -160,7 +160,6 @@ export function AlertsBell({ org, contextKey }: { org: Organization; contextKey:
         <Suspense fallback={null}>
           <BellItems
             pending={alerts.pending}
-            busy={busy}
             onSeen={(item) => void mark([item], true)}
             onPick={(item) => void navigate(pendingTarget(org, item))}
           />

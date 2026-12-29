@@ -1965,6 +1965,15 @@ describe("recortes do Início (#1356)", () => {
       await ctx.db.patch("operations", file.operationId!, { updatedAt: NOW + DAY });
     });
     expect(await shown(s.records.importId)).toMatchObject({ version: NOW + DAY });
+    // A batch from before the company's index: only its own file says the XML was refused again.
+    await s.t.run(async (ctx) => {
+      const file = (await ctx.db
+        .query("importFiles")
+        .withIndex("by_importId", (q) => q.eq("importId", s.records.importId))
+        .first())!;
+      await ctx.db.patch("importFiles", file._id, { refused: true, refusedAt: NOW + 2 * DAY });
+    });
+    expect(await shown(s.records.importId)).toMatchObject({ version: NOW + 2 * DAY });
   });
 
   it("limpar todas alcança o que não coube na lista", async () => {

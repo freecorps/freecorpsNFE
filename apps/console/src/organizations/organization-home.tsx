@@ -447,49 +447,49 @@ const urgentPending = (item: Pending) =>
  * (`partial`), the line says that instead, never that everything is fine (#1356).
  */
 function Pendings({ org, alerts }: { org: Organization; alerts: Alerts }) {
-  const { mark, busy, error } = useAlertsSeen(org);
+  const { mark, error } = useAlertsSeen(org);
   const root = useRef<HTMLDivElement>(null);
-  /** The row whose button had the focus: the row leaves, and the focus goes to the one after it. */
-  const left = useRef(-1);
+  /** The item just marked or shown again: its button leaves with it, and the focus needs a place. */
+  const moved = useRef<{ key: string; seen: boolean; index: number } | null>(null);
   useLayoutEffect(() => {
-    if (left.current < 0 || document.activeElement !== document.body) return;
-    const buttons = root.current?.querySelectorAll<HTMLElement>("[data-seen-action]") ?? [];
-    (buttons[Math.min(left.current, buttons.length - 1)] ?? root.current)?.focus();
-    left.current = -1;
+    if (!moved.current) return;
+    const { key, seen, index } = moved.current;
+    // Another change of the answer: the item is still where it was.
+    if ((seen ? alerts.pending : alerts.seen).some((item) => pendingKey(item) === key)) return;
+    moved.current = null;
+    if (document.activeElement !== document.body) return;
+    const buttons = [...(root.current?.querySelectorAll<HTMLElement>("[data-seen-action]") ?? [])];
+    // Marked: the row that took its place. Shown again: the item itself, back in the list.
+    const target = seen
+      ? buttons[Math.min(index, buttons.length - 1)]
+      : buttons.find((button) => button.dataset.seenAction === key);
+    (target ?? root.current)?.focus();
   }, [alerts]);
-  const change = (items: AlertRef[], seen: boolean, index: number) => {
-    left.current = index;
-    void mark(items, seen);
+  const change = async (items: AlertRef[], seen: boolean, index = 0) => {
+    moved.current = { key: pendingKey(items[0]!), seen, index };
+    if (!(await mark(items, seen))) moved.current = null;
   };
   return (
     <div ref={root} tabIndex={-1} className="home-pendings">
-      <PendingCard org={org} alerts={alerts} busy={busy} onSeen={change} />
+      <PendingCard
+        org={org}
+        alerts={alerts}
+        onSeen={(items, index) => void change(items, true, index)}
+      />
       {error && (
         <Callout tone="danger" role="alert">
           {error}
         </Callout>
       )}
       {alerts.seenTotal > 0 && (
-        <SeenList
-          alerts={alerts}
-          busy={busy}
-          onShow={(items) => change(items, false, alerts.pending.length)}
-        />
+        <SeenList alerts={alerts} onShow={(items) => void change(items, false)} />
       )}
     </div>
   );
 }
 
 /** What this person marked as seen and still holds, one click away, with the way back. */
-function SeenList({
-  alerts,
-  busy,
-  onShow,
-}: {
-  alerts: Alerts;
-  busy: boolean;
-  onShow: (items: AlertRef[]) => void;
-}) {
+function SeenList({ alerts, onShow }: { alerts: Alerts; onShow: (items: AlertRef[]) => void }) {
   const { seen, seenTotal } = alerts;
   return (
     <Disclosure
@@ -513,7 +513,7 @@ function SeenList({
               <Button
                 size="sm"
                 aria-label={`Mostrar de novo: ${title}, ${item.companyName}`}
-                aria-busy={busy || undefined}
+
                 onClick={() => onShow([item])}
               >
                 Mostrar de novo
@@ -523,7 +523,7 @@ function SeenList({
         })}
       </ul>
       {seen.length > 1 && (
-        <Button size="sm" aria-busy={busy || undefined} onClick={() => onShow(allSeen(alerts))}>
+        <Button size="sm" onClick={() => onShow(allSeen(alerts))}>
           Mostrar todas de novo
         </Button>
       )}
@@ -534,13 +534,11 @@ function SeenList({
 function PendingCard({
   org,
   alerts,
-  busy,
   onSeen,
 }: {
   org: Organization;
   alerts: Alerts;
-  busy: boolean;
-  onSeen: (items: AlertRef[], seen: true, index: number) => void;
+  onSeen: (items: AlertRef[], index: number) => void;
 }) {
   const { pending, total, partial, seenTotal } = alerts;
   if (!pending.length)
@@ -584,8 +582,8 @@ function PendingCard({
         total > 1 ? (
           <Button
             size="sm"
-            aria-busy={busy || undefined}
-            onClick={() => onSeen(allAlerts(alerts), true, 0)}
+
+            onClick={() => onSeen(allAlerts(alerts), 0)}
           >
             Marcar todas como vistas
           </Button>
@@ -615,9 +613,9 @@ function PendingCard({
                   size="sm"
                   label={`Marcar como vista: ${text.title}, ${item.companyName}`}
                   title="Marcar como vista"
-                  data-seen-action
-                  aria-busy={busy || undefined}
-                  onClick={() => onSeen([item], true, index)}
+                  data-seen-action={pendingKey(item)}
+
+                  onClick={() => onSeen([item], index)}
                 />
               </div>
             </li>

@@ -25,11 +25,9 @@ export const allSeen = ({ seen, seenRest }: Alerts): AlertRef[] => [...seen, ...
  */
 export function useAlertsSeen(org: Organization) {
   const setSeen = useMutation(api.consoleHome.setAlertsSeen);
-  const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  /** Devolve se o servidor aceitou. Cliques seguidos valem todos: o Convex envia um de cada vez. */
   async function mark(items: AlertRef[], seen: boolean) {
-    if (busy) return;
-    setBusy(true);
     setError("");
     try {
       for (let start = 0; start < items.length; start += BATCH)
@@ -45,10 +43,11 @@ export function useAlertsSeen(org: Organization) {
               version,
             })),
         });
+      return true;
     } catch (caught) {
       setError(messageForError(caught, {}, "Não foi possível salvar. Tente de novo."));
+      return false;
     }
-    setBusy(false);
   }
-  return { mark, busy, error };
+  return { mark, error };
 }
