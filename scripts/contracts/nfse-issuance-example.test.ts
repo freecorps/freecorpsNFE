@@ -28,7 +28,9 @@ beforeEach(() => {
   vi.stubGlobal("fetch", async () => Response.json({ data: readiness }));
   vi.spyOn(console, "log").mockImplementation(() => {});
   call.mockReset();
-  call.mockResolvedValue({ data: { issuance: { id: "issuance-1367", state: "rejected" } } });
+  call.mockResolvedValue({
+    data: { issuance: { id: "issuance-1367", state: "rejected", rejections: [] } },
+  });
 });
 afterEach(() => {
   vi.useRealTimers();
