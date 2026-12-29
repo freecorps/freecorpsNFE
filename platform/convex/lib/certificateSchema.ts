@@ -21,7 +21,7 @@ export const certificateTables = {
     envelope: v.optional(envelope),
     envelopeRevision: v.number(),
     code: v.optional(v.string()),
-    /** What ends the state by time: `abandon` until validated, `expire` while active. */
+    /** What ends the state by time: `abandon` until validated, `expire` after. */
     jobId: v.optional(v.id("_scheduled_functions")),
     createdAt: v.number(),
     updatedAt: v.number(),

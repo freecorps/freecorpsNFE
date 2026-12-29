@@ -97,15 +97,16 @@ export const rewrap = action({
   args: { ...certificateScope, id: v.id("certificates") },
   returns: v.null(),
   handler: async (ctx, args): Promise<null> => {
-    const cert: Doc<"certificates"> = await ctx.runMutation(
+    const cert: Doc<"certificates"> | null = await ctx.runMutation(
       internal.certificates.authorizeRewrap,
       args,
     );
+    if (!cert?.envelope) return null;
     try {
       const envelope = rewrapCertificate(
         currentCertificateKeyring(),
         { ...cert, id: cert._id },
-        cert.envelope!,
+        cert.envelope,
       );
       await ctx.runMutation(internal.certificates.saveRewrap, {
         id: cert._id,

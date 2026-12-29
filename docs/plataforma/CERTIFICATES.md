@@ -38,11 +38,14 @@ Uma validação aceita torna o certificado `active` e o anterior `replaced`.
 Um envio inválido mantém o anterior ativo. Versões são crescentes; só o
 envio mais recente pode ativar. Validação atrasada ou perda da permissão do
 autor resulta em `rejected`. Envio incompleto é rejeitado depois de um prazo
-curto e seu envelope removido. Expiração materializa `expired`; desativação produz
-`revoked`, remove o envelope e preserva metadados/auditoria. Envelopes
-substituídos ficam retidos até desativação explícita ou até o encerramento da
-organização, que revoga todos os certificados dela no início da janela de
-exportação, inclusive substituídos, vencidos e em validação (prova:
+curto e seu envelope removido. O vencimento materializa `expired` e a
+desativação, `revoked`; os dois apagam o envelope na mesma transação, sem
+carência, e preservam metadados e auditoria. O envelope do certificado
+substituído fica retido até o vencimento dele, a desativação explícita ou o
+encerramento da organização, o que vier primeiro; vencer não muda o estado
+`replaced` (prova: `platform/convex/certificates.test.ts` › "o vencimento apaga
+o envelope do ativo e do substituído, preserva o histórico e não toca nos outros (#1502)"). O encerramento da organização revoga todos os certificados dela no
+início da janela de exportação, inclusive substituídos, vencidos e em validação (prova:
 `platform/convex/certificates.test.ts` › "closing the organization revokes its certificates at the start of the export window, and only its own (#1364)").
 Backups anteriores conservam cópias conforme a retenção operacional.
 
@@ -119,7 +122,8 @@ Roteiro de recuperação:
 5. Rodar `retentionRecovery:recover` ([roteiro](RETENTION.md#encerramento-implementado-d01)):
    o snapshot não traz o agendamento que grava `expired`. O uso já é recusado
    pela validade, conferida na hora, mas sem este passo o estado continuaria
-   `active` (prova: `platform/convex/retentionRecovery.test.ts` › "depois de um
+   `active`, e o envelope do vencido, que o backup trouxe de volta, ficaria no
+   cofre (prova: `platform/convex/retentionRecovery.test.ts` › "depois de um
    restore, rearma o vencimento dos certificados e encerra o que venceu entre o backup e o restore").
 6. Reempacotar sob nova mestra. Só retirar versões sem dependentes atuais
    **e sem backups retidos que ainda precisem delas**.
@@ -132,6 +136,20 @@ versões de mestra e custódia separada. As actions leem o conjunto por
 `currentCertificateKeyring()` a cada operação: no runtime Node local, uma
 referência de módulo ao objeto `env` gerado pode preservar valores anteriores
 à rotação. O helper consulta o `process.env` atual sem alterar código gerado.
+
+### Envelopes de antes da #1502
+
+Até a #1502, o vencimento não apagava o envelope. O certificado que já tinha
+vencido, ou que foi substituído, só o perde quando alguém roda a recuperação de
+prazos uma vez no deployment. Ela anda em lotes e pode ser repetida. De
+`platform/`, com o alvo conferido como em
+[Migrações](../operacao/migracoes.md#rodar):
+
+1. Conte: `bunx convex run retentionRecovery:inspect '{"phase":0,"cursor":null}' --deployment <deployment>`,
+   seguindo `next`. `missing` da fase `certificates` conta os envelopes de
+   vencidos e os prazos sem job.
+2. Rode `retentionRecovery:recover` com `{"phase":0,"cursor":null}`.
+3. Repita a contagem: `missing` de `certificates` precisa dar zero.
 
 ## Reprodução
 

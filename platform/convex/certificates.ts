@@ -49,26 +49,29 @@ export const list = query({
 });
 /** How long an upload may stay without a validated certificate. */
 const UPLOAD_TTL = 5 * 60_000;
-/** When time alone ends the state of `cert`, or null when nothing is due. */
+const unvalidated = (cert: Doc<"certificates">) =>
+  cert.state === "uploading" || cert.state === "validating";
+/**
+ * When time alone ends the state of `cert` or takes its envelope, or null when nothing is due. A
+ * replaced certificate, or one expired before #1502, still has the envelope to lose.
+ */
 export function certificateDeadline(cert: Doc<"certificates">) {
-  if (cert.state === "active") return cert.metadata?.notAfter ?? null;
-  return cert.state === "uploading" || cert.state === "validating"
-    ? cert.createdAt + UPLOAD_TTL
-    : null;
+  if (unvalidated(cert)) return cert.createdAt + UPLOAD_TTL;
+  return cert.state === "active" || cert.envelope ? (cert.metadata?.notAfter ?? null) : null;
 }
 /**
- * Schedules what ends the state at `certificateDeadline`: `expire` for the active certificate,
- * `abandon` before it. Both check the row again, so a second job does nothing.
+ * Schedules what ends the state at `certificateDeadline`: `abandon` until the certificate is
+ * validated, `expire` from then on, also once it is replaced. Both check the row again, so a
+ * second job does nothing.
  */
 export async function armCertificate(ctx: MutationCtx, id: Id<"certificates">) {
   const cert = await ctx.db.get("certificates", id);
   const deadline = cert && certificateDeadline(cert);
   if (!deadline) return;
   const at = Math.max(Date.now(), deadline);
-  const jobId =
-    cert.state === "active"
-      ? await ctx.scheduler.runAt(at, internal.certificates.expire, { id })
-      : await ctx.scheduler.runAt(at, internal.certificates.abandon, { id });
+  const jobId = unvalidated(cert)
+    ? await ctx.scheduler.runAt(at, internal.certificates.abandon, { id })
+    : await ctx.scheduler.runAt(at, internal.certificates.expire, { id });
   await ctx.db.patch("certificates", id, { jobId });
 }
 export const reserve = internalMutation({
@@ -235,18 +238,30 @@ export const abandon = internalMutation({
     return null;
   },
 });
+/**
+ * The certificate reached the end of its validity: its encrypted envelope leaves in the same
+ * transaction, with no grace (#1502), and the row and its audit stay. The active one becomes
+ * `expired`; a replaced one keeps its state. Repeating it writes nothing.
+ */
 export const expire = internalMutation({
   args: { id: v.id("certificates") },
   returns: v.null(),
   handler: async (ctx, args) => {
     const cert = await ctx.db.get("certificates", args.id);
-    if (cert?.state === "active" && cert.metadata && cert.metadata.notAfter <= Date.now()) {
-      await ctx.db.patch("certificates", cert._id, { state: "expired", updatedAt: Date.now() });
+    if (!cert?.metadata || cert.metadata.notAfter > Date.now()) return null;
+    const active = cert.state === "active";
+    if (!active && !cert.envelope) return null;
+    await ctx.db.patch("certificates", cert._id, {
+      ...(active ? { state: "expired" as const } : {}),
+      envelope: undefined,
+      updatedAt: Date.now(),
+    });
+    if (active) {
       const head = await certificateHead(ctx, cert.companyId);
       if (head?.activeId === cert._id)
         await ctx.db.patch("certificateHeads", head._id, { activeId: undefined });
-      await certificateAudit(ctx, cert, "expiration", "expired");
     }
+    await certificateAudit(ctx, cert, "expiration", active ? "expired" : "envelope_removed");
     return null;
   },
 });
@@ -268,16 +283,14 @@ export const revoke = mutation({
 export const REWRAPS_PER_MINUTE = 20;
 export const authorizeRewrap = internalMutation({
   args: { ...certificateScope, id: v.id("certificates") },
-  returns: schema.doc("certificates"),
+  /** Null when the certificate has no envelope left, so there is nothing to rewrap. */
+  returns: v.union(schema.doc("certificates"), v.null()),
   handler: async (ctx, args) => {
     await requireCompany(ctx, args.organizationId, args.companyId, true);
     const cert = await ctx.db.get("certificates", args.id);
-    if (
-      !cert?.envelope ||
-      cert.organizationId !== args.organizationId ||
-      cert.companyId !== args.companyId
-    )
+    if (!cert || cert.organizationId !== args.organizationId || cert.companyId !== args.companyId)
       return deny();
+    if (!cert.envelope) return null;
     await limitOrganizationAction(
       ctx,
       "certificate-rewrap",
