@@ -187,8 +187,13 @@ Decisões que o código não mostra:
   `rejected`, da rejeição gravada sob o claim. A autorização vira original do
   acervo (`source: "issued-xml"`) e passa pelo mesmo processamento da
   importação: o documento tem a identidade de uma NF-e importada, e importar
-  o mesmo `nfeProc` depois converge para ele. A denegação fica só entre os
-  artefatos da emissão.
+  o mesmo `nfeProc` antes ou depois converge para ele. O documento fica marcado
+  como emitido e, por isso, fora dos recebidos do Início e da camada fria
+  (prova: `platform/convex/nfeIssuance.test.ts` › "a NF-e emitida fica fora dos
+  recebidos do Início e continua na lista, antes ou depois de importada
+  (#1524)"). A emitida antes da #1524 não ganhou a marca: só a recebe se for
+  reprocessada ou cancelada, e a emissão só existe no Sandbox. A denegação fica
+  só entre os artefatos da emissão.
 - **A linha pesa o que a nota pesa (#1412).** O snapshot (até 256 KiB) fica na
   linha da emissão, então ler a linha é ler a nota, mesmo quando só o resumo
   aparece. Por isso a página da lista tem teto de bytes, e sai menor que o

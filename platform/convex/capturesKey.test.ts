@@ -177,16 +177,19 @@ describe("recuperação por chave com a fonte sintética", () => {
     expect(more).toHaveLength(0);
     expect(document).toMatchObject({ fiscalKey: KEY, completeness: 2 });
     expect(await audits(f, stream.id, "key_query_started")).toHaveLength(1);
-    // The same key also names a note issued by the company, first in the index: it is not the
-    // received one.
-    const received = await f.t.run(async (ctx) => {
-      const { _id, _creationTime, ...rest } = document!;
-      await ctx.db.patch("fiscalDocuments", _id, { direction: "emitted" });
-      return ctx.db.insert("fiscalDocuments", rest);
-    });
-    // The complete NF-e is held: a new recovery ends without a query, a charge or the budget.
-    const again = await run(f, (await recover(f, "recupera-2")).operationId);
-    expect(resultOf(again)).toMatchObject({ outcome: "already_captured", documentId: received });
+    // The complete NF-e is held: a new recovery ends without a query, a charge or the budget, also
+    // when the company issued the note here (#1524).
+    for (const [key, direction] of [
+      ["recupera-2", undefined],
+      ["recupera-3", "emitted"],
+    ] as const) {
+      await f.t.run((ctx) => ctx.db.patch("fiscalDocuments", document!._id, { direction }));
+      const again = await run(f, (await recover(f, key)).operationId);
+      expect(resultOf(again)).toMatchObject({
+        outcome: "already_captured",
+        documentId: document!._id,
+      });
+    }
     expect(await calls(f, stream.id)).toBe(1);
     expect(await audits(f, stream.id, "key_query_started")).toHaveLength(1);
     const usage = await f.t.run((ctx) => ctx.db.query("usageEvents").collect());
