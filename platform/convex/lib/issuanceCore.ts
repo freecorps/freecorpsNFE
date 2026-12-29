@@ -834,6 +834,23 @@ export async function municipalReadingsFor(
   return readings;
 }
 
+/**
+ * The Sefin refuses a `dhEmi` later than its own clock (E0008), and that clock was measured 9 s
+ * behind on 28/12/2026, while the DPS may leave within a second of the acceptance.
+ */
+const TAX_CLOCK_MARGIN_MS = 60_000;
+
+/**
+ * `dhEmi` of a DPS issued today: the acceptance less the margin, never before the day starts. The
+ * issue date stays the civil date of the acceptance, which the exchange rate, the route and the
+ * competence follow; so in the first seconds of a day the margin is shorter.
+ */
+function emissionTimeOf(now: number) {
+  const midnight = `${hojeBrasilia(new Date(now))}T00:00:00-03:00`;
+  const withMargin = dhBrasilia(new Date(now - TAX_CLOCK_MARGIN_MS));
+  return withMargin < midnight ? midnight : withMargin;
+}
+
 export type IssuanceSnapshot = ReturnType<typeof buildSnapshot>;
 export function buildSnapshot(args: {
   request: NormalizedRequest;
@@ -856,8 +873,7 @@ export function buildSnapshot(args: {
   if (request.competence > issueDate.slice(0, 7))
     invalid("ISSUANCE_COMPETENCE_FUTURE", "competence");
   const dCompet = lastDay(request.competence) < issueDate ? lastDay(request.competence) : issueDate;
-  const dhEmi =
-    issueDate === today ? dhBrasilia(new Date(args.now)) : `${issueDate}T12:00:00-03:00`;
+  const dhEmi = issueDate === today ? emissionTimeOf(args.now) : `${issueDate}T12:00:00-03:00`;
   // The profile's exchange rule (#369), frozen so a later profile change never moves the value.
   const exchangeRule = request.amount.currency === "BRL" ? null : exchangeRuleIn(profile);
   // The invoice date goes with the request exactly when the rule takes it (#381).

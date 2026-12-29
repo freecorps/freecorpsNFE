@@ -127,6 +127,33 @@ describe("emissão em sandbox", () => {
     );
   });
 
+  it("a emissão de hoje sai com `dhEmi` um minuto antes do aceite, sem mudar de dia (E0008)", async () => {
+    const emittedAt = async (at: number, key: string, input: IssuanceInput) => {
+      vi.setSystemTime(at);
+      const f = await fixture();
+      const { issuance } = await request(f, key, input);
+      await drive(f.t, issuance.operationId);
+      const [dps] = await xmlOf(f.t, issuance.id, "dps");
+      return [issuance.issueDate, /<dhEmi>([^<]+)</.exec(dps!)?.[1]];
+    };
+    const today = domestic({ issueDate: undefined });
+    expect(await emittedAt(NOW, "meio-dia", today)).toEqual([
+      "2026-10-08",
+      "2026-10-08T11:59:00-03:00",
+    ]);
+    // 00:00:20 in Brasília on the first day of a month: the day and the competence stay.
+    const november = domestic({ issueDate: undefined, competence: "2026-11" });
+    expect(await emittedAt(Date.UTC(2026, 10, 1, 3, 0, 20), "virada", november)).toEqual([
+      "2026-11-01",
+      "2026-11-01T00:00:00-03:00",
+    ]);
+    const past = domestic({ issueDate: "2026-10-31" });
+    expect(await emittedAt(Date.UTC(2026, 10, 1, 15), "passada", past)).toEqual([
+      "2026-10-31",
+      "2026-10-31T12:00:00-03:00",
+    ]);
+  });
+
   it("gera o DANFSe do XML autorizado, com a marca do simulador", async () => {
     const f = await fixture();
     const accepted = await request(f, "danfse-1", domestic());
