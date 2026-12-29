@@ -138,6 +138,8 @@ Corrija a chave antes de repetir.
 
 - **`BillingStopFailed`:** as repetições de uma parada acabaram, e o Stripe
   ainda pode cobrar o cliente. O assunto diz qual foi, e nada a repete sozinho.
+  Enquanto alguma assinatura seguir sem parar, `BillingStopReminder` lembra uma
+  vez por dia, um e-mail só para todas (#1523).
   Rode a lista dela e repita cada linha com `bunx convex run`, os ids da lista e
   `attempt: 0`:
 

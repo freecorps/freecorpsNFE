@@ -280,6 +280,37 @@ describe("falha que persiste chega à equipe", () => {
     },
   );
 
+  it.each(names.filter((name) => name !== "expireCheckout"))(
+    "%s: sem solução, lembra uma vez por dia até a parada ser repetida (#1523)",
+    async (name) => {
+      const f = await fixture();
+      const box = mailbox();
+      box.denied = noPermission;
+      const asked = await stops[name]!.ask(f, () => {});
+      const reminders = () => box.sent.filter((body) => body.includes("BillingStopReminder"));
+      await exhaust(f);
+      expect(await asked.mark()).not.toBeNull();
+      await hours(f, 22);
+      expect(reminders()).toHaveLength(0);
+      // The clock of `hours` runs each daily job up to an hour late.
+      await hours(f, 3 * 25);
+      expect(reminders()).toHaveLength(3);
+      expect(reminders().at(-1)).not.toContain(f.organizationId);
+      // An operator's repetition that fails again does not start a second chain.
+      await asked.repeat();
+      await hours(f, 6);
+      expect(await jobs(f, "remindHeldPayments")).toBe(1);
+      const told = reminders().length;
+      box.denied = () => false;
+      await asked.repeat();
+      expect(await asked.mark()).toBeNull();
+      await hours(f, 72);
+      expect(reminders()).toHaveLength(told);
+      // The blocked first year is also a held payment, whose own reminder goes on.
+      expect(await jobs(f, "remindHeldPayments")).toBe(name === "stopBlockedAnnual" ? 1 : 0);
+    },
+  );
+
   it("o e-mail recusado sai na repetição do aviso, e a parada resolvida antes dela não avisa mais", async () => {
     for (const settled of [false, true]) {
       vi.unstubAllGlobals();
@@ -297,6 +328,8 @@ describe("falha que persiste chega à equipe", () => {
       }
       await hours(f, 20);
       expect(box.subjects()).toEqual(settled ? [] : [stopAlert("stopForClosure")]);
+      // The daily reminder of this round would write to the mailbox of the next one.
+      vi.clearAllTimers();
     }
   });
 

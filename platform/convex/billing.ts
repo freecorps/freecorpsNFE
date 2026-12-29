@@ -93,10 +93,10 @@ import {
   needsPerson,
   accountOf,
   applyInvoice,
-  armHeldReminder,
+  armReminder,
   closeStaleCreations,
   conferenceOf,
-  nextHeldReminder,
+  nextReminder,
   openCheckout,
   overdueCheckouts,
   readableSession,
@@ -1540,7 +1540,7 @@ export const reconcile = internalMutation({
         });
       }
     }
-    await armHeldReminder(ctx);
+    await armReminder(ctx);
     const account = (await ctx.db.get("billingAccounts", first._id))!;
     const last = await conferenceOf(ctx, account);
     const known = last.row?.unsettledInvoices;
@@ -2560,7 +2560,7 @@ export const reportHeldAfterClosure = internalMutation({
     const held = (await heldPayments(ctx, organizationId)).map((grant) => grant._id);
     const grantIds = told ?? held;
     if (!grantIds.some((id) => held.includes(id))) return null;
-    await armHeldReminder(ctx);
+    await armReminder(ctx);
     console.warn(JSON.stringify({ type: "organization.held-payment", organizationId, grantIds }));
     await recordPlatformError(
       ctx,
@@ -2629,12 +2629,14 @@ async function stillFlagged(ctx: MutationCtx, flagged: Infer<typeof flaggedStop>
  * Tells the operator that the retries of a stop ran out and Stripe may still charge. The alert says
  * which stop, never whose: the lists of the operator do (`closureStopFailures`,
  * `subscriptionStopFailures`, `checkoutExpiryFailures`). Each one stopped is an alert of its own.
+ * Past these 12 hours the daily reminder goes on (`remindHeldPayments`).
  */
 export const reportStopFailed = internalMutation({
   args: { flagged: flaggedStop, attempt: v.number() },
   returns: v.null(),
   handler: async (ctx, { flagged, attempt }) => {
     if (!(await stillFlagged(ctx, flagged))) return null;
+    await armReminder(ctx);
     const { stop, ...subject } = flagged;
     await recordPlatformError(
       ctx,
@@ -2654,21 +2656,27 @@ const reportStop = (ctx: MutationCtx, flagged: Infer<typeof flaggedStop>) =>
   ctx.scheduler.runAfter(0, internal.billing.reportStopFailed, { flagged, attempt: 0 });
 
 /**
- * Reminds the operator once a day while a payment, of any organization, waits for a person (#1432).
- * Like the first alert, it names nobody. One that could not be sent waits for the next day's.
+ * Reminds the operator once a day while a payment (#1432) or a charge Stripe did not let stop
+ * (#1523), of any organization, waits for a person: one e-mail of each kind. Like the first alert,
+ * it names nobody. One that could not be sent waits for the next day's. The name is of the first
+ * kind; jobs already scheduled call it.
  */
 export const remindHeldPayments = internalMutation({
   args: { dueAt: v.number() },
   returns: v.null(),
   handler: async (ctx, { dueAt }) => {
-    const reminder = await nextHeldReminder(ctx, dueAt);
-    if (reminder)
-      await recordPlatformError(
-        ctx,
-        { source: "convex", kind: "HeldPaymentReminder", where: "billing:remindHeldPayments" },
-        "server",
-        reminder,
-      );
+    const reminder = await nextReminder(ctx, dueAt);
+    for (const [due, kind] of [
+      [reminder?.held, "HeldPaymentReminder"],
+      [reminder?.stops, "BillingStopReminder"],
+    ] as const)
+      if (reminder && due)
+        await recordPlatformError(
+          ctx,
+          { source: "convex", kind, where: "billing:remindHeldPayments" },
+          "server",
+          reminder.key,
+        );
     return null;
   },
 });
@@ -3094,7 +3102,11 @@ export const markAnnualStop = internalMutation({
     // A stop done is final: a later failure never reopens it.
     if (!grant?.subscriptionStop || grant.subscriptionStop.state === "done") return null;
     await ctx.db.patch("billingGrants", grant._id, {
-      subscriptionStop: { ...grant.subscriptionStop, state: args.state },
+      subscriptionStop: {
+        subscriptionId: grant.subscriptionStop.subscriptionId,
+        state: args.state,
+        ...(args.state === "failed" ? { failedAt: Date.now() } : {}),
+      },
     });
     if (args.state === "failed")
       await reportStop(ctx, { stop: "stopBlockedAnnual", grantId: grant._id });

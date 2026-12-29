@@ -823,6 +823,13 @@ reembolso não o encerra; só `billing:resolveReview`, na hora. A
 primeiro aviso (prova: `platform/convex/platformErrors.test.ts` › "resolvido o
 último, o lembrete já agendado não sai e a corrente acaba (#1432)").
 
+A mesma corrente lembra, num e-mail próprio, a assinatura que o Stripe não
+deixou cancelar (`BillingStopReminder`, #1523): a do encerramento, a do anual
+rescindido e a do primeiro ano bloqueado. Ela acaba quando o operador repete a
+parada e o Stripe responde (prova: `platform/convex/billingStopFailure.test.ts` ›
+"%s: sem solução, lembra uma vez por dia até a parada ser repetida (#1523)"). O
+Checkout que não expirou fica fora, porque a sessão dele vence em até um dia.
+
 O lembrete se reagenda sozinho, porque os crons ficam desligados no perfil
 hospedado. Quem o põe para andar é o primeiro aviso ou qualquer conferência com o
 Stripe, de qualquer organização: é assim que um pagamento retido de antes dele
