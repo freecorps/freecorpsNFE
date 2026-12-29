@@ -227,6 +227,8 @@ export const billingTables = {
       v.object({
         subscriptionId: v.string(),
         state: v.union(v.literal("pending"), v.literal("done"), v.literal("failed")),
+        /** When the retries last ran out; absent in the ones from before #1523. */
+        failedAt: v.optional(v.number()),
       }),
     ),
     createdAt: v.number(),
@@ -253,8 +255,8 @@ export const billingTables = {
     ])
     .index("by_organizationId", ["organizationId"]),
   /**
-   * The running chain of the daily reminder of held payments (`billing:remindHeldPayments`,
-   * #1432): at most one row, gone when no payment waits. Only the job carrying `dueAt` acts.
+   * The running chain of the daily reminder of held payments and of charges Stripe did not let
+   * stop (`billing:remindHeldPayments`, #1432, #1523): at most one row, gone when nothing waits. Only the job carrying `dueAt` acts.
    */
   billingReminders: defineTable({ dueAt: v.number() }),
   /** Authenticated Stripe events, deduplicated by id. `review` waits for a person (refund, dispute). */

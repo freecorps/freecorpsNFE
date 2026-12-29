@@ -92,7 +92,7 @@ export async function allHeldPayments(ctx: QueryCtx, limit: number) {
   return [...blocked, ...below.filter((grant) => grant.state !== "blocked" && needsPerson(grant))];
 }
 const REMINDER_INTERVAL = 24 * 60 * 60 * 1000;
-/** Unsettled renewals read for the reminder: a conference pays for this read while no chain runs. */
+/** Rows of each kind read for the reminder: a conference pays for this read while no chain runs. */
 const REMINDER_SCAN = 100;
 /**
  * The oldest payment, of any organization, the operator was told of and nobody settled: a blocked
@@ -119,6 +119,44 @@ async function oldestReported(ctx: QueryCtx) {
   }
   return blocked;
 }
+/**
+ * When the platform first gave up stopping a subscription that Stripe may still charge and a
+ * person has to stop again (`billing:closureStopFailures`, `billing:subscriptionStopFailures`).
+ * Left out, because repeating them does nothing: a closure whose Customer the purge took, and a
+ * blocked first year whose subscription has since bought a term. A Checkout that did not expire is
+ * not here either: its session runs out within a day.
+ */
+async function oldestStopFailed(ctx: QueryCtx) {
+  const term = await ctx.db
+    .query("platformPlanTerms")
+    .withIndex("by_rescission_renewalStopFailed_at", (q) =>
+      q.gte("rescission.renewalStopFailed.at", 0),
+    )
+    .first();
+  const failed = term?.rescission?.renewalStopFailed ? [term.rescission.renewalStopFailed.at] : [];
+  const closures = await ctx.db
+    .query("organizationClosures")
+    .withIndex("by_billingStopFailed_at", (q) => q.gte("billingStopFailed.at", 0))
+    .take(REMINDER_SCAN);
+  for (const { organizationId, billingStopFailed } of closures) {
+    const account = await ctx.db
+      .query("billingAccounts")
+      .withIndex("by_organizationId_and_livemode", (q) => q.eq("organizationId", organizationId))
+      .first();
+    if (!account) continue;
+    failed.push(billingStopFailed!.at);
+    break;
+  }
+  const grants = await ctx.db
+    .query("billingGrants")
+    .withIndex("by_subscriptionStop_state", (q) => q.eq("subscriptionStop.state", "failed"))
+    .take(REMINDER_SCAN);
+  for (const { organizationId, subscriptionStop } of grants)
+    if (!(await subscriptionHasTerm(ctx, organizationId, subscriptionStop!.subscriptionId)))
+      // One that failed before #1523 kept no date: it has waited long enough.
+      failed.push(subscriptionStop!.failedAt ?? 0);
+  return failed.length ? Math.min(...failed) : null;
+}
 async function scheduleReminder(
   ctx: MutationCtx,
   row: Doc<"billingReminders"> | null,
@@ -129,35 +167,40 @@ async function scheduleReminder(
   await ctx.scheduler.runAt(dueAt, internal.billing.remindHeldPayments, { dueAt });
 }
 /**
- * Starts the daily reminder of the payments still held (#1432) unless it already runs: one chain
- * for the whole platform, so several payments make one e-mail. Every conference calls it, which
- * also reaches a payment held before the reminder existed. A chain an hour late has died and
- * starts again; its old job, if it still comes, finds another `dueAt` and does nothing.
+ * Starts the daily reminder of the payments still held (#1432) and of the charges Stripe did not
+ * let stop (#1523) unless it already runs: one chain for the whole platform, so several of a kind
+ * make one e-mail. Every conference calls it, which also reaches what waited before it existed. A
+ * chain an hour late has died and starts again; its old job, if it still comes, finds another
+ * `dueAt` and does nothing.
  */
-export async function armHeldReminder(ctx: MutationCtx) {
+export async function armReminder(ctx: MutationCtx) {
   const now = Date.now();
   const row = await ctx.db.query("billingReminders").first();
   if (row && row.dueAt > now - 60 * 60 * 1000) return;
-  if (await oldestReported(ctx)) await scheduleReminder(ctx, row, now + REMINDER_INTERVAL);
+  if ((await oldestReported(ctx)) || (await oldestStopFailed(ctx)) !== null)
+    await scheduleReminder(ctx, row, now + REMINDER_INTERVAL);
 }
 /**
- * One turn of the chain. Returns the key of today's reminder, or null when there is nothing to
- * send: a repeated or early job, a payment held for less than a day (its own alert is recent), or
- * none left, which ends the chain. The key lasts while the chain does, so the e-mail counts the
- * reminders of this wait.
+ * One turn of the chain. Returns what to remind of today and its key, or null when there is nothing
+ * to send: a repeated or early job, a wait of less than a day (its own alert is recent),
+ * or nothing left, which ends the chain. The key lasts while the chain does, so the e-mail counts
+ * the reminders of this wait.
  */
-export async function nextHeldReminder(ctx: MutationCtx, dueAt: number) {
+export async function nextReminder(ctx: MutationCtx, dueAt: number) {
   const now = Date.now();
   const row = await ctx.db.query("billingReminders").first();
   if (row?.dueAt !== dueAt || now < dueAt) return null;
-  const oldest = await oldestReported(ctx);
-  if (!oldest) {
+  const [payment, stop] = [await oldestReported(ctx), await oldestStopFailed(ctx)];
+  const heldFrom = payment ? payment.createdAt + REMINDER_INTERVAL : Infinity;
+  const stopFrom = stop === null ? Infinity : stop + REMINDER_INTERVAL;
+  const next = Math.min(heldFrom, stopFrom);
+  if (next === Infinity) {
     await ctx.db.delete("billingReminders", row._id);
     return null;
   }
-  const from = oldest.createdAt + REMINDER_INTERVAL;
-  await scheduleReminder(ctx, row, from > now ? from : now + REMINDER_INTERVAL);
-  return from > now ? null : row._id;
+  // A day after a turn that reminds, never less: the channel only repeats an e-mail then.
+  await scheduleReminder(ctx, row, next > now ? next : now + REMINDER_INTERVAL);
+  return next > now ? null : { key: row._id, held: heldFrom <= now, stops: stopFrom <= now };
 }
 /** What an organization's billing still waits for, for its own screen: the newest of each kind. */
 export async function pendingGrants(ctx: QueryCtx, organizationId: Id<"organizations">) {
