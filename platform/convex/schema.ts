@@ -382,6 +382,22 @@ export default defineSchema({
       "membershipEpoch",
       "active",
     ]),
+  /**
+   * What a member marked as seen in the bell and in the Início: a preference of that person, never
+   * a fact of the issuance, import or capture. `version` is the occurrence that was seen: a later
+   * one shows the item again (`consoleHome.alerts`).
+   */
+  alertsSeen: defineTable({
+    organizationId: v.id("organizations"),
+    membershipId: v.id("memberships"),
+    /** `<kind>:<companyId>:<recordId>` (`alertKey`). */
+    key: v.string(),
+    version: v.number(),
+    seenAt: v.number(),
+  })
+    .index("by_membershipId_and_key", ["membershipId", "key"])
+    .index("by_membershipId_and_seenAt", ["membershipId", "seenAt"])
+    .index("by_organizationId", ["organizationId"]),
   companyAudit: defineTable({
     organizationId: v.id("organizations"),
     companyId: v.id("companies"),

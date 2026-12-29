@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { api } from "./_generated/api";
+import type { FunctionReturnType } from "convex/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import { CAPTURE_TERMS_VERSION, termsStanding } from "./lib/fiscalCaptureRelease";
 import { settle } from "../../tests/helpers/closure";
@@ -485,6 +486,21 @@ describe("documentos do mês depois de uma reprojeção (#572)", () => {
 });
 
 type Actor = { client: Awaited<ReturnType<typeof signedIn>>["client"] };
+type Alerts = FunctionReturnType<typeof api.consoleHome.alerts>;
+const refs = (items: Alerts["rest"]) =>
+  items.map(({ kind, companyId, recordId, version }) => ({ kind, companyId, recordId, version }));
+const mark = (
+  actor: Actor,
+  organizationId: Id<"organizations">,
+  items: Alerts["rest"],
+  seen = true,
+) =>
+  actor.client.mutation(api.consoleHome.setAlertsSeen, {
+    organizationId,
+    items: refs(items),
+    seen,
+  });
+
 const tasksOf = async (actor: Actor, organizationId: Id<"organizations">) =>
   (await actor.client.query(api.consoleHome.summary, args(organizationId))).tasks;
 type TaskView = {
@@ -980,6 +996,123 @@ describe("captura em Produção no Início", () => {
     organizationId: Id<"organizations">,
   ) => actor.client.query(api.consoleHome.alerts, args(organizationId));
 
+  it("outra parada da captura, outro certificado e outra falha além do limite voltam", async () => {
+    vi.stubEnv("FNFE_CAPTURE_NFSE_FISCAL", "enabled");
+    const s = await setup();
+    const id = s.a.organizationId;
+    await releasedNfse(s, s.a.first);
+    const capture = await stream(s, s.a.first, {
+      service: "nfse-distribution",
+      state: "attention",
+      code: "QUOTA_EXCEEDED",
+      lastSuccessAt: NOW - DAY,
+    });
+    // Ten newer batches with a refused file fill the company's limit before the failed operations.
+    const batches = await s.t.run(async (ctx) => {
+      const { _id, _creationTime, ...batch } = (await ctx.db.get("imports", s.records.importId))!;
+      const {
+        _id: _f,
+        _creationTime: _c,
+        ...file
+      } = (await ctx.db
+        .query("importFiles")
+        .withIndex("by_importId", (q) => q.eq("importId", s.records.importId))
+        .first())!;
+      const ids: Id<"imports">[] = [];
+      for (let n = 0; n < 10; n++) {
+        const importId = await ctx.db.insert("imports", {
+          ...batch,
+          key: `lote-${n}`,
+          marksRefusals: "company",
+        });
+        await ctx.db.insert("importFiles", {
+          ...file,
+          importId,
+          companyId: s.a.first,
+          environment: "sandbox",
+          operationId: undefined,
+          refused: true,
+          refusedAt: NOW - DAY,
+        });
+        ids.push(importId);
+      }
+      return ids;
+    });
+    await mark(
+      s.owner,
+      id,
+      await alertsOf(s.owner, id).then((all) => [...all.pending, ...all.rest]),
+    );
+    expect((await alertsOf(s.owner, id)).total).toBe(0);
+    await s.t.run(async (ctx) => {
+      // The stop came before the request: the date of the last attempt is the same.
+      const row = (await ctx.db.get("captureStreams", capture))!;
+      await ctx.db.patch("captureStreams", capture, { version: row.version + 1 });
+      const head = (await ctx.db
+        .query("certificateHeads")
+        .filter((q) => q.eq(q.field("companyId"), s.a.first))
+        .first())!;
+      const { _id, _creationTime, ...old } = (await ctx.db.get("certificates", head.activeId!))!;
+      const activeId = await ctx.db.insert("certificates", {
+        ...old,
+        version: old.version + 1,
+        metadata: { ...old.metadata!, notAfter: NOW + 5 * DAY },
+      });
+      await ctx.db.patch("certificateHeads", head._id, { activeId });
+      // Another file of a listed batch fails.
+      const failed = (await ctx.db
+        .query("importFiles")
+        .withIndex("by_importId", (q) => q.eq("importId", s.records.importId))
+        .first())!;
+      const {
+        _id: _o,
+        _creationTime: _t,
+        ...operation
+      } = (await ctx.db.get("operations", failed.operationId!))!;
+      const { _id: _f, _creationTime: _c, ...file } = failed;
+      await ctx.db.insert("importFiles", {
+        ...file,
+        importId: batches[0]!,
+        position: 1,
+        operationId: await ctx.db.insert("operations", { ...operation, updatedAt: NOW + DAY }),
+      });
+    });
+    const { pending, total } = await alertsOf(s.owner, id);
+    expect(total).toBe(3);
+    expect(new Set(pending.map((one) => [one.kind, one.recordId].join(":")))).toEqual(
+      new Set([
+        `capture-attention:${capture}`,
+        "certificate-expiring:",
+        `import-failed:${batches[0]}`,
+      ]),
+    );
+    // Past the limit, a seen batch that fails again takes the place of the oldest problem: by a
+    // refused file of the oldest batch, and by the stopped operation of a batch without refusals.
+    await mark(s.owner, id, pending);
+    const oldest = await s.t.run(async (ctx) => {
+      const files = await ctx.db
+        .query("importFiles")
+        .withIndex("by_importId", (q) => q.eq("importId", s.records.importId))
+        .collect();
+      await ctx.db.patch("operations", files[0]!.operationId!, { updatedAt: NOW + 2 * DAY });
+      const { _id, _creationTime, ...batch } = (await ctx.db.get("imports", batches[0]!))!;
+      const refused = (await ctx.db
+        .query("importFiles")
+        .withIndex("by_importId", (q) => q.eq("importId", batches[1]!))
+        .first())!;
+      const { _id: _f, _creationTime: _c, ...file } = refused;
+      for (let n = 10; n < 20; n++) {
+        const importId = await ctx.db.insert("imports", { ...batch, key: `lote-${n}` });
+        await ctx.db.insert("importFiles", { ...file, importId });
+      }
+      await ctx.db.patch("importFiles", refused._id, { refusedAt: NOW + 2 * DAY });
+      return batches[1]!;
+    });
+    const again = await alertsOf(s.owner, id);
+    const listed = [...again.pending, ...again.rest].map((one) => one.recordId);
+    expect(listed).toEqual(expect.arrayContaining([oldest, s.records.importId]));
+  });
+
   it("lista a captura de NFS-e em atenção pela liberação dela, sem o aviso de 30 dias da NF-e", async () => {
     vi.stubEnv("FNFE_CAPTURE_NFSE_FISCAL", "enabled");
     const s = await setup();
@@ -1100,6 +1233,7 @@ describe("captura em Produção no Início", () => {
       companyName: "Primeira alfa",
       recordId: waiting,
       at: deadline,
+      version: deadline,
     };
     // The situation, with the running operation, is read only past the deadline (#1015).
     using ledger = transactionLedger(s.t);
@@ -1571,6 +1705,10 @@ describe("empresa arquivada no Início (#1040)", () => {
       expect(await client.query(api.consoleHome.alerts, args), role).toEqual({
         pending: [],
         total: 0,
+        rest: [],
+        seen: [],
+        seenRest: [],
+        seenTotal: 0,
         failedImports: 0,
         partial: false,
       });
@@ -1807,6 +1945,112 @@ describe("recortes do Início (#1356)", () => {
       recordId: real,
       environment: "production",
     });
+  });
+
+  it("marcar como vista tira a pendência só para a pessoa, e mostrar de novo a devolve", async () => {
+    const s = await setup();
+    const id = s.a.organizationId;
+    const before = await alertsOf(s.owner, id);
+    const item = before.pending.find((one) => one.recordId === s.records.rejected)!;
+    await mark(s.owner, id, [item]);
+    await mark(s.owner, id, [item]);
+    const after = await alertsOf(s.owner, id);
+    expect(after.pending).toEqual(before.pending.filter((one) => one !== item));
+    expect(after).toMatchObject({ total: before.total - 1, seen: [item], seenTotal: 1 });
+    // The counts of the month are facts, not notices.
+    expect(after.failedImports).toBe(before.failedImports);
+    expect((await alertsOf(s.admin, id)).pending).toEqual(before.pending);
+    expect(await s.t.run((ctx) => ctx.db.query("alertsSeen").collect())).toHaveLength(1);
+    await mark(s.owner, id, after.seen, false);
+    expect(await alertsOf(s.owner, id)).toEqual(before);
+  });
+
+  it("a pendência vista volta quando acontece de novo, e uma aba antiga não a devolve", async () => {
+    const s = await setup();
+    const id = s.a.organizationId;
+    const shown = async (recordId: string) =>
+      (await alertsOf(s.owner, id)).pending.find((one) => one.recordId === recordId);
+    const first = (await shown(s.records.rejected))!;
+    await mark(s.owner, id, (await alertsOf(s.owner, id)).pending);
+    expect((await alertsOf(s.owner, id)).total).toBe(0);
+    await s.t.run((ctx) =>
+      ctx.db.patch("issuances", s.records.rejected, { updatedAt: first.version + 1 }),
+    );
+    const again = (await shown(s.records.rejected))!;
+    expect(again.version).toBe(first.version + 1);
+    await mark(s.owner, id, [again]);
+    await mark(s.owner, id, [first], false);
+    expect(await shown(s.records.rejected)).toBeUndefined();
+    // Another file of the same batch fails later: the date shown is the batch's, the item is new.
+    await s.t.run(async (ctx) => {
+      const file = (await ctx.db
+        .query("importFiles")
+        .withIndex("by_importId", (q) => q.eq("importId", s.records.importId))
+        .first())!;
+      await ctx.db.patch("operations", file.operationId!, { updatedAt: NOW + DAY });
+    });
+    expect(await shown(s.records.importId)).toMatchObject({ version: NOW + DAY });
+    // A batch from before the company's index: only its own file says the XML was refused again.
+    await s.t.run(async (ctx) => {
+      const file = (await ctx.db
+        .query("importFiles")
+        .withIndex("by_importId", (q) => q.eq("importId", s.records.importId))
+        .first())!;
+      await ctx.db.patch("importFiles", file._id, { refused: true, refusedAt: NOW + 2 * DAY });
+    });
+    expect(await shown(s.records.importId)).toMatchObject({ version: NOW + 2 * DAY });
+  });
+
+  it("limpar todas alcança o que não coube na lista", async () => {
+    const s = await setup();
+    const id = s.a.organizationId;
+    await issuer(s, s.a.first);
+    await issuances(
+      s,
+      s.a.first,
+      "production",
+      "rejected",
+      Array.from({ length: 12 }, (_, index) => NOW - index * 1000),
+    );
+    const { pending, rest, total } = await alertsOf(s.owner, id);
+    expect(pending).toHaveLength(10);
+    expect(pending.length + rest.length).toBe(total);
+    await mark(s.owner, id, [...refs(pending), ...rest]);
+    expect(await alertsOf(s.owner, id)).toMatchObject({
+      pending: [],
+      total: 0,
+      rest: [],
+      seenTotal: total,
+    });
+  });
+
+  it("só marca quem lê a empresa, e nunca em outra organização", async () => {
+    const s = await setup();
+    const id = s.a.organizationId;
+    const { pending } = await alertsOf(s.owner, id);
+    const own = pending.filter((one) => one.companyId === s.a.first);
+    const other = pending.filter((one) => one.companyId === s.a.second);
+    const foreign = (await alertsOf(s.otherOwner, s.b.organizationId)).pending;
+    for (const actor of [s.operator, s.viewer]) expect(await code(mark(actor, id, own))).toBe("OK");
+    for (const [actor, items] of [
+      [s.operator, other],
+      [s.outsider, own],
+      [s.developer, own],
+      [s.otherOwner, own],
+      [s.stranger, own],
+      [s.owner, foreign],
+    ] as const)
+      expect(await code(mark(actor, id, items))).toBe("ACCESS_DENIED");
+    expect(
+      await code(
+        mark(
+          s.owner,
+          id,
+          Array.from({ length: 201 }, () => own[0]!),
+        ),
+      ),
+    ).toBe("INVALID_REQUEST");
+    expect((await alertsOf(s.owner, id)).pending).toEqual(pending);
   });
 
   it("lista a emissão real rejeitada com o ambiente dela", async () => {

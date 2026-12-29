@@ -27,6 +27,7 @@ const item = (
   companyName: "Ipê Serviços",
   recordId: `${kind}-${fields.service ?? "nfe"}`,
   at: Date.UTC(2026, 9, 8, 15),
+  version: 1,
   ...fields,
 });
 const nfe = item("capture-attention", { code: "SOURCE_CONSUMPTION_BLOCKED" });
@@ -43,6 +44,10 @@ function server(pending: unknown[], capture: unknown = null) {
   convex.answer(api.consoleHome.alerts, {
     pending,
     total: pending.length,
+    rest: [],
+    seen: [],
+    seenRest: [],
+    seenTotal: 0,
     failedImports: 0,
     partial: false,
   });

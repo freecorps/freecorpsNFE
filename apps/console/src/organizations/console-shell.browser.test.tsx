@@ -78,7 +78,16 @@ const summary = {
   },
 };
 /** `consoleHome.alerts`, which the Início shares with the bell (#569): nothing pending. */
-const alerts = { pending: [], total: 0, failedImports: 0, partial: false };
+const alerts = {
+  pending: [],
+  total: 0,
+  rest: [],
+  seen: [],
+  seenRest: [],
+  seenTotal: 0,
+  failedImports: 0,
+  partial: false,
+};
 const shownTask = (screen: Rendered) =>
   screen.container.querySelector(".home-task__head h3")?.textContent;
 const storedTask = () => localStorage.getItem("fnfe:console-task:equipe");

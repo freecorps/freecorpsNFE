@@ -11,7 +11,8 @@ import type { Organization } from "./organizations";
  * capturas de Produção (#1210). Os três leem `consoleHome.alerts` com os mesmos argumentos
  * (`alertsArgs`), então o console mantém uma assinatura só (#569).
  */
-export type Pending = FunctionReturnType<typeof api.consoleHome.alerts>["pending"][number];
+export type Alerts = FunctionReturnType<typeof api.consoleHome.alerts>;
+export type Pending = Alerts["pending"][number];
 
 /**
  * One clock, rounded to the hour, for the bell, the Início and the capture tab: the shell stays mounted for hours,

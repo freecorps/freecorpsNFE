@@ -82,6 +82,8 @@ export const importTables = {
     processingOperationId: v.optional(v.id("operations")),
     /** The file's current operation succeeded and refused the XML (`importOutcome`, #1015). */
     refused: v.optional(v.literal(true)),
+    /** When it was refused, so a new refusal shows a batch marked as seen again. */
+    refusedAt: v.optional(v.number()),
     uploadedAt: v.optional(v.number()),
   })
     .index("by_importId", ["importId"])

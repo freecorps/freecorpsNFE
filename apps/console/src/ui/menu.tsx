@@ -35,6 +35,7 @@ export function Menu({
   triggerLabel,
   placement = "bottom-start",
   matchWidth = false,
+  wide = false,
   header,
   onInterest,
   children,
@@ -47,6 +48,8 @@ export function Menu({
   placement?: Placement;
   /** O painel tem pelo menos a largura do botão (seletores). */
   matchWidth?: boolean;
+  /** Painel de leitura (alertas): largura fixa, empurrado para dentro da janela se não couber. */
+  wide?: boolean;
   /** Texto fixo acima dos itens (quem está conectado), fora do papel `menu`. */
   header?: ReactNode;
   /**
@@ -65,6 +68,8 @@ export function Menu({
   const [position, setPosition] = useState<CSSProperties>({});
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
+  /** Posição do item com foco, para quando ele sai da lista com o menu aberto. */
+  const focusedIndex = useRef(-1);
   // Durante a saída o painel ainda aparece: os itens não podem virar "Carregando…" no fade.
   const interested = shown || hovered || focused;
   useEffect(() => {
@@ -84,18 +89,21 @@ export function Menu({
     if (!open || !button.current) return;
     const rect = button.current.getBoundingClientRect();
     const gap = 6;
+    const fits = wide
+      ? window.innerWidth - (menu.current?.offsetWidth ?? 0) - 8
+      : Number.POSITIVE_INFINITY;
     const [vertical, horizontal] = placement.split("-") as ["top" | "bottom", "start" | "end"];
     setPosition({
       ...(vertical === "bottom"
         ? { top: rect.bottom + gap }
         : { bottom: window.innerHeight - rect.top + gap }),
       ...(horizontal === "start"
-        ? { left: Math.max(8, rect.left) }
-        : { right: Math.max(8, window.innerWidth - rect.right) }),
+        ? { left: Math.max(8, Math.min(rect.left, fits)) }
+        : { right: Math.max(8, Math.min(window.innerWidth - rect.right, fits)) }),
       ...(matchWidth ? { minWidth: rect.width } : {}),
       ["--menu-origin" as string]: `${vertical === "bottom" ? "top" : "bottom"} ${horizontal === "start" ? "left" : "right"}`,
     });
-  }, [open, placement, matchWidth]);
+  }, [open, placement, matchWidth, wide]);
   useEffect(() => {
     if (!open) return;
     const list = items(menu.current);
@@ -118,6 +126,18 @@ export function Menu({
       window.removeEventListener("scroll", moved, true);
     };
   }, [open, focusOnOpen, close]);
+
+  // O item com foco saiu da lista (dispensado): o foco vai ao que ocupou o lugar dele, senão cairia
+  // na página e as setas parariam de funcionar.
+  useLayoutEffect(() => {
+    if (!open) {
+      focusedIndex.current = -1;
+      return;
+    }
+    if (focusedIndex.current < 0 || document.activeElement !== document.body) return;
+    const list = items(menu.current);
+    list[Math.min(focusedIndex.current, list.length - 1)]?.focus();
+  }, [open, children]);
 
   function onMenuKey(event: KeyboardEvent<HTMLDivElement>) {
     const list = items(menu.current);
@@ -178,12 +198,15 @@ export function Menu({
           <MenuContext.Provider value={{ close }}>
             <div
               ref={menu}
-              className="ui-menu"
+              className={wide ? "ui-menu ui-menu--wide" : "ui-menu"}
               data-state={closing ? "closed" : "open"}
               // Na saída, o painel só anima: nada nele recebe clique, toque ou foco.
               inert={closing || undefined}
               style={position}
               onKeyDown={onMenuKey}
+              onFocus={(event) => {
+                focusedIndex.current = items(menu.current).indexOf(event.target);
+              }}
             >
               {header}
               <div id={`${id}-menu`} role="menu" aria-labelledby={`${id}-button`}>
@@ -237,6 +260,35 @@ export function MenuItem({
       <span className="ui-menu__item-text">{children}</span>
       {meta && <span className="ui-menu__item-meta">{meta}</span>}
     </button>
+  );
+}
+
+/**
+ * Um item com uma segunda ação à direita, só com ícone (dispensar). As duas são itens do menu, na
+ * ordem das setas; a segunda não fecha o menu.
+ */
+export function MenuRow({
+  action,
+  children,
+}: {
+  action: { icon: IconName; label: string; onSelect: () => void };
+  children: ReactNode;
+}) {
+  return (
+    <div role="none" className="ui-menu__row">
+      {children}
+      <button
+        type="button"
+        role="menuitem"
+        className="ui-menu__row-action"
+        tabIndex={-1}
+        aria-label={action.label}
+        title={action.label}
+        onClick={action.onSelect}
+      >
+        <Icon name={action.icon} />
+      </button>
+    </div>
   );
 }
 

@@ -1037,6 +1037,15 @@ async function purgeBatch(ctx: MutationCtx, organizationId: Id<"organizations">,
         del("registryLookups"),
       ),
     () =>
+      drain<"alertsSeen">(
+        (n) =>
+          ctx.db
+            .query("alertsSeen")
+            .withIndex("by_organizationId", (q) => q.eq("organizationId", organizationId))
+            .take(n),
+        del("alertsSeen"),
+      ),
+    () =>
       drain<"onboarding">(
         (n) =>
           ctx.db

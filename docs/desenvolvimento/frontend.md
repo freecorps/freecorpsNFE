@@ -342,6 +342,16 @@ não conta as NFS-e emitidas aqui; a lista para onde ele leva é de uma empresa 
 as inclui, e o cartão diz isso. O developer vê só a tarefa de
 integração, sem dados fiscais.
 
+Marcar uma pendência como vista, no sino ou no Início, é preferência da pessoa
+(`alertsSeen`, por membership): nada muda na emissão, na importação ou na
+captura, nem para os outros membros. A marca guarda a versão da ocorrência, e uma
+ocorrência mais nova devolve o item à lista; por isso o lote de importação tem a
+versão do último problema, não a data dele. Os totais do mês e o aviso da aba
+Captura ignoram a marca. O Início lista as vistas ainda vigentes para mostrá-las
+de novo e, com elas, não diz "Tudo em dia". "Limpar todas" manda as referências
+que a resposta trouxe (`pending` e `rest`), para não marcar um alerta que a
+pessoa não viu chegar.
+
 A tarefa (#510) é uma lista fechada em `console-task.ts`. Vale `?tarefa=`, a
 última escolha deste navegador ou o padrão do papel. É só preferência de tela,
 nunca acesso: a prontidão (`tasks`) vem do servidor, calculada nas mesmas
