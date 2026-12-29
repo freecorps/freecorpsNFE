@@ -449,24 +449,25 @@ const urgentPending = (item: Pending) =>
 function Pendings({ org, alerts }: { org: Organization; alerts: Alerts }) {
   const { mark, error } = useAlertsSeen(org);
   const root = useRef<HTMLDivElement>(null);
-  /** The item just marked or shown again: its button leaves with it, and the focus needs a place. */
-  const moved = useRef<{ key: string; seen: boolean; index: number } | null>(null);
+  /** The items just marked or shown again: the button leaves with them, and the focus needs a place. */
+  const moved = useRef<{ keys: Set<string>; seen: boolean; index: number } | null>(null);
   useLayoutEffect(() => {
     if (!moved.current) return;
-    const { key, seen, index } = moved.current;
-    // Another change of the answer: the item is still where it was.
-    if ((seen ? alerts.pending : alerts.seen).some((item) => pendingKey(item) === key)) return;
+    const { keys, seen, index } = moved.current;
+    // Another change of the answer, or one part of many items: some are still where they were.
+    const left = seen ? allAlerts(alerts) : allSeen(alerts);
+    if (left.some((item) => keys.has(pendingKey(item)))) return;
     moved.current = null;
     if (document.activeElement !== document.body) return;
     const buttons = [...(root.current?.querySelectorAll<HTMLElement>("[data-seen-action]") ?? [])];
     // Marked: the row that took its place. Shown again: the item itself, back in the list.
     const target = seen
       ? buttons[Math.min(index, buttons.length - 1)]
-      : buttons.find((button) => button.dataset.seenAction === key);
+      : buttons.find((button) => keys.has(button.dataset.seenAction!));
     (target ?? root.current)?.focus();
   }, [alerts]);
   const change = async (items: AlertRef[], seen: boolean, index = 0) => {
-    moved.current = { key: pendingKey(items[0]!), seen, index };
+    moved.current = { keys: new Set(items.map(pendingKey)), seen, index };
     if (!(await mark(items, seen))) moved.current = null;
   };
   return (

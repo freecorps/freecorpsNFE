@@ -36,18 +36,18 @@ const REAL = "Emissão de NFS-e (Produção) rejeitada";
 const TEST = "Emissão de NFS-e (Sandbox) rejeitada";
 
 /** The bell's server: each mark moves the item between the two lists, as `setAlertsSeen` does. */
-function server(items: Item[]) {
+function server(items: Item[], before?: (marked: Item[]) => Promise<void> | void) {
   const convex = new FakeConvex();
   const seen = new Set<string>();
   const answer = () => {
     const pending = items.filter((item) => !seen.has(item.recordId));
     const marked = items.filter((item) => seen.has(item.recordId));
     convex.answer(api.consoleHome.alerts, {
-      pending,
+      pending: pending.slice(0, 10),
       total: pending.length,
-      rest: [],
-      seen: marked,
-      seenRest: [],
+      rest: pending.slice(10),
+      seen: marked.slice(0, 50),
+      seenRest: marked.slice(50),
       seenTotal: marked.length,
       failedImports: 0,
       partial: false,
@@ -66,7 +66,8 @@ function server(items: Item[]) {
     },
     tasks: { import: null, issue: null, capture: null, integrate: null },
   });
-  convex.handle(api.consoleHome.setAlertsSeen, (args) => {
+  convex.handle(api.consoleHome.setAlertsSeen, async (args) => {
+    await before?.(args.items as Item[]);
     for (const { recordId } of args.items as Item[])
       if (args.seen) seen.add(recordId);
       else seen.delete(recordId);
@@ -137,6 +138,22 @@ it("dois X seguidos valem os dois, sem esperar a resposta do primeiro", async ()
   await page.getByRole("button", { name: seenLabel(REAL, real) }).click();
   await page.getByRole("button", { name: seenLabel(TEST, tests) }).click();
   expect(sent).toEqual(["i1", "i2"]);
+});
+
+it("marcar todas em mais de uma chamada só move o foco quando a última chega", async () => {
+  // One call takes 200: the first leaves two items, and the button with the focus.
+  const many = Array.from({ length: 202 }, (_, n) => rejected(`i${n}`, "sandbox", "Ipê Serviços"));
+  let arrive = () => {};
+  const second = new Promise<void>((resolve) => {
+    arrive = resolve;
+  });
+  const convex = server(many, (marked) => (marked.length < 200 ? second : undefined));
+  await using _screen = await render(shell, { convex, path: "/app/equipe" });
+  await page.getByRole("button", { name: "Marcar todas como vistas" }).click();
+  await expect.element(page.getByText("2 itens precisam de atenção.")).toBeVisible();
+  arrive();
+  await expect.element(page.getByRole("heading", { name: "Nada novo" })).toBeVisible();
+  await expect.poll(() => document.activeElement?.className).toBe("home-pendings");
 });
 
 it("quando o servidor recusa, a pendência fica e a tela diz por quê", async () => {
