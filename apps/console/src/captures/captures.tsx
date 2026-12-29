@@ -1501,13 +1501,14 @@ export function ProductionPendings({
     useQuery(api.consoleHome.alerts, shown ? alertsArgs({ org, contextKey }, now) : "skip"),
     `${org.id}:${contextKey}`,
   );
-  const stopped = alerts?.pending.filter(
+  // Marked as seen in the bell, the capture is still stopped: this page keeps saying it.
+  const stopped = (alerts ? [...alerts.pending, ...alerts.seen] : []).filter(
     (item) =>
       item.companyId === companyId &&
       item.kind.startsWith("capture") &&
       item.kind !== "capture-terms",
   );
-  if (!shown || !stopped?.length || !offered?.includes("production")) return null;
+  if (!shown || !stopped.length || !offered?.includes("production")) return null;
   return (
     <Callout
       tone="warning"

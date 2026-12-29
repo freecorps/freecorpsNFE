@@ -1,7 +1,7 @@
 import { companyCapabilities, organizationCapabilities } from "@freecorps/contracts";
 import { v, type Infer } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
-import { query, type QueryCtx } from "./_generated/server";
+import { mutation, query, type QueryCtx } from "./_generated/server";
 import { requirePlatformEnvironment } from "./environment";
 import { baseEnvironment, environmentServed } from "./lib/environmentAccess";
 import {
@@ -16,7 +16,7 @@ import { stoppedByCut } from "./lib/captureAttention";
 import { currentBatch, sourceEnd, streamSituation } from "./lib/captureCore";
 import { captureService, type CaptureService } from "./lib/captureValues";
 import { certificateHead } from "./lib/certificateAccess";
-import { companySearchScan, reachableCompanies } from "./lib/companyAccess";
+import { companySearchScan, findCompany, reachableCompanies } from "./lib/companyAccess";
 import { consoleTasks, tasksValue, type DeclaredFacts } from "./lib/consoleTasks";
 import { importFileState } from "./lib/importCore";
 import { importFileOutcome, needsAttention } from "./lib/importOutcome";
@@ -82,6 +82,16 @@ const EXPIRY_WINDOW = 30 * 86_400_000;
  */
 const CAPTURE_QUIET = 30 * 86_400_000;
 const MAX_MONTH = 32 * 86_400_000;
+/**
+ * Items marked as seen that the bell lists back: more than the captures and certificates of
+ * MAX_COMPANIES (three per company), so none of them, sorted first, is ever left out.
+ */
+const MAX_SEEN = 50;
+/** A mark holds for a year; the newest ones read, more than one answer can hold of items. */
+const SEEN_WINDOW = 365 * 86_400_000;
+const MAX_SEEN_ROWS = 2000;
+/** Items of one call of `setAlertsSeen`; the console sends the rest in further calls. */
+const MAX_SEEN_CALL = 200;
 
 const pendingKind = v.union(
   v.literal("issuance-rejected"),
@@ -103,6 +113,8 @@ const pendingItemValue = v.object({
   /** Issuance, import or capture stream id for the direct link; `null` for a certificate. */
   recordId: v.union(v.string(), v.null()),
   at: v.number(),
+  /** The occurrence, always growing: one after the version marked as seen shows the item again. */
+  version: v.number(),
   /** Of an issuance: where it was issued, and `nfe` for the NF-e 55; absent, the NFS-e (#1356). */
   environment: v.optional(v.union(v.literal("sandbox"), v.literal("production"))),
   model: v.optional(v.literal("nfe")),
@@ -124,6 +136,17 @@ const pendingItemValue = v.object({
   origin: v.optional(recordOrigin),
 });
 type PendingItem = Infer<typeof pendingItemValue>;
+/** What identifies an occurrence of an item, to mark it as seen. */
+const alertRefValue = pendingItemValue.pick("kind", "companyId", "recordId", "version");
+type AlertRef = Infer<typeof alertRefValue>;
+const alertRef = ({ kind, companyId, recordId, version }: AlertRef): AlertRef => ({
+  kind,
+  companyId,
+  recordId,
+  version,
+});
+const alertKey = ({ kind, companyId, recordId }: AlertRef) =>
+  `${kind}:${companyId}:${recordId ?? ""}`;
 const issuanceCounts = v.object({
   authorized: v.number(),
   processing: v.number(),
@@ -481,6 +504,7 @@ async function issuancePending(
         kind,
         recordId: issuance._id,
         at: issuance.updatedAt,
+        version: issuance.updatedAt,
         environment: issuance.environment,
         ...(isNfe ? { model: "nfe" as const } : {}),
       });
@@ -577,6 +601,10 @@ async function failedImportsOf(
 ) {
   const failed = new Map<Id<"imports">, PendingItem>();
   let partial = false;
+  /** The latest problem of each batch: a file that fails later is a new occurrence of the item. */
+  const latest = new Map<Id<"imports">, number>();
+  const problem = (importId: Id<"imports">, when = 0) =>
+    latest.set(importId, Math.max(latest.get(importId) ?? 0, when));
   const add = (batch: Doc<"imports"> | null) => {
     if (batch?.organizationId === organizationId && batch.createdAt >= monthStart)
       failed.set(batch._id, {
@@ -584,6 +612,7 @@ async function failedImportsOf(
         kind: "import-failed",
         recordId: batch._id,
         at: batch.createdAt,
+        version: batch.createdAt,
       });
   };
   const imported = await ctx.db
@@ -609,6 +638,7 @@ async function failedImportsOf(
     )
     .order("desc")
     .take(MAX_ROWS + 1);
+  for (const file of refused) problem(file.importId, file.refusedAt);
   const refusedIds = [...new Set(refused.map((file) => file.importId))];
   if (refused.length > MAX_ROWS || refusedIds.length > MAX_PENDING) partial = true;
   for (const batch of await Promise.all(
@@ -618,7 +648,7 @@ async function failedImportsOf(
 
   let left = MAX_STOPPED_IMPORTS;
   /** Operations of the batches already read: one batch of many failed files is read once. */
-  const settled = new Set<Id<"operations"> | undefined>();
+  const settled = new Map<Id<"operations"> | undefined, Id<"imports">>();
   for (const state of ["paused", "failed"] as const) {
     const operations = await stoppedOperations(
       ctx,
@@ -630,11 +660,11 @@ async function failedImportsOf(
       left + 1,
     );
     if (operations.length > left) partial = true;
-    for (const { _id } of operations.slice(0, left)) {
-      if (settled.has(_id)) continue;
-      if (failed.size >= MAX_PENDING) {
-        partial = true;
-        break;
+    for (const { _id, updatedAt } of operations.slice(0, left)) {
+      const read = settled.get(_id);
+      if (read) {
+        problem(read, updatedAt);
+        continue;
       }
       const file =
         (await ctx.db
@@ -647,11 +677,17 @@ async function failedImportsOf(
           .first());
       // A reprocessing took its place, or it never was an import's: a document published here.
       if (!file || currentOperation(file) !== _id) continue;
+      // Past the limit, only the batches already listed go on: this may be their latest problem.
+      if (failed.size >= MAX_PENDING && !failed.has(file.importId)) {
+        partial = true;
+        continue;
+      }
       for (const sibling of await ctx.db
         .query("importFiles")
         .withIndex("by_importId", (q) => q.eq("importId", file.importId))
         .take(MAX_IMPORT_FILES))
-        settled.add(currentOperation(sibling));
+        settled.set(currentOperation(sibling), file.importId);
+      problem(file.importId, updatedAt);
       if (!failed.has(file.importId)) add(await ctx.db.get("imports", file.importId));
     }
     left -= Math.min(operations.length, left);
@@ -698,7 +734,11 @@ async function failedImportsOf(
           return add(batch);
     }),
   );
-  return { items: [...failed.values()], partial };
+  const items = [...failed].map(([importId, item]) => ({
+    ...item,
+    version: Math.max(item.version, latest.get(importId) ?? 0),
+  }));
+  return { items, partial };
 }
 const currentOperation = (file: Doc<"importFiles">) =>
   file.processingOperationId ?? file.operationId;
@@ -761,6 +801,8 @@ async function capturePending(
       kind: "capture-attention",
       recordId: stream._id,
       at: stream.lastAttemptAt ?? lastQuery,
+      // A stop before the request leaves `lastAttemptAt` as it was; every stop raises the version.
+      version: stream.version,
       ...(service === "nfe-distribution" ? {} : { service }),
       ...(code ? { code } : {}),
       ...(stoppedByCut(stream) ? { freecorpsCut: true } : {}),
@@ -776,9 +818,15 @@ async function capturePending(
   }
   const deadline = release && (await overdueTerms(ctx, stream, release, asOf));
   if (deadline !== null)
-    return { ...at, kind: "capture-terms", recordId: stream._id, at: deadline };
+    return { ...at, kind: "capture-terms", recordId: stream._id, at: deadline, version: deadline };
   if (service === "nfe-distribution" && asOf - lastQuery >= CAPTURE_QUIET)
-    return { ...at, kind: "capture-quiet", recordId: stream._id, at: lastQuery };
+    return {
+      ...at,
+      kind: "capture-quiet",
+      recordId: stream._id,
+      at: lastQuery,
+      version: lastQuery,
+    };
   return null;
 }
 
@@ -800,10 +848,12 @@ async function certificatePending(
     certificate?.state === "active" && certificate.companyId === companyId
       ? (certificate.metadata?.notAfter ?? null)
       : null;
+  // Another A1 is another notice, even one that expires sooner.
+  const version = certificate?.version ?? 0;
   return notAfter !== null && notAfter <= asOf
-    ? { ...at, kind: "certificate-expired", recordId: null, at: notAfter }
+    ? { ...at, kind: "certificate-expired", recordId: null, at: notAfter, version }
     : notAfter !== null && notAfter - asOf <= EXPIRY_WINDOW
-      ? { ...at, kind: "certificate-expiring", recordId: null, at: notAfter }
+      ? { ...at, kind: "certificate-expiring", recordId: null, at: notAfter, version }
       : null;
 }
 
@@ -820,7 +870,11 @@ const validClock = (monthStart: number, asOf: number) =>
  * does not run it again, and of operations only the stopped ones, so neither does a step of a
  * running import or issuance (#1015); the one exception is the capture that waits for overdue
  * terms (`overdueTerms`), whose operation the gate only postpones, once an hour.
- * `total` counts every item found, `pending` keeps the first MAX_PENDING; `failedImports` counts
+ * What the member marked as seen (`setAlertsSeen`) leaves `pending` and `total` and comes in
+ * `seen`, while it still holds, so it can be shown again; the month's counts never change with it.
+ * `rest` and `seenRest` name the items past each list, so "Limpar todas" and "Mostrar todas de
+ * novo" reach exactly what the answer counted.
+ * `total` counts every item not seen, `pending` keeps the first MAX_PENDING; `failedImports` counts
  * the month's batches that need attention, for the Início's month; `partial` says a company,
  * issuance or import limit was reached, so an empty `pending` is not "nothing pending" (#1356).
  */
@@ -834,6 +888,10 @@ export const alerts = query({
   returns: v.object({
     pending: v.array(pendingItemValue),
     total: v.number(),
+    rest: v.array(alertRefValue),
+    seen: v.array(pendingItemValue),
+    seenRest: v.array(alertRefValue),
+    seenTotal: v.number(),
     failedImports: v.number(),
     partial: v.boolean(),
   }),
@@ -842,7 +900,16 @@ export const alerts = query({
     const { membership } = await requireMembership(ctx, organizationId);
     if (!validClock(monthStart, asOf)) return deny("INVALID_REQUEST");
     if (!READ_ROLES.includes(membership.role))
-      return { pending: [], total: 0, failedImports: 0, partial: false };
+      return {
+        pending: [],
+        total: 0,
+        rest: [],
+        seen: [],
+        seenRest: [],
+        seenTotal: 0,
+        failedImports: 0,
+        partial: false,
+      };
     const environment = baseEnvironment() as BaseEnvironment;
     const { companies, truncated } = await homeCompanies(ctx, membership);
     let partial = truncated,
@@ -938,11 +1005,91 @@ export const alerts = query({
       pending.push(...issuances.items);
       pending.push(...company.items);
     }
+    const marks = await ctx.db
+      .query("alertsSeen")
+      .withIndex("by_membershipId_and_seenAt", (q) =>
+        q.eq("membershipId", membership._id).gte("seenAt", asOf - SEEN_WINDOW),
+      )
+      .order("desc")
+      .take(MAX_SEEN_ROWS);
+    const versions = new Map(marks.map((mark) => [mark.key, mark.version]));
+    const fresh: PendingItem[] = [],
+      seen: PendingItem[] = [];
+    for (const item of sortPending(pending)) {
+      const version = versions.get(alertKey(item));
+      // The mark's own version, which `setAlertsSeen` asks for to undo it.
+      if (version !== undefined && version >= item.version) seen.push({ ...item, version });
+      else fresh.push(item);
+    }
     return {
-      pending: sortPending(pending).slice(0, MAX_PENDING),
-      total: pending.length,
+      pending: fresh.slice(0, MAX_PENDING),
+      total: fresh.length,
+      rest: fresh.slice(MAX_PENDING).map(alertRef),
+      seen: seen.slice(0, MAX_SEEN),
+      seenRest: seen.slice(MAX_SEEN).map(alertRef),
+      seenTotal: seen.length,
       failedImports,
       partial,
     };
+  },
+});
+
+/**
+ * Marks items of the bell as seen by the caller, or shows them again. Only this member's view
+ * changes. Repeating a call changes nothing more. An old tab never undoes a newer mark: to show an
+ * item again, `version` must be the mark's.
+ */
+export const setAlertsSeen = mutation({
+  args: {
+    organizationId: v.id("organizations"),
+    items: v.array(alertRefValue),
+    seen: v.boolean(),
+  },
+  returns: v.null(),
+  handler: async (ctx, { organizationId, items, seen }) => {
+    requirePlatformEnvironment();
+    const { membership } = await requireMembership(ctx, organizationId);
+    if (!READ_ROLES.includes(membership.role)) return deny();
+    if (
+      items.length > MAX_SEEN_CALL ||
+      items.some((item) => !Number.isFinite(item.version) || (item.recordId?.length ?? 0) > 64)
+    )
+      return deny("INVALID_REQUEST");
+    for (const companyId of new Set(items.map((item) => item.companyId)))
+      if (!(await findCompany(ctx, membership, companyId))) return deny();
+    const now = Date.now();
+    for (const item of items) {
+      const key = alertKey(item);
+      const mark = await ctx.db
+        .query("alertsSeen")
+        .withIndex("by_membershipId_and_key", (q) =>
+          q.eq("membershipId", membership._id).eq("key", key),
+        )
+        .unique();
+      if (!seen) {
+        if (mark?.version === item.version) await ctx.db.delete("alertsSeen", mark._id);
+      } else if (!mark)
+        await ctx.db.insert("alertsSeen", {
+          organizationId,
+          membershipId: membership._id,
+          key,
+          version: item.version,
+          seenAt: now,
+        });
+      // The same version again renews the mark: one a year old no longer hides the item.
+      else
+        await ctx.db.patch("alertsSeen", mark._id, {
+          version: Math.max(mark.version, item.version),
+          seenAt: now,
+        });
+    }
+    for (const old of await ctx.db
+      .query("alertsSeen")
+      .withIndex("by_membershipId_and_seenAt", (q) =>
+        q.eq("membershipId", membership._id).lt("seenAt", now - SEEN_WINDOW),
+      )
+      .take(MAX_SEEN_CALL))
+      await ctx.db.delete("alertsSeen", old._id);
+    return null;
   },
 });

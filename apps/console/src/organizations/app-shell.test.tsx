@@ -37,9 +37,21 @@ const state = vi.hoisted(() => ({
   context: undefined as unknown,
   view: undefined as string | undefined,
   /** What `consoleHome.alerts` answers: the bell's pending items. */
-  alerts: { pending: [], total: 0, partial: false } as {
+  alerts: {
+    pending: [],
+    total: 0,
+    rest: [],
+    seen: [],
+    seenRest: [],
+    seenTotal: 0,
+    partial: false,
+  } as {
     pending: Array<Record<string, unknown>>;
     total: number;
+    rest: unknown[];
+    seen: unknown[];
+    seenRest: unknown[];
+    seenTotal: number;
     partial: boolean;
   },
 }));
@@ -120,6 +132,7 @@ vi.mock("convex/react", () => ({
       loadMore: (count: number) => setLoaded((current) => current + count),
     };
   },
+  useMutation: () => vi.fn(),
   useConvexConnectionState: () => ({ isWebSocketConnected: true, connectionCount: 1 }),
   useQuery: (query: unknown, args: unknown) => {
     if (args === "skip") return undefined;
@@ -196,7 +209,15 @@ beforeEach(() => {
   state.listLoading = false;
   state.navigate = vi.fn();
   state.environments = ["sandbox"];
-  state.alerts = { pending: [], total: 0, partial: false };
+  state.alerts = {
+    pending: [],
+    total: 0,
+    rest: [],
+    seen: [],
+    seenRest: [],
+    seenTotal: 0,
+    partial: false,
+  };
   sessionStorage.clear();
   state.pathname = "/app";
   state.view = undefined;
@@ -235,6 +256,10 @@ describe("shell do console", () => {
         },
       ],
       total: 1,
+      rest: [],
+      seen: [],
+      seenRest: [],
+      seenTotal: 0,
       partial: false,
     };
     onOrganizationPage("/app/equipe/documents");
@@ -251,7 +276,15 @@ describe("shell do console", () => {
     renderShell(<h1>Documentos</h1>);
     expect(screen.getByRole("button", { name: "Alertas: nada pede ação" })).toBeTruthy();
     cleanup();
-    state.alerts = { pending: [], total: 0, partial: true };
+    state.alerts = {
+      pending: [],
+      total: 0,
+      rest: [],
+      seen: [],
+      seenRest: [],
+      seenTotal: 0,
+      partial: true,
+    };
     renderShell(<h1>Documentos</h1>);
     fireEvent.click(
       screen.getByRole("button", { name: "Alertas: nada pede ação no que foi conferido" }),
@@ -274,6 +307,10 @@ describe("shell do console", () => {
         },
       ],
       total: 1,
+      rest: [],
+      seen: [],
+      seenRest: [],
+      seenTotal: 0,
       partial: false,
     };
     onOrganizationPage("/app/equipe/documents");
@@ -281,7 +318,7 @@ describe("shell do console", () => {
     const group = screen.getByRole("radiogroup", { name: "Ambiente do painel" });
     fireEvent.click(within(group).getByRole("radio", { name: "Produção" }));
     fireEvent.click(screen.getByRole("button", { name: "Alertas: 1 pendência" }));
-    fireEvent.click(await screen.findByRole("menuitem", { name: /Ipê Serviços/ }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: /^Emissão de.*Ipê Serviços/ }));
     expect(state.navigate).toHaveBeenLastCalledWith(
       expect.objectContaining({ search: { company: "c1", env: "sandbox", issuance: "i1" } }),
     );

@@ -1,6 +1,7 @@
 import { formatBrasiliaDate, formatDate } from "../lib/format";
 import type { IconName } from "../ui/icons";
-import { MenuItem } from "../ui/menu";
+import { MenuItem, MenuRow } from "../ui/menu";
+import { pendingKey } from "./alerts-seen";
 import type { Pending } from "./pending-items";
 import { pendingText } from "./pending-text";
 
@@ -18,20 +19,35 @@ const pendingDate = (item: Pending) =>
  */
 export default function BellItems({
   pending,
+  busy,
   onPick,
+  onSeen,
 }: {
   pending: Pending[];
+  busy: boolean;
   onPick: (item: Pending) => void;
+  onSeen: (item: Pending) => void;
 }) {
-  return pending.map((item) => (
-    <MenuItem
-      key={`${item.kind}:${item.companyId}:${item.recordId ?? ""}`}
-      icon={pendingIcon(item)}
-      meta={pendingDate(item)}
-      onSelect={() => onPick(item)}
-    >
-      <span className="app-bell__title">{pendingText[item.kind](item).title}</span>
-      <span className="app-bell__company">{item.companyName}</span>
-    </MenuItem>
-  ));
+  return pending.map((item) => {
+    const { title } = pendingText[item.kind](item);
+    return (
+      <MenuRow
+        key={pendingKey(item)}
+        action={{
+          icon: "close",
+          label: `Marcar como vista: ${title}, ${item.companyName}`,
+          disabled: busy,
+          onSelect: () => onSeen(item),
+        }}
+      >
+        <MenuItem icon={pendingIcon(item)} onSelect={() => onPick(item)}>
+          <span className="app-bell__title">{title}</span>
+          <span className="app-bell__detail">
+            <span className="app-bell__company">{item.companyName}</span>
+            <span className="app-bell__date">{pendingDate(item)}</span>
+          </span>
+        </MenuItem>
+      </MenuRow>
+    );
+  });
 }

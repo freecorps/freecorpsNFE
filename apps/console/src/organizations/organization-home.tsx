@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { formatCompetenceLong, todayInBrasilia } from "../lib/format";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { formatCompetenceLong, plural, todayInBrasilia } from "../lib/format";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { useQuery } from "../lib/convex-query";
 import type { FunctionReturnType } from "convex/server";
@@ -22,16 +22,16 @@ import { useScreenEnvironment } from "../lib/screen-environment";
 import { useOrganizationScope } from "./organization-scope";
 import { HomeRecent, usePrewarmRecent } from "./home-recent";
 import { alertsArgs, homeSummaryArgs } from "../lib/page-queries";
-import { pendingTarget, useHourClock, useKept, type Pending } from "./pending-items";
+import { allAlerts, allSeen, pendingKey, useAlertsSeen, type AlertRef } from "./alerts-seen";
+import { pendingTarget, useHourClock, useKept, type Alerts, type Pending } from "./pending-items";
 import { pendingText } from "./pending-text";
-import { buttonClass } from "../ui/button";
+import { Button, IconButton, buttonClass } from "../ui/button";
 import { RadioCard } from "../ui/choice";
 import { Icon } from "../ui/icons";
 import { Disclosure } from "../ui/disclosure";
-import { Card, Page, PageHeader, SkeletonBlock, StatusBadge } from "../ui/layout";
+import { Callout, Card, Page, PageHeader, SkeletonBlock, StatusBadge } from "../ui/layout";
 
 type Summary = FunctionReturnType<typeof api.consoleHome.summary>;
-type Alerts = FunctionReturnType<typeof api.consoleHome.alerts>;
 
 /**
  * The Início's two queries on the bell's clock (`useHourClock`): `consoleHome.alerts` with the
@@ -446,25 +446,122 @@ const urgentPending = (item: Pending) =>
  * line says so, with what was checked one click away; after a check that reached a limit
  * (`partial`), the line says that instead, never that everything is fine (#1356).
  */
-function Pendings({
+function Pendings({ org, alerts }: { org: Organization; alerts: Alerts }) {
+  const { mark, busy, error } = useAlertsSeen(org);
+  const root = useRef<HTMLDivElement>(null);
+  /** The row whose button had the focus: the row leaves, and the focus goes to the one after it. */
+  const left = useRef(-1);
+  useLayoutEffect(() => {
+    if (left.current < 0 || document.activeElement !== document.body) return;
+    const buttons = root.current?.querySelectorAll<HTMLElement>("[data-seen-action]") ?? [];
+    (buttons[Math.min(left.current, buttons.length - 1)] ?? root.current)?.focus();
+    left.current = -1;
+  }, [alerts]);
+  const change = (items: AlertRef[], seen: boolean, index: number) => {
+    left.current = index;
+    void mark(items, seen);
+  };
+  return (
+    <div ref={root} tabIndex={-1} className="home-pendings">
+      <PendingCard org={org} alerts={alerts} busy={busy} onSeen={change} />
+      {error && (
+        <Callout tone="danger" role="alert">
+          {error}
+        </Callout>
+      )}
+      {alerts.seenTotal > 0 && (
+        <SeenList
+          alerts={alerts}
+          busy={busy}
+          onShow={(items) => change(items, false, alerts.pending.length)}
+        />
+      )}
+    </div>
+  );
+}
+
+/** What this person marked as seen and still holds, one click away, with the way back. */
+function SeenList({
+  alerts,
+  busy,
+  onShow,
+}: {
+  alerts: Alerts;
+  busy: boolean;
+  onShow: (items: AlertRef[]) => void;
+}) {
+  const { seen, seenTotal } = alerts;
+  return (
+    <Disclosure
+      className="home-quiet"
+      summary={`${seenTotal} ${plural(seenTotal, "pendência marcada como vista", "pendências marcadas como vistas")}`}
+    >
+      <p className="home-item__note">
+        Só para você: continuam valendo e aparecem para as outras pessoas. Se acontecer de novo, a
+        pendência volta sozinha.
+        {seenTotal > seen.length ? ` Aqui, as ${seen.length} primeiras.` : ""}
+      </p>
+      <ul className="home-seen">
+        {seen.map((item) => {
+          const { title, note } = pendingText[item.kind](item);
+          return (
+            <li key={pendingKey(item)}>
+              <div>
+                <p className="home-item__title">{title}</p>
+                <p className="home-item__note">{note}</p>
+              </div>
+              <Button
+                size="sm"
+                aria-label={`Mostrar de novo: ${title}, ${item.companyName}`}
+                aria-busy={busy || undefined}
+                onClick={() => onShow([item])}
+              >
+                Mostrar de novo
+              </Button>
+            </li>
+          );
+        })}
+      </ul>
+      {seen.length > 1 && (
+        <Button size="sm" aria-busy={busy || undefined} onClick={() => onShow(allSeen(alerts))}>
+          Mostrar todas de novo
+        </Button>
+      )}
+    </Disclosure>
+  );
+}
+
+function PendingCard({
   org,
-  alerts: { pending, total, partial },
+  alerts,
+  busy,
+  onSeen,
 }: {
   org: Organization;
   alerts: Alerts;
+  busy: boolean;
+  onSeen: (items: AlertRef[], seen: true, index: number) => void;
 }) {
+  const { pending, total, partial, seenTotal } = alerts;
   if (!pending.length)
     return (
       <Card label="Pendências" className="home-clear">
-        <span className={partial ? "home-mark" : "home-mark home-mark--success"} aria-hidden="true">
+        <span
+          className={partial || seenTotal ? "home-mark" : "home-mark home-mark--success"}
+          aria-hidden="true"
+        >
           <Icon name={partial ? "info" : "check"} />
         </span>
         <div className="home-clear__text">
-          <h2 className="home-item__title">{partial ? "Conferência parcial" : "Tudo em dia"}</h2>
+          <h2 className="home-item__title">
+            {partial ? "Conferência parcial" : seenTotal ? "Nada novo" : "Tudo em dia"}
+          </h2>
           <p className="home-item__note">
             {partial
-              ? "Nenhuma pendência no que conferimos: até 10 empresas e os registros mais recentes de cada uma. Confira o restante na tela de cada empresa."
-              : "Nenhuma pendência nas empresas que você acessa."}
+              ? "Nenhuma pendência nova no que conferimos: até 10 empresas e os registros mais recentes de cada uma. Confira o restante na tela de cada empresa."
+              : seenTotal
+                ? "Só há pendências que você marcou como vistas."
+                : "Nenhuma pendência nas empresas que você acessa."}
           </p>
         </div>
         <Disclosure summary="O que conferimos" className="home-quiet home-clear__details">
@@ -483,13 +580,24 @@ function Pendings({
       description={`${partial ? "Pelo menos " : ""}${
         total === 1 ? "1 item precisa" : `${total} itens precisam`
       } de atenção.${total > pending.length ? ` Aqui, os ${pending.length} mais urgentes.` : ""}`}
+      actions={
+        total > 1 ? (
+          <Button
+            size="sm"
+            aria-busy={busy || undefined}
+            onClick={() => onSeen(allAlerts(alerts), true, 0)}
+          >
+            Marcar todas como vistas
+          </Button>
+        ) : undefined
+      }
     >
       <ul className="home-pending">
-        {pending.map((item) => {
+        {pending.map((item, index) => {
           const text = pendingText[item.kind](item);
           const urgent = urgentPending(item);
           return (
-            <li key={`${item.kind}:${item.companyId}:${item.recordId ?? ""}`}>
+            <li key={pendingKey(item)}>
               <span
                 className={urgent ? "home-mark home-mark--warning" : "home-mark"}
                 aria-hidden="true"
@@ -500,7 +608,18 @@ function Pendings({
                 <p className="home-item__title">{text.title}</p>
                 <p className="home-item__note">{text.note}</p>
               </div>
-              <PendingLink org={org} item={item} />
+              <div className="home-pending__actions">
+                <PendingLink org={org} item={item} />
+                <IconButton
+                  icon="close"
+                  size="sm"
+                  label={`Marcar como vista: ${text.title}, ${item.companyName}`}
+                  title="Marcar como vista"
+                  data-seen-action
+                  aria-busy={busy || undefined}
+                  onClick={() => onSeen([item], true, index)}
+                />
+              </div>
             </li>
           );
         })}

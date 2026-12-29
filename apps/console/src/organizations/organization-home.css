@@ -33,6 +33,36 @@
   .home-pending > li:last-child {
     padding-bottom: var(--space-4);
   }
+  .home-pending__actions {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+  }
+  .home-pendings {
+    display: grid;
+    gap: var(--space-2);
+    min-width: 0;
+  }
+  .home-pendings:focus {
+    outline: none;
+  }
+  .home-seen {
+    display: grid;
+    margin: var(--space-2) 0;
+    padding: 0;
+    list-style: none;
+  }
+  .home-seen > li {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-4);
+    padding: var(--space-3) 0;
+    border-top: 1px solid var(--color-border-subtle);
+  }
+  .home-seen .ui-button {
+    flex: none;
+  }
   /* The row's mark: what kind of attention, before the words say it. */
   .home-mark {
     display: grid;
@@ -364,8 +394,9 @@
     .home-pending > li {
       grid-template-columns: auto minmax(0, 1fr);
     }
-    .home-pending > li > :last-child:not(div) {
+    .home-pending__actions {
       grid-column: 2;
+      justify-content: space-between;
     }
     .home-task__choices {
       grid-template-columns: minmax(0, 1fr);

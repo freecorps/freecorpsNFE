@@ -71,6 +71,8 @@ export const retentionClass = {
   onboarding: "closure",
   companies: "closure",
   companyGrants: "closure",
+  // What each member marked as seen in the bell: a preference, gone with the closure.
+  alertsSeen: "closure",
   companyAudit: "closure",
   registryApplications: "closure",
   registryLookups: "closure",

@@ -170,6 +170,10 @@ function setHome(home: {
   state.queries["consoleHome:alerts"] = {
     pending,
     total: pending.length,
+    rest: [],
+    seen: [],
+    seenRest: [],
+    seenTotal: 0,
     failedImports,
     partial: home.month?.partial ?? false,
   };

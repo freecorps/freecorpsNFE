@@ -65,7 +65,16 @@ const summary = {
   },
 };
 /** `consoleHome.alerts`: nothing pending; the Início asks it with the summary (#569). */
-const alerts = { pending: [], total: 0, failedImports: 0, partial: false };
+const alerts = {
+  pending: [],
+  total: 0,
+  rest: [],
+  seen: [],
+  seenRest: [],
+  seenTotal: 0,
+  failedImports: 0,
+  partial: false,
+};
 const document = {
   id: "d1",
   model: "55",

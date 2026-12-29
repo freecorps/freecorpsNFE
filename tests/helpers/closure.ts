@@ -112,6 +112,13 @@ export async function seed(f: Fixture, membershipId: Id<"memberships">) {
   const { organizationId, companyId, projectId } = f.scope;
   return f.t.run(async (ctx) => {
     const now = Date.now();
+    await ctx.db.insert("alertsSeen", {
+      organizationId,
+      membershipId,
+      key: `import-failed:${companyId}:synthetic`,
+      version: now,
+      seenAt: now,
+    });
     await ctx.db.insert("registryLookups", {
       organizationId,
       cnpj: "11222333000181",

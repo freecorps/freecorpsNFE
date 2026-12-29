@@ -54,6 +54,7 @@ const excluded = [
   "onboarding",
   "companies",
   "companyGrants",
+  "alertsSeen",
   "companyAudit",
   "projects",
   "projectCompanies",

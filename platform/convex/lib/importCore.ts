@@ -138,6 +138,7 @@ export async function moveFileOperation(
   await ctx.db.patch("importFiles", fileId, {
     processingOperationId: operationId,
     refused: undefined,
+    refusedAt: undefined,
   });
 }
 /**
@@ -152,7 +153,7 @@ export async function markRefusal(
 ) {
   if ((file.processingOperationId ?? file.operationId) !== operationId) return;
   if (needsAttention(importFileOutcome({ state: "succeeded", code })))
-    await ctx.db.patch("importFiles", file._id, { refused: true });
+    await ctx.db.patch("importFiles", file._id, { refused: true, refusedAt: Date.now() });
 }
 /** State and result code of each file of a batch, without its published documents. */
 export async function importStates(ctx: QueryCtx, batch: Doc<"imports">) {

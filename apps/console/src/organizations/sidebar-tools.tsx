@@ -7,6 +7,7 @@ import { Menu, MenuHeader, MenuItem, MenuSeparator } from "../ui/menu";
 import type { Organization } from "./organizations";
 import { plural } from "../lib/format";
 import { alertsArgs } from "../lib/page-queries";
+import { allAlerts, useAlertsSeen } from "./alerts-seen";
 import { pendingTarget, useHourClock, type Pending } from "./pending-items";
 
 const loadBellItems = () => import("./bell-items");
@@ -89,21 +90,24 @@ function NewMenu({ org }: { org: Organization }) {
 const urgent = (item: Pending) =>
   item.kind.startsWith("certificate") || item.kind.startsWith("capture");
 /** A check that reached a limit never says that nothing asks for action (#1356). */
-const countLabel = (count: number, partial: boolean) =>
+const countLabel = (count: number, partial: boolean, seen: number) =>
   count === 0
-    ? `nada pede ação${partial ? " no que foi conferido" : ""}`
+    ? `${seen ? "nada novo" : "nada pede ação"}${partial ? " no que foi conferido" : ""}`
     : `${count} ${plural(count, "pendência", "pendências")}${partial ? " ou mais" : ""}`;
 
 /**
  * O sino, no topo da lateral ao lado da organização: as pendências da organização (`consoleHome.alerts`), as mesmas do Início, em
  * qualquer tela. O número diz quantas pedem ação; abrir lista as mais urgentes e leva direto a
- * cada uma. A consulta não lê documentos, então nota nova não a refaz. Some para quem não lê o
+ * cada uma. O X marca uma como vista e "Limpar todas", todas, só para quem clicou; as vistas ficam no
+ * Início, que as mostra de novo. A consulta não lê documentos, então nota nova não a refaz. Some para quem não lê o
  * trabalho fiscal no console (o developer acompanha pelas integrações).
  */
 export function AlertsBell({ org, contextKey }: { org: Organization; contextKey: string }) {
   const navigate = useNavigate();
   const alerts = useQuery(api.consoleHome.alerts, alertsArgs({ org, contextKey }, useHourClock()));
+  const { mark, busy, error } = useAlertsSeen(org);
   const total = alerts?.total ?? 0;
+  const seen = alerts?.seenTotal ?? 0;
   const more = alerts ? total - alerts.pending.length : 0;
   const shown = total > 9 ? "9+" : String(total);
   const hot = !!alerts?.pending.some(urgent);
@@ -113,9 +117,10 @@ export function AlertsBell({ org, contextKey }: { org: Organization; contextKey:
   }, [total]);
   return (
     <Menu
-      placement="bottom-end"
+      placement="bottom-start"
+      wide
       triggerClassName="app-bell"
-      triggerLabel={alerts ? `Alertas: ${countLabel(total, alerts.partial)}` : "Alertas"}
+      triggerLabel={alerts ? `Alertas: ${countLabel(total, alerts.partial, seen)}` : "Alertas"}
       trigger={
         <>
           <Icon name="bell" />
@@ -136,11 +141,18 @@ export function AlertsBell({ org, contextKey }: { org: Organization; contextKey:
               : total === 0
                 ? alerts.partial
                   ? "Nada pede ação no que foi conferido. O Início diz o limite."
-                  : "Nada pede ação agora."
+                  : seen > 0
+                    ? `Nada novo. ${seen} ${plural(seen, "marcada como vista", "marcadas como vistas")}, no Início.`
+                    : "Nada pede ação agora."
                 : more > 0
-                  ? `${countLabel(total, alerts.partial)}; aqui as ${alerts.pending.length} mais urgentes.`
-                  : `${countLabel(total, alerts.partial)}, as urgentes primeiro.`}
+                  ? `${countLabel(total, alerts.partial, seen)}; aqui as ${alerts.pending.length} mais urgentes.`
+                  : `${countLabel(total, alerts.partial, seen)}, as urgentes primeiro.`}
           </span>
+          {error && (
+            <span role="alert" className="app-bell__error">
+              {error}
+            </span>
+          )}
         </MenuHeader>
       }
     >
@@ -148,11 +160,18 @@ export function AlertsBell({ org, contextKey }: { org: Organization; contextKey:
         <Suspense fallback={null}>
           <BellItems
             pending={alerts.pending}
+            busy={busy}
+            onSeen={(item) => void mark([item], true)}
             onPick={(item) => void navigate(pendingTarget(org, item))}
           />
         </Suspense>
       )}
       {!!alerts?.pending.length && <MenuSeparator />}
+      {!!alerts?.pending.length && (
+        <MenuItem icon="check" keepOpen onSelect={() => void mark(allAlerts(alerts), true)}>
+          Limpar todas
+        </MenuItem>
+      )}
       <MenuItem
         icon="home"
         onSelect={() =>

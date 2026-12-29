@@ -216,6 +216,8 @@ export const ARCHIVE_TEXT_REFERENCES = {
   "usageLeases.key": "kept",
   // Alert deduplication keys with the operation ID (`captureSupervision.ts`).
   "captureAlerts.key": "kept",
+  // What a member marked as seen in the bell: with the row's new ID, the item just shows again.
+  "alertsSeen.key": "kept",
   // The audited target: an imported file, a document, an export.
   "operationalAudit.target": "kept",
   // JSON of archived rows: processing results and proof responses.
